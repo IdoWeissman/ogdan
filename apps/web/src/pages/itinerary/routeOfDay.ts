@@ -1,9 +1,11 @@
 import {
+  bookedPoint,
   bookingStop,
   dayRoute,
   MAX_STOPS,
   MAX_STOPS_PHONE_BROWSER,
   planStop,
+  stillToGo,
   type DayRoute,
   type RoutePoint,
 } from '../../lib/dayRoute';
@@ -20,7 +22,7 @@ const maxStopsHere = () =>
 
 /**
  * The way through a day for the viewer: the rows it shows, minus what's over and what they're out
- * of (`out` says how many of those). On today it starts from where they are. Null for a day gone by.
+ * of (`out` names those). On today it starts from where they are. Null for a day gone by.
  */
 export function routeOfDay({
   rows,
@@ -30,6 +32,7 @@ export function routeOfDay({
   byId,
   outIds,
   getAround,
+  destination,
 }: {
   /** The day's rows, My plans' hidden ones already gone (`dayRows`). */
   rows: readonly { entry: Entry<DayBookingEntry>; state: AgendaState }[];
@@ -39,12 +42,15 @@ export function routeOfDay({
   byId: ReadonlyMap<string, ItineraryActivity>;
   outIds: ReadonlySet<string>;
   getAround?: string;
-}): { route: DayRoute; out: number } | null {
+  /** The trip's, where typed locations are. */
+  destination: string;
+}): { route: DayRoute; out: string[] } | null {
   if (!day || isPast) return null;
   const stops: RoutePoint[] = [];
-  let out = 0;
-  for (const { entry: e, state } of rows) {
-    if (state === 'done') continue;
+  const out: string[] = [];
+  const toGo = stillToGo(rows.map((r) => r.state));
+  for (const [i, { entry: e }] of rows.entries()) {
+    if (!toGo[i]) continue;
     if (e.kind === 'booking') {
       // a car's return may be somewhere else than the desk the booking names
       if (e.entry.kind === 'DROP_OFF') continue;
@@ -56,15 +62,18 @@ export function routeOfDay({
     if (!a) continue;
     const stop = planStop(a);
     if (!stop) continue;
-    if (outIds.has(a.id)) out++;
+    if (outIds.has(a.id)) out.push(a.title);
     else stops.push(stop);
   }
   const { stay } = day;
+  // a day with nothing on it has no way back either
+  if (!rows.length) return null;
   const route = dayRoute({
     stops,
-    stay: stay && { ...stay, title: stay.booking.title, place: stay.booking.place },
+    stay: stay && { ...stay, ...bookedPoint(stay.booking) },
     fromHere: isToday,
     getAround,
+    destination,
     maxStops: maxStopsHere(),
   });
   return route && { route, out };

@@ -47,6 +47,7 @@ import {
   PART_OF_DAY,
   endsAt,
   asksWho,
+  bookedPoint,
   bookingStop,
   dayRoute,
   directions,
@@ -58,6 +59,8 @@ import {
   firstFreeSlot,
   nextFreeTime,
   planStop,
+  routeAfter,
+  stillToGo,
   type Fitting,
   type PlanTime,
   type RoutePoint,
@@ -87,6 +90,8 @@ export const ItineraryDaysDocument = graphql(`
           booking {
             id
             title
+            location
+            address
             place {
               ...MobilePlace
             }
@@ -573,15 +578,16 @@ export default function ItineraryScreen() {
       />
     </Pressable>
   );
-  // The way through the day for the viewer: without what's over and what they're out of.
+  // The way through the day for the viewer: without what's over or on, and what they're out of.
   const routeStops: RoutePoint[] = [];
-  let routeOut = 0;
+  const routeOut: string[] = [];
+  const toGo = stillToGo(states);
   agenda.forEach((a, i) => {
-    if (states[i] === 'done') return;
+    if (!toGo[i]) return;
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
     if (plan) {
       const stop = planStop(plan);
-      if (stop && outIds.has(plan.id)) routeOut++;
+      if (stop && outIds.has(plan.id)) routeOut.push(plan.title);
       else if (stop) routeStops.push(stop);
       return;
     }
@@ -591,16 +597,16 @@ export default function ItineraryScreen() {
     if (stop) routeStops.push(stop);
   });
   const route =
-    dayDate && dayDate >= today
+    dayDate && dayDate >= today && agenda.length > 0
       ? dayRoute({
           stops: routeStops,
           stay: day?.stay && {
             ...day.stay,
-            title: day.stay.booking.title,
-            place: day.stay.booking.place,
+            ...bookedPoint(day.stay.booking),
           },
           fromHere: isToday,
           getAround: data?.trip?.getAround,
+          destination: trip.destination,
           maxStops: MAX_STOPS,
         })
       : null;
@@ -674,6 +680,7 @@ export default function ItineraryScreen() {
   const rows = agenda.map((a, i) => ({ a, i }));
   const over = isToday ? rows.filter(({ i }) => states[i] === 'done') : [];
   const ahead = isToday ? rows.filter(({ i }) => states[i] !== 'done') : rows;
+  const lead = isToday ? routeAfter(ahead.map(({ i }) => states[i]!)) + 1 : ahead.length;
 
   const opened = open && open.kind !== 'add' ? plansById.get(open.id) : undefined;
   const openedDay = opened && dayOf(opened.id);
@@ -795,7 +802,9 @@ export default function ItineraryScreen() {
                     </View>
                   ) : (
                     <>
-                      {ahead.map(({ a, i }, n) => agendaRow(a, i, n === 0))}
+                      {ahead.slice(0, lead).map(({ a, i }, n) => agendaRow(a, i, n === 0))}
+                      {isToday && wayThrough}
+                      {ahead.slice(lead).map(({ a, i }, n) => agendaRow(a, i, lead + n === 0))}
                       {isToday && hidden.size > 0 && ahead.length === 0 && (
                         <Text variant="ui" color={colors.inkSecondary} style={styles.nothingElse}>
                           {it.joining.nothingElse}
@@ -831,7 +840,6 @@ export default function ItineraryScreen() {
                   {isToday && (
                     <View style={styles.stripsBelow}>
                       {dayCheck}
-                      {wayThrough}
                       <DayStrips tripId={trip.id} day={day} />
                     </View>
                   )}

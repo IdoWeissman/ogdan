@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Directions for the day: today's row starts from the phone, Day 4's goes from the stay and back,
-// each travel row of its day plan opens its own leg, and a long day splits into parts on a phone.
+// each travel row of its day plan opens its own leg (not across the car's pick-up), and a long day splits into parts on a phone.
 // Reads the links' addresses; Google's own page isn't opened. Leaves the demo trip as it was.
 // Both sizes add stops to Day 4, so run one at a time.
 // Usage: node .claude/skills/verify-ogdan/journeys/day-directions.mjs [mobile|desktop]
@@ -39,20 +39,23 @@ try {
   await page.goto(`${s.base}/trips/${trip}/itinerary`);
   await page.getByText('Petiscos before the show').filter({ visible: true }).first().waitFor();
   const rest = page.getByRole('link', { name: /^Directions for the rest of today/ }).first();
-  // late in the evening fewer than two stops are left, and today has no row
+  // with nothing left to go to, it's the way back to the stay
   if (await rest.count()) {
     const q = await query(rest);
     expect(!q.origin && q.destination === '38.7118,-9.1278', 'today, from here to the stay', q);
     await rest.scrollIntoViewIfNeeded();
     await s.shot('01-today');
-  } else s.note('today', `nothing left to walk (${day3.date})`);
+  } else s.note('today', `nothing left but the way back (${day3.date})`);
 
   // the plan itself, opened from the day check
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
-  if (viewport === 'mobile') {
-    await page.getByRole('link', { name: /^Directions for the day/ }).first().waitFor();
-    await s.shot('02-day-4');
-  }
+  // on the board every coming day has it, on a phone the day shown
+  await page
+    .getByRole('link', { name: /^Directions for the day.*From .* and back.* 3 stops/ })
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+  await s.shot('02-day-4');
   await page.getByRole('button', { name: /^Day plan for Day 4/ }).filter({ visible: true }).click();
   const whole = await query(dialog.getByRole('link', { name: /^Directions for the day/ }).first());
   expect(
@@ -61,8 +64,8 @@ try {
     whole,
   );
   const legs = dialog.getByRole('listitem').getByRole('link', { name: /Directions/ });
-  expect((await legs.count()) === 3, 'travel rows with their own directions', await legs.count());
-  const middle = await query(legs.nth(1));
+  expect((await legs.count()) === 2, 'travel rows with their own directions', await legs.count());
+  const middle = await query(legs.nth(0));
   expect(
     middle.origin_place_id === 'demo_jeronimos' &&
       middle.destination_place_id === 'demo_torre_de_belem' &&
@@ -80,14 +83,14 @@ try {
   await page.reload();
   await page.getByText(`${PREFIX} 3`).filter({ visible: true }).first().waitFor();
   await page.getByRole('button', { name: /^Day plan for Day 4/ }).filter({ visible: true }).click();
-  await dialog.getByRole('link', { name: /^Directions for the day/ }).first().waitFor();
-  const parts = await dialog.getByRole('link', { name: /^Directions for the day/ }).count();
-  expect(viewport === 'mobile' ? parts > 1 : parts === 1, 'parts of a long day', parts);
+  await dialog.getByRole('link', { name: /^(Directions for the day|Part 1)/ }).first().waitFor();
+  const parts = await dialog.getByRole('link', { name: /^Part \d/ }).count();
+  expect(viewport === 'mobile' ? parts > 1 : parts === 0, 'parts of a long day', parts);
   await s.shot('04-long-day');
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}&lang=he`);
   await page.getByRole('button', { name: /^תוכנית היום ל/ }).filter({ visible: true }).nth(viewport === 'mobile' ? 0 : 3).click();
-  await dialog.getByRole('link', { name: /^הוראות הגעה לכל היום/ }).first().waitFor();
+  await dialog.getByRole('link', { name: /^(הוראות הגעה לכל היום|חלק 1)/ }).first().waitFor();
   await s.shot('05-hebrew');
   verdict = 'pass';
 } catch (e) {

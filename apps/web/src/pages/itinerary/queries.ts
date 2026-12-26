@@ -68,6 +68,8 @@ export const ItineraryDocument = graphql(`
             title
             startLocal
             endLocal
+            location
+            address
             place {
               id
               googlePlaceId

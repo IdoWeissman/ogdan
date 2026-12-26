@@ -32,3 +32,9 @@ it('passes over a plan its part of the day has no room for', () => {
   });
   expect(legEnds([noRoom, stop({ activity: { place: b } })], stay).from).toEqual([stay, stay]);
 });
+
+it('knows no start after a booking the planner did not go through', () => {
+  const stops = [stop({ activity: { place: a } }), stop({ activity: { place: b } })];
+  expect(legEnds(stops, stay, [true, false, false])).toEqual({ from: [null, a], last: b });
+  expect(legEnds(stops, stay, [false, false, true])).toEqual({ from: [stay, a], last: null });
+});

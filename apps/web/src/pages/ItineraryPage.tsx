@@ -43,6 +43,7 @@ import {
   type ItineraryActivity,
   type PlanIssue,
 } from './itinerary/queries';
+import { routeAfter } from '../lib/dayRoute';
 import { routeOfDay } from './itinerary/routeOfDay';
 import {
   dayTimeline,
@@ -553,6 +554,7 @@ export function ItineraryPage() {
           plans={planByDay}
           plansLoading={plans.loading}
           getAround={planSettings?.getAround}
+          destination={trip.destination}
           issuesById={issuesById}
           onOpenPlan={setPlanFor}
           onOpen={(id) => show('activity', id)}
@@ -577,6 +579,7 @@ export function ItineraryPage() {
           plans={planByDay}
           plansLoading={plans.loading}
           getAround={planSettings?.getAround}
+          destination={trip.destination}
           issuesById={issuesById}
           onOpenPlan={setPlanFor}
           onOpen={(id) => show('activity', id)}
@@ -594,12 +597,14 @@ export function ItineraryPage() {
           plan={planByDay.get(planFor.id)!}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
           stayPlace={planFor.day?.stay?.booking.place ?? null}
+          stayName={planFor.day?.stay?.booking.title ?? ''}
           route={routeOfDay({
             ...planFor,
             rows: rowsOf(planFor),
             byId,
             outIds,
             getAround: planSettings.getAround,
+            destination: trip.destination,
           })}
           pace={planSettings.pace}
           getAround={planSettings.getAround}
@@ -706,6 +711,7 @@ interface MobileProps {
   plans: Map<string, DayPlan>;
   plansLoading: boolean;
   getAround?: string;
+  destination: string;
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
@@ -741,6 +747,7 @@ function MobileDayList({
   plans,
   plansLoading,
   getAround,
+  destination,
   issuesById,
   onOpenPlan,
   onOpen,
@@ -763,11 +770,12 @@ function MobileDayList({
     out,
     hidden,
   );
-  const way = routeOfDay({ ...column, rows, byId, outIds: out, getAround });
+  const way = routeOfDay({ ...column, rows, byId, outIds: out, getAround, destination });
   // Mid-trip the day leads with what's next: what's already over folds into one row.
   const folds = (r: (typeof rows)[number]) => !!column.isToday && r.state === 'done';
   const done = rows.filter(folds);
   const rest = rows.filter((r) => !folds(r));
+  const lead = routeAfter(rest.map((r) => r.state)) + 1;
 
   const card = ({ entry: e, state: st }: (typeof rows)[number]) => {
     const state = liveState(st);
@@ -793,6 +801,7 @@ function MobileDayList({
     );
   };
 
+  const wayThrough = way && <DayRouteLinks {...way} today={!!column.isToday} />;
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
@@ -804,7 +813,7 @@ function MobileDayList({
           onOpen={() => onOpenPlan(column)}
         />
       )}
-      {way && <DayRouteLinks {...way} today={!!column.isToday} />}
+      {!column.isToday && wayThrough}
       <StayStrip day={column.day} />
       <CarStrip day={column.day} />
     </>
@@ -815,8 +824,8 @@ function MobileDayList({
   );
   const fold = <DoneFold count={done.length}>{done.map(card)}</DoneFold>;
 
-  // Today leads with what's happening: now and next come right under the day, everything about
-  // the day after them. Any other day is read as a plan: how it holds together first.
+  // Today leads with what's happening: now and next come right under the day, then the way
+  // through the rest; what sums the day up goes after them. Any other day is read as a plan: how it holds together first.
   return (
     <div data-column={selected} className="flex flex-col gap-3">
       <TripRibbon
@@ -838,7 +847,9 @@ function MobileDayList({
       </div>
       {column.isToday ? (
         <>
-          {rest.map(card)}
+          {rest.slice(0, lead).map(card)}
+          {wayThrough}
+          {rest.slice(lead).map(card)}
           {hidden.size > 0 && rest.length === 0 && !empty && <NothingElse />}
           {fold}
           {left}

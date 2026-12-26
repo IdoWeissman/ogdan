@@ -1,13 +1,14 @@
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useMessages } from '../../lib/language';
-import type { dayRoute } from '../../lib/shared';
+import { dayRouteText, type dayRoute } from '../../lib/shared';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
-import { ExternalIcon, PinIcon } from '../Icons';
+import { ExternalIcon, MapIcon } from '../Icons';
 import { Text } from '../Text';
+import { useToast } from '../Toast';
 
 /**
- * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row, or one
- * per part on a day with more stops than Google Maps takes at once.
+ * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day
+ * with more stops than Google Maps takes at once has a heading, then a row per part.
  */
 export function DayRouteLinks({
   route,
@@ -15,50 +16,54 @@ export function DayRouteLinks({
   today,
 }: {
   route: NonNullable<ReturnType<typeof dayRoute>>;
-  /** Shown stops the viewer is out of: not on their route. */
-  out: number;
+  /** Titles of the shown stops the viewer is out of: not on their route. */
+  out: readonly string[];
   today: boolean;
 }) {
   const t = useMessages().itinerary.route;
-  const title = today ? t.rest : t.day;
-  const about = [
-    t.stops(route.stops),
-    route.withoutPlace > 0 && t.withoutPlace(route.withoutPlace),
-    out > 0 && t.out(out),
-  ];
-  const many = route.parts.length > 1;
+  const toast = useToast();
+  const { title, about, parts } = dayRouteText(route, out, today, t);
+  const many = parts.length > 1;
+  const words = (name: string, detail: string, color: string) => (
+    <View style={{ flex: 1 }}>
+      <Text variant="ui" color={color} style={{ fontFamily: font.bold }}>
+        {name}
+      </Text>
+      {!!detail && (
+        <Text variant="meta" color={colors.inkSecondary}>
+          {detail}
+        </Text>
+      )}
+    </View>
+  );
+  const link = (i: number, name: string, detail: string) => (
+    <Pressable
+      key={i}
+      accessibilityRole="link"
+      accessibilityLabel={[name, detail, t.opens].filter(Boolean).join(', ')}
+      onPress={() => {
+        Linking.openURL(route.parts[i]!.url).catch(() => toast(t.openFailed, 'error'));
+      }}
+      style={({ pressed }) => [styles.row, many && styles.divided, pressed && { opacity: 0.7 }]}
+    >
+      {!many && <MapIcon size={18} color={colors.accentStrong} />}
+      {words(name, detail, colors.accentStrong)}
+      <ExternalIcon size={16} color={colors.accentStrong} />
+    </Pressable>
+  );
   return (
     <View style={styles.box}>
-      {route.parts.map((part, i) => {
-        const name = many ? t.part(title, i + 1, route.parts.length) : title;
-        const detail = [many && t.to(`\u2068${part.to}\u2069`), ...(i === 0 ? about : [])]
-          .filter(Boolean)
-          .join(' · ');
-        return (
-          <Pressable
-            key={part.url}
-            accessibilityRole="link"
-            accessibilityLabel={`${name}, ${detail}`}
-            onPress={() => void Linking.openURL(part.url)}
-            style={({ pressed }) => [
-              styles.row,
-              i > 0 && styles.divided,
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <PinIcon size={18} color={colors.accentStrong} />
-            <View style={{ flex: 1 }}>
-              <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-                {name}
-              </Text>
-              <Text variant="meta" color={colors.inkSecondary}>
-                {detail}
-              </Text>
-            </View>
-            <ExternalIcon size={16} color={colors.accentStrong} />
-          </Pressable>
-        );
-      })}
+      {many ? (
+        <>
+          <View style={styles.row}>
+            <MapIcon size={18} color={colors.accentStrong} />
+            {words(title, about, colors.ink)}
+          </View>
+          {parts.map((p, i) => link(i, p.name, p.stops))}
+        </>
+      ) : (
+        link(0, title, about)
+      )}
     </View>
   );
 }

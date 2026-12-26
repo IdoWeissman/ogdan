@@ -71,6 +71,7 @@ interface BoardProps {
   plans: Map<string, DayPlan>;
   plansLoading: boolean;
   getAround?: string;
+  destination: string;
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   /** Opens an activity: details, Edit, Remove. */
@@ -124,6 +125,7 @@ export function Board({
   plans,
   plansLoading,
   getAround,
+  destination,
   issuesById,
   onOpenPlan,
   onOpen,
@@ -330,10 +332,7 @@ export function Board({
               out,
               hidden,
             );
-            // the other days' are in their day plan: a planned day is read here, not walked
-            const way = c.isToday
-              ? routeOfDay({ rows, day: c.day, isToday: true, byId, outIds: out, getAround })
-              : null;
+            const way = routeOfDay({ ...c, rows, byId, outIds: out, getAround, destination });
             const folds = (r: (typeof rows)[number]) => !!c.isToday && r.state === 'done';
             const over = rows.filter(folds);
             const rest = rows.filter((r) => !folds(r));
@@ -404,7 +403,7 @@ export function Board({
                         onOpen={() => onOpenPlan(c)}
                       />
                     )}
-                    {way && <DayRouteLinks {...way} today />}
+                    {way && <DayRouteLinks {...way} today={!!c.isToday} />}
                   </>
                 }
               >

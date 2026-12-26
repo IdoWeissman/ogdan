@@ -158,9 +158,13 @@ export { asksWho, nameList, notAnswered, withAnswer } from '../../../web/src/lib
 
 /** The day's stops as one route in Google Maps, the same as the web's. */
 export {
+  bookedPoint,
   bookingStop,
   dayRoute,
   MAX_STOPS,
   planStop,
+  routeAfter,
+  stillToGo,
   type RoutePoint,
 } from '../../../web/src/lib/dayRoute';
+export { dayRouteText } from '../../../web/src/lib/dayRouteText';

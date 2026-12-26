@@ -205,17 +205,35 @@ const en = {
     save: 'Save',
     readOnly: 'Only editors and owners can change these.',
   },
-  /** The day's stops as one route in Google Maps, on the web and in the phone app. */
+  /** The day's stops as one route in Google Maps, on the web and in the phone app (lib/dayRouteText.ts). */
   route: {
     day: 'Directions for the day',
     rest: 'Directions for the rest of today',
-    /** A day with more stops than Google Maps takes at once. */
-    part: (title: string, n: number, of: number) => `${title}, part ${n} of ${of}`,
-    stops: (n: number) => `${n} stops in Google Maps`,
-    /** Where one part ends. */
-    to: (title: string) => `To ${title}`,
-    withoutPlace: (n: number) => `without ${n} that ${n === 1 ? 'has' : 'have'} no place`,
-    out: (n: number) => `without ${n} you're not joining`,
+    /** Nothing is left today but the way back to the stay. */
+    back: (stay: string) => `Directions to ${stay}`,
+    whereYouStay: 'Where you stay',
+    /** Where the route starts and ends, when it's the stay. */
+    ends: (from: string | null, to: string | null): string =>
+      from ? `From ${from}${to ? ' and back' : ''}` : to ? `Ending at ${to}` : '',
+    fromHere: (to: string | null): string => (to ? `From here, ending at ${to}` : 'From here'),
+    stops: (n: number) => `${n}\u00a0${n === 1 ? 'stop' : 'stops'}`,
+    notByTransit: 'not by public transport',
+    /** The one stop's title, or how many. */
+    noPlace: (which: string | number): string =>
+      typeof which === 'string'
+        ? `leaves out ${which} (no place)`
+        : `leaves out ${which} with no place`,
+    notJoining: (which: string | number): string =>
+      typeof which === 'string'
+        ? `leaves out ${which} (you're not joining)`
+        : `leaves out ${which} you're not joining`,
+    /** One link of a day with more stops than Google Maps takes at once; no `from` is from here. */
+    part: (n: number, from: string | null, to: string): string =>
+      `Part ${n}: ${from ?? 'here'} to ${to}`,
+    opensNewTab: ' (opens Google Maps in a new tab)',
+    /** The phone app. */
+    opens: 'opens Google Maps',
+    openFailed: "Couldn't open Google Maps.",
     noTransit:
       "Google Maps can't plan public transport for several stops. For a bus or train, use Directions on that travel row. ",
   },
@@ -514,11 +532,22 @@ const he: Translation<typeof en> = {
   route: {
     day: 'הוראות הגעה לכל היום',
     rest: 'הוראות הגעה להמשך היום',
-    part: (title: string, n: number, of: number) => `${title}, חלק ${n} מתוך ${of}`,
-    stops: (n: number) => `${n} עצירות ב-Google Maps`,
-    to: (title: string) => `עד ${title}`,
-    withoutPlace: (n: number) => (n === 1 ? 'בלי אחת שאין לה מקום' : `בלי ${n} שאין להן מקום`),
-    out: (n: number) => (n === 1 ? 'בלי אחת שלא אצטרף אליה' : `בלי ${n} שלא אצטרף אליהן`),
+    back: (stay: string) => `הוראות הגעה אל ${stay}`,
+    whereYouStay: 'מקום הלינה',
+    ends: (from: string | null, to: string | null): string =>
+      from ? `מ-${from}${to ? ' ובחזרה' : ''}` : to ? `מסתיים ב-${to}` : '',
+    fromHere: (to: string | null): string => (to ? `מכאן, מסתיים ב-${to}` : 'מכאן'),
+    stops: (n: number) => (n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`),
+    notByTransit: 'לא בתחבורה ציבורית',
+    noPlace: (which: string | number): string =>
+      typeof which === 'string' ? `בלי ${which} (אין מקום)` : `בלי ${which} שאין להן מקום`,
+    notJoining: (which: string | number): string =>
+      typeof which === 'string' ? `בלי ${which} (לא אצטרף)` : `בלי ${which} שלא אצטרף אליהן`,
+    part: (n: number, from: string | null, to: string): string =>
+      `חלק ${n}: ${from ? `מ-${from}` : 'מכאן'} עד ${to}`,
+    opensNewTab: ' (פותח את Google Maps בכרטיסייה חדשה)',
+    opens: 'פותח את Google Maps',
+    openFailed: 'לא הצלחנו לפתוח את Google Maps.',
     noTransit:
       'ב-Google Maps אי אפשר לתכנן תחבורה ציבורית לכמה עצירות יחד. לאוטובוס או לרכבת, אפשר ללחוץ על הוראות הגעה בשורת הנסיעה עצמה. ',
   },

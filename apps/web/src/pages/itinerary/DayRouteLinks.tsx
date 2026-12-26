@@ -1,10 +1,14 @@
 import { ExternalIcon, MapIcon } from '../../components/Icons';
 import type { DayRoute } from '../../lib/dayRoute';
+import { dayRouteText } from '../../lib/dayRouteText';
 import { useMessages } from '../../lib/language';
 
+const LINK =
+  'flex min-h-11 items-center gap-2 px-3 py-1.5 text-meta text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink-secondary';
+
 /**
- * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one 44px row,
- * or one per part on a day with more stops than Google Maps takes at once.
+ * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one 44px row.
+ * A day with more stops than Google Maps takes at once has a heading, then a row per part.
  */
 export function DayRouteLinks({
   route,
@@ -12,46 +16,48 @@ export function DayRouteLinks({
   today,
 }: {
   route: DayRoute;
-  /** Shown stops the viewer is out of: not on their route. */
-  out: number;
+  /** Titles of the shown stops the viewer is out of: not on their route. */
+  out: readonly string[];
   today: boolean;
 }) {
-  const it = useMessages().itinerary;
-  const t = it.route;
-  const title = today ? t.rest : t.day;
-  const about = [
-    t.stops(route.stops),
-    route.withoutPlace > 0 && t.withoutPlace(route.withoutPlace),
-    out > 0 && t.out(out),
-  ].filter(Boolean);
-  const many = route.parts.length > 1;
+  const t = useMessages().itinerary.route;
+  const { title, about, parts } = dayRouteText(route, out, today, t);
+  const many = parts.length > 1;
+  const link = (i: number, name: string, detail: string) => (
+    <a
+      key={i}
+      href={route.parts[i]!.url}
+      target="_blank"
+      rel="noreferrer"
+      // on the board, a press here isn't the start of a drag
+      onPointerDown={(e) => e.stopPropagation()}
+      className={`${LINK} ${many ? 'last:rounded-b-control' : 'rounded-control'}`}
+    >
+      {!many && <MapIcon size={16} className="shrink-0 text-accent-strong" />}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-bold wrap-anywhere text-accent-strong">{name}</span>{' '}
+        {detail && <span className="wrap-anywhere">{detail}</span>}
+      </span>
+      <ExternalIcon size={14} className="shrink-0 text-accent-strong" />
+      <span className="sr-only">{t.opensNewTab}</span>
+    </a>
+  );
   return (
     <div className="flex flex-col divide-y divide-border rounded-control border border-border bg-surface">
-      {route.parts.map((part, i) => (
-        <a
-          key={part.url}
-          href={part.url}
-          target="_blank"
-          rel="noreferrer"
-          // on the board, a press here isn't the start of a drag
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex min-h-11 items-center gap-2 rounded-control px-3 py-1.5 text-meta text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink-secondary"
-        >
-          <MapIcon size={16} className="shrink-0 text-accent-strong" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-bold text-accent-strong">
-              {many ? t.part(title, i + 1, route.parts.length) : title}
+      {many ? (
+        <>
+          <p className="flex items-center gap-2 px-3 py-1.5 text-meta text-ink-secondary">
+            <MapIcon size={16} className="shrink-0 text-accent-strong" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-bold text-ink">{title}</span>
+              <span className="wrap-anywhere">{about}</span>
             </span>
-            <span className="wrap-anywhere">
-              {[many && t.to(`\u2068${part.to}\u2069`), ...(i === 0 ? about : [])]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </span>
-          <ExternalIcon size={14} className="shrink-0 text-accent-strong" />
-          <span className="sr-only">{it.sheet.opensNewTab}</span>
-        </a>
-      ))}
+          </p>
+          {parts.map((p, i) => link(i, p.name, p.stops))}
+        </>
+      ) : (
+        link(0, title, about)
+      )}
     </div>
   );
 }
