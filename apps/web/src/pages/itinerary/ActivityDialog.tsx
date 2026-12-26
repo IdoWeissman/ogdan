@@ -67,7 +67,7 @@ export function ActivityDialog({
   const t = m.sheet;
   const { trip } = useTrip();
   const [placeOpen, setPlaceOpen] = useState(false);
-  const directions = activityDirections(a);
+  const directions = activityDirections(a, trip.destination);
   const booked = a.booking ? BOOKING_TYPES[a.booking.type] : null;
   const group = asksWho(a, trip.members.length);
   const asks = group && !over;

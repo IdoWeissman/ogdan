@@ -115,11 +115,13 @@ it('keeps an unusual length in the list', () => {
 });
 
 it('points directions at the real place, else at the typed location', () => {
-  expect(activityDirections({ location: 'Sintra', place: { lat: 1.5, lng: -9 } })).toContain(
-    '1.5%2C-9',
+  expect(
+    activityDirections({ location: 'Sintra', place: { lat: 1.5, lng: -9 } }, 'Lisbon, Portugal'),
+  ).toContain('1.5%2C-9');
+  expect(activityDirections({ location: 'Sintra' }, 'Lisbon, Portugal')).toContain(
+    'destination=Sintra%2C%20Portugal',
   );
-  expect(activityDirections({ location: 'Sintra' })).toContain('destination=Sintra');
-  expect(activityDirections({ location: ' ' })).toBeNull();
+  expect(activityDirections({ location: ' ' }, 'Lisbon, Portugal')).toBeNull();
 });
 
 it('shows a link the way people read it', () => {

@@ -5,7 +5,7 @@
 - Activities: add, open, edit (day, time, length, cost, notes, link, place), move, remove. Adding, moving to another day and removing toast with **Undo**.
 - Morning, Afternoon or Evening in place of a time: in the Time list of the activity form, on the card, the sheet, the day plan and Overview. While its part is on it says "Until 18:00"; a plan added for a time that has passed says so in the toast, with Show.
 - Who's joining: I'm in / I'm out on an opened activity, faces on the cards, **My plans** (`?mine=1`) hides what you're out of.
-- Directions for the day: one row that opens the day's stops as a route in Google Maps (phone day, every coming day's board column, top of the day plan); each travel row of the day plan opens its own leg.
+- Directions for the day: one row that opens the day's stops as a route in Google Maps (phone day, one line in every coming day's board column, top of the day plan); each travel row of the day plan opens its own leg.
 - Map view (needs a Maps key, so it can't be proved in the cloud container).
 
 ## How to get to it (user POV)

@@ -47,6 +47,7 @@ import {
   PART_OF_DAY,
   endsAt,
   asksWho,
+  atTime,
   bookedPoint,
   bookingStop,
   dayRoute,
@@ -63,6 +64,8 @@ import {
   stillToGo,
   type Fitting,
   type PlanTime,
+  wayHome,
+  type Ride,
   type RoutePoint,
 } from '../../../../../src/lib/shared';
 import { useTrip } from '../../../../../src/lib/trip';
@@ -579,24 +582,29 @@ export default function ItineraryScreen() {
     </Pressable>
   );
   // The way through the day for the viewer: without what's over or on, and what they're out of.
-  const routeStops: (RoutePoint | null)[] = [];
+  const routeStops: (RoutePoint | Ride)[] = [];
   const routeOut: string[] = [];
   const toGo = stillToGo(
-    states,
-    agenda.map((a) => !!a.activity && outIds.has(a.activity.id)),
+    agenda.map((a, i) => ({
+      state: states[i]!,
+      out: !!a.activity && outIds.has(a.activity.id),
+      part: a.activity?.partOfDay,
+    })),
   );
   agenda.forEach((a, i) => {
     if (!toGo[i]) return;
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
     if (plan) {
       const stop = planStop(plan);
-      if (!outIds.has(plan.id)) routeStops.push(stop);
-      else if (stop) routeOut.push(plan.title);
+      if (!outIds.has(plan.id)) routeStops.push(atTime(stop, a.time));
+      else if (!('ride' in stop)) routeOut.push(plan.title);
       return;
     }
     // Where the group sleeps is the route's end; a car may go back somewhere else than its desk.
     if (!a.booking || (a.kind !== 'BOOKING' && a.kind !== 'PICK_UP')) return;
-    routeStops.push(bookingStop({ ...a.booking, title: a.title }, a.booking.segments.length > 0));
+    routeStops.push(
+      atTime(bookingStop({ ...a.booking, title: a.title }, a.booking.segments.length > 0), a.time),
+    );
   });
   const route =
     dayDate && dayDate >= today && agenda.length > 0
@@ -612,7 +620,17 @@ export default function ItineraryScreen() {
           maxStops: MAX_STOPS,
         })
       : null;
-  const wayThrough = route && <DayRouteLinks route={route} out={routeOut} today={isToday} />;
+  const lastNight = days[days.findIndex((d) => d.id === dayId) - 1]?.stay;
+  const home = isToday
+    ? wayHome(
+        lastNight && { ...lastNight, ...bookedPoint(lastNight.booking) },
+        nowHHMM(trip.timeZone, new Date(nowMs)),
+        states,
+      )
+    : null;
+  const wayThrough = route && !(home && route.stops === 0) && (
+    <DayRouteLinks route={route} out={routeOut} today={isToday} />
+  );
   const openBooking = (bookingId: string) =>
     router.push({
       pathname: '/trips/[id]/bookings/[bookingId]',
@@ -635,7 +653,7 @@ export default function ItineraryScreen() {
       !soon || (plan && outIds.has(plan.id))
         ? null
         : plan
-          ? activityDirections(plan)
+          ? activityDirections(plan, trip.destination)
           : a.booking && a.kind !== 'DROP_OFF'
             ? (directions(a.booking)?.url ?? null)
             : null;
@@ -804,8 +822,11 @@ export default function ItineraryScreen() {
                     </View>
                   ) : (
                     <>
+                      {home && <DayRouteLinks route={home} out={[]} today />}
                       {ahead.slice(0, lead).map(({ a, i }, n) => agendaRow(a, i, n === 0))}
-                      {isToday && wayThrough}
+                      {isToday && wayThrough && (
+                        <View style={lead > 0 && styles.afterRow}>{wayThrough}</View>
+                      )}
                       {ahead.slice(lead).map(({ a, i }, n) => agendaRow(a, i, lead + n === 0))}
                       {isToday && hidden.size > 0 && ahead.length === 0 && (
                         <Text variant="ui" color={colors.inkSecondary} style={styles.nothingElse}>
@@ -1062,5 +1083,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
     paddingVertical: space.s,
   },
+  afterRow: { marginTop: space.s },
   stripsBelow: { paddingTop: space.s },
 });

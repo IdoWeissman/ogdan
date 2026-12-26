@@ -1,4 +1,5 @@
 import {
+  atTime,
   bookedPoint,
   bookingStop,
   dayRoute,
@@ -6,7 +7,9 @@ import {
   MAX_STOPS_PHONE_BROWSER,
   planStop,
   stillToGo,
+  wayHome,
   type DayRoute,
+  type Ride,
   type RoutePoint,
 } from '../../lib/dayRoute';
 import type { AgendaState } from '../../lib/bookings';
@@ -19,6 +22,21 @@ const maxStopsHere = () =>
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
     ? MAX_STOPS_PHONE_BROWSER
     : MAX_STOPS;
+
+const stayOf = (day?: Pick<Day, 'stay'>) =>
+  day?.stay && { ...day.stay, ...bookedPoint(day.stay.booking) };
+
+/** In the small hours of today: the way to where the night before is slept. */
+export const homeOfNight = (
+  before: Pick<Day, 'stay'> | undefined,
+  now: string,
+  rows: readonly { state: AgendaState }[],
+) =>
+  wayHome(
+    stayOf(before),
+    now,
+    rows.map((r) => r.state),
+  );
 
 /**
  * The way through a day for the viewer: the rows it shows, minus what's over and what they're out
@@ -46,33 +64,38 @@ export function routeOfDay({
   destination: string;
 }): { route: DayRoute; out: string[] } | null {
   if (!day || isPast) return null;
-  const stops: (RoutePoint | null)[] = [];
+  const stops: (RoutePoint | Ride)[] = [];
   const out: string[] = [];
   const toGo = stillToGo(
-    rows.map((r) => r.state),
-    rows.map((r) => r.entry.kind === 'activity' && outIds.has(r.entry.id)),
+    rows.map(({ entry: e, state }) => ({
+      state,
+      out: e.kind === 'activity' && outIds.has(e.id),
+      part: e.part,
+    })),
   );
   for (const [i, { entry: e }] of rows.entries()) {
     if (!toGo[i]) continue;
     if (e.kind === 'booking') {
       // a car's return may be somewhere else than the desk the booking names
       if (e.entry.kind === 'DROP_OFF') continue;
-      stops.push(bookingStop(e.entry.booking, !!e.entry.segment));
+      const { booking, segment: leg } = e.entry;
+      const title = leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title;
+      stops.push(atTime(bookingStop({ ...booking, title }, !!leg), e.time));
       continue;
     }
     const a = byId.get(e.id);
     if (!a) continue;
     const stop = planStop(a);
     if (outIds.has(a.id)) {
-      if (stop) out.push(a.title);
-    } else stops.push(stop);
+      if (!('ride' in stop)) out.push(a.title);
+    } else stops.push(atTime(stop, e.time));
   }
   const { stay } = day;
   // a day with nothing on it has no way back either
   if (!rows.length && !stay?.isCheckIn) return null;
   const route = dayRoute({
     stops,
-    stay: stay && { ...stay, ...bookedPoint(stay.booking) },
+    stay: stayOf(day),
     fromHere: isToday,
     getAround,
     destination,

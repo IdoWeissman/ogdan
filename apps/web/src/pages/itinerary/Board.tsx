@@ -34,7 +34,7 @@ import { BookingCard, CarStrip, StayStrip } from './DayBookings';
 import { DayCheck } from './DayCheck';
 import { DayRouteLinks } from './DayRouteLinks';
 import type { Day, DayPlan, ItineraryActivity, PlanIssue } from './queries';
-import { routeOfDay } from './routeOfDay';
+import { homeOfNight, routeOfDay } from './routeOfDay';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './DayParts';
 import { dayRows, dayTimeline, entryKey, shownBookings, visibleItems, withEnds } from './timeline';
 import { TripRibbon } from './TripRibbon';
@@ -317,7 +317,7 @@ export function Board({
       <div ref={scroller} onScroll={measure} className="relative overflow-x-auto pb-2">
         {/* trailing padding so the last column never sits flush against the edge */}
         <div className="flex w-max items-start gap-4 pe-8">
-          {columns.map((c) => {
+          {columns.map((c, n) => {
             const bookings = c.day ? shownBookings(c.day) : [];
             const all = items[c.id] ?? [];
             const shown = all.filter((id) => !hidden.has(id));
@@ -333,6 +333,7 @@ export function Board({
               hidden,
             );
             const way = routeOfDay({ ...c, rows, byId, outIds: out, getAround, destination });
+            const home = c.isToday ? homeOfNight(columns[n - 1]?.day, nowTime, rows) : null;
             const folds = (r: (typeof rows)[number]) => !!c.isToday && r.state === 'done';
             const over = rows.filter(folds);
             const rest = rows.filter((r) => !folds(r));
@@ -403,7 +404,10 @@ export function Board({
                         onOpen={() => onOpenPlan(c)}
                       />
                     )}
-                    {way && <DayRouteLinks {...way} today={!!c.isToday} />}
+                    {home && <DayRouteLinks route={home} out={[]} today compact />}
+                    {way && !(home && way.route.stops === 0) && (
+                      <DayRouteLinks {...way} today={!!c.isToday} compact />
+                    )}
                   </>
                 }
               >

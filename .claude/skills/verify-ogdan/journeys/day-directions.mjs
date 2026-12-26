@@ -38,7 +38,7 @@ try {
 
   await page.goto(`${s.base}/trips/${trip}/itinerary`);
   await page.getByText('Petiscos before the show').filter({ visible: true }).first().waitFor();
-  const rest = page.getByRole('link', { name: /^Directions for the rest of today/ }).first();
+  const rest = page.getByRole('link', { name: /^Directions (for the rest of today|· ).*From here/ }).first();
   // with nothing left to go to, it's the way back to the stay
   if (await rest.count()) {
     const q = await query(rest);
@@ -51,7 +51,7 @@ try {
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
   // on the board every coming day has it, on a phone the day shown
   await page
-    .getByRole('link', { name: /^Directions for the day.*From .* and back.* 3 stops/ })
+    .getByRole('link', { name: /^Directions (for the day|· ).*From .* and back.* 3\sstops/ })
     .filter({ visible: true })
     .first()
     .waitFor();

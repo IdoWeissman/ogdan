@@ -522,6 +522,8 @@ interface PlaceLike {
   type: BookingType;
   location?: string | null;
   address?: string | null;
+  /** Its real place, matched from the name and address. */
+  place?: { lat: number; lng: number } | null;
 }
 interface LegPlace {
   fromCode?: string | null;
@@ -530,7 +532,7 @@ interface LegPlace {
 
 /**
  * Google Maps directions to where you need to be: the departure airport/station for a leg,
- * otherwise the venue (name + address, so Maps finds the exact place). Null when unknown.
+ * otherwise the venue (its real place, else name + address). Null when unknown.
  */
 export function directions(
   b: PlaceLike,
@@ -548,7 +550,9 @@ export function directions(
         : place;
     label = bt().directionsTo(leg.fromCode ?? leg.fromName!);
   } else {
-    destination = [b.location, b.address].filter(Boolean).join(', ') || null;
+    destination = b.place
+      ? `${b.place.lat},${b.place.lng}`
+      : [b.location, b.address].filter(Boolean).join(', ') || null;
   }
   if (!destination) return null;
   return {

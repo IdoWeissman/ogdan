@@ -125,14 +125,15 @@ export function DayPlanDialog({
   const bookingRows = (list: typeof fixed) =>
     list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
   const hasTravel = plan.stops.some((s) => s.travel) || Boolean(plan.backToStay);
-  const byTransit = [...plan.stops.map((s) => s.travel), plan.backToStay].some(
-    (leg) => leg?.mode === 'TRANSIT',
-  );
   const ends = legEnds(
     plan.stops,
     stayPlace,
     [...before, after].map((list) => list.length > 0),
   );
+  // a travel row below that opens by bus or train
+  const byTransit =
+    plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
+    (plan.backToStay?.mode === 'TRANSIT' && ends.last && stayPlace);
   const hasTypical = plan.stops.some((s) => s.durationEstimated && s.activity.place);
 
   const apply = async () => {
@@ -158,7 +159,14 @@ export function DayPlanDialog({
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
 
         {/* a suggested order isn't the day yet, so it has no way through it */}
-        {route && !preview?.better && <DayRouteLinks {...route} today={now !== null} />}
+        {route && !preview?.better && (
+          <div className="flex flex-col gap-1.5">
+            <DayRouteLinks {...route} today={now !== null} />
+            {route.route.byCar && byTransit && (
+              <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
+            )}
+          </div>
+        )}
 
         {preview && (
           <ArrangementPreview
@@ -230,7 +238,6 @@ export function DayPlanDialog({
 
         {(hasTravel || hasTypical) && (
           <p className="text-xs text-ink-muted">
-            {route?.route.noTransit && byTransit && msgs.itinerary.route.noTransit}
             {hasTravel && (plan.travelEstimated ? t.travelEstimated : t.travelGoogle)}
             {hasTypical && t.typicalNote}
           </p>
@@ -277,7 +284,7 @@ function TravelRow({
         href={legRoute(from, to, leg.mode)}
         target="_blank"
         rel="noreferrer"
-        className="flex min-h-11 items-center justify-between gap-3 rounded-control text-inherit no-underline hover:text-ink"
+        className="flex min-h-11 items-center justify-between gap-3 rounded-control pe-7 text-inherit no-underline hover:text-ink"
       >
         <span className="min-w-0">{text}</span>
         <span className="flex shrink-0 items-center gap-1.5 text-sm font-bold text-accent-strong">

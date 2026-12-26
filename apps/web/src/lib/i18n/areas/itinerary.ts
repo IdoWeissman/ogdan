@@ -217,7 +217,14 @@ const en = {
       from ? `From ${from}${to ? ' and back' : ''}` : to ? `Ending at ${to}` : '',
     fromHere: (to: string | null): string => (to ? `From here, ending at ${to}` : 'From here'),
     stops: (n: number) => `${n}\u00a0${n === 1 ? 'stop' : 'stops'}`,
-    notByTransit: 'not by public transport',
+    /** The board's narrow column: one line. */
+    short: (n: number) => `Directions · ${n}\u00a0${n === 1 ? 'stop' : 'stops'}`,
+    shortPart: (n: number, of: number) => `Directions · part ${n} of ${of}`,
+    byCar: 'by car or taxi',
+    /** A flight or a train the route starts after, stops before, or leaves out between its parts. */
+    after: (ride: string) => `after ${ride}`,
+    until: (ride: string) => `until ${ride}`,
+    between: (rides: string) => `without the ride itself: ${rides}`,
     /** The one stop's title, or how many. */
     noPlace: (which: string | number): string =>
       typeof which === 'string'
@@ -227,15 +234,18 @@ const en = {
       typeof which === 'string'
         ? `leaves out ${which} (you're not joining)`
         : `leaves out ${which} you're not joining`,
-    /** One link of a day with more stops than Google Maps takes at once; no `from` is from here. */
-    part: (n: number, from: string | null, to: string): string =>
-      `Part ${n}: ${from ?? 'here'} to ${to}`,
+    /** One link of a day that needs several; `from` when it isn't where the one before ended. */
+    part: (n: number) => `Part ${n}`,
+    partEnds: (from: string | null, to: string): string =>
+      from ? `From ${from}, ending at ${to}` : `Ends at ${to}`,
+    partBack: (stay: string) => `back to ${stay}`,
     opensNewTab: ' (opens Google Maps in a new tab)',
     /** The phone app. */
     opens: 'opens Google Maps',
     openFailed: "Couldn't open Google Maps.",
-    noTransit:
-      "Google Maps can't plan public transport for several stops. For a bus or train, use Directions on that travel row. ",
+    /** Under the row in the day plan, when a travel row below goes by public transport. */
+    byTransit:
+      "For a bus or train, use Directions on a travel row below: Google Maps can't plan public transport for several stops.",
   },
   dayPlan: {
     arranged: (day: string) => `${day} arranged.`,
@@ -538,18 +548,25 @@ const he: Translation<typeof en> = {
       from ? `מ-${from}${to ? ' ובחזרה' : ''}` : to ? `מסתיים ב-${to}` : '',
     fromHere: (to: string | null): string => (to ? `מכאן, מסתיים ב-${to}` : 'מכאן'),
     stops: (n: number) => (n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`),
-    notByTransit: 'לא בתחבורה ציבורית',
+    short: (n: number) => `הוראות הגעה · ${n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`}`,
+    shortPart: (n: number, of: number) => `הוראות הגעה · חלק ${n} מתוך ${of}`,
+    byCar: 'ברכב או במונית',
+    after: (ride: string) => `אחרי ${ride}`,
+    until: (ride: string) => `עד ${ride}`,
+    between: (rides: string) => `בלי הנסיעה עצמה: ${rides}`,
     noPlace: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (אין מקום)` : `בלי ${which} שאין להן מקום`,
     notJoining: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (לא אצטרף)` : `בלי ${which} שלא אצטרף אליהן`,
-    part: (n: number, from: string | null, to: string): string =>
-      `חלק ${n}: ${from ? `מ-${from}` : 'מכאן'} עד ${to}`,
+    part: (n: number) => `חלק ${n}`,
+    partEnds: (from: string | null, to: string): string =>
+      from ? `מ-${from}, מסתיים ב-${to}` : `מסתיים ב-${to}`,
+    partBack: (stay: string) => `חזרה אל ${stay}`,
     opensNewTab: ' (פותח את Google Maps בכרטיסייה חדשה)',
     opens: 'פותח את Google Maps',
     openFailed: 'לא הצלחנו לפתוח את Google Maps.',
-    noTransit:
-      'ב-Google Maps אי אפשר לתכנן תחבורה ציבורית לכמה עצירות יחד. לאוטובוס או לרכבת, אפשר ללחוץ על הוראות הגעה בשורת הנסיעה עצמה. ',
+    byTransit:
+      'לאוטובוס או לרכבת, אפשר ללחוץ על הוראות הגעה בשורת נסיעה למטה: ב-Google Maps אי אפשר לתכנן תחבורה ציבורית לכמה עצירות.',
   },
   dayPlan: {
     arranged: (day: string) => `${day} סודר.`,

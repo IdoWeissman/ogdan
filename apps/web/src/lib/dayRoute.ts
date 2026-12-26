@@ -4,6 +4,7 @@
  */
 
 import type { AgendaState } from './bookings';
+import type { PartOfDay } from './partOfDay';
 
 export interface RoutePlace {
   lat: number;
@@ -86,24 +87,32 @@ const allWalkable = (points: readonly RoutePoint[]) =>
   });
 
 /**
- * "Bairro Alto" means the one in the trip's city, and Google may know others. A whole address
- * ("Rua 1, Sintra") and one that names the city already stay as typed.
+ * A typed place, looked for in the trip's country ("Bairro Alto, Portugal"): a day trip's town is
+ * often not in the trip's city. A whole address and one that names the country stay as typed.
  */
-function inDestination<P extends RoutePoint>(p: P, destination?: string | null): P {
-  const text = p.text?.trim();
-  const city = destination?.split(',')[0]?.trim();
-  if (p.place || !text || !city || text.includes(',')) return p;
-  if (text.toLowerCase().includes(city.toLowerCase())) return p;
-  return { ...p, text: `${text}, ${destination}` };
+export function typedPlace(typed: string, destination?: string | null): string {
+  const text = typed.trim();
+  // "Lisbon, Portugal": what comes after the city. One word may be either, so it adds nothing.
+  const region = destination?.split(',').slice(1).join(',').trim();
+  if (!text || !region || text.includes(',')) return text;
+  return text.toLowerCase().includes(region.toLowerCase()) ? text : `${text}, ${region}`;
 }
 
 /**
  * Which of today's rows are still to go to. Not one that's on now: the viewer is there, or its
- * card has the way (`out`: not when they said they aren't joining it). Nor one for a part of the day while a later one is on, which leads back.
+ * card has the way (`out`: not when they said they aren't joining it). Nor a plan for a part of
+ * the day while a later one is on, or an evening one after a later one is over: both lead back.
  */
-export function stillToGo(states: readonly AgendaState[], out: readonly boolean[] = []): boolean[] {
-  const now = states.findLastIndex((s, i) => s === 'now' && !out[i]);
-  return states.map((s, i) => s !== 'done' && s !== 'now' && !(s === 'during' && i < now));
+export function stillToGo(
+  rows: readonly { state: AgendaState; out?: boolean; part?: PartOfDay | null }[],
+): boolean[] {
+  const last = (state: AgendaState) => rows.findLastIndex((r) => r.state === state && !r.out);
+  const now = last('now');
+  const done = last('done');
+  return rows.map(({ state, part }, i) => {
+    if (state === 'done' || state === 'now') return false;
+    return state !== 'during' || (i > now && (part !== 'EVENING' || i > done));
+  });
 }
 
 /** After which of today's rows its route goes: the next one, else the last that is on. -1: before them all. */
@@ -112,11 +121,24 @@ export function routeAfter(states: readonly AgendaState[]): number {
   return next >= 0 ? next : Math.max(states.lastIndexOf('now'), states.lastIndexOf('during'));
 }
 
+/** A flight or a train, by what it's called. No route goes through one. */
+export interface Ride {
+  ride: string;
+}
+const isRide = (s: RoutePoint | Ride): s is Ride => 'ride' in s;
+
+/** A row as a stop, its ride with the time it leaves ("17:40 LIS → TLV"). */
+export const atTime = (stop: RoutePoint | Ride, time?: string | null): RoutePoint | Ride =>
+  isRide(stop) && time ? { ride: `${time} ${stop.ride}` } : stop;
+
+/** Where the group sleeps that night; on a check-in day only the end, on a check-out day only the start. */
+export type RouteStay = RoutePoint & { isCheckIn: boolean; isCheckOut: boolean };
+
 export interface DayRoute {
-  /** One link, or several when the day has more stops than Google Maps takes at once. */
+  /** One link, or several: more stops than Google Maps takes at once, or a ride in between. */
   parts: {
     url: string;
-    /** Null: from where the phone is. */
+    /** Where it starts, when that isn't where the part before ended. */
     from: string | null;
     to: string;
     /** Without where the group sleeps. */
@@ -128,78 +150,124 @@ export interface DayRoute {
   toStay: string | null;
   /** The titles of stops with neither a place nor a typed location. */
   withoutPlace: string[];
-  /** Several stops too far apart to walk, and no car: Google has no public transport for that. */
-  noTransit: boolean;
+  /** The rides it starts after, stops before, and leaves out between its parts. */
+  rides: { after: string | null; until: string | null; between: string[] };
+  /** Too far to walk in a group without a car: Google has no public transport for several stops. */
+  byCar: boolean;
 }
 
 /**
  * The day's stops, in the order given, as Google Maps links. Null when there are fewer than two:
- * one stop has its own Directions. Today one is enough, and none leaves the way back to the stay;
- * a flight or a train still ahead ends the route before it.
+ * one stop has its own Directions. Today it goes as far as the first ride, one stop is enough when
+ * something comes after it, and none leaves the way back to the stay.
  */
 export function dayRoute({
-  stops: all,
+  stops,
   stay,
   fromHere,
   getAround,
   destination,
   maxStops,
 }: {
-  /** Null for a ride (`planStop`, `bookingStop`). */
-  stops: readonly (RoutePoint | null)[];
-  /** Where the group sleeps that night; on a check-in day only the end, on a check-out day only the start. */
-  stay?: (RoutePoint & { isCheckIn: boolean; isCheckOut: boolean }) | null;
+  stops: readonly (RoutePoint | Ride)[];
+  stay?: RouteStay | null;
   /** Today: from where the phone is, not from the stay. */
   fromHere: boolean;
   getAround?: string | null;
-  /** The trip's ("Lisbon, Portugal"), where typed locations are looked for. */
+  /** The trip's ("Lisbon, Portugal"), for typed locations. */
   destination?: string | null;
   maxStops: number;
 }): DayRoute | null {
-  const ride = fromHere ? all.indexOf(null) : -1;
-  const stops = (ride < 0 ? all : all.slice(0, ride)).filter((s) => s !== null);
-  const known = stops.filter((s) => queryOf(s)).map((s) => inDestination(s, destination));
+  const located = <P extends RoutePoint>(p: P): P =>
+    p.place || !p.text ? p : { ...p, text: typedPlace(p.text, destination) };
   const different = (list: readonly RoutePoint[]) =>
     list.filter((p, i) => i === 0 || queryOf(p) !== queryOf(list[i - 1]!));
-  const visited = different(known);
-  const home = stay && queryOf(stay) ? inDestination(stay, destination) : null;
-  const start = home && !fromHere && !stay!.isCheckIn ? home : null;
-  const end = home && !stay!.isCheckOut && ride < 0 ? home : null;
-  // today, the way to a last stop is only worth a row with the way back after it
-  const enough = visited.length >= 2 || (fromHere && end && (visited.length || !stops.length));
-  if (!enough) return null;
 
-  const points = different([...(start ? [start] : []), ...visited, ...(end ? [end] : [])]);
-  const drives = getAround === 'DRIVE';
-  const walkable = allWalkable(points);
-  // how far the first stop is from here, nobody knows
-  const mode = drives ? 'driving' : walkable && !fromHere ? 'walking' : undefined;
-
-  let from = fromHere ? null : points[0]!;
-  let rest = fromHere ? points : points.slice(1);
-  const parts: DayRoute['parts'] = [];
-  while (rest.length) {
-    let n = Math.min(maxStops, rest.length);
-    while (n > 1 && mapsRoute(from, rest.slice(0, n), mode).length > MAX_URL) n--;
-    const to = rest[n - 1]!;
-    const first = parts.length === 0 && from && from !== start ? [from] : [];
-    parts.push({
-      url: mapsRoute(from, rest.slice(0, n), mode),
-      from: from?.title ?? null,
-      to: to.title,
-      stops: [...first, ...rest.slice(0, n)].filter((p) => p !== end).length,
-    });
-    from = to;
-    rest = rest.slice(n);
+  // the day between its rides; today, only what comes before the first
+  const rides: string[] = [];
+  const stretches: RoutePoint[][] = [[]];
+  for (const s of stops) {
+    if (!isRide(s)) stretches.at(-1)!.push(s);
+    else {
+      rides.push(s.ride);
+      if (fromHere) break;
+      stretches.push([]);
+    }
   }
+  const cut = fromHere && rides.length > 0;
+
+  const home = stay && queryOf(stay) ? located(stay) : null;
+  const start = home && !fromHere && !stay!.isCheckIn ? home : null;
+  const end = home && !stay!.isCheckOut && !cut ? home : null;
+  const drives = getAround === 'DRIVE';
+  const kept = stretches.flatMap((stretch, at) => {
+    const visited = different(stretch.filter((s) => queryOf(s)).map(located));
+    const points = different([
+      ...(start && at === 0 ? [start] : []),
+      ...visited,
+      ...(end && at === stretches.length - 1 ? [end] : []),
+    ]);
+    const legs = points.length - (fromHere ? 0 : 1);
+    if (legs < 1 || (!fromHere && !visited.length)) return [];
+    const walkable = allWalkable(points);
+    const byCar = !drives && !walkable && legs > 1;
+    // how far the first stop is from here, nobody knows
+    const walks = walkable && !fromHere;
+    const mode: MapsMode | undefined = drives || byCar ? 'driving' : walks ? 'walking' : undefined;
+    return [{ at, points, visited: visited.length, mode, byCar }];
+  });
+  const visited = kept.reduce((n, k) => n + k.visited, 0);
+  if (!kept.length || (visited < 2 && !(fromHere && (end || cut)))) return null;
+
+  const parts: DayRoute['parts'] = [];
+  for (const { points, mode } of kept) {
+    let from = fromHere ? null : points[0]!;
+    let rest = fromHere ? points : points.slice(1);
+    let first = true;
+    while (rest.length) {
+      let n = Math.min(maxStops, rest.length);
+      while (n > 1 && mapsRoute(from, rest.slice(0, n), mode).length > MAX_URL) n--;
+      const to = rest[n - 1]!;
+      const covers = [...(first && from ? [from] : []), ...rest.slice(0, n)];
+      parts.push({
+        url: mapsRoute(from, rest.slice(0, n), mode),
+        from: first && parts.length ? from!.title : null,
+        to: to.title,
+        stops: covers.filter((p) => p !== end && p !== start).length,
+      });
+      from = to;
+      rest = rest.slice(n);
+      first = false;
+    }
+  }
+  const [firstAt, lastAt] = [kept[0]!.at, kept.at(-1)!.at];
   return {
     parts,
-    stops: visited.length,
-    fromStay: start?.title ?? null,
-    toStay: end?.title ?? null,
-    withoutPlace: stops.filter((s) => !queryOf(s)).map((s) => s.title),
-    noTransit: !drives && !walkable && points.length > (fromHere ? 1 : 2),
+    stops: visited,
+    fromStay: firstAt === 0 ? (start?.title ?? null) : null,
+    toStay: lastAt === stretches.length - 1 ? (end?.title ?? null) : null,
+    withoutPlace: stretches.flat().flatMap((s) => (queryOf(s) ? [] : [s.title])),
+    rides: {
+      after: rides[firstAt - 1] ?? null,
+      until: rides[lastAt] ?? null,
+      between: rides.slice(firstAt, lastAt),
+    },
+    byCar: kept.some((k) => k.byCar),
   };
+}
+
+/** People still out after midnight are on their way to last night's stay, not to today's plans. */
+const NIGHT_ENDS = '05:00';
+
+/** The way to last night's stay, in the small hours of today, until something today has started. */
+export function wayHome(
+  lastNight: RouteStay | null | undefined,
+  now: string,
+  states: readonly AgendaState[],
+): DayRoute | null {
+  if (!lastNight || lastNight.isCheckOut || !now || now >= NIGHT_ENDS) return null;
+  if (states.some((s) => s === 'done' || s === 'now')) return null;
+  return dayRoute({ stops: [], stay: lastNight, fromHere: true, maxStops: 1 });
 }
 
 interface RouteBooking {
@@ -209,16 +277,16 @@ interface RouteBooking {
   place?: RoutePlace | null;
 }
 
-/** A plan as a stop, at its booking's place when it has none; null when it stands for a ride. */
+/** A plan as a stop, at its booking's place when it has none; the ride it stands for, when it does. */
 export function planStop(plan: {
   title: string;
   location?: string | null;
   place?: RoutePlace | null;
   booking?: (RouteBooking & { segments: readonly unknown[] }) | null;
-}): RoutePoint | null {
+}): RoutePoint | Ride {
   const { title, location, place, booking } = plan;
   const booked = booking && bookingStop({ ...booking, title }, booking.segments.length > 0);
-  if (booking && !booked) return null;
+  if (booked && isRide(booked)) return booked;
   return {
     title,
     place: place ?? booked?.place,
@@ -233,11 +301,11 @@ export const bookedPoint = (b: Omit<RouteBooking, 'type'> & { title: string }): 
   text: [b.location, b.address].filter(Boolean).join(', '),
 });
 
-/** A booking as a stop; null for a flight or a train ride, which goes from one place to another. */
+/** A booking as a stop; a flight or a train goes from one place to another, so it's a ride. */
 export function bookingStop(
   b: RouteBooking & { title: string },
   hasLeg: boolean,
-): RoutePoint | null {
-  if (hasLeg || b.type === 'FLIGHT') return null;
+): RoutePoint | Ride {
+  if (hasLeg || b.type === 'FLIGHT') return { ride: b.title };
   return bookedPoint(b);
 }

@@ -370,11 +370,11 @@ describe('Itinerary', () => {
     await renderScreen(<ItineraryScreen />, { inTrip: true, context, mocks });
     await fireEvent.press(
       await screen.findByLabelText(
-        "Directions for the day, 2\u00a0stops · leaves out \u2068Plan c\u2069 (no place) · leaves out \u2068Plan d\u2069 (you're not joining), opens Google Maps",
+        "Directions for the day, 2\u00a0stops\u00a0· leaves out \u2068Plan c\u2069 (no place)\u00a0· leaves out \u2068Plan d\u2069 (you're not joining), opens Google Maps",
       ),
     );
     expect(openURL).toHaveBeenLastCalledWith(
-      'https://www.google.com/maps/dir/?api=1&origin=Alfama%2C%20Lisbon%2C%20Portugal&destination=Bel%C3%A9m%2C%20Lisbon%2C%20Portugal',
+      'https://www.google.com/maps/dir/?api=1&origin=Alfama%2C%20Portugal&destination=Bel%C3%A9m%2C%20Portugal',
     );
     openURL.mockRestore();
   });

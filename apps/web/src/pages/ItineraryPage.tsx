@@ -44,7 +44,7 @@ import {
   type PlanIssue,
 } from './itinerary/queries';
 import { routeAfter } from '../lib/dayRoute';
-import { routeOfDay } from './itinerary/routeOfDay';
+import { homeOfNight, routeOfDay } from './itinerary/routeOfDay';
 import {
   dayTimeline,
   doneActivityIds,
@@ -801,7 +801,11 @@ function MobileDayList({
     );
   };
 
-  const wayThrough = way && <DayRouteLinks {...way} today={!!column.isToday} />;
+  const before = columns[columns.indexOf(column) - 1]?.day;
+  const home = column.isToday ? homeOfNight(before, nowTime, rows) : null;
+  const wayThrough = way && !(home && way.route.stops === 0) && (
+    <DayRouteLinks {...way} today={!!column.isToday} />
+  );
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
@@ -847,6 +851,7 @@ function MobileDayList({
       </div>
       {column.isToday ? (
         <>
+          {home && <DayRouteLinks route={home} out={[]} today />}
           {rest.slice(0, lead).map(card)}
           {wayThrough}
           {rest.slice(lead).map(card)}

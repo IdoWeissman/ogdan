@@ -64,7 +64,7 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
   const asks = asksWho(a, trip.members.length);
   const out = asks && a.viewerJoining === false;
   const unanswered = asks && a.viewerJoining === null && !done;
-  const directions = state && !lifted && !out ? activityDirections(a) : null;
+  const directions = state && !lifted && !out ? activityDirections(a, trip.destination) : null;
   const cost = a.costPerPerson
     ? toNumber(a.costPerPerson) === 0
       ? t.free

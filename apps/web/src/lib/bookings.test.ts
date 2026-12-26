@@ -201,6 +201,9 @@ describe('directions', () => {
     ).toBe(
       'https://www.google.com/maps/dir/?api=1&destination=Caffe%20Example%2C%20Piazza%20Example%205%2C%20Roma',
     );
+    expect(
+      directions({ type: 'TOUR', location: 'Sintra', place: { lat: 1.5, lng: -9 } })!.url,
+    ).toContain('destination=1.5%2C-9');
     expect(directions({ type: 'EVENT' })).toBeNull();
   });
 });

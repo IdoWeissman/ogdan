@@ -6,9 +6,11 @@ import { ExternalIcon, MapIcon } from '../Icons';
 import { Text } from '../Text';
 import { useToast } from '../Toast';
 
+const ICON = 18;
+
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day
- * with more stops than Google Maps takes at once has a heading, then a row per part.
+ * that needs several links has a heading, then a row per part.
  */
 export function DayRouteLinks({
   route,
@@ -44,9 +46,9 @@ export function DayRouteLinks({
       onPress={() => {
         Linking.openURL(route.parts[i]!.url).catch(() => toast(t.openFailed, 'error'));
       }}
-      style={({ pressed }) => [styles.row, many && styles.divided, pressed && { opacity: 0.7 }]}
+      style={({ pressed }) => [styles.row, many && styles.part, pressed && { opacity: 0.7 }]}
     >
-      {!many && <MapIcon size={18} color={colors.accentStrong} />}
+      {!many && <MapIcon size={ICON} color={colors.accentStrong} />}
       {words(name, detail, colors.accentStrong)}
       <ExternalIcon size={16} color={colors.accentStrong} />
     </Pressable>
@@ -56,10 +58,10 @@ export function DayRouteLinks({
       {many ? (
         <>
           <View style={styles.row}>
-            <MapIcon size={18} color={colors.accentStrong} />
+            <MapIcon size={ICON} color={colors.accentStrong} />
             {words(title, about, colors.ink)}
           </View>
-          {parts.map((p, i) => link(i, p.name, p.stops))}
+          {parts.map((p, i) => link(i, p.name, p.about))}
         </>
       ) : (
         link(0, title, about)
@@ -84,5 +86,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m - 4,
     paddingVertical: space.s,
   },
-  divided: { borderTopWidth: 1, borderTopColor: colors.border },
+  /** In line with the heading's words. */
+  part: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingStart: space.m - 4 + ICON + space.s,
+  },
 });
