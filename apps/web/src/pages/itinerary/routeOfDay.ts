@@ -46,28 +46,30 @@ export function routeOfDay({
   destination: string;
 }): { route: DayRoute; out: string[] } | null {
   if (!day || isPast) return null;
-  const stops: RoutePoint[] = [];
+  const stops: (RoutePoint | null)[] = [];
   const out: string[] = [];
-  const toGo = stillToGo(rows.map((r) => r.state));
+  const toGo = stillToGo(
+    rows.map((r) => r.state),
+    rows.map((r) => r.entry.kind === 'activity' && outIds.has(r.entry.id)),
+  );
   for (const [i, { entry: e }] of rows.entries()) {
     if (!toGo[i]) continue;
     if (e.kind === 'booking') {
       // a car's return may be somewhere else than the desk the booking names
       if (e.entry.kind === 'DROP_OFF') continue;
-      const stop = bookingStop(e.entry.booking, !!e.entry.segment);
-      if (stop) stops.push(stop);
+      stops.push(bookingStop(e.entry.booking, !!e.entry.segment));
       continue;
     }
     const a = byId.get(e.id);
     if (!a) continue;
     const stop = planStop(a);
-    if (!stop) continue;
-    if (outIds.has(a.id)) out.push(a.title);
-    else stops.push(stop);
+    if (outIds.has(a.id)) {
+      if (stop) out.push(a.title);
+    } else stops.push(stop);
   }
   const { stay } = day;
   // a day with nothing on it has no way back either
-  if (!rows.length) return null;
+  if (!rows.length && !stay?.isCheckIn) return null;
   const route = dayRoute({
     stops,
     stay: stay && { ...stay, ...bookedPoint(stay.booking) },

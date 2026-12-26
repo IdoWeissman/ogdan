@@ -99,10 +99,10 @@ function inDestination<P extends RoutePoint>(p: P, destination?: string | null):
 
 /**
  * Which of today's rows are still to go to. Not one that's on now: the viewer is there, or its
- * card has the way. Nor one for a part of the day while a later one is on, which leads back.
+ * card has the way (`out`: not when they said they aren't joining it). Nor one for a part of the day while a later one is on, which leads back.
  */
-export function stillToGo(states: readonly AgendaState[]): boolean[] {
-  const now = states.lastIndexOf('now');
+export function stillToGo(states: readonly AgendaState[], out: readonly boolean[] = []): boolean[] {
+  const now = states.findLastIndex((s, i) => s === 'now' && !out[i]);
   return states.map((s, i) => s !== 'done' && s !== 'now' && !(s === 'during' && i < now));
 }
 
@@ -134,17 +134,19 @@ export interface DayRoute {
 
 /**
  * The day's stops, in the order given, as Google Maps links. Null when there are fewer than two:
- * one stop has its own Directions. Today one is enough, and none leaves the way back to the stay.
+ * one stop has its own Directions. Today one is enough, and none leaves the way back to the stay;
+ * a flight or a train still ahead ends the route before it.
  */
 export function dayRoute({
-  stops,
+  stops: all,
   stay,
   fromHere,
   getAround,
   destination,
   maxStops,
 }: {
-  stops: readonly RoutePoint[];
+  /** Null for a ride (`planStop`, `bookingStop`). */
+  stops: readonly (RoutePoint | null)[];
   /** Where the group sleeps that night; on a check-in day only the end, on a check-out day only the start. */
   stay?: (RoutePoint & { isCheckIn: boolean; isCheckOut: boolean }) | null;
   /** Today: from where the phone is, not from the stay. */
@@ -154,13 +156,15 @@ export function dayRoute({
   destination?: string | null;
   maxStops: number;
 }): DayRoute | null {
+  const ride = fromHere ? all.indexOf(null) : -1;
+  const stops = (ride < 0 ? all : all.slice(0, ride)).filter((s) => s !== null);
   const known = stops.filter((s) => queryOf(s)).map((s) => inDestination(s, destination));
   const different = (list: readonly RoutePoint[]) =>
     list.filter((p, i) => i === 0 || queryOf(p) !== queryOf(list[i - 1]!));
   const visited = different(known);
   const home = stay && queryOf(stay) ? inDestination(stay, destination) : null;
   const start = home && !fromHere && !stay!.isCheckIn ? home : null;
-  const end = home && !stay!.isCheckOut ? home : null;
+  const end = home && !stay!.isCheckOut && ride < 0 ? home : null;
   // today, the way to a last stop is only worth a row with the way back after it
   const enough = visited.length >= 2 || (fromHere && end && (visited.length || !stops.length));
   if (!enough) return null;

@@ -579,22 +579,24 @@ export default function ItineraryScreen() {
     </Pressable>
   );
   // The way through the day for the viewer: without what's over or on, and what they're out of.
-  const routeStops: RoutePoint[] = [];
+  const routeStops: (RoutePoint | null)[] = [];
   const routeOut: string[] = [];
-  const toGo = stillToGo(states);
+  const toGo = stillToGo(
+    states,
+    agenda.map((a) => !!a.activity && outIds.has(a.activity.id)),
+  );
   agenda.forEach((a, i) => {
     if (!toGo[i]) return;
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
     if (plan) {
       const stop = planStop(plan);
-      if (stop && outIds.has(plan.id)) routeOut.push(plan.title);
-      else if (stop) routeStops.push(stop);
+      if (!outIds.has(plan.id)) routeStops.push(stop);
+      else if (stop) routeOut.push(plan.title);
       return;
     }
     // Where the group sleeps is the route's end; a car may go back somewhere else than its desk.
     if (!a.booking || (a.kind !== 'BOOKING' && a.kind !== 'PICK_UP')) return;
-    const stop = bookingStop({ ...a.booking, title: a.title }, a.booking.segments.length > 0);
-    if (stop) routeStops.push(stop);
+    routeStops.push(bookingStop({ ...a.booking, title: a.title }, a.booking.segments.length > 0));
   });
   const route =
     dayDate && dayDate >= today && agenda.length > 0

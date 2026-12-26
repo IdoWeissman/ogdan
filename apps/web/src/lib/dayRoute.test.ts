@@ -132,6 +132,18 @@ describe('dayRoute', () => {
     expect(dayRoute({ ...today, stay: { ...stay, isCheckOut: true }, stops: [] })).toBeNull();
   });
 
+  it('today, stops before a flight still ahead, and never goes on to the stay past it', () => {
+    const today = { ...base, fromHere: true };
+    const [a, b, c] = [at('a', 38.711), at('b', 38.712), at('c', 38.79)];
+    expect(dayRoute({ ...today, stops: [null] })).toBeNull();
+    expect(dayRoute({ ...today, stops: [null, c] })).toBeNull();
+    const r = dayRoute({ ...today, stops: [a, b, null, c] })!;
+    expect(r).toMatchObject({ stops: 2, toStay: null });
+    expect(q(r.parts[0]!.url).destination_place_id).toBe('b');
+    // a later day is read as a whole
+    expect(dayRoute({ ...base, stops: [a, null, c] })!.stops).toBe(2);
+  });
+
   it('says when a route is too long to walk and Google has no public transport for it', () => {
     const near = [at('a', 38.711), at('b', 38.712)];
     const far = [at('a', 38.711), at('far', 38.79)];
@@ -177,6 +189,8 @@ it('a plan falls back to its booking, and one that stands for a ride is no stop'
 it('today, goes on from what is on now, never back to a plan before it', () => {
   // an evening plan, then a show that has started, then something later
   expect(stillToGo(['done', 'during', 'now', 'next'])).toEqual([false, false, false, true]);
+  // they aren't at a plan they're out of
+  expect(stillToGo(['during', 'now', 'next'], [false, true, false])).toEqual([true, false, true]);
   // nothing has started since: the plan for this part of the day is still to come
   expect(stillToGo(['now', 'during', 'next', 'ahead'])).toEqual([false, true, true, true]);
 });
