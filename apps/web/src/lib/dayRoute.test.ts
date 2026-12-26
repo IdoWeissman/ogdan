@@ -99,6 +99,8 @@ describe('dayRoute', () => {
       ['Sintra, Portugal', 'Rua 1, Sintra', 'Porto Portugal'],
     );
     expect(typedPlace('Zilker Park', 'Austin, TX, USA')).toBe('Zilker Park, TX, USA');
+    expect(typedPlace('Colosseum', 'Rome, Florence, Italy')).toBe('Colosseum, Italy');
+    expect(typedPlace('Morning market', 'Portland, OR')).toBe('Morning market, OR');
     expect(typedPlace('Shibuya', 'Japan')).toBe('Shibuya');
     const stops = ['Sintra', 'Belém'].map(typed);
     const url = dayRoute({ ...base, destination: lisbon, stops })!.parts[0]!.url;
@@ -157,6 +159,8 @@ describe('dayRoute', () => {
       [null, 'a'],
       ['b', 'Home'],
     ]);
+    const between = dayRoute({ ...base, stops: [a, ride, c, ride, b] })!;
+    expect(between).toMatchObject({ alone: ['c'], stops: 2 });
     const arriving = { ...base, stay: { ...stay, isCheckIn: true } };
     expect(dayRoute({ ...arriving, stops: [ride, a, b] })).toMatchObject({
       rides: { after: ride.ride, until: null, between: [] },
@@ -229,11 +233,11 @@ it('today, goes on from what is on now, never back to a plan before it', () => {
 });
 
 it("in the small hours, leads to last night's stay until the day starts", () => {
-  expect(wayHome(stay, '00:30', ['next', 'ahead'])).toMatchObject({ stops: 0, toStay: 'Home' });
-  expect(wayHome(stay, '05:00', ['next'])).toBeNull();
-  expect(wayHome(stay, '04:30', ['now'])).toBeNull();
-  expect(wayHome({ ...stay, isCheckOut: true }, '00:30', [])).toBeNull();
-  expect(wayHome(null, '00:30', [])).toBeNull();
+  expect(wayHome(stay, '00:30', ['next', 'ahead'], '')).toMatchObject({ stops: 0, toStay: 'Home' });
+  expect(wayHome(stay, '05:00', ['next'], '')).toBeNull();
+  expect(wayHome(stay, '04:30', ['now'], '')).toBeNull();
+  expect(wayHome({ ...stay, isCheckOut: true }, '00:30', [], '')).toBeNull();
+  expect(wayHome(null, '00:30', [], '')).toBeNull();
 });
 
 it('comes after the next plan, else after what is on', () => {
@@ -287,6 +291,9 @@ describe('dayRouteText', () => {
       'From Home and back · 2 stops · without the ride itself: 09:30 Train to Porto',
     ]);
     expect(parts[1]).toMatch(/^Part 2 · 1 stop \(From far, ending at Home\)/);
+    expect(say({ stops: [stops[0]!, ride, stops[1]!, ride, stops[0]!] })[1]).toMatch(
+      / · leaves out far \(one stop is no route\)$/,
+    );
     expect(say({ stops: [...stops, ride], stay: null })[1]).toBe(
       '2 stops · until 09:30 Train to Porto',
     );

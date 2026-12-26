@@ -802,7 +802,7 @@ function MobileDayList({
   };
 
   const before = columns[columns.indexOf(column) - 1]?.day;
-  const home = column.isToday ? homeOfNight(before, nowTime, rows) : null;
+  const home = column.isToday ? homeOfNight(before, nowTime, rows, destination) : null;
   const wayThrough = way && !(home && way.route.stops === 0) && (
     <DayRouteLinks {...way} today={!!column.isToday} />
   );

@@ -24,7 +24,7 @@ export function dayRouteText(
   const from = route.fromStay && isolated(route.fromStay);
   const to = route.toStay && isolated(route.toStay);
   const { after, until, between } = route.rides;
-  const [noPlace, notJoining] = [route.withoutPlace, out].map((titles) =>
+  const [noPlace, alone, notJoining] = [route.withoutPlace, route.alone, out].map((titles) =>
     titles.length === 1 ? isolated(titles[0]!) : titles.length,
   );
   const back = route.stops === 0;
@@ -40,6 +40,7 @@ export function dayRouteText(
       until && t.until(isolated(until)),
       between.length > 0 && t.between(between.map(isolated).join(', ')),
       noPlace && t.noPlace(noPlace),
+      alone && t.alone(alone),
       notJoining && t.notJoining(notJoining),
     ]),
     parts: route.parts.map((p, i) => {

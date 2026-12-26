@@ -333,7 +333,9 @@ export function Board({
               hidden,
             );
             const way = routeOfDay({ ...c, rows, byId, outIds: out, getAround, destination });
-            const home = c.isToday ? homeOfNight(columns[n - 1]?.day, nowTime, rows) : null;
+            const home = c.isToday
+              ? homeOfNight(columns[n - 1]?.day, nowTime, rows, destination)
+              : null;
             const folds = (r: (typeof rows)[number]) => !!c.isToday && r.state === 'done';
             const over = rows.filter(folds);
             const rest = rows.filter((r) => !folds(r));

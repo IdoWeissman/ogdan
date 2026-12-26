@@ -31,11 +31,13 @@ export const homeOfNight = (
   before: Pick<Day, 'stay'> | undefined,
   now: string,
   rows: readonly { state: AgendaState }[],
+  destination: string,
 ) =>
   wayHome(
     stayOf(before),
     now,
     rows.map((r) => r.state),
+    destination,
   );
 
 /**

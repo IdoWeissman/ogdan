@@ -626,6 +626,7 @@ export default function ItineraryScreen() {
         lastNight && { ...lastNight, ...bookedPoint(lastNight.booking) },
         nowHHMM(trip.timeZone, new Date(nowMs)),
         states,
+        trip.destination,
       )
     : null;
   const wayThrough = route && !(home && route.stops === 0) && (

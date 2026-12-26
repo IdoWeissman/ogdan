@@ -92,10 +92,19 @@ const allWalkable = (points: readonly RoutePoint[]) =>
  */
 export function typedPlace(typed: string, destination?: string | null): string {
   const text = typed.trim();
-  // "Lisbon, Portugal": what comes after the city. One word may be either, so it adds nothing.
-  const region = destination?.split(',').slice(1).join(',').trim();
-  if (!text || !region || text.includes(',')) return text;
-  return text.toLowerCase().includes(region.toLowerCase()) ? text : `${text}, ${region}`;
+  // "Lisbon, Portugal": one word may be a city or a country, so alone it adds nothing.
+  const named = (destination ?? '').split(',').map((s) => s.trim());
+  const country = named.length > 1 ? named.at(-1) : undefined;
+  if (!text || !country || text.includes(',')) return text;
+  const words = (s: string) =>
+    ` ${s
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .join(' ')} `;
+  if (words(text).includes(words(country))) return text;
+  // a state says more than its country: "Austin, TX, USA"
+  const state = named.length > 2 && /^[A-Z]{2}$/.test(named.at(-2)!) ? `${named.at(-2)}, ` : '';
+  return `${text}, ${state}${country}`;
 }
 
 /**
@@ -150,6 +159,8 @@ export interface DayRoute {
   toStay: string | null;
   /** The titles of stops with neither a place nor a typed location. */
   withoutPlace: string[];
+  /** The titles of stops on their own between rides: one stop is no route. */
+  alone: string[];
   /** The rides it starts after, stops before, and leaves out between its parts. */
   rides: { after: string | null; until: string | null; between: string[] };
   /** Too far to walk in a group without a car: Google has no public transport for several stops. */
@@ -194,6 +205,7 @@ export function dayRoute({
       stretches.push([]);
     }
   }
+  const alone: string[] = [];
   const cut = fromHere && rides.length > 0;
 
   const home = stay && queryOf(stay) ? located(stay) : null;
@@ -208,7 +220,10 @@ export function dayRoute({
       ...(end && at === stretches.length - 1 ? [end] : []),
     ]);
     const legs = points.length - (fromHere ? 0 : 1);
-    if (legs < 1 || (!fromHere && !visited.length)) return [];
+    if (legs < 1 || (!fromHere && !visited.length)) {
+      alone.push(...visited.map((s) => s.title));
+      return [];
+    }
     const walkable = allWalkable(points);
     const byCar = !drives && !walkable && legs > 1;
     // how far the first stop is from here, nobody knows
@@ -247,6 +262,7 @@ export function dayRoute({
     fromStay: firstAt === 0 ? (start?.title ?? null) : null,
     toStay: lastAt === stretches.length - 1 ? (end?.title ?? null) : null,
     withoutPlace: stretches.flat().flatMap((s) => (queryOf(s) ? [] : [s.title])),
+    alone,
     rides: {
       after: rides[firstAt - 1] ?? null,
       until: rides[lastAt] ?? null,
@@ -264,10 +280,11 @@ export function wayHome(
   lastNight: RouteStay | null | undefined,
   now: string,
   states: readonly AgendaState[],
+  destination: string,
 ): DayRoute | null {
   if (!lastNight || lastNight.isCheckOut || !now || now >= NIGHT_ENDS) return null;
   if (states.some((s) => s === 'done' || s === 'now')) return null;
-  return dayRoute({ stops: [], stay: lastNight, fromHere: true, maxStops: 1 });
+  return dayRoute({ stops: [], stay: lastNight, fromHere: true, destination, maxStops: 1 });
 }
 
 interface RouteBooking {

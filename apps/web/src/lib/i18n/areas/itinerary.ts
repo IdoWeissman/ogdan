@@ -230,6 +230,10 @@ const en = {
       typeof which === 'string'
         ? `leaves out ${which} (no place)`
         : `leaves out ${which} with no place`,
+    alone: (which: string | number): string =>
+      typeof which === 'string'
+        ? `leaves out ${which} (one stop is no route)`
+        : `leaves out ${which} stops on their own`,
     notJoining: (which: string | number): string =>
       typeof which === 'string'
         ? `leaves out ${which} (you're not joining)`
@@ -556,6 +560,10 @@ const he: Translation<typeof en> = {
     between: (rides: string) => `בלי הנסיעה עצמה: ${rides}`,
     noPlace: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (אין מקום)` : `בלי ${which} שאין להן מקום`,
+    alone: (which: string | number): string =>
+      typeof which === 'string'
+        ? `בלי ${which} (עצירה אחת היא לא מסלול)`
+        : `בלי ${which} עצירות בודדות`,
     notJoining: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (לא אצטרף)` : `בלי ${which} שלא אצטרף אליהן`,
     part: (n: number) => `חלק ${n}`,
