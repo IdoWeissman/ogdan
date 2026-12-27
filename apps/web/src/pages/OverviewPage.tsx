@@ -82,6 +82,23 @@ const DayAgendaDocument = graphql(`
             lat
             lng
           }
+          booking {
+            id
+            type
+            location
+            address
+            segments {
+              id
+              fromCode
+              fromName
+              departLocal
+            }
+            place {
+              id
+              lat
+              lng
+            }
+          }
         }
       }
     }
@@ -761,13 +778,15 @@ function SignDirections({ to, title }: { to: string; title: string }) {
 
 /** On the board: plans for the part of the day that's on. Nobody said when, so any time until it ends. */
 function DuringPlans({ during, label }: { during: During; label?: string }) {
+  const { trip } = useTrip();
   const o = useMessages().overview;
   return (
     <div className="border-t border-white/15 px-5 py-2 md:px-6">
       {label && <p className="pt-1 text-meta font-bold text-sign-ink-soft">{label}</p>}
       <ul>
         {during.plans.map((p) => {
-          const way = p.activity && activityDirections(p.activity);
+          const way =
+            p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
           return (
             <li key={p.activity?.id} className="flex items-center justify-between gap-4">
               <Link
@@ -811,8 +830,10 @@ function PlanBoard({
   during: During | null;
 }) {
   const type = a.booking ? BOOKING_TYPES[a.booking.type] : null;
+  const { trip } = useTrip();
   const o = useMessages().overview;
-  const way = a.activity && activityDirections(a.activity);
+  const way =
+    a.activity && activityDirections(a.activity, trip.destination, todayIn(trip.timeZone));
   return (
     <section
       aria-labelledby="ov-next"

@@ -7,6 +7,7 @@ import { BOOKING_TYPES, localTime } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { PART_OF_DAY, partLabel } from '../../lib/partOfDay';
+import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
 import type { GetAround, Pace } from '../../gql/graphql';
 import {
   canArrange,
@@ -16,9 +17,17 @@ import {
   paceLabel,
   timeRange,
 } from './planText';
+import { DayRouteLinks } from './DayRouteLinks';
+import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
+import { legEnds } from './legEnds';
 import { entryKey, type DayBookingEntry } from './timeline';
-import { ArrangeDayDocument, DayArrangementDocument, type DayPlan } from './queries';
+import {
+  ArrangeDayDocument,
+  DayArrangementDocument,
+  type DayPlan,
+  type TravelLeg,
+} from './queries';
 
 type Stop = DayPlan['stops'][number];
 type Issue = DayPlan['issues'][number];
@@ -31,6 +40,15 @@ interface Props {
   plan: DayPlan;
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
+  /** Where the group wakes up: the first travel row's other end. */
+  stayPlace: RoutePlace | null;
+  /** Where it sleeps, another one on a day it moves: the last travel row's. */
+  home: { title: string; place?: RoutePlace | null } | null;
+  moves: boolean;
+  /** In the small hours of today: the way to last night's stay. */
+  lastNight: DayRoute | null;
+  /** The day in Google Maps, for what the viewer is joining. */
+  route: { route: DayRoute; out: string[] } | null;
   pace: Pace;
   getAround: GetAround;
   canEdit: boolean;
@@ -55,6 +73,11 @@ export function DayPlanDialog({
   dayName,
   plan,
   bookings,
+  stayPlace,
+  home,
+  moves,
+  lastNight,
+  route,
   pace,
   getAround,
   canEdit,
@@ -100,14 +123,23 @@ export function DayPlanDialog({
       };
     })
     .sort((x, y) => (x.start ?? '99').localeCompare(y.start ?? '99'));
-  const bookingsBefore = (time: string | null) =>
-    fixed.filter((x) => x.start && time && x.start <= time);
-  const shown = new Set<string>();
+  const taken = new Set<string>();
+  const before = plan.stops.map((s) =>
+    fixed.filter((x) => x.start && x.start <= s.start && !taken.has(x.key) && taken.add(x.key)),
+  );
+  const after = fixed.filter((x) => !taken.has(x.key));
   const bookingRows = (list: typeof fixed) =>
-    list
-      .filter((x) => !shown.has(x.key) && shown.add(x.key))
-      .map(({ key, ...x }) => <BookingRow key={key} {...x} />);
+    list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
   const hasTravel = plan.stops.some((s) => s.travel) || Boolean(plan.backToStay);
+  const ends = legEnds(
+    plan.stops,
+    stayPlace,
+    [...before, after].map((list) => list.length > 0),
+  );
+  // a travel row below that opens by bus or train
+  const byTransit =
+    plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
+    (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
   const hasTypical = plan.stops.some((s) => s.durationEstimated && s.activity.place);
 
   const apply = async () => {
@@ -132,6 +164,21 @@ export function DayPlanDialog({
 
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
 
+        {/* a suggested order isn't the day yet, so it has no way through it */}
+        {lastNight && !preview?.better && (
+          <DayRouteLinks route={lastNight} out={[]} today on="plan" />
+        )}
+        {route &&
+          !(lastNight && route.route.toStay && route.route.stops === 0) &&
+          !preview?.better && (
+            <div className="flex flex-col gap-1.5">
+              <DayRouteLinks {...route} today={now !== null} on="plan" />
+              {route.route.noTransit && byTransit && (
+                <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
+              )}
+            </div>
+          )}
+
         {preview && (
           <ArrangementPreview
             ref={previewRef}
@@ -148,9 +195,10 @@ export function DayPlanDialog({
           <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
             {plan.stops.map((s, i) => (
               <Fragment key={s.activity.id}>
-                {bookingRows(bookingsBefore(s.start))}
+                {bookingRows(before[i]!)}
                 <StopRow
                   stop={s}
+                  from={ends.from[i] ?? null}
                   first={i === 0}
                   // a time that has passed is no advice
                   ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
@@ -160,11 +208,15 @@ export function DayPlanDialog({
                 />
               </Fragment>
             ))}
-            {bookingRows(fixed)}
+            {bookingRows(after)}
             {plan.backToStay && (
-              <li className="flex min-h-9 items-center gap-2 border-s-2 border-dashed border-border-input ps-4 text-meta text-ink-muted">
-                {t.backToStay(legText(plan.backToStay))}
-              </li>
+              <TravelRow
+                leg={plan.backToStay}
+                text={(moves ? t.toNextStay : t.backToStay)(legText(plan.backToStay))}
+                from={ends.last}
+                to={home?.place}
+                toName={home?.title ?? ''}
+              />
             )}
           </ol>
         )}
@@ -220,8 +272,48 @@ function IssueList({ issues }: { issues: Issue[] }) {
   );
 }
 
+/** The way from one stop to the next: the whole row opens it in Google Maps, the way it says to go. */
+function TravelRow({
+  leg,
+  text,
+  from,
+  to,
+  toName,
+}: {
+  leg: TravelLeg;
+  text: string;
+  from: RoutePlace | null;
+  to: RoutePlace | null | undefined;
+  toName: string;
+}) {
+  const msgs = useMessages();
+  const row = 'border-s-2 border-dashed border-border-input ps-4 text-meta text-ink-muted';
+  if (!from || !to) return <li className={`flex min-h-9 items-center ${row}`}>{text}</li>;
+  return (
+    <li className={row}>
+      <a
+        href={legRoute(from, to, leg.mode)}
+        target="_blank"
+        rel="noreferrer"
+        className="flex min-h-11 items-center justify-between gap-3 rounded-control pe-7 text-inherit no-underline hover:text-ink"
+      >
+        <span className="min-w-0">{text}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-sm font-bold text-accent-strong">
+          {msgs.overview.directions}
+          <ExternalIcon size={14} />
+          <span className="sr-only">
+            {msgs.itinerary.sheet.directionsFor(toName)}
+            {msgs.itinerary.route.opensNewTab}
+          </span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
 function StopRow({
   stop: s,
+  from,
   first,
   ahead,
   issues,
@@ -229,6 +321,8 @@ function StopRow({
   onEdit,
 }: {
   stop: Stop;
+  /** Where its travel row starts. */
+  from: RoutePlace | null;
   first: boolean;
   ahead: boolean;
   issues: Issue[];
@@ -249,10 +343,13 @@ function StopRow({
   return (
     <>
       {s.travel && (
-        <li className="flex min-h-9 items-center border-s-2 border-dashed border-border-input ps-4 text-meta text-ink-muted">
-          {legText(s.travel)}
-          {first ? t.fromWhereYouStay : ''}
-        </li>
+        <TravelRow
+          leg={s.travel}
+          text={`${legText(s.travel)}${first ? t.fromWhereYouStay : ''}`}
+          from={from}
+          to={s.activity.place}
+          toName={s.activity.title}
+        />
       )}
       <li
         className={`my-1 flex flex-col gap-1 rounded-card border bg-surface px-4 py-3 ${

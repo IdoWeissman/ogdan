@@ -22,6 +22,7 @@ import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { IssueNotes } from '../../../../../src/components/itinerary/IssueNotes';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
+import { DayRouteLinks } from '../../../../../src/components/itinerary/DayRouteLinks';
 import { DayStrips } from '../../../../../src/components/DayStrips';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../src/components/States';
 import { Text } from '../../../../../src/components/Text';
@@ -43,18 +44,33 @@ import { mapStops } from '../../../../../src/lib/mapStops';
 import {
   activityDirections,
   agendaStates,
+  arrival,
   PART_OF_DAY,
   endsAt,
   asksWho,
+  atTime,
+  bookedPoint,
+  bookingStop,
+  dayFlight,
+  dayRoute,
+  departure,
+  legAt,
   directions,
   isOver,
   liveState,
   localTime,
+  MAX_STOPS,
   nameList,
   firstFreeSlot,
   nextFreeTime,
+  planStop,
+  routeAfter,
+  stillToGo,
   type Fitting,
   type PlanTime,
+  wayHome,
+  type Ride,
+  type RoutePoint,
 } from '../../../../../src/lib/shared';
 import { useTrip } from '../../../../../src/lib/trip';
 import { useMessages } from '../../../../../src/lib/language';
@@ -65,6 +81,7 @@ export const ItineraryDaysDocument = graphql(`
   query ItineraryDays($id: ID!) {
     trip(id: $id) {
       id
+      getAround
       days {
         id
         date
@@ -73,17 +90,10 @@ export const ItineraryDaysDocument = graphql(`
           ...MobilePlan
         }
         stay {
-          night
-          nights
-          isCheckIn
-          isCheckOut
-          booking {
-            id
-            title
-            place {
-              ...MobilePlace
-            }
-          }
+          ...MobileStay
+        }
+        nextStay {
+          ...MobileStay
         }
         carRental {
           day
@@ -102,10 +112,35 @@ export const ItineraryDaysDocument = graphql(`
           plan {
             id
           }
+          booking {
+            id
+            type
+          }
+          segment {
+            id
+            fromCode
+            toCode
+          }
         }
       }
       unplannedActivities {
         ...MobilePlan
+      }
+    }
+  }
+
+  fragment MobileStay on StayNight {
+    night
+    nights
+    isCheckIn
+    isCheckOut
+    booking {
+      id
+      title
+      location
+      address
+      place {
+        ...MobilePlace
       }
     }
   }
@@ -131,6 +166,16 @@ export const ItineraryDaysDocument = graphql(`
     booking {
       id
       type
+      location
+      address
+      segments {
+        id
+        fromCode
+        fromName
+        toCode
+        toName
+        departLocal
+      }
       place {
         ...MobilePlace
       }
@@ -164,6 +209,10 @@ export const ItineraryAgendaDocument = graphql(`
           endLocal
           segments {
             id
+            fromCode
+            fromName
+            toCode
+            toName
             departLocal
             arriveLocal
           }
@@ -262,7 +311,11 @@ export default function ItineraryScreen() {
   const unplanned = useMemo(() => data?.trip?.unplannedActivities ?? [], [data]);
   const [picked, setPicked] = useState<string>();
   // Opens on today while the trip is on, otherwise the first day.
-  const dayId = picked ?? (days.find((d) => d.date.slice(0, 10) === today) ?? days[0])?.id;
+  const dayId = (
+    days.find((d) => d.id === picked) ??
+    days.find((d) => d.date.slice(0, 10) === today) ??
+    days[0]
+  )?.id;
   const day = days.find((d) => d.id === dayId);
 
   const agendaQuery = useQuery(ItineraryAgendaDocument, {
@@ -279,10 +332,21 @@ export default function ItineraryScreen() {
   });
   const [restore] = useMutation(RestorePlanDocument, { refetchQueries: 'active' });
   // A link can open a plan over the day (?activity=…).
-  const { activity: linkedPlan, mine } = useLocalSearchParams<{
+  const {
+    activity: linkedPlan,
+    mine,
+    day: linkedDay,
+  } = useLocalSearchParams<{
     activity?: string;
     mine?: string;
+    /** Opens on that day: its id. */
+    day?: string;
   }>();
+  const [lastDay, setLastDay] = useState<string>();
+  if (linkedDay !== lastDay) {
+    setLastDay(linkedDay);
+    if (linkedDay) setPicked(linkedDay);
+  }
   const [open, setOpen] = useState<Open>(linkedPlan ? { kind: 'plan', id: linkedPlan } : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
   if (linkedPlan !== lastLink) {
@@ -546,6 +610,75 @@ export default function ItineraryScreen() {
       />
     </Pressable>
   );
+  // The way through the day for the viewer: without what's over or on, and what they're out of.
+  const routeStops: (RoutePoint | Ride)[] = [];
+  const routeOut: string[] = [];
+  const toGo = stillToGo(
+    agenda.map((a, i) => ({
+      state: states[i]!,
+      out: !!a.activity && outIds.has(a.activity.id),
+      part: a.activity?.partOfDay,
+    })),
+  );
+  agenda.forEach((a, i) => {
+    if (!toGo[i]) return;
+    const next = states[i] === 'next';
+    const plan = a.activity ? plansById.get(a.activity.id) : undefined;
+    if (plan) {
+      const { booking } = plan;
+      const leg = booking && legAt(booking.segments, dayDate ?? '');
+      const stop = planStop(
+        plan,
+        booking && departure(booking.type, leg),
+        booking && arrival(booking.type, leg),
+      );
+      if (!outIds.has(plan.id)) routeStops.push(atTime(stop, a.time, next));
+      else if (!('ride' in stop)) routeOut.push(plan.title);
+      return;
+    }
+    // Where the group sleeps is the route's end; a car may go back somewhere else than its desk.
+    if (!a.booking || (a.kind !== 'BOOKING' && a.kind !== 'PICK_UP')) return;
+    const { type, segments } = a.booking;
+    const leg = legAt(segments, dayDate ?? '', a.time);
+    const stop = bookingStop(
+      { ...a.booking, title: a.title },
+      segments.length > 0,
+      departure(type, leg),
+      arrival(type, leg),
+    );
+    routeStops.push(atTime(stop, a.time, next));
+  });
+  const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
+  // a free day has no way back either, until the evening
+  const evening = isToday && nowTime >= PART_OF_DAY.EVENING.sort;
+  const stayOf = (stay?: Days[number]['stay']) => stay && { ...stay, ...bookedPoint(stay.booking) };
+  const route =
+    dayDate && dayDate >= today && agendaQuery.data && (agenda.length > 0 || evening)
+      ? dayRoute({
+          stops: routeStops,
+          stay: stayOf(day?.stay),
+          nextStay: stayOf(day?.nextStay),
+          flight: day && dayFlight(day, days),
+          fromHere: isToday,
+          getAround: data?.trip?.getAround,
+          destination: trip.destination,
+          maxStops: MAX_STOPS,
+        })
+      : null;
+  const before = days[days.findIndex((d) => d.id === dayId) - 1];
+  const home = isToday
+    ? wayHome(
+        before && dayFlight(before, days) !== 'LEAVES'
+          ? stayOf(before.nextStay ?? before.stay)
+          : null,
+        nowTime,
+        states,
+        trip.destination,
+      )
+    : null;
+  const wayThrough = route && !(home && route.toStay && route.stops === 0) && (
+    <DayRouteLinks route={route} out={routeOut} today={isToday} />
+  );
   const openBooking = (bookingId: string) =>
     router.push({
       pathname: '/trips/[id]/bookings/[bookingId]',
@@ -568,9 +701,9 @@ export default function ItineraryScreen() {
       !soon || (plan && outIds.has(plan.id))
         ? null
         : plan
-          ? activityDirections(plan)
+          ? activityDirections(plan, trip.destination, dayDate)
           : a.booking && a.kind !== 'DROP_OFF'
-            ? (directions(a.booking)?.url ?? null)
+            ? (directions(a.booking, legAt(a.booking.segments, dayDate ?? '', a.time))?.url ?? null)
             : null;
     return (
       <AgendaRow
@@ -615,6 +748,7 @@ export default function ItineraryScreen() {
   const rows = agenda.map((a, i) => ({ a, i }));
   const over = isToday ? rows.filter(({ i }) => states[i] === 'done') : [];
   const ahead = isToday ? rows.filter(({ i }) => states[i] !== 'done') : rows;
+  const lead = isToday ? routeAfter(ahead.map(({ i }) => states[i]!)) + 1 : ahead.length;
 
   const opened = open && open.kind !== 'add' ? plansById.get(open.id) : undefined;
   const openedDay = opened && dayOf(opened.id);
@@ -712,6 +846,7 @@ export default function ItineraryScreen() {
                     {dayLabel}
                   </Text>
                   {!isToday && dayCheck}
+                  {!isToday && wayThrough}
                   {!isToday && <DayStrips tripId={trip.id} day={day} />}
                   {agendaQuery.loading && !agendaQuery.data ? (
                     <AgendaSkeleton />
@@ -723,19 +858,28 @@ export default function ItineraryScreen() {
                       />
                     </View>
                   ) : fullAgenda.length === 0 ? (
-                    <View style={{ padding: space.m }}>
-                      <EmptyBlock
-                        message={t.nothingForDay}
-                        action={
-                          canEdit
-                            ? { label: t.addAPlan, onPress: () => setOpen({ kind: 'add' }) }
-                            : undefined
-                        }
-                      />
-                    </View>
+                    <>
+                      {home && <DayRouteLinks route={home} out={[]} today />}
+                      {isToday && wayThrough}
+                      <View style={{ padding: space.m }}>
+                        <EmptyBlock
+                          message={t.nothingForDay}
+                          action={
+                            canEdit
+                              ? { label: t.addAPlan, onPress: () => setOpen({ kind: 'add' }) }
+                              : undefined
+                          }
+                        />
+                      </View>
+                    </>
                   ) : (
                     <>
-                      {ahead.map(({ a, i }, n) => agendaRow(a, i, n === 0))}
+                      {home && <DayRouteLinks route={home} out={[]} today />}
+                      {ahead.slice(0, lead).map(({ a, i }, n) => agendaRow(a, i, n === 0))}
+                      {isToday && wayThrough && (
+                        <View style={lead > 0 && styles.afterRow}>{wayThrough}</View>
+                      )}
+                      {ahead.slice(lead).map(({ a, i }, n) => agendaRow(a, i, lead + n === 0))}
                       {isToday && hidden.size > 0 && ahead.length === 0 && (
                         <Text variant="ui" color={colors.inkSecondary} style={styles.nothingElse}>
                           {it.joining.nothingElse}
@@ -991,5 +1135,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
     paddingVertical: space.s,
   },
+  afterRow: { marginTop: space.s },
   stripsBelow: { paddingTop: space.s },
 });
