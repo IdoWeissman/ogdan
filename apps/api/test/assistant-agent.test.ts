@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runAssistant, type AssistantEvent } from '../src/assistant/agent.js';
+import { runAssistant, tripDays, type AssistantEvent } from '../src/assistant/agent.js';
 import type { OgdanTool } from '../src/mcp/tools.js';
 
 /** A Messages API stream: an (optionally empty) text block, then a tool call or an answer. */
@@ -118,6 +118,8 @@ const run = (
       name: 'Trip',
       timeZone: 'UTC',
       today: '2027-03-01',
+      startDate: '2027-03-09',
+      endDate: '2027-03-11',
       viewerName: 'Dana',
       role: 'OWNER',
     },
@@ -128,6 +130,20 @@ const run = (
     emit: (e) => events.push(e),
   }).then(() => events);
 };
+
+describe('assistant instructions', () => {
+  it('give today and each trip day their weekday', async () => {
+    const { fetch, bodies } = strictApi([stream([{ type: 'text', text: 'Hi' }], 'end_turn')]);
+    await run(fetch);
+    const prompt = JSON.stringify((bodies[0] as unknown as { system: unknown }).system);
+    expect(prompt).toContain('Today is Monday 2027-03-01');
+    expect(prompt).toContain('Tuesday 2027-03-09, Wednesday 2027-03-10, Thursday 2027-03-11');
+  });
+
+  it('list only the ends of a long trip', () => {
+    expect(tripDays('2027-01-01', '2027-03-31')).toBe('Friday 2027-01-01 to Wednesday 2027-03-31');
+  });
+});
 
 describe('assistant agent loop', () => {
   it('drops the empty text block Claude streams before a tool call', async () => {

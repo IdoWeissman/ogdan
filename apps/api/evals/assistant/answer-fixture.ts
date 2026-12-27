@@ -53,6 +53,7 @@ export async function createAnswerFixture(db: Db): Promise<Asker> {
       exchangeRate: '0.25',
       tripAmount: '25.00',
       category: 'Other',
+      spentAt: new Date('2031-04-20T09:00:00Z'),
       splits: shares(['25.00', '25.00', '25.00', '25.00']),
     },
   });
@@ -65,6 +66,7 @@ export async function createAnswerFixture(db: Db): Promise<Asker> {
       currency: trip.currency,
       tripAmount: '85.00',
       category: 'Other',
+      spentAt: new Date('2031-04-20T09:00:00Z'),
       personal: true,
       splits: { create: [{ userId: maya.id, amount: '85.00' }] },
     },
@@ -113,6 +115,6 @@ export async function createAnswerFixture(db: Db): Promise<Asker> {
     userId: ido.id,
     role: 'OWNER',
     user: { name: ido.name },
-    trip: { name: trip.name, timeZone: trip.timeZone },
+    trip,
   };
 }

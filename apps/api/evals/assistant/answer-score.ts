@@ -131,7 +131,7 @@ export function scoreAnswer(c: AnswerCase, answer: Answer): Failure[] {
   const cited = [...text.matchAll(/\[(S\d+)\]/g)].map((m) => m[1]!);
   for (const id of new Set(cited)) if (!titles.has(id)) fail('citations', `${id} has no source`);
   // The app only links [S1]; anything else shows up as raw text.
-  const unlinked = /\[(?!S\d+\])[^\]]{1,40}\]/.exec(text);
+  const unlinked = /\[(?!S\d+\])[^\]]{1,120}\]/.exec(text);
   if (unlinked) fail('citations', `${unlinked[0]} isn't a link in the app`);
   const citedTitles = [...new Set(cited.flatMap((id) => titles.get(id) ?? []))];
   if (c.cites && !citedTitles.some((t) => c.cites!.includes(t)))

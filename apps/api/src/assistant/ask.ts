@@ -25,7 +25,7 @@ export interface Asker {
   userId: string;
   role: string;
   user: { name: string };
-  trip: { name: string; timeZone: string };
+  trip: { name: string; timeZone: string; startDate: Date; endDate: Date };
 }
 
 /**
@@ -54,6 +54,8 @@ export async function askAssistant(
       name: trip.name,
       timeZone: trip.timeZone,
       today: ask.today ?? localDate(new Date(), trip.timeZone),
+      startDate: trip.startDate.toISOString().slice(0, 10),
+      endDate: trip.endDate.toISOString().slice(0, 10),
       viewerName: asker.user.name,
       role: asker.role,
     },
