@@ -89,6 +89,22 @@ describe('booking cards', () => {
     travellers: 4,
     segments: [{ departLocal: '2027-05-19T17:40', arriveLocal: '2027-05-20T00:25' }],
   };
+  it('lists a booking with only a date after the timed ones of its day', () => {
+    const at = (id: string, startLocal: string | null) => ({
+      id,
+      type: 'OTHER',
+      segments: [],
+      startLocal,
+    });
+    const rows = bookingRows([
+      at('undated', null),
+      at('untimed', '2026-12-11'),
+      at('next day', '2026-12-12T08:00'),
+      at('timed', '2026-12-11T10:00'),
+    ]);
+    expect(rows.map((r) => r.booking.id)).toEqual(['timed', 'untimed', 'next day', 'undated']);
+  });
+
   it('describes when a booking happens', () => {
     expect(bookingWhen(flight)).toBe('17:40 – 00:25 +1 · 4 passengers');
     const car = { type: 'CAR_RENTAL' as const, travellers: 4, segments: [] };
@@ -107,6 +123,9 @@ describe('booking cards', () => {
       }),
     ).toBe('Check-in Fri, May 14 · 14:00 → check-out Wed, May 19 · 11:00');
     expect(bookingWhen({ type: 'TRANSPORT', segments: [] })).toBe('Date and time missing');
+    expect(
+      bookingWhen({ type: 'TOUR', segments: [], startLocal: '2026-12-11', travellers: 3 }),
+    ).toBe('Time not set · 3 people');
   });
   it('groups by start day with undated bookings last', () => {
     const groups = groupByDay([

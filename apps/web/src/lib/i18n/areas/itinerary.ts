@@ -69,8 +69,8 @@ const en = {
   strips: {
     stay: 'Stay: ',
     car: 'Rental car: ',
-    checkIn: (time: string, title: string) => `Check-in ${time} · ${title}`,
-    checkOut: (time: string, title: string) => `Check-out ${time} · ${title}`,
+    checkIn: (time: string, title: string) => `Check-in${time ? ` ${time}` : ''} · ${title}`,
+    checkOut: (time: string, title: string) => `Check-out${time ? ` ${time}` : ''} · ${title}`,
     night: (n: number, of: number, title: string) => `Night ${n} of ${of} · ${title}`,
     carDay: (n: number, of: number, title: string, returns: string | null) =>
       `Day ${n} of ${of} · ${title}${returns ? ` · return ${returns}` : ''}`,
@@ -372,8 +372,8 @@ const he: Translation<typeof en> = {
   strips: {
     stay: 'לינה: ',
     car: 'רכב שכור: ',
-    checkIn: (time: string, title: string) => `צ׳ק-אין ${time} · ${title}`,
-    checkOut: (time: string, title: string) => `צ׳ק-אאוט ${time} · ${title}`,
+    checkIn: (time: string, title: string) => `צ׳ק-אין${time ? ` ${time}` : ''} · ${title}`,
+    checkOut: (time: string, title: string) => `צ׳ק-אאוט${time ? ` ${time}` : ''} · ${title}`,
     night: (n: number, of: number, title: string) => `לילה ${n} מתוך ${of} · ${title}`,
     carDay: (n: number, of: number, title: string, returns: string | null) =>
       `יום ${n} מתוך ${of} · ${title}${returns ? ` · החזרה ${returns}` : ''}`,

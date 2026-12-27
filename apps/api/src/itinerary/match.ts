@@ -42,7 +42,7 @@ export function bookingStartOn(
     return leg ? { time: localTime(leg.departsAt, leg.departTz ?? tz), checkIn: false } : null;
   }
   if (!b.startsAt || localDate(b.startsAt, tz) !== date) return null;
-  return { time: localTime(b.startsAt, tz), checkIn: b.type === 'STAY' };
+  return { time: b.startHasTime ? localTime(b.startsAt, tz) : null, checkIn: b.type === 'STAY' };
 }
 
 /**

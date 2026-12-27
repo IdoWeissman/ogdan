@@ -71,6 +71,10 @@ export function instantToLocal(instant: Date, tz: string): string {
   )}:${pad(shifted.getUTCMinutes())}`;
 }
 
+/** A booking's start or end as wall clock: "YYYY-MM-DDTHH:mm", or "YYYY-MM-DD" when it has no time. */
+export const wallClock = (instant: Date, hasTime: boolean, tz: string) =>
+  instantToLocal(instant, tz).slice(0, hasTime ? 16 : 10);
+
 /** Calendar date ("YYYY-MM-DD") of an instant in `tz`. */
 export const localDate = (instant: Date, tz: string) => instantToLocal(instant, tz).slice(0, 10);
 

@@ -55,7 +55,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Create a trip, then delete it | `node .claude/skills/verify-ogdan/journeys/create-trip.mjs mobile` |
 | Add, list and delete an expense | `node .claude/skills/verify-ogdan/journeys/add-expense.mjs mobile` |
 | Add a trip category from the expense form, rename it, delete it | `node .claude/skills/verify-ogdan/journeys/trip-categories.mjs mobile` |
-| Bookings filters: gear hire under Other, not Dining (nothing saved) | `node .claude/skills/verify-ogdan/journeys/booking-filters.mjs mobile` |
+| Bookings filters: gear hire under Other, not Dining; a date without a time never shows 00:00 (nothing saved) | `node .claude/skills/verify-ogdan/journeys/booking-filters.mjs mobile` |
 | Import a booking from pasted email text, then delete it | `node .claude/skills/verify-ogdan/journeys/import-booking.mjs mobile` |
 | Add, edit, move and remove an itinerary activity, with Undo | `node .claude/skills/verify-ogdan/journeys/edit-activity.mjs mobile` |
 | Plan an activity for the morning or evening, then for an exact time | `node .claude/skills/verify-ogdan/journeys/part-of-day.mjs mobile` |

@@ -48,6 +48,7 @@ const STARTING_SOON_TYPES = new Set([
  * - Check-out: 08:00 local on check-out day (or 1 h before, if earlier)
  * - Return the car: 2 h before a rental car's drop-off, naming a flight that leaves the same day
  * - Starting soon: 1 h before events, tours, attractions, restaurants, trains and car pick-ups
+ * A check-out, return or start with only a date gets none: there is no time to count back from.
  */
 export function computeReminders(
   bookings: BookingModel[],
@@ -96,7 +97,7 @@ export function computeReminders(
       });
     }
 
-    if (b.type === 'STAY' && b.endsAt && prefs.checkOut) {
+    if (b.type === 'STAY' && b.endsAt && b.endHasTime && prefs.checkOut) {
       const morning = localToInstant(`${instantToLocal(b.endsAt, tz).slice(0, 10)}T08:00`, tz);
       const fireAt = new Date(Math.min(morning.getTime(), b.endsAt.getTime() - HOUR));
       out.push({
@@ -110,7 +111,7 @@ export function computeReminders(
       });
     }
 
-    if (b.type === 'CAR_RENTAL' && b.endsAt && prefs.checkOut) {
+    if (b.type === 'CAR_RENTAL' && b.endsAt && b.endHasTime && prefs.checkOut) {
       const flight = flightAfter(bookings, b.endsAt, tz, locale);
       // Where the car goes back: the drop-off when it isn't the pick-up place.
       const car = readCarRental(b.details);
@@ -128,7 +129,7 @@ export function computeReminders(
       });
     }
 
-    if (STARTING_SOON_TYPES.has(b.type) && b.startsAt && prefs.startingSoon) {
+    if (STARTING_SOON_TYPES.has(b.type) && b.startsAt && b.startHasTime && prefs.startingSoon) {
       out.push({
         key: `${b.id}:soon`,
         kind: 'STARTING_SOON',
