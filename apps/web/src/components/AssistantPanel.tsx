@@ -1,31 +1,31 @@
 import { useApolloClient } from '@apollo/client/react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import {
   ask,
+  citedSources,
+  confirmFailed,
+  conversationOf,
   confirmSuggestion,
   describeSuggestion,
   fetchStatus,
   parseBlocks,
   parseInline,
+  questionsResetAt,
+  withAnswerEnded,
+  withCard,
+  withEvent,
+  withQuestion,
   type AssistantStatus,
-  type Source,
+  type ChatMessage,
+  type CitedSource,
   type Suggestion,
+  type SuggestionCard as Card,
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
 import { Button } from './Button';
 import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
 import { EmptyState, ErrorState, Skeleton } from './States';
-
-export interface ChatMessage {
-  role: 'user' | 'assistant';
-  text: string;
-  sources?: Source[];
-  suggestions?: (Suggestion & { state?: 'saving' | 'saved' | 'dismissed'; error?: string })[];
-  status?: string | null;
-  error?: string;
-  pending?: boolean;
-}
 
 interface Props {
   tripId: string;
@@ -59,9 +59,11 @@ export function AssistantPanel({
   const busy = messages.some((m) => m.pending);
 
   const loadStatus = useCallback(() => {
-    setStatusError(false);
     fetchStatus(tripId)
-      .then(setStatus)
+      .then((s) => {
+        setStatus(s);
+        setStatusError(false);
+      })
       .catch(() => setStatusError(true));
   }, [tripId]);
 
@@ -81,66 +83,26 @@ export function AssistantPanel({
     [],
   );
 
-  const updateLast = (fn: (m: ChatMessage) => ChatMessage) =>
-    setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 ? fn(m) : m)));
-
   async function send(question: string) {
     const q = question.trim();
     if (!q || busy) return;
-    const history = messages
-      .filter((m) => !m.error && m.text)
-      .map((m) => ({ role: m.role, content: m.text }));
+    const conversation = conversationOf(messages, currency);
     setInput('');
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: q },
-      {
-        role: 'assistant',
-        text: '',
-        sources: [],
-        suggestions: [],
-        pending: true,
-        status: msg.thinking,
-      },
-    ]);
-    abort.current = new AbortController();
+    setMessages((prev) => withQuestion(prev, q, msg.thinking));
+    const { signal } = (abort.current = new AbortController());
+    let failed: string | undefined;
     try {
-      await ask(
-        tripId,
-        q,
-        history,
-        (e) => {
-          if (e.type === 'status') updateLast((m) => ({ ...m, status: e.text }));
-          if (e.type === 'text') updateLast((m) => ({ ...m, text: m.text + e.text, status: null }));
-          if (e.type === 'source')
-            updateLast((m) => ({ ...m, sources: [...(m.sources ?? []), e] }));
-          if (e.type === 'suggestion')
-            updateLast((m) => ({ ...m, suggestions: [...(m.suggestions ?? []), e] }));
-          if (e.type === 'error') updateLast((m) => ({ ...m, error: e.message }));
-        },
-        abort.current.signal,
-      );
+      await ask(tripId, q, conversation, (e) => setMessages((prev) => withEvent(prev, e)), signal);
     } catch (err) {
-      if ((err as Error).name !== 'AbortError')
-        updateLast((m) => ({ ...m, error: (err as Error).message }));
+      if (!signal.aborted) failed = (err as Error).message;
     }
-    updateLast((m) => ({ ...m, pending: false, status: null }));
+    setMessages((prev) => withAnswerEnded(prev, failed));
     setStatus((s) => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s));
     inputRef.current?.focus();
   }
 
   async function confirm(msgIndex: number, card: Suggestion) {
-    const patch = (p: Partial<NonNullable<ChatMessage['suggestions']>[number]>) =>
-      setMessages((prev) =>
-        prev.map((m, i) =>
-          i === msgIndex
-            ? {
-                ...m,
-                suggestions: m.suggestions?.map((s) => (s.id === card.id ? { ...s, ...p } : s)),
-              }
-            : m,
-        ),
-      );
+    const patch = (p: Partial<Card>) => setMessages((prev) => withCard(prev, msgIndex, card.id, p));
     patch({ state: 'saving', error: undefined });
     try {
       await confirmSuggestion(tripId, card);
@@ -148,7 +110,7 @@ export function AssistantPanel({
       // Our own change doesn't come back over the live subscription: refresh what's on screen.
       void client.refetchQueries({ include: 'active' });
     } catch (err) {
-      patch({ state: undefined, error: (err as Error).message });
+      patch(confirmFailed(err));
     }
   }
 
@@ -186,7 +148,15 @@ export function AssistantPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4" aria-live="polite" aria-busy={busy}>
         {!status && !statusError && <Skeleton className="h-28" />}
-        {statusError && <ErrorState message={msg.unreachable} onRetry={loadStatus} />}
+        {statusError && (
+          <ErrorState
+            message={msg.unreachable}
+            onRetry={() => {
+              setStatusError(false);
+              loadStatus();
+            }}
+          />
+        )}
         {status && !status.enabled && <EmptyState title={msg.off} body={msg.offBody} />}
         {status?.enabled && messages.length === 0 && (
           <div className="flex flex-col gap-4">
@@ -220,7 +190,7 @@ export function AssistantPanel({
             ) : (
               <li key={i} className="flex flex-col gap-3">
                 <span className="sr-only">{msg.assistant}</span>
-                {m.text && <Answer text={m.text} sources={m.sources ?? []} tripId={tripId} />}
+                {m.text && <Answer text={m.text} sources={citedSources(m)} tripId={tripId} />}
                 {m.status && (
                   <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
                     <span
@@ -238,23 +208,18 @@ export function AssistantPanel({
                     canEdit={canEdit}
                     onConfirm={() => void confirm(i, s)}
                     onDismiss={() =>
-                      setMessages((prev) =>
-                        prev.map((x, j) =>
-                          j === i
-                            ? {
-                                ...x,
-                                suggestions: x.suggestions?.map((y) =>
-                                  y.id === s.id ? { ...y, state: 'dismissed' } : y,
-                                ),
-                              }
-                            : x,
-                        ),
-                      )
+                      setMessages((prev) => withCard(prev, i, s.id, { state: 'dismissed' }))
+                    }
+                    onRestore={() =>
+                      setMessages((prev) => withCard(prev, i, s.id, { state: undefined }))
                     }
                   />
                 ))}
-                {m.sources && m.sources.length > 0 && !m.pending && (
-                  <SourceList sources={m.sources} tripId={tripId} />
+                {!canEdit && !!m.suggestions?.length && (
+                  <p className="text-[13px] text-ink-muted">{msg.viewerCant}</p>
+                )}
+                {!m.pending && citedSources(m).length > 0 && (
+                  <SourceList sources={citedSources(m)} tripId={tripId} />
                 )}
                 {m.error && (
                   <p role="alert" className="text-sm text-negative-ink">
@@ -302,7 +267,9 @@ export function AssistantPanel({
             </Button>
           </div>
           <p className="text-xs text-ink-muted">
-            {status.remaining === 0 ? msg.usedUp : msg.left(status.remaining, status.limit)}
+            {status.remaining === 0
+              ? msg.usedUp(questionsResetAt())
+              : msg.left(status.remaining, status.limit)}
           </p>
         </form>
       )}
@@ -310,7 +277,15 @@ export function AssistantPanel({
   );
 }
 
-function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tripId: string }) {
+function Answer({
+  text,
+  sources,
+  tripId,
+}: {
+  text: string;
+  sources: CitedSource[];
+  tripId: string;
+}) {
   const msg = useMessages().assistant.panel;
   const byId = new Map(sources.map((s) => [s.id, s]));
   const inline = (t: string) =>
@@ -327,7 +302,7 @@ function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tr
           aria-label={msg.sourceA11y(src.title)}
           className="mx-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-chip bg-surface-muted px-1.5 align-baseline text-xs font-semibold text-accent-strong no-underline hover:bg-accent-tint"
         >
-          {part.id.slice(1)}
+          {src.number}
         </Link>
       );
     });
@@ -339,18 +314,22 @@ function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tr
             {inline(b.text)}
           </p>
         ) : (
-          <ul key={i} className="flex list-disc flex-col gap-1 ps-5">
-            {b.items.map((item, j) => (
-              <li key={j}>{inline(item)}</li>
-            ))}
-          </ul>
+          createElement(
+            b.kind,
+            {
+              key: i,
+              start: b.kind === 'ol' ? b.start : undefined,
+              className: `flex flex-col gap-1 ps-5 ${b.kind === 'ol' ? 'list-decimal' : 'list-disc'}`,
+            },
+            b.items.map((item, j) => <li key={j}>{inline(item)}</li>),
+          )
         ),
       )}
     </div>
   );
 }
 
-function SourceList({ sources, tripId }: { sources: Source[]; tripId: string }) {
+function SourceList({ sources, tripId }: { sources: CitedSource[]; tripId: string }) {
   const msg = useMessages().assistant.panel;
   return (
     <div className="flex flex-col gap-1.5">
@@ -362,7 +341,7 @@ function SourceList({ sources, tripId }: { sources: Source[]; tripId: string }) 
               to={`/trips/${tripId}/${s.path}`}
               className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-control border border-border px-3 text-[13px] text-ink-secondary no-underline hover:bg-surface-muted"
             >
-              <span className="font-semibold text-accent-strong">{s.id.slice(1)}</span>
+              <span className="font-semibold text-accent-strong">{s.number}</span>
               <span className="truncate">{s.title}</span>
             </Link>
           </li>
@@ -378,22 +357,44 @@ function SuggestionCard({
   canEdit,
   onConfirm,
   onDismiss,
+  onRestore,
 }: {
-  card: NonNullable<ChatMessage['suggestions']>[number];
+  card: Card;
   currency: string;
   canEdit: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
+  onRestore: () => void;
 }) {
   const msg = useMessages().assistant.panel;
-  if (card.state === 'dismissed') return null;
+  if (card.state === 'dismissed' && !card.unsure) return null;
   const { title, lines } = describeSuggestion(card, currency);
+  if (card.state === 'replaced' || card.state === 'dismissed')
+    return (
+      <p className="flex flex-wrap items-center gap-x-4 text-sm text-ink-muted">
+        {card.state === 'replaced'
+          ? `${msg.replaced} · ${lines[0]}`
+          : `${msg.dismissed} · ${lines[0]}. ${msg.mayBeAdded}`}
+        <button
+          type="button"
+          aria-label={msg.undoA11y(lines[0]!)}
+          onClick={onRestore}
+          className="min-h-11 min-w-11 text-start font-semibold text-accent-strong underline"
+        >
+          {msg.undo}
+        </button>
+      </p>
+    );
   return (
     <div className="flex flex-col gap-3 rounded-card border border-accent-tint-border bg-accent-tint p-4">
       <div className="flex flex-col gap-1">
         <p className="text-[13px] font-semibold text-accent-strong">{title}</p>
         <p className="text-[15px] font-semibold text-accent-deep">{lines[0]}</p>
-        {lines[1] && <p className="text-[13px] text-accent-ink-soft">{lines[1]}</p>}
+        {lines.slice(1).map((line, i) => (
+          <p key={i} className="text-[13px] break-words text-accent-ink-soft">
+            {line}
+          </p>
+        ))}
       </div>
       {card.state === 'saved' ? (
         <p
@@ -411,9 +412,7 @@ function SuggestionCard({
             {msg.dismiss}
           </Button>
         </div>
-      ) : (
-        <p className="text-[13px] text-accent-ink-soft">{msg.viewerCant}</p>
-      )}
+      ) : null}
       {card.error && (
         <p role="alert" className="text-sm text-negative-ink">
           {card.error}

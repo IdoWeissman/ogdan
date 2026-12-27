@@ -4,7 +4,7 @@ import type { OgdanTool } from '../src/mcp/tools.js';
 
 /** A Messages API stream: an (optionally empty) text block, then a tool call or an answer. */
 function stream(
-  blocks: ({ type: 'text'; text: string } | { type: 'tool_use'; name: string })[],
+  blocks: ({ type: 'text'; text: string } | { type: 'tool_use'; name: string; input?: unknown })[],
   stopReason?: string,
 ) {
   const frames: unknown[] = [{ type: 'message_start', message: { usage: { input_tokens: 10 } } }];
@@ -30,7 +30,7 @@ function stream(
       frames.push({
         type: 'content_block_delta',
         index,
-        delta: { type: 'input_json_delta', partial_json: '{}' },
+        delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input ?? {}) },
       });
     }
     frames.push({ type: 'content_block_stop', index });
@@ -167,6 +167,26 @@ describe('assistant agent loop', () => {
       role: 'assistant',
       content: [{ type: 'tool_use', id: 'tu_1', name: 'get_trip', input: {} }],
     });
+  });
+
+  it('says which card a suggestion corrects, apart from what is saved', async () => {
+    const suggest = (input: unknown) =>
+      stream([{ type: 'tool_use', name: 'suggest_expense', input }]);
+    for (const [input, expected] of [
+      [{ replaces: 2 }, { replaces: 2 }],
+      [{ replaces: 'the taxi' }, {}],
+      [{}, {}],
+    ]) {
+      const api = strictApi([suggest(input), stream([{ type: 'text', text: 'Here.' }])]);
+      const card = (await run(api.fetch)).find((e) => e.type === 'suggestion');
+      expect(card).toEqual({
+        type: 'suggestion',
+        id: 'card-1',
+        tool: 'add_expense',
+        args: {},
+        ...expected,
+      });
+    }
   });
 
   it('skips empty turns in the chat history', async () => {

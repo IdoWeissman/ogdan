@@ -189,6 +189,7 @@ describe.runIf(run)('Trip assistant', () => {
     await db.expense.deleteMany({ where: { id: { in: created.expenses } } });
     await db.attachment.deleteMany({ where: { id: { in: created.attachments } } });
     await db.assistantUsage.deleteMany({});
+    await db.assistantConfirm.deleteMany({});
     await server.stop();
     await db.$disconnect();
   });
@@ -278,6 +279,12 @@ describe.runIf(run)('Trip assistant', () => {
     const confirmed = await owner.post(`/api/trips/${tripId}/assistant/confirm`).send(card);
     expect(confirmed.status).toBe(200);
     created.expenses.push(confirmed.body.result.added.id);
+    expect(await db.expense.count({ where: { tripId } })).toBe(count + 1);
+
+    // The connection dropped before the answer arrived, so the user confirms again.
+    expect(card!.key).toMatch(/^[0-9a-f-]{36}$/);
+    const again = await owner.post(`/api/trips/${tripId}/assistant/confirm`).send(card);
+    expect(again.status).toBe(200);
     expect(await db.expense.count({ where: { tripId } })).toBe(count + 1);
 
     const sneaky = await owner

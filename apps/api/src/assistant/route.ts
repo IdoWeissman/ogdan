@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ApolloServer } from '@apollo/server';
 import express, { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -9,8 +10,11 @@ import type { Context } from '../graphql/context.js';
 import { graphqlAs } from '../graphql/run.js';
 import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
-import { SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { CUT_SHORT, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
 import { askAssistant } from './ask.js';
+import { confirmOnce } from './confirmOnce.js';
+import { withCards } from './cards.js';
+import { demoClaude } from './demo.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { translateError } from '../i18n/errors.js';
 import { localeFromHeader } from '../i18n/locale.js';
@@ -21,11 +25,22 @@ const Ask = z.object({
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(8000) }))
     .max(20)
     .default([]),
+  /** Suggestion cards of the conversation and what the user did with them. */
+  cards: z
+    .array(
+      z.object({
+        what: z.string().max(300),
+        state: z.enum(['added', 'dismissed', 'waiting', 'unsure']),
+      }),
+    )
+    .max(20)
+    .default([]),
 });
 
 const Confirm = z.object({
   tool: z.enum(Object.values(SUGGEST_TOOLS) as [string, ...string[]]),
   args: z.record(z.string(), z.unknown()),
+  key: z.uuid().optional(),
 });
 
 const today = () => new Date(new Date().toISOString().slice(0, 10));
@@ -45,7 +60,8 @@ export function assistantRouter(opts: {
 }): Router {
   const { env, db, storage, apollo } = opts;
   const router = Router();
-  const enabled = Boolean(env.ANTHROPIC_API_KEY);
+  const demo = env.ASSISTANT_DRIVER === 'demo';
+  const enabled = demo || Boolean(env.ANTHROPIC_API_KEY);
   const embedder: Embedder | null = env.VOYAGE_API_KEY
     ? voyageEmbedder({ apiKey: env.VOYAGE_API_KEY, model: env.VOYAGE_MODEL, fetch: opts.fetch })
     : null;
@@ -114,9 +130,7 @@ export function assistantRouter(opts: {
         return;
       }
       if ((await remaining(m.userId)) <= 0) {
-        res
-          .status(429)
-          .json({ error: 'You’ve reached today’s assistant limit. It resets at midnight UTC.' });
+        res.status(429).json({ error: 'You’ve reached today’s assistant limit.' });
         return;
       }
       const day = today();
@@ -136,8 +150,11 @@ export function assistantRouter(opts: {
       const emit = (event: AssistantEvent) => {
         // Statuses and errors in the page's language (the answer follows the question's).
         if (event.type === 'status') event = { ...event, text: translateError(event.text, locale) };
+        if (event.type === 'text' && event.text.endsWith(CUT_SHORT))
+          event = { ...event, text: `\n\n${translateError(CUT_SHORT, locale)}` };
         if (event.type === 'error')
           event = { ...event, message: translateError(event.message, locale) };
+        if (event.type === 'suggestion') event = { ...event, key: randomUUID() };
         if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
       };
 
@@ -149,9 +166,14 @@ export function assistantRouter(opts: {
       try {
         emit({ type: 'status', text: 'Reading the trip…' });
         const usage = await askAssistant(
-          { env, db, storage, apollo, embedder, fetch: opts.fetch },
+          { env, db, storage, apollo, embedder, fetch: demo ? demoClaude : opts.fetch },
           m,
-          { ...parsed.data, emit, signal: disconnected.signal },
+          {
+            question: withCards(parsed.data.question, parsed.data.cards),
+            history: parsed.data.history,
+            emit,
+            signal: disconnected.signal,
+          },
         );
         await db.assistantUsage.update({
           where: { day_userId: { day, userId: m.userId } },
@@ -187,7 +209,16 @@ export function assistantRouter(opts: {
       return;
     }
     try {
-      res.json({ result: await tool.run(args.data as Record<string, unknown>) });
+      const run = () => tool.run(args.data as Record<string, unknown>);
+      const { key } = parsed.data;
+      const outcome = key ? await confirmOnce(db, m.userId, key, run) : { result: await run() };
+      if (outcome === 'unknown') {
+        res.status(409).json({
+          error: "We can't tell if this was added. Check the trip before you add it again.",
+        });
+        return;
+      }
+      res.json(outcome);
     } catch (err) {
       if (err instanceof ToolError) {
         res.status(400).json({ error: err.message });

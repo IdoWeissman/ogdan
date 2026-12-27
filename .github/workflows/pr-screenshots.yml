@@ -57,6 +57,8 @@ jobs:
       # A few fixed Lisbon places instead of Google (no key in CI): the seed puts them on the demo
       # trip, so the map and place details show in the screenshots.
       PLACES_DRIVER: demo
+      # Prepared answers instead of Claude (no key in CI), so the trip assistant can be shown.
+      ASSISTANT_DRIVER: demo
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
     services:

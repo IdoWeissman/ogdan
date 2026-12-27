@@ -8,6 +8,7 @@ import type * as ReactNative from 'react-native';
 jest.mock('expo-router', () => ({
   router: {
     push: jest.fn(),
+    navigate: jest.fn(),
     replace: jest.fn(),
     back: jest.fn(),
     dismissTo: jest.fn(),
@@ -16,6 +17,8 @@ jest.mock('expo-router', () => ({
   },
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: jest.fn(() => ({ id: 'trip-1' })),
+  useGlobalSearchParams: jest.fn(() => ({})),
+  usePathname: jest.fn(() => '/trips/trip-1/overview'),
   useFocusEffect: jest.fn(),
   Link: ({ children }: { children: unknown }) => children,
 }));
@@ -49,6 +52,7 @@ void [
   RN.Image,
   RN.KeyboardAvoidingView,
   RN.Linking,
+  RN.Modal,
   RN.Platform,
   RN.Pressable,
   RN.RefreshControl,

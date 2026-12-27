@@ -81,22 +81,51 @@ const en = {
     off: 'The assistant is off',
     offBody: 'This server has no Claude API key. Set ANTHROPIC_API_KEY to turn it on.',
     intro:
-      'Ask about bookings, plans, documents or money on this trip. Answers link to where they came from.',
+      'Ask about bookings, plans, documents or money on this trip. Answers from your bookings and documents link to their source.',
     you: 'You: ',
     assistant: 'Assistant: ',
     ask: 'Ask about this trip',
     askPlaceholder: 'Ask about this trip…',
     send: 'Send',
-    usedUp: "You've used today's questions. They reset at midnight UTC.",
+    usedUp: (time: string) => `You've used today's questions. They reset at ${time}.`,
     left: (remaining: number, limit: number) =>
-      `${remaining} of ${limit} questions left today · Answers can be wrong; check the source.`,
+      `${remaining} of ${limit} questions left today · Answers can be wrong, so check what matters.`,
+    /** The two halves of `left`, apart where large text leaves little room. */
+    leftShort: (remaining: number, limit: number) => `${remaining} of ${limit} questions left`,
+    canBeWrong: 'Answers can be wrong, so check what matters.',
+    stop: 'Stop',
+    stopped: 'Stopped.',
+    /** Asks a stopped question again. */
+    askAgain: 'Ask again',
+    /** Where a failed answer has no Try again. */
+    unfinished: "This answer wasn't finished.",
+    /** Said by screen readers, and by the dot on Ask, when an answer came while it was closed. */
+    newAnswer: 'The trip assistant has a new answer',
+    noAnswer: "The trip assistant couldn't answer",
     sources: 'Sources',
     sourceA11y: (title: string) => `Source: ${title}`,
     added: 'Added to the trip',
     adding: 'Adding…',
     confirm: 'Confirm',
     dismiss: 'Dismiss',
+    confirmA11y: (what: string) => `Confirm: ${what}`,
+    dismissA11y: (what: string) => `Dismiss: ${what}`,
+    dismissed: 'Dismissed',
+    /** On a dismissed card whose Confirm failed after it may have been saved. */
+    mayBeAdded: 'It may already be on the trip.',
+    /** An earlier suggestion the assistant has since corrected. */
+    replaced: 'Replaced',
+    undo: 'Undo',
+    undoA11y: (what: string) => `Bring back: ${what}`,
+    /** Opens the section where a confirmed suggestion went. */
+    see: {
+      add_expense: 'See expenses',
+      propose_activity: 'See proposals',
+      add_booking: 'See bookings',
+    },
     viewerCant: "Viewers can't add to this trip. Ask an editor to add it.",
+    /** The phone app says it for people who can't change the server. */
+    offApp: "The assistant isn't available right now. Everything else on the trip works.",
   },
   /** What a suggestion card will add. */
   suggest: {
@@ -107,6 +136,12 @@ const en = {
     perPerson: (amount: string) => `${amount} per person`,
     forVote: 'For the group to vote on',
     addBooking: 'Add booking',
+    me: 'you',
+    code: (code: string) => `Code ${code}`,
+    travellers: (n: number) => (n === 1 ? '1 traveller' : `${n} travellers`),
+    /** After a flight's time. */
+    zone: (city: string) => `${city} time`,
+    timesIn: (city: string) => `Times are ${city} time`,
   },
 };
 
@@ -184,31 +219,58 @@ const he: Translation<typeof en> = {
     unreachable: 'לא הצלחנו להגיע לעוזר.',
     off: 'העוזר כבוי',
     offBody: 'לשרת הזה אין מפתח Claude API. מגדירים ANTHROPIC_API_KEY כדי להפעיל אותו.',
-    intro: 'אפשר לשאול על הזמנות, תוכניות, מסמכים או כסף בטיול הזה. התשובות מקשרות למקור שלהן.',
+    intro:
+      'אפשר לשאול על הזמנות, תוכניות, מסמכים או כסף בטיול הזה. תשובות מתוך ההזמנות והמסמכים מקשרות למקור שלהן.',
     you: 'אני: ',
     assistant: 'העוזר: ',
     ask: 'שאלה על הטיול',
     askPlaceholder: 'שאלה על הטיול…',
     send: 'שליחה',
-    usedUp: 'השאלות של היום נגמרו. הן מתחדשות בחצות UTC.',
+    usedUp: (time: string) => `השאלות של היום נגמרו. הן מתחדשות בשעה ${time}.`,
     left: (remaining: number, limit: number) =>
-      `נשארו ${remaining} מתוך ${limit} שאלות היום · תשובות יכולות לטעות, כדאי לבדוק את המקור.`,
+      `נשארו ${remaining} מתוך ${limit} שאלות היום · תשובות יכולות לטעות, כדאי לבדוק מה שחשוב.`,
+    leftShort: (remaining: number, limit: number) => `נשארו ${remaining} מתוך ${limit} שאלות`,
+    canBeWrong: 'תשובות יכולות לטעות, כדאי לבדוק מה שחשוב.',
+    stop: 'עצירה',
+    stopped: 'נעצר.',
+    askAgain: 'לשאול שוב',
+    unfinished: 'התשובה לא הושלמה.',
+    newAnswer: 'לעוזר הטיול יש תשובה חדשה',
+    noAnswer: 'עוזר הטיול לא הצליח לענות',
     sources: 'מקורות',
     sourceA11y: (title: string) => `מקור: ${title}`,
     added: 'נוסף לטיול',
     adding: 'מוסיפים…',
     confirm: 'אישור',
     dismiss: 'סגירה',
+    confirmA11y: (what: string) => `אישור: ${what}`,
+    dismissA11y: (what: string) => `סגירה: ${what}`,
+    dismissed: 'נסגר',
+    mayBeAdded: 'ייתכן שזה כבר נוסף לטיול.',
+    replaced: 'הוחלף',
+    undo: 'ביטול',
+    undoA11y: (what: string) => `החזרת ההצעה: ${what}`,
+    see: {
+      add_expense: 'להוצאות',
+      propose_activity: 'להצעות',
+      add_booking: 'להזמנות',
+    },
     viewerCant: 'צופים לא יכולים להוסיף לטיול. אפשר לבקש מעורך להוסיף.',
+    offApp: 'העוזר לא זמין כרגע. כל השאר בטיול עובד כרגיל.',
   },
   suggest: {
     addExpense: 'הוספת הוצאה',
     paidBy: (who: string | null, between: string[] | null) =>
-      `${who ? `שולם ע״י ${who}` : 'שילמתי'} · חלוקה שווה${between ? ` בין ${between.join(', ')}` : ' בין כולם'}`,
+      `${who ? `שולם ע״י ${who}` : 'שילמתי'} · חלוקה שווה${between ? `: ${between.join(', ')}` : ' בין כולם'}`,
     propose: 'הצעת פעילות',
     perPerson: (amount: string) => `${amount} לאדם`,
     forVote: 'להצבעת הקבוצה',
     addBooking: 'הוספת הזמנה',
+    me: 'אני',
+    code: (code: string) => `קוד ${code}`,
+    travellers: (n: number) => (n === 1 ? 'נוסע אחד' : `${n} נוסעים`),
+    zone: (city: string) => `שעון ${city}`,
+    timesIn: (city: string) => `השעות לפי שעון ${city}`,
   },
 };
 

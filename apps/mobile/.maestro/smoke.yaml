@@ -928,6 +928,55 @@ appId: ${APP_ID}
           visible: My budget
           timeout: 30000
 
+# The trip assistant, from the header's Ask: a question answered from the trip, with its sources (CI
+# serves prepared answers, ASSISTANT_DRIVER=demo; the search and the sources are real).
+- tapOn:
+    id: open-assistant
+- scrollUntilVisible:
+    element: Where are we staying\?
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: assistant-${FONT}
+- tapOn: Where are we staying\?
+# A long answer is shown from its question, so at 1.6x its sources are below the fold.
+- scrollUntilVisible:
+    element: 'Source: Casa do Largo, Alfama'
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: assistant-answer-${FONT}
+# Then (1x only) an expense it suggests, sent with the keyboard up and saved on Confirm.
+- runFlow:
+    when:
+      true: ${FONT == '1x'}
+    commands:
+      - tapOn:
+          id: assistant-input
+      - inputText: Add an 18 euro taxi expense
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: assistant-keyboard-${FONT}
+      - tapOn:
+          id: assistant-send
+      - extendedWaitUntil:
+          visible:
+            id: assistant-confirm
+          timeout: 30000
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: assistant-suggestion-${FONT}
+      - tapOn:
+          id: assistant-confirm
+      - extendedWaitUntil:
+          visible: Added to the trip
+          timeout: 30000
+      - takeScreenshot: assistant-added-${FONT}
+- tapOn:
+    id: close-assistant
+- extendedWaitUntil:
+    notVisible:
+      id: close-assistant
+    timeout: 10000
+
 # Hebrew (1x only): pick עברית in Settings, which turns the app right to left after a restart;
 # shoot Your trips, Settings, every tab and Members in Hebrew, then switch back to English (the
 # language is saved on the account, and the next run signs in with it).
@@ -1011,6 +1060,19 @@ appId: ${APP_ID}
           visible: הזמנת אנשים
           timeout: 30000
       - takeScreenshot: members-he-${FONT}
+      # The trip assistant, asked in Hebrew.
+      - tapOn:
+          id: open-assistant
+      - extendedWaitUntil:
+          visible: איפה אנחנו ישנים\?
+          timeout: 30000
+      - tapOn: איפה אנחנו ישנים\?
+      - extendedWaitUntil:
+          visible: 'מקור: Casa do Largo, Alfama'
+          timeout: 30000
+      - takeScreenshot: assistant-answer-he-${FONT}
+      - tapOn:
+          id: close-assistant
       - openLink: ogdan://settings
       - extendedWaitUntil:
           visible: הגדרות

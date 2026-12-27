@@ -71,7 +71,7 @@ function useRise(screenHeight: number) {
 }
 
 /** Whether the keyboard is up. It covers the phone's navigation bar, so nothing needs to clear that. */
-function useKeyboardUp() {
+export function useKeyboardUp() {
   const [up, setUp] = useState(false);
   useEffect(() => {
     const ios = Platform.OS === 'ios';
