@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { draftsFromAi, extractWithAi } from '../src/bookings/parse/ai.js';
 import { draftsFromCalendar, parseCalendar } from '../src/bookings/parse/calendar.js';
-import { parseFile, reconcile } from '../src/bookings/parse/index.js';
+import { parseFile, parseText, reconcile } from '../src/bookings/parse/index.js';
 import {
   findDates,
   findDurationMinutes,
@@ -512,6 +512,157 @@ describe('AI-first extraction', () => {
       { text: doc, docText: doc },
     );
     expect(models).toEqual(['fast']); // verified on the first try: no second call
+  });
+
+  const check = (over: Record<string, unknown>, evidence: Record<string, string>, text: string) =>
+    draftsFromAi({ bookings: [stay({ ...over, evidence })] }, text)[0]!.toCheck!;
+  const code = { confirmationCode: 'QX-4471' };
+
+  it.each([
+    ['another year', '2026-03-03', 'Arrival: Mar 3, 2027', false],
+    ['a two-digit year', '2027-03-03', 'Arrival: 03/03/27', true],
+    ['a weekday that is not that day', '2026-03-03', 'Arrival: Wed, 3 March', false],
+    ['the right weekday', '2027-03-03', 'Arrival: Wed, 3 March', true],
+    ['another time', '2027-03-03T05:00', 'Arrival: Mar 3, 2027 15:00', false],
+    ['a 12-hour time', '2027-03-03T15:00', 'Arrival: Mar 3, 2027, 3 PM', true],
+    ['Hebrew', '2027-03-03', 'הגעה: 3 במרץ 2027', true],
+    ['Italian', '2027-03-03', 'Arrivo: 3 marzo 2027', true],
+    ['French', '2027-02-03', 'Arrivée : 3 février 2027', true],
+    ['another month in French', '2027-03-03', 'Arrivée : 3 février 2027', false],
+    ['a dotted date, which is no time', '2027-03-05T15:00', 'Arrival 05.03.2027', false],
+  ])('checks a date against its quote: %s', (_name, startLocal, quote, ok) => {
+    const text = `QX-4471\n${quote}`;
+    const out = check({ startLocal, endLocal: '' }, { ...code, startLocal: quote }, text);
+    expect(out.includes('startLocal')).toBe(!ok);
+  });
+
+  it('finds the time of a date elsewhere in the document', () => {
+    const quote = 'Arrival: Mar 3, 2027';
+    const at = (startLocal: string) =>
+      check(
+        { startLocal, endLocal: '' },
+        { ...code, startLocal: quote },
+        `QX-4471\n${quote}\nCheck-in from 4:00 PM`,
+      );
+    expect(at('2027-03-03T16:00')).toEqual([]);
+    expect(at('2027-03-03T14:00')).toEqual(['startLocal']);
+  });
+
+  it.each([
+    ['45.00', 'ILS', 'Total: ₪1,450.00', ['price']],
+    ['1450.00', 'ILS', 'Total: ₪1,450.00', []],
+    ['1450.00', 'EUR', 'Totale 1.450,00 €', []],
+    ['1450.00', 'EUR', 'Total 1 450 €', []],
+    ['1450.00', 'EUR', 'Total: ₪1,450.00', ['currency']],
+    ['1450.00', 'CAD', 'Total: $1,450.00', []],
+    ['1450.00', 'EUR', 'ALL TAXES INCLUDED 1450.00', ['currency']],
+  ])('checks price %s %s against "%s"', (price, currency, quote, expected) => {
+    const text = `${doc}\n${quote}`;
+    expect(check({ price, currency }, { ...stay().evidence, price: quote }, text)).toEqual(
+      expected,
+    );
+  });
+
+  it('checks the times and dates of flight legs against the document', () => {
+    const ticket = 'QX-4471\nXQ 381  TLV - FCO\nWed 17 Nov 2027  08:30 - 11:20\n© 2026 Example Air';
+    const legs = (departLocal: string, arriveLocal: string, text = ticket) =>
+      check(
+        {
+          type: 'FLIGHT',
+          startLocal: '',
+          endLocal: '',
+          segments: [{ number: 'XQ381', fromCode: 'TLV', toCode: 'FCO', departLocal, arriveLocal }],
+        },
+        code,
+        text,
+      );
+    expect(legs('2027-11-17T08:30', '2027-11-17T11:20')).toEqual([]);
+    expect(legs('2027-11-17T06:30', '2027-11-17T11:20')).toEqual(['segments']);
+    expect(legs('2027-11-17T08:30', '2027-11-17T13:20')).toEqual(['segments']);
+    expect(legs('2026-11-17T08:30', '2026-11-17T11:20')).toEqual(['segments']);
+    // A leg with only a date would be saved as leaving at 00:00.
+    expect(legs('2027-11-17', '')).toEqual(['segments']);
+    expect(
+      legs('2027-11-17T08:30', '2027-11-17T11:20', 'QX-4471\nXQ381 TLVFCO 17NOV 0830 1120'),
+    ).toEqual([]);
+  });
+
+  const twoModels = async (fast: () => Response, strong: () => Response) => {
+    const models: string[] = [];
+    const drafts = await extractWithAi(
+      {
+        apiKey: 'k',
+        model: 'fast',
+        escalationModel: 'strong',
+        fetch: (async (_u: unknown, init?: RequestInit) => {
+          const { model } = JSON.parse(String(init!.body));
+          models.push(model);
+          return model === 'fast' ? fast() : strong();
+        }) as typeof fetch,
+      },
+      { text: doc, docText: doc },
+    );
+    return { drafts, models };
+  };
+  const failed = () => new Response(JSON.stringify({ stop_reason: 'max_tokens', content: [] }));
+
+  it('asks the stronger model when the first found no booking', async () => {
+    const { drafts, models } = await twoModels(
+      () => reply([]),
+      () => reply([stay()]),
+    );
+    expect(models).toEqual(['fast', 'strong']);
+    expect(drafts).toHaveLength(1);
+  });
+
+  it('asks the stronger model when a stay has no dates', async () => {
+    const { drafts } = await twoModels(
+      () => reply([stay({ startLocal: '', endLocal: '' })]),
+      () => reply([stay()]),
+    );
+    expect(drafts![0]!.startLocal).toBe('2027-03-03');
+  });
+
+  it("keeps the first model's booking when the stronger one finds none or fails", async () => {
+    const flagged = () => reply([stay({ evidence: {} })]);
+    expect((await twoModels(flagged, () => reply([]))).drafts).toHaveLength(1);
+    expect((await twoModels(flagged, failed)).drafts).toHaveLength(1);
+    // Both found nothing: an answer, not a failure.
+    expect(
+      (
+        await twoModels(
+          () => reply([]),
+          () => reply([]),
+        )
+      ).drafts,
+    ).toEqual([]);
+    expect((await twoModels(failed, failed)).drafts).toBeNull();
+  });
+
+  it('tells the model when the email was sent and which trip it is for', async () => {
+    let sent = '';
+    const ai = {
+      apiKey: 'k',
+      model: 'm',
+      fetch: (async (_u: unknown, init?: RequestInit) => {
+        sent = JSON.parse(String(init!.body)).messages[0].content.at(-1).text;
+        return reply([stay()]);
+      }) as typeof fetch,
+    };
+    const trip = { destination: 'New York', startDate: '2027-03-01', endDate: '2027-03-08' };
+    const eml = [
+      'From: stay@example.com',
+      'Subject: Your stay',
+      'Date: Tue, 05 Jan 2027 10:00:00 +0000',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      doc,
+    ].join('\r\n');
+    await parseFile(Buffer.from(eml), 'EMAIL', 'stay.eml', { ai, trip });
+    expect(sent).toContain('Email sent: 2027-01-05');
+    expect(sent).toContain('Being added to a trip to New York, 2027-03-01 to 2027-03-08');
+    await parseText(doc, { ai });
+    expect(sent).not.toContain('Context');
   });
 
   it("sends PDFs as documents and never lets rule guesses fill the model's answer", async () => {

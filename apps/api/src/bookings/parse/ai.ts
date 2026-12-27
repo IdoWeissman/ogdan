@@ -42,6 +42,25 @@ export interface AiInput {
    * scanned PDFs, where there is no text to check against.
    */
   docText?: string | null;
+  context?: AiContext;
+}
+
+/** What surrounds the document, for what it leaves open: "Fri, May 14" has no year. */
+export interface AiContext {
+  /** When the email was sent. */
+  sentAt?: Date | null;
+  /** The trip the booking is being added to; its dates are "YYYY-MM-DD". */
+  trip?: { destination: string; startDate: string; endDate: string } | null;
+}
+
+/** The context as lines of the request, or null when there is none. */
+export function contextLines(c: AiContext | undefined): string | null {
+  const lines = [
+    c?.sentAt && `Email sent: ${c.sentAt.toISOString().slice(0, 10)}`,
+    c?.trip &&
+      `Being added to a trip to ${c.trip.destination}, ${c.trip.startDate} to ${c.trip.endDate}`,
+  ].filter(Boolean);
+  return lines.length ? `Context (not part of the document):\n${lines.join('\n')}` : null;
 }
 
 const TYPES = [
@@ -73,6 +92,7 @@ Rules:
 - bookingUrl: the link to view or manage this booking, if present. Not images, unsubscribe or marketing links.
 - fromCode/toCode: 3-letter IATA airport codes for flights; fromName/toName: airport or station name.
 - notes: short practical facts worth keeping (baggage allowance, terminal, seat, check-in instructions). One line each, max 5 lines.
+- Context lines before the document only settle what it leaves open: a missing year (the first such date after the email was sent, or the one in the trip's dates; its weekday must match), or whether 05/06 is day or month first. Never record a date, place or price that only the context states: the booking may belong to another trip.
 - Use an empty string (or 0 for travellers) for anything not stated. Never guess codes, numbers, prices or times.
 - evidence: for confirmationCode, startLocal, endLocal and price, copy the exact text from the document you read each value from (a short verbatim snippet, e.g. "Total Amount: USD 1450.00"). Empty when the field is empty. Never paraphrase.
 - If there is no booking at all, answer with an empty bookings list.`;
@@ -280,21 +300,38 @@ export function draftsFromAi(input: unknown, docText: string | null = null): Dra
   return drafts;
 }
 
-/** How much of a result needs checking; lower is better. A failed call is worst. */
-const doubt = (drafts: Draft[] | null) =>
-  drafts === null ? Infinity : drafts.reduce((n, d) => n + (d.toCheck?.length ?? 0), 0);
+/** Fields to check, plus what a booking of its type can't be without: when it starts, a stay's end, a flight's legs. */
+const doubtOf = (d: Draft) =>
+  (d.toCheck?.length ?? 0) +
+  (d.startLocal || d.segments.length ? 0 : 1) +
+  (d.type === 'STAY' && !d.endLocal ? 1 : 0) +
+  (d.type === 'FLIGHT' && !d.segments.length ? 1 : 0);
+
+/** How much of a result needs a second look; lower is better. */
+const doubt = (drafts: Draft[]) => drafts.reduce((n, d) => n + doubtOf(d), 0);
+
+/**
+ * The better of two answers. One that found bookings beats one that found none or failed; when they
+ * disagree on how many there are the stronger model decides, else the one with less to check.
+ */
+function better(first: Draft[] | null, second: Draft[] | null): Draft[] | null {
+  if (!second?.length) return first?.length ? first : (second ?? first);
+  if (!first?.length || first.length !== second.length) return second;
+  return doubt(second) <= doubt(first) ? second : first;
+}
 
 /**
  * Reads the bookings with Claude: the fast model first, and the stronger model when the first
- * answer fails verification. Returns null when the calls fail, so callers fall back to rules.
+ * answer failed, found nothing, or has something to check. Returns null when the calls fail, so
+ * callers fall back to rules.
  */
 export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draft[] | null> {
   const first = await callModel(cfg, cfg.model, input);
   const stronger = cfg.escalationModel;
-  if (!stronger || stronger === 'none' || stronger === cfg.model || doubt(first) === 0)
-    return first;
+  if (!stronger || stronger === 'none' || stronger === cfg.model) return first;
+  if (first?.length && doubt(first) === 0) return first;
   const second = await callModel(cfg, stronger, input);
-  return doubt(second) <= doubt(first) ? second : first;
+  return better(first, second);
 }
 
 async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<Draft[] | null> {
@@ -314,6 +351,7 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
       source: { type: 'base64', media_type: 'application/pdf', data: pdf.toString('base64') },
     });
   const parts = [
+    contextLines(input.context),
     input.subject ? `Subject: ${input.subject}` : null,
     input.text ? `Content:\n${input.text.slice(0, 40_000)}` : null,
     ...(input.calendars ?? []).map((c, i) => `Calendar attachment ${i + 1}:\n${c.slice(0, 5_000)}`),
@@ -333,7 +371,8 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
     });
     const res = await client.messages.create({
       model,
-      max_tokens: 4096,
+      // Thinking counts too: a lower cap cut long itineraries off, which fails the whole call.
+      max_tokens: 16_000,
       // The prompt and schema never change: cache them across imports.
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },
