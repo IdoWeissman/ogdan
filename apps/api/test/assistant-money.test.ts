@@ -50,7 +50,7 @@ describe('money the assistant reads', () => {
     expect(text).not.toContain('In the trip currency');
   });
 
-  it('gives every amount in get_expenses its currency', async () => {
+  it('gives every amount in get_expenses its currency, and the viewer their total share', async () => {
     let query = '';
     const duty = { description: 'Duty free', amount: '100.00', currency: 'ILS' };
     const gql = async (q: string) => {
@@ -58,6 +58,8 @@ describe('money the assistant reads', () => {
       return {
         trip: {
           currency: 'EUR',
+          expenseSummary: { total: '100.00' },
+          mySpending: { groupShare: '25.00' },
           expenses: [{ ...duty, tripAmount: '25.00', viewerShare: '25.00' }],
         },
       };
@@ -65,6 +67,7 @@ describe('money the assistant reads', () => {
     const tool = defineTools(gql as never, 'u1').find((t) => t.name === 'get_expenses')!;
     expect(await tool.run({ tripId: 't', limit: 5 })).toEqual({
       currency: 'EUR',
+      expenseSummary: { total: '100.00', viewerShare: '25.00' },
       expenses: [
         {
           description: 'Duty free',
