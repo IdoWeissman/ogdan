@@ -95,6 +95,8 @@ const en = {
     canBeWrong: 'Answers can be wrong, so check what matters.',
     stop: 'Stop',
     stopped: 'Stopped.',
+    /** Asks a stopped question again. */
+    askAgain: 'Ask again',
     /** Where a failed answer has no Try again. */
     unfinished: "This answer wasn't finished.",
     /** Said by screen readers, and by the dot on Ask, when an answer came while it was closed. */
@@ -109,6 +111,8 @@ const en = {
     confirmA11y: (what: string) => `Confirm: ${what}`,
     dismissA11y: (what: string) => `Dismiss: ${what}`,
     dismissed: 'Dismissed',
+    /** On a dismissed card whose Confirm failed after it may have been saved. */
+    mayBeAdded: 'It may already be on the trip.',
     /** An earlier suggestion the assistant has since corrected. */
     replaced: 'Replaced',
     undo: 'Undo',
@@ -135,7 +139,9 @@ const en = {
     me: 'you',
     code: (code: string) => `Code ${code}`,
     travellers: (n: number) => (n === 1 ? '1 traveller' : `${n} travellers`),
-    timesIn: (zone: string) => `Times in ${zone}`,
+    /** After a flight's time. */
+    zone: (city: string) => `${city} time`,
+    timesIn: (city: string) => `Times are ${city} time`,
   },
 };
 
@@ -227,6 +233,7 @@ const he: Translation<typeof en> = {
     canBeWrong: 'תשובות יכולות לטעות, כדאי לבדוק מה שחשוב.',
     stop: 'עצירה',
     stopped: 'נעצר.',
+    askAgain: 'לשאול שוב',
     unfinished: 'התשובה לא הושלמה.',
     newAnswer: 'לעוזר הטיול יש תשובה חדשה',
     noAnswer: 'עוזר הטיול לא הצליח לענות',
@@ -239,6 +246,7 @@ const he: Translation<typeof en> = {
     confirmA11y: (what: string) => `אישור: ${what}`,
     dismissA11y: (what: string) => `סגירה: ${what}`,
     dismissed: 'נסגר',
+    mayBeAdded: 'ייתכן שזה כבר נוסף לטיול.',
     replaced: 'הוחלף',
     undo: 'ביטול',
     undoA11y: (what: string) => `החזרת ההצעה: ${what}`,
@@ -261,7 +269,8 @@ const he: Translation<typeof en> = {
     me: 'אני',
     code: (code: string) => `קוד ${code}`,
     travellers: (n: number) => (n === 1 ? 'נוסע אחד' : `${n} נוסעים`),
-    timesIn: (zone: string) => `השעות לפי ${zone}`,
+    zone: (city: string) => `שעון ${city}`,
+    timesIn: (city: string) => `השעות לפי שעון ${city}`,
   },
 };
 

@@ -10,7 +10,7 @@ import type { Context } from '../graphql/context.js';
 import { graphqlAs } from '../graphql/run.js';
 import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
-import { SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { CUT_SHORT, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
 import { askAssistant } from './ask.js';
 import { confirmOnce } from './confirmOnce.js';
 import { withCards } from './cards.js';
@@ -150,6 +150,8 @@ export function assistantRouter(opts: {
       const emit = (event: AssistantEvent) => {
         // Statuses and errors in the page's language (the answer follows the question's).
         if (event.type === 'status') event = { ...event, text: translateError(event.text, locale) };
+        if (event.type === 'text' && event.text.endsWith(CUT_SHORT))
+          event = { ...event, text: `\n\n${translateError(CUT_SHORT, locale)}` };
         if (event.type === 'error')
           event = { ...event, message: translateError(event.message, locale) };
         if (event.type === 'suggestion') event = { ...event, key: randomUUID() };

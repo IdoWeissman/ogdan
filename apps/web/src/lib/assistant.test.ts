@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assistantClient,
   citedSources,
+  confirmFailed,
   conversationOf,
   createSseParser,
   describeSuggestion,
@@ -144,8 +145,8 @@ describe('a suggestion card says everything Confirm saves', () => {
     ).toEqual([
       'Flight home · TAP',
       'Flight · LIS · $120.00',
-      'TP 1395 · LIS – TLV · Wed, Dec 30 · 17:40 – Thu, Dec 31 · 00:55 (Asia/Jerusalem)',
-      'Code K7Q2ZP · 2 travellers · Times in Europe/Lisbon',
+      'TP 1395 · LIS – TLV · Wed, Dec 30 · 17:40 – Thu, Dec 31 · 00:55 (Jerusalem time)',
+      'Code K7Q2ZP · 2 travellers · Times are Lisbon time',
       'Alameda das Comunidades',
       'https://tap.example',
       'Two bags',
@@ -179,23 +180,30 @@ describe('a corrected suggestion', () => {
     { role: 'user', text: 'Make it 20' },
     { role: 'assistant', text: '' },
   ];
-  const next = { type: 'suggestion' as const, ...taxi('20') };
+  const next = { type: 'suggestion' as const, replaces: 1, ...taxi('20') };
 
   it('folds away the earlier one, unless it was added', () => {
     const after = withEvent(talk(), next);
     expect(after[1]!.suggestions![0]!.state).toBe('replaced');
     expect(after[3]!.suggestions![0]!.state).toBeUndefined();
     expect(withEvent(talk('saved'), next)[1]!.suggestions![0]!.state).toBe('saved');
-    const other = { ...next, args: { description: 'Dinner', amount: '18' } };
-    expect(withEvent(talk(), other)[1]!.suggestions![0]!.state).toBeUndefined();
+  });
+
+  it('leaves a second expense of the same name beside the first', () => {
+    const second = withEvent(talk(), { type: 'suggestion', ...taxi('20') });
+    expect(conversationOf(second, 'EUR').cards.map((c) => c.state)).toEqual(['waiting', 'waiting']);
+    const wrong = withEvent(talk(), { ...next, replaces: 7 });
+    expect(wrong[1]!.suggestions![0]!.state).toBeUndefined();
   });
 
   it('leaves one that may have been added after a failed Confirm', () => {
     const failed = talk();
-    failed[1]!.suggestions![0]!.error = 'Dropped';
+    Object.assign(failed[1]!.suggestions![0]!, confirmFailed(new Error('Dropped')));
     const after = withEvent(failed, next);
     expect(after[1]!.suggestions![0]!.state).toBeUndefined();
     expect(conversationOf(after, 'EUR').cards.map((c) => c.state)).toEqual(['unsure', 'waiting']);
+    failed[1]!.suggestions![0]!.state = 'dismissed';
+    expect(conversationOf(failed, 'EUR').cards[0]!.state).toBe('unsure');
   });
 
   it('is sent with the next question, with what became of it', () => {
@@ -237,6 +245,7 @@ describe('a failed answer', () => {
     expect(failedQuestion(failed)).toBe('Two');
     expect(withoutFailed(failed)).toEqual(talk.slice(0, 2));
     expect(failedQuestion(talk.slice(0, 2))).toBeUndefined();
+    expect(failedQuestion([...talk, { role: 'assistant', text: 'Ha', stopped: true }])).toBe('Two');
   });
 
   it('stays when it holds a suggestion, which may have been added', () => {
@@ -276,6 +285,17 @@ describe('assistant client', () => {
     });
     return { client, calls };
   };
+
+  it('tells a refused Confirm from one that may have been saved', async () => {
+    const card = { id: 'c', tool: 'add_expense' as const, args: {} };
+    const failing = async (status: number) =>
+      clientFor(new Response('{"error":"No"}', { status }))
+        .client.confirmSuggestion('t1', card)
+        .catch(confirmFailed);
+    expect(await failing(400)).toEqual({ state: undefined, error: 'No' });
+    expect(await failing(409)).toMatchObject({ error: 'No', unsure: true });
+    expect(await failing(502)).toMatchObject({ unsure: true });
+  });
 
   it('streams an answer from its own address', async () => {
     const { client, calls } = clientFor(

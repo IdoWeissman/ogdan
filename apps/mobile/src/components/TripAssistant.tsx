@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   assistant,
   citedSources,
+  confirmFailed,
   conversationOf,
   describeSuggestion,
   failedQuestion,
@@ -101,6 +102,7 @@ export function TripAssistant({
     const { signal } = (answering.current = new AbortController());
     setMessages(withQuestion(earlier, question, t.thinking));
     let answer = '';
+    const cards: string[] = [];
     let failed: string | undefined;
     let errored = false;
     try {
@@ -112,6 +114,10 @@ export function TripAssistant({
           if (signal.aborted) return;
           if (e.type === 'text') answer += e.text;
           if (e.type === 'error') errored = true;
+          if (e.type === 'suggestion') {
+            const { title, lines } = describeSuggestion(e, trip.currency);
+            cards.push([title, ...lines].join('. '));
+          }
           setMessages((prev) => withEvent(prev, e));
         },
         signal,
@@ -126,8 +132,10 @@ export function TripAssistant({
     if (!onScreen.current) {
       onAnswered?.(errored);
       AccessibilityInfo.announceForAccessibility(errored ? t.noAnswer : t.newAnswer);
-    } else if (answer && !errored)
-      AccessibilityInfo.announceForAccessibility(answer.replace(/\*\*|\s?\[S\d+\]/g, ''));
+    } else if (!errored && (answer || cards.length))
+      AccessibilityInfo.announceForAccessibility(
+        [answer.replace(/\*\*|\s?\[S\d+\]/g, ''), ...cards].filter(Boolean).join('\n'),
+      );
     void loadStatus();
   }
 
@@ -154,7 +162,7 @@ export function TripAssistant({
       // Our own change doesn't come back over the live subscription: refresh what's on screen.
       void client.refetchQueries({ include: 'active' }).catch(() => undefined);
     } catch (err) {
-      patch({ state: undefined, error: (err as Error).message });
+      patch(confirmFailed(err));
     }
   }
 
@@ -228,7 +236,15 @@ function AssistantScreen({
   const keyboardUp = useKeyboardUp();
   const large = isLargeText(useWindowDimensions().fontScale);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const atEnd = useRef(true);
+  /**
+   * What a growing conversation keeps in view: its end, but never past the top of the last
+   * question, so a long answer is read from its start; just the end, once the person scrolls there;
+   * or nothing, while they read further up.
+   */
+  const following = useRef<'question' | 'end' | null>('question');
+  const heights = useRef({ view: 0, content: 0 });
+  /** Where the last question starts; unknown until a new one is laid out. */
+  const questionY = useRef(Infinity);
   const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busy = messages.some((m) => m.pending);
   const usedUp = status?.remaining === 0;
@@ -236,9 +252,13 @@ function AssistantScreen({
   const canSend = !busy && !usedUp && draft.trim().length > 0;
 
   const follow = () => {
-    if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
+    if (!following.current) return;
+    const top = questionY.current - space.m;
+    if (following.current === 'question' && heights.current.content - heights.current.view > top)
+      scroll.current?.scrollTo({ y: top, animated: false });
+    else scroll.current?.scrollToEnd({ animated: false });
   };
-  const toEnd = () => {
+  const keepUp = () => {
     if (messages.length === 0) return;
     follow();
     // Android can run a scroll before the layout that asked for it, which left the sources, the
@@ -248,12 +268,13 @@ function AssistantScreen({
   };
   useEffect(() => () => clearTimeout(settled.current), []);
   const noteEnd = ({ nativeEvent: n }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    atEnd.current =
-      n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < NEAR_END;
+    const below = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y;
+    following.current = below < NEAR_END ? 'end' : null;
   };
   const send = (question: string) => {
     Keyboard.dismiss(); // room to read the answer
-    atEnd.current = true;
+    following.current = 'question';
+    questionY.current = Infinity;
     onDraft('');
     onSend(question.trim());
   };
@@ -281,19 +302,25 @@ function AssistantScreen({
 
         <ScrollView
           ref={scroll}
+          testID="assistant-conversation"
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           // Only the person's own scrolling stops following the answer. A plain onScroll also
           // reports our scroll to the end, by then outdated by an answer that kept growing.
           onScrollBeginDrag={() => {
-            atEnd.current = false;
+            following.current = null;
           }}
           onScrollEndDrag={noteEnd}
           onMomentumScrollEnd={noteEnd}
-          // A growing answer, and the keyboard opening, keep the end in view.
-          onContentSizeChange={toEnd}
-          onLayout={toEnd}
+          onContentSizeChange={(_, height) => {
+            heights.current.content = height;
+            keepUp();
+          }}
+          onLayout={({ nativeEvent }) => {
+            heights.current.view = nativeEvent.layout.height;
+            keepUp();
+          }}
         >
           {!status && !statusFailed && <Skeleton style={{ height: 112 }} />}
           {!status && statusFailed && (
@@ -326,7 +353,16 @@ function AssistantScreen({
           {messages.map((m, i) => {
             const sources = citedSources(m);
             return m.role === 'user' ? (
-              <View key={i} style={styles.question}>
+              <View
+                key={i}
+                testID="assistant-question"
+                style={styles.question}
+                onLayout={({ nativeEvent }) => {
+                  if (i < messages.length - 2) return;
+                  questionY.current = nativeEvent.layout.y;
+                  keepUp();
+                }}
+              >
                 <Text color={colors.accentDeep} accessibilityLabel={`${t.you}${m.text}`} selectable>
                   {m.text}
                 </Text>
@@ -395,22 +431,22 @@ function AssistantScreen({
                     {canRetry && i === messages.length - 1 ? m.error : t.unfinished}
                   </Text>
                 ) : null}
-                {canRetry && i === messages.length - 1 ? (
-                  <Button
-                    testID="assistant-retry"
-                    variant="secondary"
-                    label={all.common.tryAgain}
-                    style={styles.start}
-                    onPress={() => {
-                      atEnd.current = true;
-                      onRetry();
-                    }}
-                  />
-                ) : null}
                 {m.stopped ? (
                   <Text variant="ui" color={colors.inkMuted}>
                     {t.stopped}
                   </Text>
+                ) : null}
+                {canRetry && i === messages.length - 1 ? (
+                  <Button
+                    testID="assistant-retry"
+                    variant="secondary"
+                    label={m.stopped ? t.askAgain : all.common.tryAgain}
+                    style={styles.start}
+                    onPress={() => {
+                      following.current = 'question';
+                      onRetry();
+                    }}
+                  />
                 ) : null}
               </View>
             );
@@ -560,6 +596,14 @@ function SuggestionCardView({
           {`${card.state === 'replaced' ? t.replaced : t.dismissed} · ${what}`}
         </Text>
         <LinkButton label={t.undo} a11y={t.undoA11y(what)} onPress={() => onDismiss(false)} />
+        {card.unsure ? (
+          <View style={styles.unsure}>
+            <Text variant="ui" color={colors.inkMuted}>
+              {t.mayBeAdded}
+            </Text>
+            <LinkButton label={t.see[card.tool]} onPress={onSee} />
+          </View>
+        ) : null}
       </View>
     );
   return (
@@ -709,6 +753,13 @@ const styles = StyleSheet.create({
   },
   saved: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m },
   dismissed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m },
+  unsure: {
+    width: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.m,
+  },
   link: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center' },
   underlined: { textDecorationLine: 'underline' },
   start: { alignSelf: 'flex-start' },

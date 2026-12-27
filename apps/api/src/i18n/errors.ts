@@ -116,6 +116,8 @@ const EXACT: Record<string, string> = {
   "We can't tell if this was added. Check the trip before you add it again.":
     'לא ברור אם זה נוסף. כדאי לבדוק בטיול לפני שמוסיפים שוב.',
   'The assistant ran into a problem. Please try again.': 'העוזר נתקל בבעיה. אפשר לנסות שוב.',
+  '(The answer was cut short. Ask me to continue, or narrow the question.)':
+    '(התשובה נקטעה. אפשר לבקש להמשיך, או לצמצם את השאלה.)',
   'Unknown action.': 'פעולה לא מוכרת.',
   'Invalid details.': 'הפרטים לא תקינים.',
   'Reading the trip…': 'קורא את הטיול…',

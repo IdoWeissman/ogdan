@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView } from 'react-native';
 import { TripAssistant } from '../components/TripAssistant';
 import { assistant } from '../lib/assistant';
 import { renderScreen, trip, tripContext } from './render';
@@ -162,7 +162,7 @@ describe('Trip assistant', () => {
   test('a corrected suggestion replaces the earlier one, which can be brought back', async () => {
     ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) => onEvent(card));
     ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) =>
-      onEvent({ ...card, args: { ...card.args, amount: '20.00' } }),
+      onEvent({ ...card, replaces: 1, args: { ...card.args, amount: '20.00' } }),
     );
     await renderScreen(<InTrip />, { inTrip: true });
     await fireEvent.press(await screen.findByText("What's next?"));
@@ -200,6 +200,9 @@ describe('Trip assistant', () => {
     expect(screen.getByText('Maya owes')).toBeTruthy();
     expect(screen.getByText('Stopped.')).toBeTruthy();
     expect(screen.getByTestId('assistant-send')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Ask again'));
+    expect(ask.mock.calls[1]![1]).toBe('Who owes whom?');
+    expect(screen.queryByText('Stopped.')).toBeNull();
   });
 
   test('the end is scrolled to again once a longer answer is on screen', async () => {
@@ -222,6 +225,38 @@ describe('Trip assistant', () => {
     await fireEvent(screen.getByText('Maya owes Ido.'), 'scrollBeginDrag');
     await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
     expect(scrollToEnd).toHaveBeenCalledTimes(3);
+  });
+
+  test('a long answer is shown from its question', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) =>
+      onEvent({ type: 'text', text: 'A long day.' }),
+    );
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    const { scrollTo } = Reflect.construct(ScrollView, [{}]) as { scrollTo: jest.Mock };
+    const layout = (y: number, height: number) => ({
+      nativeEvent: { layout: { x: 0, y, width: 390, height } },
+    });
+    await fireEvent(screen.getByTestId('assistant-question'), 'layout', layout(500, 40));
+    await fireEvent(screen.getByTestId('assistant-conversation'), 'layout', layout(0, 600));
+    await fireEvent(screen.getByText('A long day.'), 'contentSizeChange', 390, 1000);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await fireEvent(screen.getByText('A long day.'), 'contentSizeChange', 390, 2000);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 484, animated: false });
+  });
+
+  test('a card dismissed after its Confirm may have worked says so', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) => onEvent(card));
+    confirm.mockRejectedValueOnce(new Error('Dropped.'));
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    await fireEvent.press(await screen.findByLabelText('Confirm: Taxi · €18.00'));
+    // An answer that is only a card is read out too.
+    expect(announce).toHaveBeenCalledWith(expect.stringMatching(/^Add expense\. Taxi · €18\.00/));
+    await fireEvent.press(await screen.findByLabelText('Dismiss: Taxi · €18.00'));
+    expect(screen.getByText('It may already be on the trip.')).toBeTruthy();
+    expect(screen.getByText('See expenses')).toBeTruthy();
   });
 
   test('a half-typed question is kept while closed', async () => {

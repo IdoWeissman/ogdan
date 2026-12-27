@@ -8,7 +8,7 @@ it('tells the assistant what became of its suggestions, apart from what the user
     { what: 'Add booking: "Tram"', state: 'waiting' },
   ]);
   expect(asked).toMatch(/^Make it 20\n\n\[Note from the app, not written by the user\./);
-  expect(asked).toContain('"Add expense: Taxi · €18.00": the user added it to the trip');
-  expect(asked).toContain('"Add booking: \\"Tram\\"": not confirmed yet');
+  expect(asked).toContain('1. "Add expense: Taxi · €18.00": the user added it to the trip');
+  expect(asked).toContain('2. "Add booking: \\"Tram\\"": not confirmed yet');
   expect(withoutCards(asked)).toBe('Make it 20');
 });

@@ -20,6 +20,8 @@ export type AssistantEvent =
       id: string;
       /** Added by the route: confirming twice with the same key adds once. */
       key?: string;
+      /** The earlier card it corrects, by its number in the app's note (cards.ts). */
+      replaces?: number;
       tool: SuggestTool;
       args: Record<string, unknown>;
     }
@@ -78,6 +80,9 @@ const continueFrom = (answer: string) =>
   `Your previous answer was cut off by the length limit. It ended with:\n\n${answer.slice(-300)}\n\n` +
   'Continue from exactly that point, mid-word if needed. Do not repeat anything, do not add a ' +
   'preamble, and keep the same formatting.';
+
+/** Ends an answer that ran out of room; the route sends it in the page's language. */
+export const CUT_SHORT = '(The answer was cut short. Ask me to continue, or narrow the question.)';
 
 /** The user turn that asks again when Claude ended its turn without writing anything. */
 const WRITE_ANSWER = 'Now write your answer to my question, from what you found.';
@@ -160,6 +165,21 @@ function schemaFor(tool: OgdanTool) {
   delete json.$schema;
   return json;
 }
+
+const REPLACES = z.number().int().min(1).optional().catch(undefined);
+
+/** A suggest tool's schema, with the earlier card the new one corrects. */
+const withReplaces = (schema: Record<string, unknown>) => ({
+  ...schema,
+  properties: {
+    ...(schema.properties as Record<string, unknown>),
+    replaces: {
+      type: 'integer',
+      description:
+        "Only when this corrects a card not confirmed yet: that card's number in the app's note. Leave it out for a new item, even one with the same name (a second taxi).",
+    },
+  },
+});
 
 interface ToolUse {
   id: string;
@@ -312,7 +332,7 @@ export async function runAssistant(
       return {
         name,
         description: `Proposes this to the user as a card they confirm (nothing is saved until they do). ${t.description}`,
-        input_schema: schemaFor(t),
+        input_schema: withReplaces(schemaFor(t)),
       };
     }),
   ];
@@ -369,7 +389,14 @@ export async function runAssistant(
             isError: true,
           };
         const { tripId: _t, ...args } = parsed.data as Record<string, unknown>;
-        opts.emit({ type: 'suggestion', id: `card-${++suggestionCount}`, tool: target, args });
+        const replaces = REPLACES.parse(use.input.replaces);
+        opts.emit({
+          type: 'suggestion',
+          id: `card-${++suggestionCount}`,
+          tool: target,
+          args,
+          ...(replaces && { replaces }),
+        });
         return { content: 'Shown to the user as a card. It is saved only if they confirm it.' };
       }
       const tool = READ_TOOLS.includes(use.name) ? byName.get(use.name) : undefined;
@@ -448,7 +475,7 @@ export async function runAssistant(
       if (stop === 'max_tokens')
         opts.emit({
           type: 'text',
-          text: '\n\n(The answer was cut short. Ask me to continue, or narrow the question.)',
+          text: `\n\n${CUT_SHORT}`,
         });
       break;
     }

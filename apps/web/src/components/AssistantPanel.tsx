@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import {
   ask,
   citedSources,
+  confirmFailed,
   conversationOf,
   confirmSuggestion,
   describeSuggestion,
@@ -109,7 +110,7 @@ export function AssistantPanel({
       // Our own change doesn't come back over the live subscription: refresh what's on screen.
       void client.refetchQueries({ include: 'active' });
     } catch (err) {
-      patch({ state: undefined, error: (err as Error).message });
+      patch(confirmFailed(err));
     }
   }
 
@@ -366,12 +367,14 @@ function SuggestionCard({
   onRestore: () => void;
 }) {
   const msg = useMessages().assistant.panel;
-  if (card.state === 'dismissed') return null;
+  if (card.state === 'dismissed' && !card.unsure) return null;
   const { title, lines } = describeSuggestion(card, currency);
-  if (card.state === 'replaced')
+  if (card.state === 'replaced' || card.state === 'dismissed')
     return (
       <p className="flex flex-wrap items-center gap-x-4 text-sm text-ink-muted">
-        {`${msg.replaced} · ${lines[0]}`}
+        {card.state === 'replaced'
+          ? `${msg.replaced} · ${lines[0]}`
+          : `${msg.dismissed} · ${lines[0]}. ${msg.mayBeAdded}`}
         <button
           type="button"
           aria-label={msg.undoA11y(lines[0]!)}

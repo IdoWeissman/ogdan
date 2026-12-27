@@ -938,8 +938,10 @@ appId: ${APP_ID}
     timeout: 30000
 - takeScreenshot: assistant-${FONT}
 - tapOn: Where are we staying\?
-- extendedWaitUntil:
-    visible: 'Source: Casa do Largo, Alfama'
+# A long answer is shown from its question, so at 1.6x its sources are below the fold.
+- scrollUntilVisible:
+    element: 'Source: Casa do Largo, Alfama'
+    direction: DOWN
     timeout: 30000
 - takeScreenshot: assistant-answer-${FONT}
 # Then (1x only) an expense it suggests, sent with the keyboard up and saved on Confirm.

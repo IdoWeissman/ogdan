@@ -30,7 +30,8 @@ export type AssistantEvent =
   | { type: 'status'; text: string }
   | { type: 'text'; text: string }
   | ({ type: 'source' } & Source)
-  | ({ type: 'suggestion' } & Suggestion)
+  /** `replaces`: the card it corrects, by its place in the `cards` sent with the question. */
+  | ({ type: 'suggestion'; replaces?: number } & Suggestion)
   | { type: 'done'; inputTokens: number; outputTokens: number }
   | { type: 'error'; message: string };
 
@@ -77,9 +78,13 @@ export interface AssistantRequest {
 /** The parts of a fetch Response used here (Expo's fetch has its own Response type). */
 export interface AssistantResponse {
   ok: boolean;
+  status: number;
   body: ReadableStream<Uint8Array> | null;
   json(): Promise<unknown>;
 }
+
+/** The API said no, so nothing was saved. Any other failure may come after the save. */
+class Refused extends Error {}
 
 const unreachable = (cause?: unknown) => new Error(messagesFor().common.unreachable, { cause });
 
@@ -98,7 +103,10 @@ export function assistantClient({ baseUrl = '', fetch }: AssistantTransport) {
     });
     if (!res.ok) {
       const said = (await res.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(said?.error ?? messagesFor().common.somethingWrong);
+      const message = said?.error ?? messagesFor().common.somethingWrong;
+      // 409: the API can't tell whether an earlier Confirm of the same card was saved.
+      const refused = res.status >= 400 && res.status < 500 && res.status !== 409;
+      throw refused ? new Refused(message) : new Error(message);
     }
     return res;
   }
@@ -156,7 +164,17 @@ export type SuggestionCard = Suggestion & {
   /** `replaced`: the assistant has since suggested a correction of it. */
   state?: 'saving' | 'saved' | 'dismissed' | 'replaced';
   error?: string;
+  /** A Confirm failed in a way that may have saved it. */
+  unsure?: boolean;
 };
+
+/** What a card becomes when its Confirm failed. */
+export const confirmFailed = (err: unknown): Partial<SuggestionCard> => ({
+  state: undefined,
+  error: (err as Error).message,
+  // Never back to false: a later refusal says nothing about the first try.
+  ...(err instanceof Refused ? {} : { unsure: true }),
+});
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -192,25 +210,26 @@ export interface Conversation {
 
 const MAX_CARDS = 20;
 
+/** The cards the API is told about, in order: a correction names one by its place here. */
+const sentCards = (messages: ChatMessage[]) =>
+  messages.flatMap((m) => m.suggestions ?? []).slice(-MAX_CARDS);
+
 export const conversationOf = (messages: ChatMessage[], tripCurrency: string): Conversation => ({
   history: historyOf(messages),
-  cards: messages
-    .flatMap((m) => m.suggestions ?? [])
-    .slice(-MAX_CARDS)
-    .map((card) => {
-      const { title, lines } = describeSuggestion(card, tripCurrency);
-      return {
-        what: `${title}: ${lines[0]}`.replace(/[\u2066-\u2069]/g, '').slice(0, 300),
-        state:
-          card.state === 'saved'
-            ? 'added'
+  cards: sentCards(messages).map((card) => {
+    const { title, lines } = describeSuggestion(card, tripCurrency);
+    return {
+      what: `${title}: ${lines[0]}`.replace(/[\u2066-\u2069]/g, '').slice(0, 300),
+      state:
+        card.state === 'saved'
+          ? 'added'
+          : card.state === 'saving' || card.unsure
+            ? 'unsure'
             : card.state === 'dismissed' || card.state === 'replaced'
               ? 'dismissed'
-              : card.state === 'saving' || card.error
-                ? 'unsure'
-                : 'waiting',
-      };
-    }),
+              : 'waiting',
+    };
+  }),
 });
 
 /** Adds a question and the answer that's on its way. */
@@ -227,47 +246,43 @@ export const withQuestion = (
 const patchLast = (messages: ChatMessage[], fn: (m: ChatMessage) => ChatMessage) =>
   messages.map((m, i) => (i === messages.length - 1 ? fn(m) : m));
 
-const nameOf = ({ tool, args }: Suggestion) =>
-  String((tool === 'add_expense' ? args.description : args.title) ?? '')
-    .trim()
-    .toLowerCase();
-
 /**
- * Folds away waiting suggestions of the same name in earlier answers: `next` corrects them. One
- * whose Confirm failed stays, because it may have been added.
+ * Folds away the card that a new suggestion corrects. One that was added stays, and so does one
+ * that may have been.
  */
-const withReplaced = (messages: ChatMessage[], next: Suggestion): ChatMessage[] =>
-  messages.map((m, i) =>
-    i === messages.length - 1 || !m.suggestions
-      ? m
-      : {
-          ...m,
-          suggestions: m.suggestions.map((s) =>
-            !s.state && !s.error && s.tool === next.tool && nameOf(s) === nameOf(next)
-              ? { ...s, state: 'replaced' as const }
-              : s,
-          ),
-        },
-  );
+const withReplaced = (messages: ChatMessage[], replaces: number): ChatMessage[] => {
+  const corrected = sentCards(messages.slice(0, -1))[replaces - 1];
+  return messages.map((m) => ({
+    ...m,
+    suggestions: m.suggestions?.map((s) =>
+      s === corrected && !s.state && !s.unsure
+        ? { ...s, state: 'replaced' as const, error: undefined }
+        : s,
+    ),
+  }));
+};
 
 /** Applies a streamed event to the answer in progress (the last message). */
 export const withEvent = (messages: ChatMessage[], e: AssistantEvent): ChatMessage[] =>
-  patchLast(e.type === 'suggestion' ? withReplaced(messages, e) : messages, (m) => {
-    switch (e.type) {
-      case 'status':
-        return { ...m, status: e.text };
-      case 'text':
-        return { ...m, text: m.text + e.text, status: null };
-      case 'source':
-        return { ...m, sources: [...(m.sources ?? []), e] };
-      case 'suggestion':
-        return { ...m, suggestions: [...(m.suggestions ?? []), e] };
-      case 'error':
-        return { ...m, error: e.message };
-      case 'done':
-        return m;
-    }
-  });
+  patchLast(
+    e.type === 'suggestion' && e.replaces ? withReplaced(messages, e.replaces) : messages,
+    (m) => {
+      switch (e.type) {
+        case 'status':
+          return { ...m, status: e.text };
+        case 'text':
+          return { ...m, text: m.text + e.text, status: null };
+        case 'source':
+          return { ...m, sources: [...(m.sources ?? []), e] };
+        case 'suggestion':
+          return { ...m, suggestions: [...(m.suggestions ?? []), e] };
+        case 'error':
+          return { ...m, error: e.message };
+        case 'done':
+          return m;
+      }
+    },
+  );
 
 /** Ends the answer in progress, with the reason when it failed. */
 export const withAnswerEnded = (messages: ChatMessage[], error?: string): ChatMessage[] =>
@@ -283,15 +298,17 @@ export const withAnswerStopped = (messages: ChatMessage[]): ChatMessage[] =>
   withAnswerEnded(patchLast(messages, (m) => ({ ...m, stopped: true })));
 
 /**
- * The question to send again when the last answer failed, else undefined. Not when it left a
+ * The question to send again when the last answer failed or was stopped, else undefined. Not when it left a
  * suggestion: asking again could bring the same one twice, each to be added.
  */
 export const failedQuestion = (messages: ChatMessage[]): string | undefined => {
   const last = messages.at(-1);
-  return last?.error && !last.suggestions?.length ? messages.at(-2)?.text : undefined;
+  return (last?.error || last?.stopped) && !last.suggestions?.length
+    ? messages.at(-2)?.text
+    : undefined;
 };
 
-/** Takes a failed answer and its question off the end, to ask again. */
+/** Takes a failed or stopped answer and its question off the end, to ask again. */
 export const withoutFailed = (messages: ChatMessage[]): ChatMessage[] =>
   failedQuestion(messages) === undefined ? messages : messages.slice(0, -2);
 
@@ -384,6 +401,9 @@ export function parseBlocks(text: string): BlockNode[] {
   return blocks;
 }
 
+/** "America/New_York" → "New York": what people call a time zone. */
+const cityOf = (zone: unknown) => String(zone).split('/').at(-1)!.replaceAll('_', ' ');
+
 /**
  * What a suggestion card will add: the first line names it, the others say everything else that
  * Confirm saves, so nothing is saved unseen. An argument added to these tools needs a place here.
@@ -461,7 +481,7 @@ export function describeSuggestion(
       const legs = Array.isArray(a.segments) ? (a.segments as Record<string, unknown>[]) : [];
       const at = (time: unknown, zone: unknown, after?: unknown) =>
         text(time) &&
-        [when(time, after), text(zone) && `(${String(zone)})`].filter(Boolean).join(' ');
+        [when(time, after), text(zone) && `(${t.zone(cityOf(zone))})`].filter(Boolean).join(' ');
       return card(
         t.addBooking,
         joined(String(a.title), text(a.provider)),
@@ -486,7 +506,7 @@ export function describeSuggestion(
         joined(
           text(a.confirmationCode) && t.code(String(a.confirmationCode)),
           text(a.travellers) && t.travellers(Number(a.travellers)),
-          text(a.timeZone) && t.timesIn(String(a.timeZone)),
+          text(a.timeZone) && t.timesIn(cityOf(a.timeZone)),
         ),
         text(a.address),
         text(a.bookingUrl),
