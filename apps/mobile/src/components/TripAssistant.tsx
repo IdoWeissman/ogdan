@@ -11,6 +11,8 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -178,6 +180,10 @@ function AssistantScreen({
   const toEnd = () => {
     if (atEnd.current && messages.length > 0) scroll.current?.scrollToEnd({ animated: false });
   };
+  const noteEnd = ({ nativeEvent: n }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    atEnd.current =
+      n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < NEAR_END;
+  };
   const send = (question: string) => {
     Keyboard.dismiss(); // room to read the answer
     atEnd.current = true;
@@ -187,11 +193,9 @@ function AssistantScreen({
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView
-        testID="trip-assistant"
-        behavior="padding"
-        style={[styles.screen, { paddingTop: insets.top }]}
-      >
+      <KeyboardAvoidingView testID="trip-assistant" behavior="padding" style={styles.screen}>
+        {/* The phone's clock and icons are white: they need the sign colour behind them. */}
+        <View style={{ height: insets.top, backgroundColor: colors.sign }} />
         <View style={styles.head}>
           <SparkleIcon color={colors.accent} />
           <Text variant="title" accessibilityRole="header" style={styles.fill}>
@@ -213,11 +217,13 @@ function AssistantScreen({
           style={styles.fill}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
-          scrollEventThrottle={100}
-          onScroll={({ nativeEvent: n }) => {
-            atEnd.current =
-              n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < NEAR_END;
+          // Only the person's own scrolling stops following the answer. A plain onScroll also
+          // reports our scroll to the end, by then outdated by an answer that kept growing.
+          onScrollBeginDrag={() => {
+            atEnd.current = false;
           }}
+          onScrollEndDrag={noteEnd}
+          onMomentumScrollEnd={noteEnd}
           // A growing answer, and the keyboard opening, keep the end in view.
           onContentSizeChange={toEnd}
           onLayout={toEnd}
