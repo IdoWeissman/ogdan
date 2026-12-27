@@ -155,7 +155,10 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
       sourceId: e.id,
       title: e.description,
       content: lines(
-        `Expense of ${e.amount.toFixed(2)} ${trip.currency} (${e.category})`,
+        `Expense of ${e.amount.toFixed(2)} ${e.currency} (${e.category})`,
+        e.currency === trip.currency
+          ? null
+          : `In the trip currency: ${e.tripAmount.toFixed(2)} ${trip.currency}`,
         line('Paid by', names.get(e.paidById)),
         line('Date', ymd(e.spentAt)),
       ),

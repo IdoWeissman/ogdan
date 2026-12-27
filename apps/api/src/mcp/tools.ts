@@ -294,7 +294,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
     {
       title: 'Expenses and balances',
       description:
-        'Shared spending: the categories the trip added beside Food, Stay, Transport, Activities and Other, totals, each member’s balance (positive = the group owes them), suggested settle-up payments and the expense list (newest first).',
+        'Shared spending: the categories the trip added beside Food, Stay, Transport, Activities and Other, totals, each member’s balance (positive = the group owes them), suggested settle-up payments and the expense list (newest first). Totals, balances and payments are in the trip currency; each expense’s `amount` and `viewerShare` are in its own `currency`, and `tripAmount` is its value in the trip currency.',
       inputSchema: {
         tripId,
         limit: z.number().int().min(1).max(200).default(50).describe('Max expenses to list'),
@@ -309,7 +309,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
           expenseSummary { total viewerPaid viewerBalance expenseCount }
           balances { user { name } amount }
           settlements { from { name } to { name } amount }
-          expenses { id description category amount spentAt paidBy { name } viewerShare isSettlement }
+          expenses { id description category amount currency tripAmount spentAt paidBy { name } viewerShare isSettlement }
         } }`,
         { id: tripId },
       );
