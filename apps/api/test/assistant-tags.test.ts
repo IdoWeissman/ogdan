@@ -5,10 +5,10 @@ import { cleanTags } from '../src/assistant/tags.js';
 function clean(text: string, known: string[] = []) {
   const results = [1, 3, text.length].map((size) => {
     let out = '';
-    const tags = cleanTags(
-      (t) => (out += t),
-      (t) => known.includes(t),
-    );
+    const tags = cleanTags((t) => (out += t), {
+      known: (t) => known.includes(t),
+      isSource: (id) => ['S1', 'S2', 'S12'].includes(id),
+    });
     for (let i = 0; i < text.length; i += size) tags.push(text.slice(i, i + size));
     tags.flush();
     return out;
@@ -23,10 +23,21 @@ describe('tags in an answer', () => {
     expect(clean('It was 48.50 EUR [the "Groceries" expense]')).toBe('It was 48.50 EUR');
   });
 
-  it('keeps source ids, and tidies the ones with extra text', () => {
+  it('keeps source ids, and splits a list of them', () => {
     expect(clean('4821 [S1]. Bring ID [S12]')).toBe('4821 [S1]. Bring ID [S12]');
-    expect(clean('By 11:00 [S1 itinerary].')).toBe('By 11:00 [S1].');
     expect(clean('Yes [S1, S2].')).toBe('Yes [S1] [S2].');
+  });
+
+  it('drops ids with words after them, and ids without a source', () => {
+    expect(clean('By 11:00 [S1 itinerary].')).toBe('By 11:00.');
+    expect(clean('75.30 EUR [S1 not available; figure from expense records].')).toBe('75.30 EUR.');
+    expect(clean('Yes [S4]. No [S1, S4].')).toBe('Yes. No [S1].');
+  });
+
+  it('takes only the brackets off a whole sentence', () => {
+    expect(clean('Done. [Your share is 25 ILS, about 6.25 EUR.]')).toBe(
+      'Done. Your share is 25 ILS, about 6.25 EUR.',
+    );
   });
 
   it("keeps brackets from the trip's own text, links, checkboxes and open brackets", () => {

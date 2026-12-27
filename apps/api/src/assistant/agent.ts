@@ -393,7 +393,10 @@ export async function runAssistant(
       wrote ||= Boolean(text.trim());
       opts.emit({ type: 'text', text });
     },
-    (text) => toolText.includes(text) || opts.question.includes(text),
+    {
+      known: (text) => toolText.includes(text) || opts.question.includes(text),
+      isSource: (id) => [...sources.values()].includes(id),
+    },
   );
   for (let step = 0; step < maxSteps; step++) {
     const last = step === maxSteps - 1;
