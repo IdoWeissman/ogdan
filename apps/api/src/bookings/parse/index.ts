@@ -1,11 +1,12 @@
 import type { ParsedMail } from 'mailparser';
+import { dateKey } from '../../lib/time.js';
 import { extractWithAi, type AiConfig } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
-import { cityNames, draftFromText } from './text.js';
+import { cityNames, draftFromText, originalDate } from './text.js';
 import { flightTitle } from './title.js';
-import { withProvenance, type Draft, type SegmentDraft } from './types.js';
+import { withProvenance, type AiContext, type Draft, type SegmentDraft } from './types.js';
 
 export type { Draft, SegmentDraft } from './types.js';
 
@@ -66,6 +67,8 @@ const baseName = (fileName: string) =>
 export interface ParseOptions {
   /** Set to let Claude read the source; rule-based readers are always used as well. */
   ai?: AiConfig | null;
+  /** The trip the booking is being added to. */
+  trip?: AiContext['trip'];
 }
 
 /** The AI settings from the environment, or null when AI reading is off. */
@@ -123,6 +126,13 @@ export function reconcile(
     const merged: Omit<Draft, 'fromSource'> = { ...d, segments };
     if (match && opts.exact) {
       for (const k of EXACT_FIELDS) {
+        // The block gives only the day and the model read that day's time too: keep the time.
+        if (
+          (k === 'startLocal' || k === 'endLocal') &&
+          match[k]?.length === 10 &&
+          d[k]?.startsWith(`${match[k]}T`)
+        )
+          continue;
         if (match[k] !== null && match[k] !== undefined) {
           (merged as Record<string, unknown>)[k] = match[k];
           toCheck = toCheck.filter((f) => f !== k);
@@ -232,6 +242,7 @@ export async function parseFile(
       const pdfTexts = await Promise.all(pdfs.map((p) => pdfText(p).catch(() => '')));
       const ai = await extractWithAi(opts.ai, {
         subject: mail.subject,
+        context: { sentAt: originalDate(rules.text, mail.date) ?? mail.date, trip: opts.trip },
         text: rules.text,
         calendars: rules.calendars,
         pdfs,
@@ -252,6 +263,7 @@ export async function parseFile(
       const links = /\n\nLinks:\n[\s\S]*$/.exec(text)?.[0].trim();
       const ai = await extractWithAi(opts.ai, {
         pdfs: [buf],
+        context: { trip: opts.trip },
         text: links ? `Links in the file (they are not visible in the text):\n${links}` : null,
         docText: scanned ? null : text,
       });
@@ -259,7 +271,12 @@ export async function parseFile(
     }
     if (kind === 'IMAGE' && opts.ai && buf.length <= 5 * 1024 * 1024) {
       const mediaType = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
-      return (await extractWithAi(opts.ai, { image: { mediaType, data: buf } })) ?? [];
+      return (
+        (await extractWithAi(opts.ai, {
+          image: { mediaType, data: buf },
+          context: { trip: opts.trip },
+        })) ?? []
+      );
     }
   } catch (err) {
     console.warn(`Could not read ${fileName}:`, err instanceof Error ? err.message : err);
@@ -281,6 +298,17 @@ export async function parseText(text: string, opts: ParseOptions = {}): Promise<
     rules = d ? [d] : [];
   }
   if (!opts.ai) return rules;
-  const ai = await extractWithAi(opts.ai, { text, docText: text });
+  const ai = await extractWithAi(opts.ai, {
+    text,
+    docText: text,
+    context: { sentAt: originalDate(text), trip: opts.trip },
+  });
   return ai?.length ? reconcile(ai, rules, [], { exact: exactFromJsonLd }) : rules;
 }
+
+/** A trip as the parser's context. */
+export const tripContext = (t: { destination: string; startDate: Date; endDate: Date }) => ({
+  destination: t.destination,
+  startDate: dateKey(t.startDate),
+  endDate: dateKey(t.endDate),
+});

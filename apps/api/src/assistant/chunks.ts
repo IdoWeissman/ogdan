@@ -1,6 +1,6 @@
 import type { Db } from '../db.js';
 import { visibleExpenses } from '../graphql/loaders.js';
-import { instantToLocal } from '../lib/time.js';
+import { instantToLocal, wallClock } from '../lib/time.js';
 
 /** One searchable piece of a trip. `key` is stable, so unchanged chunks keep their embedding. */
 export interface Chunk {
@@ -70,6 +70,9 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
   const dayOf = new Map(trip.days.map((d) => [d.id, d]));
   const local = (d: Date | null, zone?: string | null) =>
     d ? instantToLocal(d, zone || tz).replace('T', ' ') : null;
+  /** A booking's start or end; only the date when it has no time. */
+  const at = (d: Date | null, hasTime: boolean, zone?: string | null) =>
+    d ? wallClock(d, hasTime, zone || tz).replace('T', ' ') : null;
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
   const chunks: Chunk[] = [
@@ -104,8 +107,8 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
       content: lines(
         `${b.type.toLowerCase()} booking, ${b.status.toLowerCase().replace('_', ' ')}`,
         line('Provider', b.provider),
-        line(b.type === 'STAY' ? 'Check-in' : 'Starts', local(b.startsAt, b.timeZone)),
-        line(b.type === 'STAY' ? 'Check-out' : 'Ends', local(b.endsAt, b.timeZone)),
+        line(b.type === 'STAY' ? 'Check-in' : 'Starts', at(b.startsAt, b.startHasTime, b.timeZone)),
+        line(b.type === 'STAY' ? 'Check-out' : 'Ends', at(b.endsAt, b.endHasTime, b.timeZone)),
         ...legs,
         line('Place', b.location),
         line('Address', b.address),

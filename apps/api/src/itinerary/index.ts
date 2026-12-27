@@ -75,12 +75,28 @@ function placedEntries(b: BookingModel, tripZone: string) {
     // Both ends of a stay or a car rental are on the itinerary: arriving and leaving matter.
     const stay = b.type === 'STAY';
     const ends = [
-      { kind: stay ? ('CHECK_IN' as const) : ('PICK_UP' as const), at: b.startsAt },
-      { kind: stay ? ('CHECK_OUT' as const) : ('DROP_OFF' as const), at: b.endsAt },
+      {
+        kind: stay ? ('CHECK_IN' as const) : ('PICK_UP' as const),
+        at: b.startsAt,
+        timed: b.startHasTime,
+      },
+      {
+        kind: stay ? ('CHECK_OUT' as const) : ('DROP_OFF' as const),
+        at: b.endsAt,
+        timed: b.endHasTime,
+      },
     ];
-    return ends.flatMap(({ kind, at }) =>
+    return ends.flatMap(({ kind, at, timed }) =>
       at
-        ? [{ date: localDate(at, zone), kind, time: localTime(at, zone), zone, segment: null }]
+        ? [
+            {
+              date: localDate(at, zone),
+              kind,
+              time: timed ? localTime(at, zone) : null,
+              zone,
+              segment: null,
+            },
+          ]
         : [],
     );
   }
@@ -89,7 +105,7 @@ function placedEntries(b: BookingModel, tripZone: string) {
     return {
       date: localDate(p.at, z),
       kind: 'BOOKING' as const,
-      time: localTime(p.at, z),
+      time: p.timed ? localTime(p.at, z) : null,
       zone: z,
       segment: p.segment,
     };

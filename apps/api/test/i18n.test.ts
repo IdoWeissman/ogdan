@@ -44,6 +44,7 @@ describe('reminders in Hebrew', () => {
       status: 'CONFIRMED',
       title: 'Casa do Largo',
       endsAt: localToInstant('2027-05-16T11:00', TZ),
+      endHasTime: true,
       timeZone: null,
       segments: [],
     } as unknown as BookingModel;

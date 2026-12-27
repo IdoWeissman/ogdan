@@ -1,6 +1,6 @@
 import type { BookingSegment, Prisma } from '../generated/prisma/client.js';
 import type { BookingModel } from '../graphql/models.js';
-import { isValidZone, localToInstant } from '../lib/time.js';
+import { isValidZone, localDate, localToInstant } from '../lib/time.js';
 
 export class BookingInputError extends Error {}
 
@@ -44,6 +44,9 @@ function zone(tz: string | null | undefined, fallback: string) {
   if (!isValidZone(z)) throw new BookingInputError(`Unknown time zone "${z}".`);
   return z;
 }
+
+/** "2027-05-14T09:30" has a time; "2027-05-14" is a date alone. */
+const hasTime = (local: string | null | undefined) => (clean(local)?.length ?? 0) > 10;
 
 function instant(local: string | null | undefined, tz: string, label: string) {
   if (!clean(local)) return null;
@@ -111,8 +114,15 @@ export function toBookingData(input: BookingInputLike, tripZone: string) {
   const endsAt = lastLeg
     ? (lastLeg.arrivesAt ?? lastLeg.departsAt)
     : instant(input.endLocal, tz, 'End');
-  if (startsAt && endsAt && endsAt < startsAt)
-    throw new BookingInputError('End must be after the start.');
+  // A date alone is saved as that day's midnight, and marked so nobody reads it as 00:00.
+  const startHasTime = segments.length > 0 || !startsAt || hasTime(input.startLocal);
+  const endHasTime = segments.length > 0 || !endsAt || hasTime(input.endLocal);
+  // Without both times only the days can be compared: "15 Jan 10:00" to "15 Jan" is fine.
+  const backwards =
+    startHasTime && endHasTime
+      ? startsAt && endsAt && endsAt < startsAt
+      : startsAt && endsAt && localDate(endsAt, tz) < localDate(startsAt, tz);
+  if (backwards) throw new BookingInputError('End must be after the start.');
 
   const status =
     input.status === 'CANCELLED' ? 'CANCELLED' : startsAt ? 'CONFIRMED' : 'NEEDS_DETAILS';
@@ -126,6 +136,8 @@ export function toBookingData(input: BookingInputLike, tripZone: string) {
     bookingUrl: safeUrl(input.bookingUrl),
     startsAt,
     endsAt,
+    startHasTime,
+    endHasTime,
     timeZone: segments[0]?.departTz ?? tz,
     location: clean(input.location),
     address: clean(input.address),
@@ -153,9 +165,15 @@ export function missingFields(b: BookingModel): string[] {
   return missing;
 }
 
-/** Things that have their own start time: flight/train legs, or the booking itself. */
-export function timedParts(b: BookingModel): { at: Date; segment: BookingSegment | null }[] {
+/**
+ * Things that have their own start: flight/train legs, or the booking itself. `timed` is false when
+ * only the date is known (`at` is then that day's local midnight).
+ */
+export function timedParts(
+  b: BookingModel,
+): { at: Date; timed: boolean; segment: BookingSegment | null }[] {
   if (b.status === 'CANCELLED') return [];
-  if (b.segments?.length) return b.segments.map((s) => ({ at: s.departsAt, segment: s }));
-  return b.startsAt ? [{ at: b.startsAt, segment: null }] : [];
+  if (b.segments?.length)
+    return b.segments.map((s) => ({ at: s.departsAt, timed: true, segment: s }));
+  return b.startsAt ? [{ at: b.startsAt, timed: b.startHasTime, segment: null }] : [];
 }

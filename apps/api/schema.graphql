@@ -300,8 +300,9 @@ type Booking {
   endsAt: DateTime
   "IANA zone or fixed offset (\"+01:00\") the times are shown in."
   timeZone: String
-  "Wall-clock start in the booking's zone, \"YYYY-MM-DDTHH:mm\"."
+  "Wall-clock start in the booking's zone, \"YYYY-MM-DDTHH:mm\", or \"YYYY-MM-DD\" when only the date is known."
   startLocal: String
+  "Wall-clock end, in the same two forms as startLocal."
   endLocal: String
   location: String
   address: String
@@ -399,6 +400,7 @@ type UpNext {
   booking: Booking!
   "The specific flight/train leg, when the booking has several."
   segment: BookingSegment
+  "Local midnight of its day when the booking has only a date (startLocal then has no time)."
   startsAt: DateTime!
 }
 

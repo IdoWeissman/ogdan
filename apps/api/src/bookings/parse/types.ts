@@ -81,3 +81,11 @@ export function withProvenance(
   const carRental = car && fromSource.some((f) => f.startsWith('carRental.')) ? car : null;
   return { ...d, carRental, fromSource, toCheck };
 }
+
+/** What surrounds the document, for what it leaves open: "Fri, May 14" has no year. */
+export interface AiContext {
+  /** When the email was sent. */
+  sentAt?: Date | null;
+  /** The trip the booking is being added to; its dates are "YYYY-MM-DD". */
+  trip?: { destination: string; startDate: string; endDate: string } | null;
+}
