@@ -53,6 +53,10 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const onScreen = useRef(open);
+  useEffect(() => {
+    onScreen.current = open;
+  }, [open]);
   const answering = useRef<AbortController | null>(null);
   useEffect(() => () => answering.current?.abort(), []);
 
@@ -84,6 +88,7 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
         historyOf(messages),
         (e) => {
           if (e.type === 'text') answer += e.text;
+          if (e.type === 'error') answer = '';
           setMessages((prev) => withEvent(prev, e));
         },
         signal,
@@ -94,7 +99,7 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
     if (signal.aborted) return; // left the trip
     answering.current = null;
     setMessages((prev) => withAnswerEnded(prev, failed));
-    if (answer && !failed)
+    if (answer && !failed && onScreen.current)
       AccessibilityInfo.announceForAccessibility(answer.replace(/\*\*|\s?\[S\d+\]/g, ''));
     void loadStatus();
   }

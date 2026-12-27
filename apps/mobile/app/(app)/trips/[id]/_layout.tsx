@@ -1,7 +1,7 @@
 import { useApolloClient, useQuery, useSubscription } from '@apollo/client/react';
-import { router, useGlobalSearchParams, useLocalSearchParams } from 'expo-router';
+import { router, useGlobalSearchParams, useLocalSearchParams, usePathname } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -36,11 +36,19 @@ export default function TripLayout() {
   const { width, fontScale } = useWindowDimensions();
   const { ask } = useGlobalSearchParams<{ ask?: string }>();
   const [asking, setAsking] = useState(ask === 'open');
-  const [seenAsk, setSeenAsk] = useState(ask);
-  if (ask !== seenAsk) {
-    setSeenAsk(ask);
+  // The assistant covers everything, so any other screen opening (a notification's, a shared
+  // file's, another trip's) closes it.
+  const path = usePathname();
+  const [seen, setSeen] = useState({ ask, path });
+  if (ask !== seen.ask || path !== seen.path) {
+    setSeen({ ask, path });
     if (ask === 'open') setAsking(true);
+    else if (path !== seen.path) setAsking(false);
   }
+  // Used once: coming back to this screen later doesn't open it again.
+  useEffect(() => {
+    if (ask === 'open') router.setParams({ ask: undefined });
+  }, [ask]);
   const client = useApolloClient();
   const t = useMessages();
   const sh = t.shell;

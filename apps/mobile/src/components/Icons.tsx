@@ -206,7 +206,6 @@ export const SettingsIcon = (p: IconProps) => (
   </Icon>
 );
 
-/** Filled, like the web's rating star. */
 export const SparkleIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
@@ -218,6 +217,7 @@ export const SendIcon = (p: IconProps) => (
     <Path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 );
+/** Filled, like the web's rating star. */
 export const StarIcon = ({ size = 18, color }: IconProps) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
     <Path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" />
