@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runAssistant, type AssistantEvent } from '../src/assistant/agent.js';
+import { runAssistant, tripDays, type AssistantEvent } from '../src/assistant/agent.js';
 import type { OgdanTool } from '../src/mcp/tools.js';
 
 /** A Messages API stream: an (optionally empty) text block, then a tool call or an answer. */
@@ -107,6 +107,7 @@ function strictApi(script: Response[]) {
 const run = (
   fetch: typeof globalThis.fetch,
   history: { role: 'user' | 'assistant'; content: string }[] = [],
+  question = 'Suggest some attractions we could add, with name, price and a little info',
 ) => {
   const events: AssistantEvent[] = [];
   return runAssistant({
@@ -118,16 +119,32 @@ const run = (
       name: 'Trip',
       timeZone: 'UTC',
       today: '2027-03-01',
+      startDate: '2027-03-09',
+      endDate: '2027-03-11',
       viewerName: 'Dana',
       role: 'OWNER',
     },
     tools: TOOLS,
     search: async () => [],
     history,
-    question: 'Suggest some attractions we could add, with name, price and a little info',
+    question,
     emit: (e) => events.push(e),
   }).then(() => events);
 };
+
+describe('assistant instructions', () => {
+  it('give today and each trip day their weekday', async () => {
+    const { fetch, bodies } = strictApi([stream([{ type: 'text', text: 'Hi' }], 'end_turn')]);
+    await run(fetch);
+    const prompt = JSON.stringify((bodies[0] as unknown as { system: unknown }).system);
+    expect(prompt).toContain('Today is Monday 2027-03-01');
+    expect(prompt).toContain('Tuesday 2027-03-09, Wednesday 2027-03-10, Thursday 2027-03-11');
+  });
+
+  it('list only the ends of a long trip', () => {
+    expect(tripDays('2027-01-01', '2027-03-31')).toBe('Friday 2027-01-01 to Wednesday 2027-03-31');
+  });
+});
 
 describe('assistant agent loop', () => {
   it('drops the empty text block Claude streams before a tool call', async () => {
@@ -162,6 +179,33 @@ describe('assistant agent loop', () => {
       'Hi',
       'Suggest some attractions we could add, with name, price and a little info',
     ]);
+  });
+
+  it('asks again when Claude ends its turn without an answer', async () => {
+    const api = strictApi([
+      stream([{ type: 'tool_use', name: 'get_trip' }]),
+      stream([{ type: 'text', text: '' }]),
+      stream([{ type: 'text', text: 'No phone number is saved.' }]),
+    ]);
+    const events = await run(api.fetch);
+    expect(events.at(-1)).toEqual({ type: 'text', text: 'No phone number is saved.' });
+    expect(api.bodies[2]).toMatchObject({ tool_choice: { type: 'none' } });
+    expect(api.bodies[2]!.messages.at(-1)!.role).toBe('user');
+  });
+
+  it('shows an error when the second try is blank too', async () => {
+    const api = strictApi([stream([]), stream([])]);
+    const events = await run(api.fetch);
+    expect(events).toEqual([
+      { type: 'error', message: 'The assistant ran into a problem. Please try again.' },
+    ]);
+  });
+
+  it('drops made-up tags, but not brackets from the question', async () => {
+    const api = strictApi([stream([{ type: 'text', text: 'By 11:00 [itinerary], with [name].' }])]);
+    const events = await run(api.fetch, [], 'Which [name] do we use?');
+    const text = events.map((e) => (e.type === 'text' ? e.text : '')).join('');
+    expect(text).toBe('By 11:00, with [name].');
   });
 
   it('continues an answer that hit the output limit instead of stopping mid-sentence', async () => {

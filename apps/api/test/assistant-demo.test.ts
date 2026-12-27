@@ -29,6 +29,8 @@ async function ask(question: string, hits: SearchHit[] = []) {
       name: 'Lisbon',
       timeZone: 'Europe/Lisbon',
       today: '2026-12-27',
+      startDate: '2026-12-25',
+      endDate: '2026-12-30',
       viewerName: 'Ido',
       role: 'OWNER',
     },
