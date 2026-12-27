@@ -23,7 +23,10 @@ export {
   countdown,
   dayShift,
   daysFrom,
+  arrival,
+  departure,
   directions,
+  legAt,
   duration,
   duringPart,
   inDays,
@@ -156,3 +159,20 @@ export {
 
 /** Who's joining a plan: whether it asks, the answers after a change, who hasn't said, and names in order. */
 export { asksWho, nameList, notAnswered, withAnswer } from '../../../web/src/lib/joining';
+
+/** The day's stops as one route in Google Maps, the same as the web's. */
+export {
+  atTime,
+  bookedPoint,
+  bookingStop,
+  dayFlight,
+  dayRoute,
+  MAX_STOPS,
+  planStop,
+  routeAfter,
+  stillToGo,
+  wayHome,
+  type Ride,
+  type RoutePoint,
+} from '../../../web/src/lib/dayRoute';
+export { dayRouteText } from '../../../web/src/lib/dayRouteText';

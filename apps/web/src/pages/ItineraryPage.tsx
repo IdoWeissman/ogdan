@@ -25,10 +25,11 @@ import { ActivityDialog } from './itinerary/ActivityDialog';
 import { ActivityFormDialog } from './itinerary/ActivityFormDialog';
 import { Board, type Column } from './itinerary/Board';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayParts';
-import { BookingCard, CarStrip, StayStrip } from './itinerary/DayBookings';
+import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
 import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
+import { DayRouteLinks } from './itinerary/DayRouteLinks';
 import { PlanningSettings } from './itinerary/PlanningSettings';
 import { OutsideDatesNotice, OutsideTripBookings, TripDatesButton } from '../components/TripDates';
 import {
@@ -42,6 +43,8 @@ import {
   type ItineraryActivity,
   type PlanIssue,
 } from './itinerary/queries';
+import { routeAfter } from '../lib/dayRoute';
+import { homeOfNight, routeOfDay } from './itinerary/routeOfDay';
 import {
   dayTimeline,
   doneActivityIds,
@@ -76,7 +79,7 @@ export function ItineraryPage() {
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
-  const [planFor, setPlanFor] = useState<Column | null>(null);
+  const [planForId, setPlanFor] = useState<string | null>(null);
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
@@ -138,6 +141,7 @@ export function ItineraryPage() {
     }
     return { columns, serverItems, byId };
   }, [data, today, t]);
+  const planFor = columns.find((c) => c.id === planForId);
 
   const items = pending ?? serverItems;
 
@@ -184,6 +188,24 @@ export function ItineraryPage() {
     }
     return done;
   }, [columns, items, byId, nowTime]);
+
+  /** A day's rows with their states, as the board and the phone's day show them. */
+  const rowsOf = (col: Column) =>
+    dayRows(
+      withEnds(
+        dayTimeline(
+          items[col.id] ?? [],
+          (id) => byId.get(id),
+          col.day ? shownBookings(col.day) : [],
+        ),
+        col.day,
+        byId,
+      ),
+      col,
+      nowTime,
+      outIds,
+      hidden,
+    );
 
   const { planByDay, issuesById } = useMemo(() => {
     const planByDay = new Map<string, DayPlan>();
@@ -532,8 +554,10 @@ export function ItineraryPage() {
           onAdd={addOn}
           plans={planByDay}
           plansLoading={plans.loading}
+          getAround={data?.trip?.getAround}
+          destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={setPlanFor}
+          onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -555,8 +579,10 @@ export function ItineraryPage() {
           onAdd={addOn}
           plans={planByDay}
           plansLoading={plans.loading}
+          getAround={data?.trip?.getAround}
+          destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={setPlanFor}
+          onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -571,6 +597,31 @@ export function ItineraryPage() {
           dayName={`${planFor.label} · ${planFor.sublabel}`}
           plan={planByDay.get(planFor.id)!}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
+          stayPlace={planFor.day?.stay?.booking.place ?? null}
+          home={(planFor.day?.nextStay ?? planFor.day?.stay)?.booking ?? null}
+          moves={!!planFor.day?.nextStay}
+          lastNight={
+            planFor.isToday
+              ? homeOfNight(
+                  columns[columns.indexOf(planFor) - 1]?.day,
+                  data?.trip?.days ?? [],
+                  nowTime,
+                  rowsOf(planFor),
+                  trip.destination,
+                )
+              : null
+          }
+          route={routeOfDay({
+            ...planFor,
+            days: data?.trip?.days ?? [],
+            rows: rowsOf(planFor),
+            nowTime,
+            planned: planByDay.get(planFor.id)!.stops,
+            byId,
+            outIds,
+            getAround: data?.trip?.getAround,
+            destination: trip.destination,
+          })}
           pace={planSettings.pace}
           getAround={planSettings.getAround}
           canEdit={canEdit}
@@ -675,6 +726,8 @@ interface MobileProps {
   onAdd: (column: Column) => void;
   plans: Map<string, DayPlan>;
   plansLoading: boolean;
+  getAround?: string;
+  destination: string;
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
@@ -709,6 +762,8 @@ function MobileDayList({
   onAdd,
   plans,
   plansLoading,
+  getAround,
+  destination,
   issuesById,
   onOpenPlan,
   onOpen,
@@ -731,10 +786,22 @@ function MobileDayList({
     out,
     hidden,
   );
+  const days = columns.flatMap((c) => c.day ?? []);
+  const way = routeOfDay({
+    ...column,
+    days,
+    rows,
+    nowTime,
+    byId,
+    outIds: out,
+    getAround,
+    destination,
+  });
   // Mid-trip the day leads with what's next: what's already over folds into one row.
   const folds = (r: (typeof rows)[number]) => !!column.isToday && r.state === 'done';
   const done = rows.filter(folds);
   const rest = rows.filter((r) => !folds(r));
+  const lead = routeAfter(rest.map((r) => r.state)) + 1;
 
   const card = ({ entry: e, state: st }: (typeof rows)[number]) => {
     const state = liveState(st);
@@ -760,6 +827,16 @@ function MobileDayList({
     );
   };
 
+  const before = columns[columns.indexOf(column) - 1]?.day;
+  const home = column.isToday ? homeOfNight(before, days, nowTime, rows, destination) : null;
+  const wayThrough = way && !(home && way.route.toStay && way.route.stops === 0) && (
+    <div className="flex flex-col gap-1.5">
+      <DayRouteLinks {...way} today={!!column.isToday} />
+      {way.route.noTransit && (
+        <p className="px-1 text-meta text-ink-muted">{t.route.byTransitPlans}</p>
+      )}
+    </div>
+  );
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
@@ -771,7 +848,8 @@ function MobileDayList({
           onOpen={() => onOpenPlan(column)}
         />
       )}
-      <StayStrip day={column.day} />
+      {!column.isToday && wayThrough}
+      <StayStrips day={column.day} />
       <CarStrip day={column.day} />
     </>
   );
@@ -781,8 +859,8 @@ function MobileDayList({
   );
   const fold = <DoneFold count={done.length}>{done.map(card)}</DoneFold>;
 
-  // Today leads with what's happening: now and next come right under the day, everything about
-  // the day after them. Any other day is read as a plan: how it holds together first.
+  // Today leads with what's happening: now and next come right under the day, then the way
+  // through the rest; what sums the day up goes after them. Any other day is read as a plan: how it holds together first.
   return (
     <div data-column={selected} className="flex flex-col gap-3">
       <TripRibbon
@@ -804,7 +882,10 @@ function MobileDayList({
       </div>
       {column.isToday ? (
         <>
-          {rest.map(card)}
+          {home && <DayRouteLinks route={home} out={[]} today />}
+          {rest.slice(0, lead).map(card)}
+          {wayThrough}
+          {rest.slice(lead).map(card)}
           {hidden.size > 0 && rest.length === 0 && !empty && <NothingElse />}
           {fold}
           {left}

@@ -782,7 +782,10 @@ type Day {
   check-out, and a car rental's pick-up and drop-off.
   """
   bookingEntries: [BookingEntry!]!
+  "Where the group sleeps that night; on a day it leaves or moves, where it woke up."
   stay: StayNight
+  "On a day the group moves from one stay to another: where it sleeps that night."
+  nextStay: StayNight
   "The rental car the group has on this day, if any."
   carRental: CarRentalDay
   "The day laid out in time with travel between stops, and anything that doesn't work."

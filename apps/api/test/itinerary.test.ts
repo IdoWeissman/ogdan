@@ -120,6 +120,45 @@ describe('composeItinerary: placement', () => {
     ]);
   });
 
+  it('knows both stays on the day the group moves, in any order', () => {
+    const old = booking({ type: 'STAY', title: 'Casa', start: `${D1}T15:00`, end: `${D2}T11:00` });
+    const next = booking({ type: 'STAY', title: 'Flat', start: `${D2}T15:00`, end: `${D3}T11:00` });
+    for (const bookings of [
+      [old, next],
+      [next, old],
+    ])
+      expect(
+        composeItinerary({ trip: TRIP, days, bookings, plans: [] }).days.map((d) => [
+          d.stay?.booking.title,
+          d.nextStay?.booking.title,
+        ]),
+      ).toEqual([
+        ['Casa', undefined],
+        ['Casa', 'Flat'],
+        ['Flat', undefined],
+      ]);
+  });
+
+  it('moves for a night away and back, and stays with the one that is left', () => {
+    const base = booking({ type: 'STAY', title: 'Base', start: `${D1}T10:00`, end: `${D3}T20:00` });
+    const stays = (other: BookingModel) =>
+      composeItinerary({ trip: TRIP, days, bookings: [base, other], plans: [] }).days.map((d) =>
+        [d.stay?.booking.title, d.nextStay?.booking.title].filter(Boolean).join(' > '),
+      );
+    const away = { type: 'STAY' as const, title: 'Away' };
+    expect(stays(booking({ ...away, start: `${D2}T15:00`, end: `${D3}T11:00` }))).toEqual([
+      'Base',
+      'Base > Away',
+      'Away',
+    ]);
+    // both from the first day, one of them longer
+    expect(stays(booking({ ...away, start: `${D1}T15:00`, end: `${D2}T11:00` }))).toEqual([
+      'Away',
+      'Away > Base',
+      'Base',
+    ]);
+  });
+
   it('shows no time for a booking or a stay with only dates, never 00:00', () => {
     const it = compose([
       booking({ type: 'STAY', title: 'Casa', start: D1, end: D3 }),

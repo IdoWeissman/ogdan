@@ -149,6 +149,23 @@ export const DayAgendaDocument = graphql(`
             lat
             lng
           }
+          booking {
+            id
+            type
+            location
+            address
+            segments {
+              id
+              fromCode
+              fromName
+              departLocal
+            }
+            place {
+              id
+              lat
+              lng
+            }
+          }
         }
       }
     }
@@ -448,7 +465,7 @@ function PlanBoard({
   const row = useBoardRow();
   const o = useMessages().overview;
   const { trip } = useTrip();
-  const way = activity && activityDirections(activity);
+  const way = activity && activityDirections(activity, trip.destination, todayIn(trip.timeZone));
   const name = (
     <Text variant="timetable" color={colors.surface} style={{ fontFamily: font.extrabold }}>
       {title}
@@ -678,7 +695,8 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
         </Text>
       )}
       {during.plans.map((p) => {
-        const way = p.activity && activityDirections(p.activity);
+        const way =
+          p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
         return (
           <View key={p.activity?.id} style={styles.duringRow}>
             <Pressable
