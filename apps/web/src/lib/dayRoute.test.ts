@@ -171,6 +171,47 @@ describe('dayRoute', () => {
     expect(dayRoute({ ...leaving, stops: [ride] })).toBeNull();
   });
 
+  it('goes to where a ride leaves, as its own card does', () => {
+    const from = { title: 'TLV airport', text: 'Tel Aviv TLV airport', exact: true };
+    const trip = { ...base, destination: 'Lisbon, Portugal' };
+    const today = dayRoute({ ...trip, fromHere: true, stops: [a, { ...ride, from }, c] })!;
+    expect(today).toMatchObject({ stops: 1, toStay: null, toRide: 'TLV airport' });
+    // not in the trip's country
+    expect(q(today.parts[0]!.url)).toMatchObject({
+      waypoint_place_ids: 'a',
+      destination: 'Tel Aviv TLV airport',
+    });
+    expect(dayRoute({ ...trip, fromHere: true, stops: [{ ...ride, from }] })).toBeNull();
+    // a stop alone between two rides has somewhere to go
+    const between = dayRoute({ ...trip, stops: [a, ride, c, { ...ride, from }, b] })!;
+    expect(between.alone).toEqual([]);
+    expect(between.parts.map((p) => [p.to, p.ends])).toEqual([
+      ['a', 'STOP'],
+      ['TLV airport', 'RIDE'],
+      ['Home', 'STAY'],
+    ]);
+  });
+
+  it('moves from one stay to the next', () => {
+    const move = {
+      ...base,
+      stay: { ...stay, isCheckOut: true },
+      nextStay: { ...stay, isCheckIn: true, title: 'Flat', place: at('flat', 38.72).place },
+    };
+    expect(q(dayRoute({ ...move, stops: [a, b] })!.parts[0]!.url)).toMatchObject({
+      origin_place_id: 'home',
+      destination_place_id: 'flat',
+    });
+    expect(dayRoute({ ...move, fromHere: true, stops: [] })).toMatchObject({ toStay: 'Flat' });
+  });
+
+  it('says how it goes, by part when they differ', () => {
+    expect(dayRoute({ ...base, stops: [a, b] })!.way).toBe('FOOT');
+    expect(dayRoute({ ...base, getAround: 'DRIVE', stops: [a, b] })!.way).toBeNull();
+    const mixed = dayRoute({ ...base, stops: [a, b, ride, c, b] })!;
+    expect([mixed.way, ...mixed.parts.map((p) => p.way)]).toEqual([null, 'FOOT', 'CAR']);
+  });
+
   it('drives, and says so, when a route with several stops is too long to walk', () => {
     const far = dayRoute({ ...base, stops: [a, c] })!;
     expect(far.byCar).toBe(true);
@@ -256,7 +297,7 @@ describe('dayRouteText', () => {
   ) => {
     const r = dayRoute({ ...base, fromHere: today, stops: [], ...route })!;
     const { title, about, parts } = dayRouteText(r, out, today, messagesFor(lang).itinerary.route);
-    return [title, about, ...parts.map((p) => `${p.name} (${p.about}) [${p.short}]`)].map(plain);
+    return [title, about, ...parts.map((p) => `${p.name} (${p.about})`)].map(plain);
   };
   const stops = [at('a', 38.711), at('far', 38.79)];
 
@@ -278,8 +319,38 @@ describe('dayRouteText', () => {
     const many = [1, 2, 3, 4, 5].map((n) => at(`s${n}`, 38.71 + n / 1000));
     expect(say({ stops: many, maxStops: 4 }, true).slice(1)).toEqual([
       'From here, ending at Home · 5 stops',
-      'Part 1 · 4 stops (Ends at s4) [Directions · part 1 of 2]',
-      'Part 2 · 1 stop (Ends at Home) [Directions · part 2 of 2]',
+      'Part 1 · 4 stops (Last stop: s4)',
+      'Part 2 · 1 stop (Ends at Home)',
+    ]);
+  });
+
+  it('ends where a ride leaves, or at the next stay', () => {
+    const ride = { ride: '17:40 LIS → TLV', from: { title: 'LIS airport', text: 'LIS airport' } };
+    expect(say({ stops: [...stops, ride] }, true)[1]).toBe(
+      'From here, ending at LIS airport · 2 stops · by car or taxi · for the 17:40 LIS → TLV',
+    );
+    const leaving = { stay: { ...stay, isCheckOut: true } };
+    expect(say({ ...leaving, stops: [stops[0]!, ride] })[1]).toBe(
+      'From Home, ending at LIS airport · 1 stop · by car or taxi · for the 17:40 LIS → TLV',
+    );
+    const nextStay = { ...stay, isCheckIn: true, title: 'Porto flat' };
+    expect(say({ ...leaving, nextStay, stops })[1]).toMatch(/^From Home, ending at Porto flat · /);
+    expect(say({ ...leaving, nextStay }, true)[0]).toBe('Directions to Porto flat');
+  });
+
+  it('has one line for the board', () => {
+    const short = (today: boolean) =>
+      plain(
+        dayRouteText(
+          dayRoute({ ...base, fromHere: today, stops })!,
+          [],
+          today,
+          messagesFor('en').itinerary.route,
+        ).short,
+      );
+    expect([short(false), short(true)]).toEqual([
+      'Directions · 2 stops',
+      'Rest of today · 2 stops',
     ]);
   });
 
@@ -290,6 +361,8 @@ describe('dayRouteText', () => {
       'Directions for the day',
       'From Home and back · 2 stops · without the ride itself: 09:30 Train to Porto',
     ]);
+    // how each goes, as they differ: the one before the train is a walk
+    expect(parts[0]).toBe('Part 1 · 1 stop (Last stop: a · on foot)');
     expect(parts[1]).toMatch(/^Part 2 · 1 stop \(From far, ending at Home\)/);
     expect(say({ stops: [stops[0]!, ride, stops[1]!, ride, stops[0]!] })[1]).toMatch(
       / · leaves out far \(one stop is no route\)$/,

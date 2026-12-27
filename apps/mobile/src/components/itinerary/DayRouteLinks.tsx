@@ -6,11 +6,14 @@ import { ExternalIcon, MapIcon } from '../Icons';
 import { Text } from '../Text';
 import { useToast } from '../Toast';
 
-const ICON = 18;
+/** The day check's, above it: their icons and words line up. */
+const ICON = 16;
+const EDGE = space.s - 1;
 
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day
- * that needs several links has a heading, then a row per part.
+ * that needs several links has a heading, then a row per part. Under one that drives, the way to
+ * go by bus or train.
  */
 export function DayRouteLinks({
   route,
@@ -22,7 +25,9 @@ export function DayRouteLinks({
   out: readonly string[];
   today: boolean;
 }) {
-  const t = useMessages().itinerary.route;
+  const messages = useMessages();
+  const t = messages.itinerary.route;
+  const { tryAgain } = messages.common;
   const toast = useToast();
   const { title, about, parts } = dayRouteText(route, out, today, t);
   const many = parts.length > 1;
@@ -38,14 +43,20 @@ export function DayRouteLinks({
       )}
     </View>
   );
+  const openMaps = (url: string) => {
+    Linking.openURL(url).catch(() =>
+      toast(t.openFailed, {
+        kind: 'error',
+        action: { label: tryAgain, onPress: () => openMaps(url) },
+      }),
+    );
+  };
   const link = (i: number, name: string, detail: string) => (
     <Pressable
       key={i}
       accessibilityRole="link"
       accessibilityLabel={[name, detail, t.opens].filter(Boolean).join(', ')}
-      onPress={() => {
-        Linking.openURL(route.parts[i]!.url).catch(() => toast(t.openFailed, 'error'));
-      }}
+      onPress={() => openMaps(route.parts[i]!.url)}
       style={({ pressed }) => [styles.row, many && styles.part, pressed && { opacity: 0.7 }]}
     >
       {!many && <MapIcon size={ICON} color={colors.accentStrong} />}
@@ -54,26 +65,33 @@ export function DayRouteLinks({
     </Pressable>
   );
   return (
-    <View style={styles.box}>
-      {many ? (
-        <>
-          <View style={styles.row}>
-            <MapIcon size={ICON} color={colors.accentStrong} />
-            {words(title, about, colors.ink)}
-          </View>
-          {parts.map((p, i) => link(i, p.name, p.about))}
-        </>
-      ) : (
-        link(0, title, about)
+    <View style={styles.around}>
+      <View style={styles.box}>
+        {many ? (
+          <>
+            <View style={styles.row}>
+              <MapIcon size={ICON} color={colors.accentStrong} />
+              {words(title, about, colors.ink)}
+            </View>
+            {parts.map((p, i) => link(i, p.name, p.about))}
+          </>
+        ) : (
+          link(0, title, about)
+        )}
+      </View>
+      {route.byCar && (
+        <Text variant="meta" color={colors.inkMuted} style={styles.note}>
+          {t.byTransitPlans}
+        </Text>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  around: { marginHorizontal: space.m, marginBottom: space.s, gap: space.xs },
+  note: { paddingHorizontal: space.s },
   box: {
-    marginHorizontal: space.m,
-    marginBottom: space.s,
     borderRadius: radius.control,
     borderWidth: 1,
     borderColor: colors.border,
@@ -83,13 +101,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.s,
-    paddingHorizontal: space.m - 4,
+    paddingHorizontal: EDGE,
     paddingVertical: space.s,
   },
   /** In line with the heading's words. */
   part: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingStart: space.m - 4 + ICON + space.s,
+    paddingStart: EDGE + ICON + space.s,
   },
 });

@@ -59,28 +59,35 @@ export const ItineraryDocument = graphql(`
           }
         }
         stay {
-          night
-          nights
-          isCheckIn
-          isCheckOut
-          booking {
-            id
-            title
-            startLocal
-            endLocal
-            location
-            address
-            place {
-              id
-              googlePlaceId
-              lat
-              lng
-            }
-          }
+          ...DayStay
+        }
+        nextStay {
+          ...DayStay
         }
       }
       unplannedActivities {
         ...ItineraryActivity
+      }
+    }
+  }
+
+  fragment DayStay on StayNight {
+    night
+    nights
+    isCheckIn
+    isCheckOut
+    booking {
+      id
+      title
+      startLocal
+      endLocal
+      location
+      address
+      place {
+        id
+        googlePlaceId
+        lat
+        lng
       }
     }
   }
@@ -109,6 +116,8 @@ export const ItineraryDocument = graphql(`
       endLocal
       segments {
         id
+        fromCode
+        fromName
         departLocal
         arriveLocal
       }

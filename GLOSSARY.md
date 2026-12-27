@@ -25,7 +25,7 @@ One member's own answer on a planned activity: in, out, or not said yet. Any mem
 _Avoid_: RSVP, attendance (in product copy), going
 
 **Directions for the day**:
-A day's stops as one route in Google Maps, in time order, from the stay and back; today, what is still to come, from where the viewer is, down to the way back. Without what the viewer is out of.
+A day's stops as one route in Google Maps, in time order, from the stay and back (or to the next stay, or to where a flight or a train leaves); today, what is still to come, from where the viewer is, down to the way back. Without what the viewer is out of.
 _Avoid_: Day route (in product copy), navigation, day plan
 
 **My plans**:

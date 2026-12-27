@@ -4,6 +4,7 @@ import type { Context } from '../graphql/context.js';
 import { localDate, localTime, zoneOffsetMinutes } from '../lib/time.js';
 import type { PlanInfo, PlacesClient } from '../places/google.js';
 import { placedAt } from '../itinerary/partOfDay.js';
+import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
 import { arrangeDay, hhmm, kindOf, planDay, toMinutes, type DayInput } from './plan.js';
 import { textFor } from '../i18n/text.js';
@@ -87,12 +88,15 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
   const today = itinerary?.day(day.id);
   const entries = today?.entries ?? [];
 
-  // Where the group sleeps anchors the day.
-  const stay = today?.stay ?? null;
-  let stayPlace: Place | null = null;
-  if (stay?.booking.placeId) stayPlace = await ctx.loaders.placeById.load(stay.booking.placeId);
-  else if (stay && ctx.places)
-    stayPlace = await matchBookingPlace(ctx.db, ctx.places, stay.booking);
+  // Where the group sleeps anchors the day; on a day it changes stays, both of them do.
+  const placeOf = async (stay: { booking: BookingModel } | null | undefined) => {
+    if (stay?.booking.placeId) return ctx.loaders.placeById.load(stay.booking.placeId);
+    return stay && ctx.places ? matchBookingPlace(ctx.db, ctx.places, stay.booking) : null;
+  };
+  const [stayPlace, nextPlace] = await Promise.all([
+    placeOf(today?.stay),
+    placeOf(today?.nextStay),
+  ]);
 
   // Travel points: the stay first, then each distinct place.
   const points: Point[] = [];
@@ -105,6 +109,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     return pointOf.get(p.id)!;
   };
   const anchor = stayPlace ? addPoint(stayPlace) : null;
+  const nextAnchor = nextPlace ? addPoint(nextPlace) : null;
   activities.forEach((a) => a.place && addPoint(a.place));
 
   const [matrix, infos] = await Promise.all([
@@ -162,6 +167,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     weekday: day.date.getUTCDay(),
     pace: trip.pace,
     anchor,
+    ...(today?.nextStay && { nextAnchor }),
     travel: (a, b) => matrix[a]?.[b] ?? null,
     from,
     until,

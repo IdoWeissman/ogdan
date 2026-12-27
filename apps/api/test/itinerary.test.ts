@@ -118,6 +118,25 @@ describe('composeItinerary: placement', () => {
     ]);
   });
 
+  it('knows both stays on the day the group moves, in any order', () => {
+    const old = booking({ type: 'STAY', title: 'Casa', start: `${D1}T15:00`, end: `${D2}T11:00` });
+    const next = booking({ type: 'STAY', title: 'Flat', start: `${D2}T15:00`, end: `${D3}T11:00` });
+    for (const bookings of [
+      [old, next],
+      [next, old],
+    ])
+      expect(
+        composeItinerary({ trip: TRIP, days, bookings, plans: [] }).days.map((d) => [
+          d.stay?.booking.title,
+          d.nextStay?.booking.title,
+        ]),
+      ).toEqual([
+        ['Casa', undefined],
+        ['Casa', 'Flat'],
+        ['Flat', undefined],
+      ]);
+  });
+
   it('gives a car rental pick-up and return entries and a rental day for each day in between', () => {
     const car = booking({
       type: 'CAR_RENTAL',

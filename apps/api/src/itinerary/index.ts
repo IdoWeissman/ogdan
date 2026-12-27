@@ -46,6 +46,8 @@ export interface ItineraryDay<P extends PlanLike = Activity> {
   date: string;
   /** Where the group sleeps that night, or the stay checked out of that morning. */
   stay: StayNightModel | null;
+  /** The stay checked in to on the day another (`stay`) is checked out of. */
+  nextStay: StayNightModel | null;
   /** The rental car the group has that day, pick-up and return days included. */
   carRental: CarRentalDayModel | null;
   /** In the one itinerary order (timed by time, booking first, parts of the day among them; untimed plans; untimed bookings). */
@@ -118,23 +120,32 @@ function carRentalOn(
   return null;
 }
 
-function stayOn(bookings: BookingModel[], date: string, tripZone: string): StayNightModel | null {
-  for (const b of bookings) {
-    if (b.type !== 'STAY' || b.status === 'CANCELLED' || !b.startsAt || !b.endsAt) continue;
+function staysOn(
+  bookings: BookingModel[],
+  date: string,
+  tripZone: string,
+): Pick<ItineraryDay, 'stay' | 'nextStay'> {
+  const stays = bookings.flatMap((b): StayNightModel[] => {
+    if (b.type !== 'STAY' || b.status === 'CANCELLED' || !b.startsAt || !b.endsAt) return [];
     const zone = b.timeZone ?? tripZone;
     const inDate = localDate(b.startsAt, zone);
     const outDate = localDate(b.endsAt, zone);
-    if (date < inDate || date > outDate) continue;
+    if (date < inDate || date > outDate) return [];
     const isCheckOut = date === outDate;
-    return {
-      booking: b,
-      nights: Math.max(1, daysBetween(inDate, outDate)),
-      night: isCheckOut ? 0 : daysBetween(inDate, date) + 1,
-      isCheckIn: date === inDate,
-      isCheckOut,
-    };
-  }
-  return null;
+    return [
+      {
+        booking: b,
+        nights: Math.max(1, daysBetween(inDate, outDate)),
+        night: isCheckOut ? 0 : daysBetween(inDate, date) + 1,
+        isCheckIn: date === inDate,
+        isCheckOut,
+      },
+    ];
+  });
+  const leaving = stays.find((s) => s.isCheckOut && !s.isCheckIn);
+  const arriving = stays.find((s) => s.isCheckIn && !s.isCheckOut);
+  if (leaving && arriving) return { stay: leaving, nextStay: arriving };
+  return { stay: stays[0] ?? null, nextStay: null };
 }
 
 /** Where an entry sits in the day: its time, else its plan's part of the day. */
@@ -198,7 +209,7 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
       return {
         id: d.id,
         date,
-        stay: stayOn(bookings, date, tz),
+        ...staysOn(bookings, date, tz),
         carRental: carRentalOn(bookings, date, tz),
         entries: inOrder(entries),
       };

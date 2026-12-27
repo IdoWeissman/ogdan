@@ -40,9 +40,12 @@ interface Props {
   plan: DayPlan;
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
-  /** Where the group sleeps: the first and the last travel row's other end. */
+  /** Where the group wakes up: the first travel row's other end. */
   stayPlace: RoutePlace | null;
-  stayName: string;
+  /** Where it sleeps, another one on a day it moves: the last travel row's. */
+  home: { title: string; place?: RoutePlace | null } | null;
+  /** In the small hours of today: the way to last night's stay. */
+  lastNight: DayRoute | null;
   /** The day in Google Maps, for what the viewer is joining. */
   route: { route: DayRoute; out: string[] } | null;
   pace: Pace;
@@ -70,7 +73,8 @@ export function DayPlanDialog({
   plan,
   bookings,
   stayPlace,
-  stayName,
+  home,
+  lastNight,
   route,
   pace,
   getAround,
@@ -133,7 +137,7 @@ export function DayPlanDialog({
   // a travel row below that opens by bus or train
   const byTransit =
     plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
-    (plan.backToStay?.mode === 'TRANSIT' && ends.last && stayPlace);
+    (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
   const hasTypical = plan.stops.some((s) => s.durationEstimated && s.activity.place);
 
   const apply = async () => {
@@ -159,9 +163,12 @@ export function DayPlanDialog({
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
 
         {/* a suggested order isn't the day yet, so it has no way through it */}
-        {route && !preview?.better && (
+        {lastNight && !preview?.better && (
+          <DayRouteLinks route={lastNight} out={[]} today on="plan" />
+        )}
+        {route && !(lastNight && route.route.stops === 0) && !preview?.better && (
           <div className="flex flex-col gap-1.5">
-            <DayRouteLinks {...route} today={now !== null} />
+            <DayRouteLinks {...route} today={now !== null} on="plan" />
             {route.route.byCar && byTransit && (
               <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
             )}
@@ -203,8 +210,8 @@ export function DayPlanDialog({
                 leg={plan.backToStay}
                 text={t.backToStay(legText(plan.backToStay))}
                 from={ends.last}
-                to={stayPlace}
-                toName={stayName}
+                to={home?.place}
+                toName={home?.title ?? ''}
               />
             )}
           </ol>

@@ -12,7 +12,8 @@ import {
   type Ride,
   type RoutePoint,
 } from '../../lib/dayRoute';
-import type { AgendaState } from '../../lib/bookings';
+import { departure, legAt, type AgendaState } from '../../lib/bookings';
+import { PART_OF_DAY } from '../../lib/partOfDay';
 import type { Day, ItineraryActivity } from './queries';
 import type { DayBookingEntry, Entry } from './timeline';
 
@@ -23,18 +24,18 @@ const maxStopsHere = () =>
     ? MAX_STOPS_PHONE_BROWSER
     : MAX_STOPS;
 
-const stayOf = (day?: Pick<Day, 'stay'>) =>
-  day?.stay && { ...day.stay, ...bookedPoint(day.stay.booking) };
+type Stays = Pick<Day, 'stay' | 'nextStay'>;
+const stayOf = (stay?: Day['stay']) => stay && { ...stay, ...bookedPoint(stay.booking) };
 
 /** In the small hours of today: the way to where the night before is slept. */
 export const homeOfNight = (
-  before: Pick<Day, 'stay'> | undefined,
+  before: Stays | undefined,
   now: string,
   rows: readonly { state: AgendaState }[],
   destination: string,
 ) =>
   wayHome(
-    stayOf(before),
+    stayOf(before?.nextStay ?? before?.stay),
     now,
     rows.map((r) => r.state),
     destination,
@@ -49,6 +50,7 @@ export function routeOfDay({
   day,
   isToday = false,
   isPast = false,
+  nowTime,
   byId,
   outIds,
   getAround,
@@ -56,9 +58,11 @@ export function routeOfDay({
 }: {
   /** The day's rows, My plans' hidden ones already gone (`dayRows`). */
   rows: readonly { entry: Entry<DayBookingEntry>; state: AgendaState }[];
-  day?: Pick<Day, 'stay'>;
+  day?: Stays & Pick<Day, 'date'>;
   isToday?: boolean;
   isPast?: boolean;
+  /** "HH:MM" in the trip's zone. */
+  nowTime: string;
   byId: ReadonlyMap<string, ItineraryActivity>;
   outIds: ReadonlySet<string>;
   getAround?: string;
@@ -66,6 +70,7 @@ export function routeOfDay({
   destination: string;
 }): { route: DayRoute; out: string[] } | null {
   if (!day || isPast) return null;
+  const date = day.date.slice(0, 10);
   const stops: (RoutePoint | Ride)[] = [];
   const out: string[] = [];
   const toGo = stillToGo(
@@ -82,22 +87,27 @@ export function routeOfDay({
       if (e.entry.kind === 'DROP_OFF') continue;
       const { booking, segment: leg } = e.entry;
       const title = leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title;
-      stops.push(atTime(bookingStop({ ...booking, title }, !!leg), e.time));
+      stops.push(
+        atTime(bookingStop({ ...booking, title }, !!leg, departure(booking.type, leg)), e.time),
+      );
       continue;
     }
     const a = byId.get(e.id);
     if (!a) continue;
-    const stop = planStop(a);
+    const { booking } = a;
+    const stop = planStop(a, booking && departure(booking.type, legAt(booking.segments, date)));
     if (outIds.has(a.id)) {
       if (!('ride' in stop)) out.push(a.title);
     } else stops.push(atTime(stop, e.time));
   }
-  const { stay } = day;
-  // a day with nothing on it has no way back either
-  if (!rows.length && !stay?.isCheckIn) return null;
+  const { stay, nextStay } = day;
+  // a free day has no way back either, until the evening
+  const evening = isToday && nowTime >= PART_OF_DAY.EVENING.sort;
+  if (!rows.length && !stay?.isCheckIn && !nextStay && !evening) return null;
   const route = dayRoute({
     stops,
-    stay: stayOf(day),
+    stay: stayOf(stay),
+    nextStay: stayOf(nextStay),
     fromHere: isToday,
     getAround,
     destination,

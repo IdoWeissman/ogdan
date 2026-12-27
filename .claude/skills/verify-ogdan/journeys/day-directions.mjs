@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Directions for the day: today's row starts from the phone, Day 4's goes from the stay and back,
+// a booked show's own link goes where the route does, a day between two stays ends at the next one,
 // each travel row of its day plan opens its own leg (not across the car's pick-up), and a long day splits into parts on a phone.
 // Reads the links' addresses; Google's own page isn't opened. Leaves the demo trip as it was.
 // Both sizes add stops to Day 4, so run one at a time.
@@ -38,7 +39,7 @@ try {
 
   await page.goto(`${s.base}/trips/${trip}/itinerary`);
   await page.getByText('Petiscos before the show').filter({ visible: true }).first().waitFor();
-  const rest = page.getByRole('link', { name: /^Directions (for the rest of today|· ).*From here/ }).first();
+  const rest = page.getByRole('link', { name: /^(Directions for the rest of today|Rest of today).*From here/ }).first();
   // with nothing left to go to, it's the way back to the stay
   if (await rest.count()) {
     const q = await query(rest);
@@ -75,23 +76,66 @@ try {
   );
   await s.shot('03-day-plan');
 
+  // a booked show goes to the same place from its own card as on the day's route
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day3.date.slice(0, 10)}`);
+  await page.getByRole('button', { name: /Fado night/ }).filter({ visible: true }).first().click();
+  const fado = await query(dialog.getByRole('link', { name: /Directions/ }).first());
+  expect(fado.destination === '38.7128,-9.1452', "Fado night, to its booking's place", fado);
+
+  // the group moves to another stay on Day 4
+  await page.route('**/graphql', async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    const day = body.data?.trip?.days?.find((d) => d.id === day4.id);
+    if (day?.stay) {
+      const { booking } = day.stay;
+      day.nextStay = {
+        ...day.stay,
+        isCheckIn: true,
+        night: 1,
+        booking: {
+          ...booking,
+          id: 'qa-next',
+          title: 'Porto flat',
+          place: { ...booking.place, id: 'qa-place', googlePlaceId: 'qa_flat', lat: 41.15, lng: -8.61 },
+        },
+      };
+      day.stay = { ...day.stay, isCheckOut: true, night: 0 };
+    }
+    await route.fulfill({ response: answer, json: body });
+  });
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
+  const moving = page
+    .getByRole('link', { name: /^Directions (for the day|· ).*From .*ending at .*Porto flat/ })
+    .filter({ visible: true })
+    .first();
+  await moving.waitFor();
+  const move = await query(moving);
+  expect(
+    move.origin === '38.7118,-9.1278' && move.destination === '41.15,-8.61',
+    'a day between two stays',
+    move,
+  );
+  await s.shot('04-moving-day');
+  await page.unroute('**/graphql');
+
   for (const [i, location] of ['Alcântara', 'Estrela', 'Chiado'].entries())
     await s.gql(
       `mutation($input: ProposeActivityInput!) { proposeActivity(input: $input) { id } }`,
       { input: { tripId: trip, dayId: day4.id, title: `${PREFIX} ${i + 1}`, location, scheduleNow: true } },
     );
-  await page.reload();
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
   await page.getByText(`${PREFIX} 3`).filter({ visible: true }).first().waitFor();
   await page.getByRole('button', { name: /^Day plan for Day 4/ }).filter({ visible: true }).click();
   await dialog.getByRole('link', { name: /^(Directions for the day|Part 1)/ }).first().waitFor();
   const parts = await dialog.getByRole('link', { name: /^Part \d/ }).count();
   expect(viewport === 'mobile' ? parts > 1 : parts === 0, 'parts of a long day', parts);
-  await s.shot('04-long-day');
+  await s.shot('05-long-day');
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}&lang=he`);
   await page.getByRole('button', { name: /^תוכנית היום ל/ }).filter({ visible: true }).nth(viewport === 'mobile' ? 0 : 3).click();
   await dialog.getByRole('link', { name: /^(הוראות הגעה לכל היום|חלק 1)/ }).first().waitFor();
-  await s.shot('05-hebrew');
+  await s.shot('06-hebrew');
   verdict = 'pass';
 } catch (e) {
   await s.shot('error').catch(() => undefined);

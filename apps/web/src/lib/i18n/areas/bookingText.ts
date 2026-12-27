@@ -63,6 +63,7 @@ const en = {
   dayN: (n: number) => `Day ${n}`,
   directions: 'Directions',
   directionsTo: (place: string) => `Directions to ${place}`,
+  airport: (code: string) => (/airport/i.test(code) ? code : `${code} airport`),
   /** The API's `missingFields`, said in the current language. */
   missing: {
     'departure time': 'departure time',
@@ -137,6 +138,7 @@ const he: Translation<typeof en> = {
   dayN: (n: number) => `יום ${n}`,
   directions: 'הוראות הגעה',
   directionsTo: (place: string) => `הוראות הגעה אל ${place}`,
+  airport: (code: string) => (/airport/i.test(code) ? code : `שדה התעופה ${code}`),
   missing: {
     'departure time': 'שעת יציאה',
     'pick-up time': 'שעת איסוף',

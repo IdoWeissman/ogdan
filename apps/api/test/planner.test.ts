@@ -152,6 +152,14 @@ describe('planDay', () => {
     expect(fed.issues).toEqual([]);
   });
 
+  it('ends at the next stay on a day the group moves', () => {
+    const stops = [stop('a', { point: 1 })];
+    const travel = line([0, 1, 3]);
+    expect(planDay(day({ anchor: 0, nextAnchor: 2, travel, stops })).backToStay?.minutes).toBe(20);
+    // the next one has no place
+    expect(planDay(day({ anchor: 0, nextAnchor: null, travel, stops })).backToStay).toBeNull();
+  });
+
   it('flags long trips across town for the pace', () => {
     const plan = planDay(
       day({ anchor: 0, travel: line([0, 5]), stops: [stop('far', { point: 1 })] }),

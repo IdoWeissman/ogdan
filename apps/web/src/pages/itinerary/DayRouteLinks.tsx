@@ -5,25 +5,27 @@ import { useMessages } from '../../lib/language';
 
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one 44px row.
- * A day that needs several links has a heading, then a row per part. `compact` is for the board's
- * narrow columns: one line per link, the rest for screen readers and in the day plan.
+ * A day that needs several links has a heading, then a row per part. On the `board`, in its narrow
+ * columns, there is no heading: one link is one line, and what it leaves out is for screen readers
+ * and in the day plan. In the day `plan` the icons line up with the travel rows' under it.
  */
 export function DayRouteLinks({
   route,
   out,
   today,
-  compact = false,
+  on = 'day',
 }: {
   route: DayRoute;
   /** Titles of the shown stops the viewer is out of: not on their route. */
   out: readonly string[];
   today: boolean;
-  compact?: boolean;
+  on?: 'day' | 'board' | 'plan';
 }) {
   const t = useMessages().itinerary.route;
-  const { title, about, parts } = dayRouteText(route, out, today, t);
+  const { title, about, short, parts } = dayRouteText(route, out, today, t);
   const many = parts.length > 1;
-  const headed = many && !compact;
+  const board = on === 'board';
+  const headed = many && !board;
   return (
     <div className="flex flex-col divide-y divide-border rounded-control border border-border bg-surface">
       {headed && (
@@ -36,7 +38,9 @@ export function DayRouteLinks({
         </p>
       )}
       {parts.map((p, i) => {
-        const detail = headed ? p.about : about;
+        const part = board ? p.short : p;
+        const name = many ? part.name : board ? short : title;
+        const detail = many ? part.about : about;
         return (
           <a
             key={i}
@@ -45,17 +49,21 @@ export function DayRouteLinks({
             rel="noreferrer"
             // on the board, a press here isn't the start of a drag
             onPointerDown={(e) => e.stopPropagation()}
-            className={`flex min-h-11 items-center gap-2 py-1.5 pe-3 text-meta text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink-secondary ${
+            className={`flex min-h-11 items-center gap-2 py-1.5 text-meta text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink-secondary ${
               // a part lines up with the heading's words
               headed ? 'ps-9' : 'ps-3'
+            } ${
+              // the travel rows' 28px, less this box's hairline
+              on === 'plan' ? 'pe-6.75' : 'pe-3'
             } ${many ? 'last:rounded-b-control' : 'rounded-control'}`}
           >
             {!headed && <MapIcon size={16} className="shrink-0 text-accent-strong" />}
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-bold wrap-anywhere text-accent-strong">
-                {compact ? p.short : headed ? p.name : title}
-              </span>{' '}
-              {detail && <span className={compact ? 'sr-only' : 'wrap-anywhere'}>{detail}</span>}
+              <span className="font-bold wrap-anywhere text-accent-strong">{name}</span>{' '}
+              {detail && (
+                <span className={board && !many ? 'sr-only' : 'wrap-anywhere'}>{detail}</span>
+              )}
+              {board && many && i === 0 && <span className="sr-only"> {about}</span>}
             </span>
             <ExternalIcon size={14} className="shrink-0 text-accent-strong" />
             <span className="sr-only">{t.opensNewTab}</span>

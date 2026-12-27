@@ -17,11 +17,15 @@ import type { DayBookingEntry } from './timeline';
 /** A name inside a sentence keeps its own direction (plain text can't carry a <bdi>). */
 const isolate = (name: string) => `\u2068${name}\u2069`;
 
-/** Plan-teal stay strip pinned at the top of a day — rules §2 · 03. Links to the stay. */
-export function StayStrip({ day }: { day: Day }) {
+/** Plan-teal stay strip at the top of a day, two when it moves between stays (rules §2 · 03). */
+export function StayStrips({ day }: { day: Day }) {
+  return [day.stay, day.nextStay].map(
+    (stay) => stay && <StayStrip key={stay.booking.id} stay={stay} day={day} />,
+  );
+}
+
+function StayStrip({ stay, day }: { stay: NonNullable<Day['stay']>; day: Day }) {
   const t = useMessages().itinerary.strips;
-  const { stay } = day;
-  if (!stay) return null;
   // When a plan already covers the check-in, the strip just says which night it is.
   const checkInPlanned =
     stay.isCheckIn &&

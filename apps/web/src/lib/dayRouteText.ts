@@ -1,4 +1,4 @@
-import type { DayRoute } from './dayRoute';
+import type { DayRoute, RouteWay } from './dayRoute';
 import type { Messages } from './i18n/messages';
 
 /** A name inside a sentence of the other direction keeps its own. */
@@ -18,39 +18,48 @@ export function dayRouteText(
 ): {
   title: string;
   about: string;
-  /** `short` is the one line of the board's narrow column. */
-  parts: { name: string; about: string; short: string }[];
+  /** The one line of the board's narrow column, for a day with one link. */
+  short: string;
+  /** `short`: there, where a part has no heading over it, its two lines. */
+  parts: { name: string; about: string; short: { name: string; about: string } }[];
 } {
   const from = route.fromStay && isolated(route.fromStay);
-  const to = route.toStay && isolated(route.toStay);
+  const [stay, ride] = [route.toStay, route.toRide].map((end) => end && isolated(end));
+  const to = stay ?? ride ?? null;
   const { after, until, between } = route.rides;
   const [noPlace, alone, notJoining] = [route.withoutPlace, route.alone, out].map((titles) =>
     titles.length === 1 ? isolated(titles[0]!) : titles.length,
   );
   const back = route.stops === 0;
+  const short = today ? t.shortRest : t.short;
   const title = back ? t.back(to ?? '') : today ? t.rest : t.day;
-  const many = route.parts.length > 1;
+  const way = (w: RouteWay | null) => w && (w === 'CAR' ? t.byCar : t.onFoot);
   return {
     title,
     about: list([
-      back ? t.whereYouStay : today ? t.fromHere(to) : t.ends(from, to),
+      back ? t.whereYouStay : today ? t.fromHere(to) : t.ends(from, to, from === to),
       !back && t.stops(route.stops),
-      route.byCar && t.byCar,
+      way(route.way),
       after && t.after(isolated(after)),
-      until && t.until(isolated(until)),
+      until && (ride ? t.forRide : t.until)(isolated(until)),
       between.length > 0 && t.between(between.map(isolated).join(', ')),
       noPlace && t.noPlace(noPlace),
       alone && t.alone(alone),
       notJoining && t.notJoining(notJoining),
     ]),
+    short: back ? title : list([short, t.stops(route.stops)]),
     parts: route.parts.map((p, i) => {
       const end = isolated(p.to);
+      const goes = p.stops ? t.stops(p.stops) : p.ends === 'STAY' ? t.partBack(end) : t.partTo(end);
+      const about = list([
+        p.stops > 0 && t.partEnds(p.from && isolated(p.from), end, p.ends === 'STOP'),
+        // said once for the whole day when its parts agree
+        !route.way && way(p.way),
+      ]);
       return {
-        name: p.stops
-          ? list([t.part(i + 1), t.stops(p.stops)])
-          : list([t.part(i + 1), t.partBack(end)]),
-        about: p.stops ? t.partEnds(p.from && isolated(p.from), end) : '',
-        short: back ? title : many ? t.shortPart(i + 1, route.parts.length) : t.short(route.stops),
+        name: list([t.part(i + 1), goes]),
+        about,
+        short: { name: list([short, t.part(i + 1)]), about: list([goes, about]) },
       };
     }),
   };

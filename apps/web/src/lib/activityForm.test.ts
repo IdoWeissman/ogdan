@@ -121,6 +121,11 @@ it('points directions at the real place, else at the typed location', () => {
   expect(activityDirections({ location: 'Sintra' }, 'Lisbon, Portugal')).toContain(
     'destination=Sintra%2C%20Portugal',
   );
+  // a booked show is at its booking's place, as in the day's route
+  const booking = { type: 'EVENT', segments: [], place: { lat: 2, lng: 3 } };
+  expect(activityDirections({ location: 'Bairro Alto', booking }, 'Lisbon, Portugal')).toContain(
+    '2%2C3',
+  );
   expect(activityDirections({ location: ' ' }, 'Lisbon, Portugal')).toBeNull();
 });
 

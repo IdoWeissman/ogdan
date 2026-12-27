@@ -204,6 +204,8 @@ export const bookingResolvers: Resolvers = {
     },
     stay: async (day, _a, ctx) =>
       (await ctx.loaders.itineraryByTrip.load(day.tripId))?.day(day.id)?.stay ?? null,
+    nextStay: async (day, _a, ctx) =>
+      (await ctx.loaders.itineraryByTrip.load(day.tripId))?.day(day.id)?.nextStay ?? null,
     carRental: async (day, _a, ctx) =>
       (await ctx.loaders.itineraryByTrip.load(day.tripId))?.day(day.id)?.carRental ?? null,
   },

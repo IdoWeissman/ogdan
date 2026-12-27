@@ -3,7 +3,7 @@
  * Activity form): the fields, their checks, and what to send. Plain TypeScript, no React.
  */
 
-import { typedPlace } from './dayRoute';
+import { planStop, typedPlace } from './dayRoute';
 import { isPartOfDay } from './partOfDay';
 
 export interface ActivityValues {
@@ -136,15 +136,18 @@ export function nextFreeTime(timed: readonly Timed[], now: string | null): strin
 }
 
 /**
- * Google Maps directions to an activity: its real place, else its typed location, looked for where
- * the day's route looks for it.
+ * Google Maps directions to an activity: its real place or its booking's, else the typed location,
+ * looked for where the day's route looks for it (`planStop`).
  */
 export function activityDirections(
-  a: { location?: string | null; place?: { lat: number; lng: number } | null },
+  a: Pick<Parameters<typeof planStop>[0], 'location' | 'place' | 'booking'>,
   /** The trip's. */
   destination: string,
 ): string | null {
-  const to = a.place ? `${a.place.lat},${a.place.lng}` : typedPlace(a.location ?? '', destination);
+  const stop = planStop({ ...a, title: '' });
+  // one that stands for a flight or a train is where its people say it is
+  const { place, text } = 'ride' in stop ? { place: a.place, text: a.location } : stop;
+  const to = place ? `${place.lat},${place.lng}` : typedPlace(text ?? '', destination);
   return to ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}` : null;
 }
 

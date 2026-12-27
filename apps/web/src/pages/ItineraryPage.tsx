@@ -25,7 +25,7 @@ import { ActivityDialog } from './itinerary/ActivityDialog';
 import { ActivityFormDialog } from './itinerary/ActivityFormDialog';
 import { Board, type Column } from './itinerary/Board';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayParts';
-import { BookingCard, CarStrip, StayStrip } from './itinerary/DayBookings';
+import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
 import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
@@ -597,10 +597,21 @@ export function ItineraryPage() {
           plan={planByDay.get(planFor.id)!}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
           stayPlace={planFor.day?.stay?.booking.place ?? null}
-          stayName={planFor.day?.stay?.booking.title ?? ''}
+          home={(planFor.day?.nextStay ?? planFor.day?.stay)?.booking ?? null}
+          lastNight={
+            planFor.isToday
+              ? homeOfNight(
+                  columns[columns.findIndex((c) => c.id === planFor.id) - 1]?.day,
+                  nowTime,
+                  rowsOf(planFor),
+                  trip.destination,
+                )
+              : null
+          }
           route={routeOfDay({
             ...planFor,
             rows: rowsOf(planFor),
+            nowTime,
             byId,
             outIds,
             getAround: planSettings.getAround,
@@ -770,7 +781,15 @@ function MobileDayList({
     out,
     hidden,
   );
-  const way = routeOfDay({ ...column, rows, byId, outIds: out, getAround, destination });
+  const way = routeOfDay({
+    ...column,
+    rows,
+    nowTime,
+    byId,
+    outIds: out,
+    getAround,
+    destination,
+  });
   // Mid-trip the day leads with what's next: what's already over folds into one row.
   const folds = (r: (typeof rows)[number]) => !!column.isToday && r.state === 'done';
   const done = rows.filter(folds);
@@ -804,7 +823,10 @@ function MobileDayList({
   const before = columns[columns.indexOf(column) - 1]?.day;
   const home = column.isToday ? homeOfNight(before, nowTime, rows, destination) : null;
   const wayThrough = way && !(home && way.route.stops === 0) && (
-    <DayRouteLinks {...way} today={!!column.isToday} />
+    <div className="flex flex-col gap-1.5">
+      <DayRouteLinks {...way} today={!!column.isToday} />
+      {way.route.byCar && <p className="px-1 text-meta text-ink-muted">{t.route.byTransitPlans}</p>}
+    </div>
   );
   const about: ReactNode = column.day && (
     <>
@@ -818,7 +840,7 @@ function MobileDayList({
         />
       )}
       {!column.isToday && wayThrough}
-      <StayStrip day={column.day} />
+      <StayStrips day={column.day} />
       <CarStrip day={column.day} />
     </>
   );

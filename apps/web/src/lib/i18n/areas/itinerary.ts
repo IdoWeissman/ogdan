@@ -212,18 +212,25 @@ const en = {
     /** Nothing is left today but the way back to the stay. */
     back: (stay: string) => `Directions to ${stay}`,
     whereYouStay: 'Where you stay',
-    /** Where the route starts and ends, when it's the stay. */
-    ends: (from: string | null, to: string | null): string =>
-      from ? `From ${from}${to ? ' and back' : ''}` : to ? `Ending at ${to}` : '',
+    /** Where the route starts and ends: a stay, or where a ride leaves. */
+    ends: (from: string | null, to: string | null, back: boolean): string =>
+      from
+        ? `From ${from}${back ? ' and back' : to ? `, ending at ${to}` : ''}`
+        : to
+          ? `Ending at ${to}`
+          : '',
     fromHere: (to: string | null): string => (to ? `From here, ending at ${to}` : 'From here'),
     stops: (n: number) => `${n}\u00a0${n === 1 ? 'stop' : 'stops'}`,
-    /** The board's narrow column: one line. */
-    short: (n: number) => `Directions · ${n}\u00a0${n === 1 ? 'stop' : 'stops'}`,
-    shortPart: (n: number, of: number) => `Directions · part ${n} of ${of}`,
+    /** The board's narrow column: one line, before how many stops. */
+    short: 'Directions',
+    shortRest: 'Rest of today',
     byCar: 'by car or taxi',
+    onFoot: 'on foot',
     /** A flight or a train the route starts after, stops before, or leaves out between its parts. */
     after: (ride: string) => `after ${ride}`,
     until: (ride: string) => `until ${ride}`,
+    /** It ends where that ride leaves. */
+    forRide: (ride: string) => `for the ${ride}`,
     between: (rides: string) => `without the ride itself: ${rides}`,
     /** The one stop's title, or how many. */
     noPlace: (which: string | number): string =>
@@ -240,16 +247,25 @@ const en = {
         : `leaves out ${which} you're not joining`,
     /** One link of a day that needs several; `from` when it isn't where the one before ended. */
     part: (n: number) => `Part ${n}`,
-    partEnds: (from: string | null, to: string): string =>
-      from ? `From ${from}, ending at ${to}` : `Ends at ${to}`,
+    partEnds: (from: string | null, to: string, isStop: boolean): string =>
+      isStop
+        ? from
+          ? `From ${from}, last stop ${to}`
+          : `Last stop: ${to}`
+        : from
+          ? `From ${from}, ending at ${to}`
+          : `Ends at ${to}`,
     partBack: (stay: string) => `back to ${stay}`,
+    partTo: (place: string) => `to ${place}`,
     opensNewTab: ' (opens Google Maps in a new tab)',
     /** The phone app. */
     opens: 'opens Google Maps',
     openFailed: "Couldn't open Google Maps.",
     /** Under the row in the day plan, when a travel row below goes by public transport. */
     byTransit:
-      "For a bus or train, use Directions on a travel row below: Google Maps can't plan public transport for several stops.",
+      "For a bus or train, use a travel row below that has Directions: Google Maps can't plan public transport for several stops.",
+    /** Under the row where the day has no travel rows. */
+    byTransitPlans: 'For a bus or train, open a plan and use its Directions.',
   },
   dayPlan: {
     arranged: (day: string) => `${day} arranged.`,
@@ -548,15 +564,21 @@ const he: Translation<typeof en> = {
     rest: 'הוראות הגעה להמשך היום',
     back: (stay: string) => `הוראות הגעה אל ${stay}`,
     whereYouStay: 'מקום הלינה',
-    ends: (from: string | null, to: string | null): string =>
-      from ? `מ-${from}${to ? ' ובחזרה' : ''}` : to ? `מסתיים ב-${to}` : '',
+    ends: (from: string | null, to: string | null, back: boolean): string =>
+      from
+        ? `מ-${from}${back ? ' ובחזרה' : to ? `, מסתיים ב-${to}` : ''}`
+        : to
+          ? `מסתיים ב-${to}`
+          : '',
     fromHere: (to: string | null): string => (to ? `מכאן, מסתיים ב-${to}` : 'מכאן'),
     stops: (n: number) => (n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`),
-    short: (n: number) => `הוראות הגעה · ${n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`}`,
-    shortPart: (n: number, of: number) => `הוראות הגעה · חלק ${n} מתוך ${of}`,
+    short: 'הוראות הגעה',
+    shortRest: 'המשך היום',
     byCar: 'ברכב או במונית',
+    onFoot: 'ברגל',
     after: (ride: string) => `אחרי ${ride}`,
     until: (ride: string) => `עד ${ride}`,
+    forRide: (ride: string) => `בשביל ${ride}`,
     between: (rides: string) => `בלי הנסיעה עצמה: ${rides}`,
     noPlace: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (אין מקום)` : `בלי ${which} שאין להן מקום`,
@@ -567,14 +589,22 @@ const he: Translation<typeof en> = {
     notJoining: (which: string | number): string =>
       typeof which === 'string' ? `בלי ${which} (לא אצטרף)` : `בלי ${which} שלא אצטרף אליהן`,
     part: (n: number) => `חלק ${n}`,
-    partEnds: (from: string | null, to: string): string =>
-      from ? `מ-${from}, מסתיים ב-${to}` : `מסתיים ב-${to}`,
+    partEnds: (from: string | null, to: string, isStop: boolean): string =>
+      isStop
+        ? from
+          ? `מ-${from}, עצירה אחרונה: ${to}`
+          : `עצירה אחרונה: ${to}`
+        : from
+          ? `מ-${from}, מסתיים ב-${to}`
+          : `מסתיים ב-${to}`,
     partBack: (stay: string) => `חזרה אל ${stay}`,
+    partTo: (place: string) => `אל ${place}`,
     opensNewTab: ' (פותח את Google Maps בכרטיסייה חדשה)',
     opens: 'פותח את Google Maps',
     openFailed: 'לא הצלחנו לפתוח את Google Maps.',
     byTransit:
-      'לאוטובוס או לרכבת, אפשר ללחוץ על הוראות הגעה בשורת נסיעה למטה: ב-Google Maps אי אפשר לתכנן תחבורה ציבורית לכמה עצירות.',
+      'לאוטובוס או לרכבת, אפשר להשתמש בשורת נסיעה למטה שיש בה הוראות הגעה: ב-Google Maps אי אפשר לתכנן תחבורה ציבורית לכמה עצירות.',
+    byTransitPlans: 'לאוטובוס או לרכבת, אפשר לפתוח תוכנית וללחוץ בה על הוראות הגעה.',
   },
   dayPlan: {
     arranged: (day: string) => `${day} סודר.`,

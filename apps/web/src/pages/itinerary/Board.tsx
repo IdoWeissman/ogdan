@@ -30,7 +30,7 @@ import { intlLocale } from '../../lib/i18n/locale';
 import { liveState, type LiveState } from '../../lib/bookings';
 import { useMessages } from '../../lib/language';
 import { ActivityCard } from './ActivityCard';
-import { BookingCard, CarStrip, StayStrip } from './DayBookings';
+import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
 import { DayRouteLinks } from './DayRouteLinks';
 import type { Day, DayPlan, ItineraryActivity, PlanIssue } from './queries';
@@ -332,7 +332,15 @@ export function Board({
               out,
               hidden,
             );
-            const way = routeOfDay({ ...c, rows, byId, outIds: out, getAround, destination });
+            const way = routeOfDay({
+              ...c,
+              rows,
+              nowTime,
+              byId,
+              outIds: out,
+              getAround,
+              destination,
+            });
             const home = c.isToday
               ? homeOfNight(columns[n - 1]?.day, nowTime, rows, destination)
               : null;
@@ -406,9 +414,9 @@ export function Board({
                         onOpen={() => onOpenPlan(c)}
                       />
                     )}
-                    {home && <DayRouteLinks route={home} out={[]} today compact />}
+                    {home && <DayRouteLinks route={home} out={[]} today on="board" />}
                     {way && !(home && way.route.stops === 0) && (
-                      <DayRouteLinks {...way} today={!!c.isToday} compact />
+                      <DayRouteLinks {...way} today={!!c.isToday} on="board" />
                     )}
                   </>
                 }
@@ -505,7 +513,7 @@ function DayColumn({
           <span className="text-meta text-ink-muted">{column.sublabel}</span>
         </div>
       )}
-      {column.day && <StayStrip day={column.day} />}
+      {column.day && <StayStrips day={column.day} />}
       {column.day && <CarStrip day={column.day} />}
       {check}
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>

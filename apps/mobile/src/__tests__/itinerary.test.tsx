@@ -25,6 +25,7 @@ const day = {
   position: 0,
   activities: [],
   stay: null,
+  nextStay: null,
   carRental: null,
   bookingEntries: [],
 };

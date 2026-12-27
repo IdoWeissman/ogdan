@@ -81,6 +81,20 @@ const DayAgendaDocument = graphql(`
             lat
             lng
           }
+          booking {
+            id
+            type
+            location
+            address
+            segments {
+              id
+            }
+            place {
+              id
+              lat
+              lng
+            }
+          }
         }
       }
     }
