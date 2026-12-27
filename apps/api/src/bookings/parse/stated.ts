@@ -103,8 +103,8 @@ const NUMERIC_RANGE =
 
 /** What comes before a date that isn't one to travel on. */
 const OTHER_DATE = [
-  /(?:booked|issued|ordered|purchased|paid|(?:booking|order|issue|purchase|payment) date|date of issue|prenotato|emesso|reserve|emis|gebucht|ausgestellt|reservado|emitido|הוזמן|הונפק|שולם|תאריך (?:ה?הזמנה|הנפקה|תשלום))(?: (?:on|il|le|am|el|em|ב))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u,
-  /(?:date of birth|birth date|born|nato il|ne le|geboren|תאריך לידה)(?: on)?[\s:]*$/u,
+  /(?:booked|issued|ordered|purchased|paid|(?:booking|order|issue|purchase|payment) date|date of issue|prenotato|emesso|reserve|emis|gebucht|ausgestellt|reservado|emitido|הוזמן|הונפק|שולם|תאריך (?:ה?הזמנה|הנפקה|תשלום))(?: (?:on|il|le|am|el|em|ב))?[\s:]*(?:(?!(?:for|from|per|pour|para|fur|ab|von|dal)\b)\p{L}{2,9}[\s,.]+)?$/u,
+  /(?<!\p{L})(?:date of birth|birth date|nato il|ne le|geboren|תאריך לידה)(?: on)?[\s:]*$/u,
   /(?:cancel|refund|annul|storn|kostenlos|rimbors|ביטול)[^.]{0,40}(?:until|till|before|by|up to|bis|entro(?: il)?|fino al|jusqu'au|avant le|hasta(?: el)?|עד)(?: (?:the|zum))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u,
 ];
 

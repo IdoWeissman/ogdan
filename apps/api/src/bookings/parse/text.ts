@@ -61,7 +61,7 @@ const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   ],
   [
     'EVENT',
-    /\b(concert|show(?!\s+(?:it|this|your|the|them)\b)|theatre|theater|performance|tickets?|seat \w+|row \w+)\b|הופעה|קונצרט|הצגה|מופע/i,
+    /\b(concert|show(?!\s+(?:it|them)\b|\s+(?:this|your|the)\s+(?:\w+\s+)?(?:at|e-?mail|e-?ticket|ticket|voucher|confirmation|booking)\b)|theatre|theater|performance|tickets?|seat \w+|row \w+)\b|הופעה|קונצרט|הצגה|מופע/i,
   ],
 ];
 
@@ -96,7 +96,8 @@ export function guessType(text: string): BookingTypeName {
   }
   // "Ski hire, reservation for 3 people" is no restaurant. Any other type wins: a hotel or a tour
   // may only mention that bikes can be hired.
-  if ((best === 'DINING' || best === 'EVENT') && gearHits(text) >= score) return 'OTHER';
+  if (best === 'DINING' && gearHits(text) >= score) return 'OTHER';
+  if (best === 'EVENT' && gearHits(text) > score) return 'OTHER';
   return best;
 }
 
@@ -158,12 +159,17 @@ export function findDates(text: string): string[] {
 /** The dates a booking can be for: without those labelled as booked on, cancel by or born on. */
 function travelDates(text: string): string[] {
   const all = findDates(text);
-  const others = datesIn(text)
-    .filter((d) => d.notTravel && d.year)
-    .map((d) => `${d.year}-${pad(d.month)}-${pad(d.day)}`);
-  const count = (list: string[], v: string) => list.filter((x) => x === v).length;
-  // A date that mostly stands without such a label can still be the day itself.
-  const travel = all.filter((v) => count(all, v) > 2 * count(others, v));
+  // Line by line: "3 nights booked" above a date says nothing about it.
+  const others = text.split('\n').flatMap((line) => [
+    ...new Set(
+      datesIn(line)
+        .filter((d) => d.notTravel && d.year)
+        .map((d) => `${d.index} ${d.year}-${pad(d.month)}-${pad(d.day)}`),
+    ),
+  ]);
+  const count = (v: string) => others.filter((x) => x.endsWith(v)).length;
+  // The day itself can also be the deadline: a date that stands without a label too is kept.
+  const travel = all.filter((v) => all.filter((x) => x === v).length > count(v));
   return travel.length ? travel : all;
 }
 
@@ -266,7 +272,8 @@ export function findTravellers(text: string): number | null {
   const birthdays = text.match(
     /\b(?:date of birth|birth date)\b[ \t]*:?[ \t]*\d|תאריך לידה[ \t]*:?[ \t]*\d/gi,
   );
-  if (birthdays) return birthdays.length;
+  // A single one is often just the lead traveller's.
+  if (birthdays && birthdays.length > 1) return birthdays.length;
   // A product line with a quantity: "culinary tour (4)".
   const qty = /^[ \t]*[^\n()]{3,80}\(([1-9]\d?)\)[ \t]*$/m.exec(text);
   return qty ? Number(qty[1]) : null;
@@ -1045,7 +1052,7 @@ export function draftFromText(
     findAddress(text) ?? (type === 'STAY' ? (findStreetLine(text)?.address ?? null) : null);
   if (type !== 'STAY' && !segments.length) {
     // "10:00 - 14:00" or "Duration 4 hours" gives the end; the meeting point gives the place.
-    const period = findPeriod(text);
+    const period = type === 'OTHER' ? findPeriod(text) : null;
     const span = findTimeSpan(text);
     const day = dates[0];
     if (period) {
