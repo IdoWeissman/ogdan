@@ -37,6 +37,7 @@ qa-output/
 
 # Eval reports (regenerated on every run)
 apps/api/evals/*/report*.md
+apps/api/evals/*/report*.jsonl
 
 # Claude Code personal settings (local permissions)
 .claude/settings.local.json

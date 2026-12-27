@@ -187,6 +187,10 @@ question ─► index sync (only changed chunks are re-embedded)
   hit@1 / hit@5 / MRR per search mode and question type (exact, paraphrase, document, Hebrew).
   Keyword-only today: 67% hit@5, 100% on exact codes and names. Add `VOYAGE_API_KEY` to compare
   semantic and hybrid.
+- **Answers are measured too**: `pnpm --filter @ogdan/api eval:answers` asks the real assistant 30 questions about
+  an invented trip with four members and two currencies, three times each, and checks facts, amounts, citations,
+  suggestion cards, privacy, planted instructions and Hebrew with code. It needs `ANTHROPIC_API_KEY` and costs a
+  little; `--dry-run` tries the eval itself for free.
 - **Tested**: `test/assistant.integration.test.ts` runs the full flow against Postgres + pgvector with
   scripted Claude and Voyage responses in their real wire formats.
 
