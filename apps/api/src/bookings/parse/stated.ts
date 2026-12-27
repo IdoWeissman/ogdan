@@ -68,8 +68,8 @@ export interface StatedDate {
   /** Weekdays named right before the date (0 = Sunday); empty when none is. */
   weekdays: number[];
   index: number;
-  /** The day it was booked, issued or paid, not one to travel on. */
-  bookedOn: boolean;
+  /** Labelled as the day it was booked, issued or paid, or until when it can be cancelled. */
+  notTravel: boolean;
 }
 
 const RANGE = String.raw`\s*(?:[-–—]|to|until|and|al|au|a|bis|עד)\s*`;
@@ -97,8 +97,15 @@ const CLOCK =
 
 /** 2027年5月14日 */
 const JAPANESE = /(20\d{2})年(\d{1,2})月(\d{1,2})日/g;
-const BOOKED_ON =
-  /(?:booked|issued|ordered|purchased|paid|(?:booking|order|issue|purchase|payment) date|date of issue|prenotato|emesso|reserve|emis|gebucht|ausgestellt|reservado|emitido|הוזמן|הונפק|שולם|תאריך (?:ה?הזמנה|הנפקה|תשלום))(?: (?:on|il|le|am|el|em|ב))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u;
+/** "14/05-17/05/2027", "14.05.-17.05.2027": two days with nothing around the dash. */
+const NUMERIC_RANGE =
+  /(?<![\d/.-])(\d{1,2})([./])(\d{1,2})\.?\s?[-–]\s?(\d{1,2})\2(\d{1,2})(?:\2(20\d{2}|\d{2}))?(?!\d)/g;
+
+/** What comes before a date that isn't one to travel on. */
+const OTHER_DATE = [
+  /(?:booked|issued|ordered|purchased|paid|(?:booking|order|issue|purchase|payment) date|date of issue|prenotato|emesso|reserve|emis|gebucht|ausgestellt|reservado|emitido|הוזמן|הונפק|שולם|תאריך (?:ה?הזמנה|הנפקה|תשלום))(?: (?:on|il|le|am|el|em|ב))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u,
+  /(?:cancel|refund|annul|storn|kostenlos|rimbors|ביטול)[^.]{0,40}(?:until|till|before|by|up to|bis|entro(?: il)?|fino al|jusqu'au|avant le|hasta(?: el)?|עד)(?: (?:the|zum))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u,
+];
 
 /** Every date a text states, in order. */
 export function datesIn(text: string): StatedDate[] {
@@ -116,7 +123,7 @@ export function datesIn(text: string): StatedDate[] {
           year: year ? Number(year.length === 2 ? `20${year}` : year) : null,
           weekdays: before ? indexesOf(WEEKDAYS, before) : [],
           index,
-          bookedOn: BOOKED_ON.test(q.slice(Math.max(0, index - 40), index)),
+          notTravel: OTHER_DATE.some((re) => re.test(q.slice(Math.max(0, index - 60), index))),
         });
   };
   for (const m of q.matchAll(ISO)) add(m.index, m[3]!, [Number(m[2])], m[1]);
@@ -126,6 +133,14 @@ export function datesIn(text: string): StatedDate[] {
     add(m.index, a!, [Number(b)], year);
     add(m.index, b!, [Number(a)], year);
     if (from) add(m.index, from, [Number(b)], year);
+  }
+  for (const m of q.matchAll(NUMERIC_RANGE)) {
+    const [, a, sep, b, c, d, year] = m;
+    const second = m.index + m[0].lastIndexOf(`${c}${sep}${d}`);
+    add(m.index, a!, [Number(b)], undefined);
+    add(m.index, b!, [Number(a)], undefined);
+    add(second, c!, [Number(d)], year);
+    add(second, d!, [Number(c)], year);
   }
   for (const m of q.matchAll(DAY_FIRST)) {
     const months = indexesOf(MONTHS, m[4]!).map((i) => i + 1);
@@ -157,9 +172,8 @@ export type YearFits = (date: string, weekday: boolean) => boolean;
 export function statesDate(text: string, value: string, yearFits: YearFits = () => false): boolean {
   const date = value.slice(0, 10);
   const [y, mo, d] = date.split('-').map(Number);
-  const all = datesIn(text);
   // "Booked on 10 Feb 2027 for 14 May 2027": only the second is the booking's.
-  const dates = all.some((s) => !s.bookedOn) ? all.filter((s) => !s.bookedOn) : all;
+  const dates = datesIn(text).filter((s) => !s.notTravel);
   return dates.some((s) => {
     if (s.day !== d || s.month !== mo) return false;
     if (s.year) return s.year === y;
@@ -193,9 +207,15 @@ const TIME = new RegExp(
   'gu',
 );
 
+/** "3h 50m", "2 hours 15 minutes", "Duration: 3:50": how long, not when. */
+const DURATION =
+  /(?<!\d)\d{1,2}\s?h(?:rs?|ours?)?\s?\d{1,2}\s?m(?:ins?|inutes?)?\b|(?:duration|flight time|durata|duree|dauer|duracion|משך(?: ה?טיסה)?)[\s:]*\d{1,2}(?:[:.]\d{2}|\s?h(?:\s?\d{2})?)/g;
+/** The rest of "14.05." or "14.05 - 17.05.2027" after its first numbers: a date, not 14:05. */
+const DATE_GOES_ON = /^(?:\.(?!\d)|\s?[-–]\s?\d{1,2}\.\d{1,2}\.)/;
+
 /** Clock times in a text with where they stand: "15:00", "9 h 30", "7-9 PM", "ore 19", "8 בערב". */
 export function clockTimesIn(text: string): { time: string; index: number }[] {
-  const q = plain(text);
+  const q = plain(text).replace(DURATION, (t) => ' '.repeat(t.length));
   const out: { time: string; index: number }[] = [];
   const add = (index: number, h: number, m: number) => {
     if (h < 24 && m < 60)
@@ -209,7 +229,17 @@ export function clockTimesIn(text: string): { time: string; index: number }[] {
     // "1,450.00" and "14.05.2027": after a digit and a comma only a colon makes a time.
     if (g.sep !== ':' && /\d,$/.test(q.slice(Math.max(0, m.index - 2), m.index))) continue;
     const h = Number(g.hour);
-    if (h > 24) continue;
+    // "Reception open 24 h" is no time.
+    if (h > 24 || (h === 24 && !g.minute)) continue;
+    if (
+      g.sep === '.' &&
+      half < 0 &&
+      !g.named &&
+      Number(g.minute) >= 1 &&
+      Number(g.minute) <= 12 &&
+      DATE_GOES_ON.test(q.slice(m.index + m[0].length, m.index + m[0].length + 12))
+    )
+      continue;
     add(m.index, half < 0 ? h % 24 : HALVES[half]![1](h), Number(g.minute ?? 0));
   }
   // A range says AM or PM once: "7:30-9:30 PM" starts at 19:30 (or 07:30).
@@ -249,6 +279,8 @@ const SYMBOLS: [RegExp, string][] = [
   [/(?<![a-z])S\s?\$/i, 'SGD'],
   [/(?<![a-z])HK\s?\$/i, 'HKD'],
   [/(?<![a-z])R\s?\$/i, 'BRL'],
+  [/(?<![a-z])MXN?\s?\$/i, 'MXN'],
+  [/(?<![a-z])NT\s?\$/i, 'TWD'],
   [/(?<![a-z]\s?)\$|\bdollars?\b|דולר/i, DOLLARS],
   [/¥|円|\byen\b|\byuan\b/i, 'JPY CNY'],
   [/₹|\bRs\b|\brupees?\b/i, 'INR PKR LKR NPR'],
@@ -282,46 +314,80 @@ interface StatedPrice {
   amount: number;
   /** Currencies written beside it; empty when none is. */
   currencies: Set<string>;
-  /** Labelled as the total. */
-  total: boolean;
+  /** What the text calls it: the total, or a part of it such as a tax or a deposit. */
+  label: 'total' | 'part' | null;
 }
 
 const AMOUNT =
   /(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)*)(?!\d)/g;
-const TOTAL =
-  /(?<!sub[\s-]?)total|\bpaid\b|\bcharged\b|סה["'״׳]*כ|שולם|gesamt|importe|montant|\bsumma\b|\btotaal\b/i;
+const PART_WORD = String.raw`tax(?:es)?|vat|iva|tva|mwst|deposit|fees?|discount|refund|caparra|acompte|anzahlung|מע["״']?מ|מקדמה|פיקדון|הנחה`;
+const TOTAL_WORD = String.raw`(?<!sub[\s-]?)total[ei]?|gesamt\p{L}*|importe|montant|summa|totaal|סה["'״׳]*כ`;
+const PART = new RegExp(`(?<!\\p{L})(?:${PART_WORD}|sub[\\s-]?total)(?!\\p{L})(?!\\s+incl)`, 'iu');
+const TOTAL = new RegExp(`(?<!\\p{L})(?:${TOTAL_WORD})(?!\\p{L})(?!\\s+(?:${PART_WORD}))`, 'iu');
+/** "€450.00 total", "EUR 38.00 VAT", but not "€450.00 tax included". */
+const LABEL_AFTER = new RegExp(
+  `^[^\\p{L}\\d\\n.,;]*(?:[A-Z]{3}(?!\\p{L})[^\\p{L}\\d\\n.,;]*)?(?:in\\s+)?(?:(?<total>${TOTAL_WORD})|(?<part>${PART_WORD}))(?!\\p{L})(?!\\s+incl)(?!\\s*:)`,
+  'iu',
+);
+/** Currencies counted in thousandths: "KWD 45.500". */
+const THOUSANDTHS = /KWD|BHD|OMR|JOD|TND/;
 
 /**
  * The amounts a text gives as a price: "USD 1,450.00", "1.450,00 €" and "1 450 €" are all 1450.
- * Amounts beside a currency win over bare numbers ("Total for 2 guests: €450"), then those labelled
- * as the total over the rest ("Total €450 incl. tax €45").
+ * Amounts beside a currency win over bare numbers ("Total for 2 guests: €450").
  */
 export function pricesIn(text: string): StatedPrice[] {
   const found = [...text.matchAll(AMOUNT)].map((m) => {
     const raw = m[0].replace(/[\s\u00a0\u202f'’]/g, '');
-    const cents = /[.,](\d{1,2})$/.exec(raw);
-    const whole = (cents ? raw.slice(0, cents.index) : raw).replace(/\D/g, '');
     const end = m.index + m[0].length;
     // The word or sign touching it on each side, plus the digit itself ("R 450", "450:-").
-    const before = /[^\d\s]{0,12}[^\S\n]?$/.exec(text.slice(0, m.index))![0];
-    const after = /^[^\S\n]?[^\d\s]{0,12}/.exec(text.slice(end))![0];
+    const before = /[^\d\s]{0,12}[^\S\n]?$/.exec(
+      text.slice(Math.max(0, m.index - 14), m.index),
+    )![0];
+    const after = /^[^\S\n]?[^\d\s]{0,12}/.exec(text.slice(end, end + 14))![0];
     const left = currenciesIn(`${before}${raw[0]}`);
     const right = currenciesIn(`${raw.at(-1)}${after}`);
     // "$450 USD" names it twice, the second time exactly.
     const both = [...left].filter((c) => right.has(c));
+    const cents = (THOUSANDTHS.test(before + after) ? /[.,](\d{1,3})$/ : /[.,](\d{1,2})$/).exec(
+      raw,
+    );
+    const whole = (cents ? raw.slice(0, cents.index) : raw).replace(/\D/g, '');
     return {
       amount: Number(`${whole}.${cents?.[1] ?? 0}`),
       currencies: both.length ? new Set(both) : left.size ? left : right,
       index: m.index,
       end,
+      cents: !!cents,
     };
   });
-  const priced = found.some((a) => a.currencies.size)
-    ? found.filter((a) => a.currencies.size)
-    : found;
-  return priced.map((a, i) => ({
-    amount: a.amount,
-    currencies: a.currencies,
-    total: TOTAL.test(text.slice(priced[i - 1]?.end ?? 0, a.index)),
-  }));
+  // With no currency anywhere, cents tell a price from a booking number, a date or "2 guests".
+  const isPrice = [
+    (a: (typeof found)[number]) => a.currencies.size > 0,
+    (a: (typeof found)[number]) => a.cents,
+  ];
+  const priced = found.filter(isPrice.find((is) => found.some(is)) ?? (() => true));
+  // A word right after an amount is that amount's ("€450 total, €50 deposit"), not the next one's.
+  // Unless it leads straight to the next: "Discount €50 Total €450".
+  const after = priced.map((a, i) => {
+    const next = priced[i + 1]?.index;
+    const between = text.slice(a.end, Math.min(a.end + 40, next ?? Infinity));
+    const label = LABEL_AFTER.exec(between);
+    const rest = label && between.slice(label[0].length);
+    const leadsOn = next !== undefined && next <= a.end + 40;
+    return rest && leadsOn && /^(?:[^\p{L},;()=]|(?<!\p{L})[A-Z]{3}(?!\p{L}))*$/u.test(rest)
+      ? null
+      : label;
+  });
+  return priced.map((a, i) => {
+    const from = i ? priced[i - 1]!.end + (after[i - 1]?.[0].length ?? 0) : 0;
+    const before = text.slice(Math.max(from, a.index - 80), a.index);
+    const own = after[i]?.groups;
+    const label = TOTAL.test(before) || own?.total ? 'total' : null;
+    return {
+      amount: a.amount,
+      currencies: a.currencies,
+      label: label ?? (PART.test(before) || own?.part ? 'part' : null),
+    };
+  });
 }

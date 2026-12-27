@@ -3,12 +3,14 @@ import { legsAgree } from './legs.js';
 import {
   clockTimesIn,
   currenciesIn,
+  datesIn,
   normalize,
   plain,
   pricesIn,
   printsBareTime,
   statesDate,
   timesIn,
+  type StatedDate,
   type YearFits,
 } from './stated.js';
 import type { AiContext, Draft } from './types.js';
@@ -24,6 +26,7 @@ const timeOf = (value: string) => (value.length > 10 ? value.slice(11, 16) : nul
 interface Source {
   text: string | null;
   yearFits: YearFits;
+  trip: AiContext['trip'];
 }
 
 /**
@@ -61,10 +64,39 @@ function labelledTimes(field: 'startLocal' | 'endLocal', text: string): Set<stri
   const out = new Set<string>();
   for (const m of q.matchAll(new RegExp(LABELS[field], 'g'))) {
     const from = m.index + m[0].length;
-    const span = q.slice(from, from + 60).split(new RegExp(other))[0]!;
+    // Up to the other label or the end of the sentence.
+    const span = q.slice(from, from + 60).split(new RegExp(`${other}|\\. (?=\\p{L}{2})`, 'u'))[0]!;
     for (const t of times) if (t.index >= from && t.index < from + span.length) out.add(t.time);
   }
   return out;
+}
+
+/**
+ * Is the quoted date labelled in the document as another one ("Booked on" just before the quote),
+ * or is it the wrong way round for the trip ("05/06" read as 5 June for a trip in May)?
+ */
+function anotherDate(value: string, quote: string, { text, trip }: Source): boolean {
+  const [y, month, day] = value.slice(0, 10).split('-');
+  const isValue = (d: StatedDate) => d.month === Number(month) && d.day === Number(day);
+  const inTrip = (date: string) => !!trip && date >= trip.startDate && date <= trip.endDate;
+  if (!inTrip(value.slice(0, 10)) && inTrip(`${y}-${day}-${month}`)) {
+    const stated = datesIn(quote);
+    const eitherWay = (d: StatedDate) =>
+      stated.some((o) => o.index === d.index && o.month === Number(day) && o.day === Number(month));
+    if (stated.filter(isValue).every(eitherWay)) return true;
+  }
+  if (!text) return false;
+  const [doc, q] = [plain(text), plain(quote)];
+  let found = false;
+  for (let at = doc.indexOf(q); at >= 0; at = doc.indexOf(q, at + 1)) {
+    const from = Math.max(0, at - 60);
+    const own = datesIn(doc.slice(from, at + q.length)).filter(
+      (d) => isValue(d) && d.index >= at - from,
+    );
+    if (own.some((d) => !d.notTravel)) return false;
+    found ||= own.length > 0;
+  }
+  return found;
 }
 
 /** Does the quote state this value? (The model can't quote one thing and record another.) */
@@ -78,6 +110,7 @@ function supports(d: Draft, field: keyof Evidence, value: string, quote: string,
       return pricesFor(quote).some((p) => p.amount === Number(value));
     default: {
       if (!statesDate(quote, value, source.yearFits)) return false;
+      if (anotherDate(value, quote, source)) return false;
       const time = timeOf(value);
       const stated = timesIn(quote);
       // The quote gives an hour that wasn't recorded.
@@ -92,26 +125,31 @@ function supports(d: Draft, field: keyof Evidence, value: string, quote: string,
   }
 }
 
-/** The amounts a quote gives as the price: its total when one is labelled, else the largest. */
+/**
+ * The amounts a quote gives as the price: its total when one is labelled, else the largest that
+ * isn't a tax or a deposit.
+ */
 function pricesFor(quote: string) {
   const prices = pricesIn(quote);
-  const totals = prices.filter((p) => p.total);
+  const totals = prices.filter((p) => p.label === 'total');
   if (totals.length) return totals;
-  const largest = Math.max(...prices.map((p) => p.amount));
-  return prices.filter((p) => p.amount === largest);
+  const whole = prices.filter((p) => p.label !== 'part');
+  const largest = Math.max(...whole.map((p) => p.amount));
+  return whole.filter((p) => p.amount === largest);
 }
 
 /** Currencies the price can be in: those beside it, else in its quote, else in the document. */
 function currenciesFor(price: string, quote: string, docText: string | null): Set<string> | null {
   const beside = pricesIn(quote).find((p) => p.amount === Number(price) && p.currencies.size);
   const inQuote = beside?.currencies ?? currenciesIn(quote);
-  const inDoc = docText
-    ? currenciesIn(docText.replace(/(?<![a-z]\s?)\$/gi, ' '))
-    : new Set<string>();
   if (!inQuote.size) return docText ? currenciesIn(docText) : null;
-  // A bare "$" is the dollar the document names elsewhere, when it names one.
-  const exact = [...inQuote].filter((c) => inDoc.has(c));
-  return inQuote.size > 1 && exact.length ? new Set(exact) : inQuote;
+  if (inQuote.size === 1 || !docText) return inQuote;
+  // A bare "$" is the dollar that the document writes beside another amount ("USD 60 per day").
+  const exact = pricesIn(docText).flatMap((p) =>
+    p.currencies.size === 1 ? [...p.currencies] : [],
+  );
+  const named = exact.filter((c) => inQuote.has(c));
+  return named.length ? new Set(named) : inQuote;
 }
 
 const instant = (local: string | null | undefined, tz: string | null | undefined) => {
@@ -134,7 +172,11 @@ export function fieldsToCheck(
   docText: string | null,
   context?: AiContext,
 ): string[] {
-  const source: Source = { text: docText, yearFits: yearCheck(docText, context) };
+  const source: Source = {
+    text: docText,
+    yearFits: yearCheck(docText, context),
+    trip: context?.trip,
+  };
   const out = new Set<string>();
   const doc = docText ? normalize(docText) : null;
 

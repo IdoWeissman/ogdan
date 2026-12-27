@@ -421,15 +421,25 @@ function cleanSubject(subject: string | undefined): string | null {
 const BIDI = /[‎‏‪-‮⁦-⁩]/g;
 
 /**
+ * Long runs of spaces and blank lines cut short: they say nothing, and searching thousands of them
+ * takes minutes.
+ */
+const withoutPadding = (text: string) =>
+  text
+    .replace(/[^\S\n]{20,}/g, ' '.repeat(20))
+    .replace(/(?<![^\S\n])[^\S\n]+$/gm, '')
+    .replace(/\n{4,}/g, '\n\n\n');
+
+/**
  * Removes the headers of forwarded messages ("From: … Sent: Monday, 7 September 2026 14:43"),
  * whose dates and times would otherwise be mistaken for the booking's.
  */
 export function stripForwardHeaders(text: string): string {
   const header = /^\s*>?\s*(?:From|Sent|Date|To|Cc|Subject|מאת|נשלח|תאריך|אל|נושא)\s*:/i;
-  const lines = text.replace(BIDI, '').split('\n');
+  const lines = withoutPadding(text.replace(BIDI, '')).split('\n');
   const out: string[] = [];
   for (let i = 0; i < lines.length;) {
-    if (/^\s*-{3,}.*(forwarded|original) message/i.test(lines[i]!)) {
+    if (/^\s*-{3}.*(?:forwarded|original) message/i.test(lines[i]!)) {
       i++;
       continue;
     }
@@ -447,19 +457,42 @@ export function stripForwardHeaders(text: string): string {
   return out.join('\n');
 }
 
+const FROM = /^[ \t>*]*(?:From|מאת|Da|De|Von)[ \t*]*:/i;
+const SUBJECT = /^[ \t>*]*(?:Subject|Betreff|Oggetto|Objet|Asunto|Assunto|נושא)[ \t*]*:/i;
+/** Labels only a mail uses for its date. */
+const MAIL_SENT = /^[ \t>*]*(?:Sent|נשלח|Inviato|Envoyé|Gesendet|Enviado)[ \t*]*:/i;
+const SENT =
+  /^[ \t>*]*(?:(Sent|Date)|נשלח|תאריך|Data|Inviato|Envoyé|Gesendet|Datum|Enviado|Fecha)[ \t*]*:(.*)$/i;
+
 /**
  * When the message a person forwarded was first sent: the date in the oldest header block inside
  * it. The forward's own date can be months later, and a date with no year is read from this one.
+ * Null when it isn't clear, such as "3/12/2027", which is March or December.
  */
-export function originalDate(text: string): Date | null {
-  const blocks = text
-    .replace(BIDI, '')
-    .matchAll(
-      /(?:^[ \t>*]*(?:From|מאת|Da|De|Von)[ \t*]*:[^\n]*\n)(?:[^\n]*\n){0,3}?[ \t>*]*(?:Sent|Date|נשלח|תאריך|Data|Inviato|Envoyé|Gesendet|Datum|Enviado|Fecha)[ \t*]*:([^\n]*)/gim,
-    );
-  const line = [...blocks].at(-1)?.[1];
-  const d = line ? datesIn(line).find((x) => x.year) : undefined;
-  return d ? new Date(Date.UTC(d.year!, d.month - 1, d.day)) : null;
+export function originalDate(text: string, forwardedAt?: Date | null): Date | null {
+  const lines = text.replace(BIDI, '').split('\n');
+  let sent: RegExpExecArray | null = null;
+  lines.forEach((line, i) => {
+    if (!FROM.test(line)) return;
+    const block = lines.slice(i + 1, i + 6);
+    // "From: Tel Aviv / To: Rome / Date: …" is an itinerary, not a mail header.
+    if (!line.includes('@') && !block.some((l) => SUBJECT.test(l) || MAIL_SENT.test(l))) return;
+    sent = block.map((l) => SENT.exec(l)).find(Boolean) ?? sent;
+  });
+  if (!sent) return null;
+  const [, english, value] = sent as RegExpExecArray;
+  const dates = datesIn(value!)
+    .filter((d) => d.year)
+    .map((d) => ({ d, at: new Date(Date.UTC(d.year!, d.month - 1, d.day)) }))
+    .filter(({ at }) => !forwardedAt || at <= forwardedAt);
+  const numbers = /(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}/.exec(value!);
+  if (new Set(dates.map(({ at }) => at.getTime())).size > 1 && numbers) {
+    // Only the US writes the month first, and it writes AM and PM.
+    const us = /\d\s?[ap]\.?m\b/i.test(value!);
+    if (!us && english) return null;
+    return dates.find(({ d }) => d.month === Number(numbers[us ? 1 : 2]))?.at ?? null;
+  }
+  return dates[0]?.at ?? null;
 }
 
 /** The last day of a range that starts on `start`: "15.01.2027 - 20.01.2027". */
@@ -907,9 +940,10 @@ function airportCities(legs: SegmentDraft[]): Record<string, string> {
 
 /** One draft from free text. Returns null when the text clearly isn't a booking. */
 export function draftFromText(
-  raw: string,
+  source: string,
   opts: { subject?: string; fallbackTitle?: string; sender?: Sender | null } = {},
 ): Draft | null {
+  const raw = withoutPadding(source);
   // Dates, times, codes and amounts come from the message itself, not forwarding headers.
   const text = fullDateRanges(stripForwardHeaders(raw));
   const haystack = `${(opts.subject ?? '').replace(BIDI, '')}\n${text}`.slice(0, 50_000);

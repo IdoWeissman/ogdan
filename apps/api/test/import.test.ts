@@ -570,6 +570,12 @@ describe('AI-first extraction', () => {
       'Booked on 10 Feb 2027 for 14 May 2027',
       true,
     ],
+    ['dotted days without a year', '2027-05-14', '14.05. - 17.05.2027', true],
+    ['a dotted range with nothing between', '2027-05-14', '14.05.-17.05.2027', true],
+    ['a slashed range with nothing between', '2027-05-14', '14/05-17/05/2027', true],
+    ['an evening written with a dot', '2027-05-14T19:30', '14 May 2027, 19.30.', true],
+    ['a reception open all day', '2027-05-14', '14 May 2027 (reception open 24 h)', true],
+    ['a cancellation deadline', '2027-05-10', 'Free cancellation until 10 May 2027', false],
     ['a time left out', '2027-05-14', 'Arrival: 14 May 2027, 15:00', false],
   ])('checks a date against its quote: %s', (_name, startLocal, quote, ok) => {
     const text = `QX-4471\n${quote}`;
@@ -625,6 +631,14 @@ describe('AI-first extraction', () => {
     ['45.00', 'EUR', 'Total €450.00 incl. tax €45.00', ['price']],
     ['400.00', 'EUR', 'Subtotal €400.00, total €450.00', ['price']],
     ['450.00', 'EUR', 'Subtotal €400.00, total €450.00', []],
+    ['450.00', 'EUR', 'Subtotal €500.00 Discount -€50.00 Total €450.00', []],
+    ['450.00', 'EUR', '€450.00 total (incl. €45.00 tax)', []],
+    ['45.00', 'EUR', '€450.00 total (incl. €45.00 tax)', ['price']],
+    ['450.00', 'EUR', 'EUR 450.00 total, of which EUR 38.00 VAT', []],
+    ['100.00', 'EUR', 'Total €450.00. Paid €100.00. Due €350.00', ['price']],
+    ['50.00', 'EUR', '€450.00 total, €50.00 deposit', ['price']],
+    ['45.50', 'KWD', 'Total KWD 45.500', []],
+    ['450.00', 'MXN', 'Total MX$450.00', []],
     ['1450.00', 'USD', 'Total €1,450.00 (about $1,570.00)', ['currency']],
     ['1450.00', 'EUR', 'ALL TAXES INCLUDED 1450.00', ['currency']],
     ['1450.00', 'ILS', 'סה"כ 1,450 שקלים', []],
@@ -666,6 +680,12 @@ describe('AI-first extraction', () => {
   it.each([
     ['times after the number', 'XQ 381 TLV - FCO 08:30 - 11:20\nXQ 382 FCO - TLV 18:00 - 22:15'],
     ['times before it', '08:30 - 11:20 TLV - FCO XQ 381\n18:00 - 22:15 FCO - TLV XQ 382'],
+    ['times around it', '08:30 TLV\nXQ 381 3h 50m\n11:20 FCO\n18:00 FCO\nXQ 382 3h50\n22:15 TLV'],
+    ['bare times', 'XQ 381 TLV FCO 0830 1120\nXQ 382 FCO TLV 1800 2215'],
+    [
+      'the numbers listed first',
+      'Flights: XQ 381 / XQ 382\n08:30 TLV - 11:20 FCO XQ 381\n18:00 FCO - 22:15 TLV XQ 382',
+    ],
   ])('keeps the times of two flights apart: %s', (_name, lines) => {
     const text = `QX-4471\nWed 17 Nov 2027\n${lines}`;
     const two = (out: [string, string], back: [string, string]) =>
@@ -691,6 +711,42 @@ describe('AI-first extraction', () => {
     expect(two(['08:30', '18:00'], ['11:20', '22:15'])).toContain('segments');
     // The document has the arrivals too.
     expect(two(['08:30', ''], ['18:00', ''])).toEqual(['segments']);
+  });
+
+  it.each([
+    ['a check-in time', 'XQ381 TLV-FCO 17 Nov 2027 departs 08:30. Check-in closes 07:30.'],
+    ['the time it was issued', 'Issued 2 Mar 2027 10:12. XQ381 TLV-FCO 17 Nov 2027 departs 08:30.'],
+  ])('does not miss an arrival because of %s', (_name, text) => {
+    const segments = [
+      {
+        number: 'XQ381',
+        fromCode: 'TLV',
+        toCode: 'FCO',
+        departLocal: '2027-11-17T08:30',
+        arriveLocal: '',
+      },
+    ];
+    const flight = { type: 'FLIGHT', startLocal: '', endLocal: '', segments };
+    expect(check(flight, code, `QX-4471\n${text}`)).toEqual([]);
+  });
+
+  it('accepts a connection on the day a night flight lands', () => {
+    const segments = [
+      { number: 'AB221', departLocal: '2027-05-20T19:30', arriveLocal: '2027-05-21T08:55' },
+      { number: 'AB101', departLocal: '2027-05-21T11:40', arriveLocal: '2027-05-21T17:10' },
+    ].map((s, i) => ({ ...s, fromCode: ['JFK', 'CDG'][i], toCode: ['CDG', 'TLV'][i] }));
+    const text =
+      'QX-4471\nThu 20 May 2027\nAB221 19:30 JFK - 08:55+1 CDG\nAB101 11:40 CDG - 17:10 TLV';
+    const flight = { type: 'FLIGHT', startLocal: '', endLocal: '', segments };
+    expect(check(flight, code, text)).toEqual([]);
+  });
+
+  it('reads the label before a quoted date in the document', () => {
+    const text = 'QX-4471\nBooked on 10 Feb 2027\nCheck-in 14 May 2027';
+    const start = (startLocal: string, quote: string) =>
+      check({ startLocal, endLocal: '' }, { ...code, startLocal: quote }, text);
+    expect(start('2027-02-10', '10 Feb 2027')).toEqual(['startLocal']);
+    expect(start('2027-05-14', '14 May 2027')).toEqual([]);
   });
 
   it('checks the arrival day of a flight', () => {
@@ -748,7 +804,7 @@ describe('AI-first extraction', () => {
     expect(year('2027-05-14', { sentAt: new Date('2027-01-05') })).toBe(false);
   });
 
-  const twoModels = async (fast: () => Response, strong: () => Response) => {
+  const twoModels = async (fast: () => Response, strong: () => Response, docText = doc) => {
     const models: string[] = [];
     const drafts = await extractWithAi(
       {
@@ -761,7 +817,7 @@ describe('AI-first extraction', () => {
           return model === 'fast' ? fast() : strong();
         }) as typeof fetch,
       },
-      { text: doc, docText: doc },
+      { text: docText, docText },
     );
     return { drafts, models };
   };
@@ -820,6 +876,39 @@ describe('AI-first extraction', () => {
     );
     expect(drafts!.map((d) => d.title)).toEqual(['Castle tour', 'Museum tour', 'Harbour tour']);
     expect(drafts![2]!.toCheck).toContain('title');
+  });
+
+  it('keeps two bookings with one name on different nights', async () => {
+    const show = (day: number, quote: string) =>
+      stay({
+        type: 'event',
+        title: 'Fado night',
+        confirmationCode: '',
+        startLocal: `2027-05-${day}T20:00`,
+        endLocal: '',
+        evidence: { startLocal: quote },
+      });
+    const { drafts } = await twoModels(
+      () => reply([show(14, '14 May 2027 at 20:00')]),
+      () => reply([show(15, '15 May 2027 20:00')]),
+      'Fado night 14 May 2027 20:00\nFado night 15 May 2027 20:00',
+    );
+    expect(drafts!.map((d) => d.startLocal)).toEqual(['2027-05-15T20:00', '2027-05-14T20:00']);
+  });
+
+  it('keeps the return flight that the stronger model left out', async () => {
+    const segments = [
+      { number: 'XQ381', departLocal: '2027-11-17T08:30', arriveLocal: '2027-11-17T11:20' },
+      { number: 'XQ382', departLocal: '2027-11-24T18:00', arriveLocal: '2027-11-24T22:15' },
+    ].map((s, i) => ({ ...s, fromCode: ['TLV', 'FCO'][i], toCode: ['FCO', 'TLV'][i] }));
+    const trip = (legs: unknown[], evidence = {}) =>
+      stay({ type: 'flight', startLocal: '', endLocal: '', segments: legs, evidence });
+    const { drafts } = await twoModels(
+      () => reply([trip(segments)]),
+      () => reply([trip(segments.slice(0, 1), code)]),
+      'QX-4471\nXQ381 17 Nov 2027 TLV 08:30 FCO 11:20\nXQ382 24 Nov 2027 FCO 18:00 TLV 22:15',
+    );
+    expect(drafts!.map((d) => d.segments.length)).toEqual([2]);
   });
 
   it("keeps the first model's reading of a booking the stronger one read worse", async () => {

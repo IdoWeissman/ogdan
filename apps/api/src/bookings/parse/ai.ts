@@ -7,7 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { dateKey } from '../../lib/time.js';
-import { normalize } from './stated.js';
+import { normalize, printsBareTime, statesDate, timesIn } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
 import { fieldsToCheck, type Evidence } from './verify.js';
 
@@ -262,7 +262,9 @@ const Booking = z.object({
   carRental: CarRental.nullish().catch(null),
 });
 
-const Result = z.object({ bookings: z.array(z.unknown()).max(10) });
+const Result = z.object({
+  bookings: z.array(z.unknown()).transform((all) => all.slice(0, 30)),
+});
 
 const EvidenceSchema = z
   .object(Object.fromEntries(EVIDENCE_FIELDS.map((f) => [f, z.string().max(500).catch('')])))
@@ -319,34 +321,82 @@ const nameWords = (d: Draft) =>
     ),
   );
 
-/** How sure it is that two answers' bookings are the same one; 0 when they aren't. */
-function likeness(a: Draft, b: Draft): number {
-  const code =
-    a.confirmationCode && b.confirmationCode ? a.confirmationCode === b.confirmationCode : null;
-  const day = (d: Draft) => (d.segments[0]?.departLocal ?? d.startLocal)?.slice(0, 10);
-  const sameDay = !day(a) || !day(b) || day(a) === day(b);
-  const [wa, wb] = [nameWords(a), nameWords(b)];
-  // A bare "Tour" could be any of them.
-  const named = !wa.size || !wb.size ? null : [...wa].some((w) => wb.has(w));
-  const numbers = new Set(a.segments.map((s) => s.number?.replace(/\s/g, '')).filter(Boolean));
-  if (b.segments.some((s) => numbers.has(s.number?.replace(/\s/g, '')))) return 5;
-  if (named) return 3 + (code ? 2 : 0) + (sameDay ? 1 : 0);
-  // One order can hold several bookings, so a shared code alone needs the same type and day.
-  if (a.type !== b.type || !sameDay) return 0;
-  if (code) return 2;
-  return named === null && code === null ? 1 : 0;
+const legNumbers = (d: Draft) =>
+  new Set(d.segments.flatMap((s) => s.number?.replace(/\s/g, '').toUpperCase() ?? []));
+
+const startOf = (d: Draft) => d.segments[0]?.departLocal ?? d.startLocal ?? null;
+
+/** When a booking starts, if the document states that (or, for a photo, its quote does). */
+function knownStart(d: Draft, docText: string | null): string | null {
+  const start = startOf(d);
+  if (!start) return null;
+  if (!docText)
+    return d.toCheck?.includes(d.segments.length ? 'segments' : 'startLocal') ? null : start;
+  const time = start.slice(11, 16);
+  if (time && !timesIn(docText).has(time) && !printsBareTime(docText, time)) return null;
+  // The year may be nowhere in the document, so a day and month are enough here.
+  return statesDate(docText, start, () => true) ? start : null;
 }
 
 /**
- * The better of two answers, booking by booking: of the two readings of one, that with less to
- * check (the stronger model's when they tie). A booking that only the first model found is kept,
- * flagged so a person decides.
+ * How sure it is that two answers' bookings are the same one; 0 when they aren't. Two that both
+ * fit the document but differ in code, day or time are two bookings, whatever they are called.
  */
-function better(first: Draft[] | null, second: Draft[] | null): Draft[] | null {
+function likeness(a: Draft, b: Draft, docText: string | null): number {
+  if (a.confirmationCode && b.confirmationCode && a.confirmationCode !== b.confirmationCode)
+    return 0;
+  const [sa, sb] = [knownStart(a, docText), knownStart(b, docText)];
+  const stays = a.type === 'STAY' && b.type === 'STAY';
+  // One may give only the day, and two stays in one place don't start on one day.
+  const known = Math.min(sa?.length ?? 0, sb?.length ?? 0, stays ? 10 : 16);
+  if (sa?.slice(0, known) !== sb?.slice(0, known) && known) return 0;
+
+  const [startA, startB] = [startOf(a), startOf(b)];
+  const sameStart = startA && startA === startB ? 2 : 0;
+  const sameDay = !startA || !startB || startA.slice(0, 10) === startB.slice(0, 10);
+  const numbers = legNumbers(b);
+  if ([...legNumbers(a)].some((n) => numbers.has(n))) return 8 + sameStart;
+  const code = a.confirmationCode && a.confirmationCode === b.confirmationCode ? 2 : 0;
+  const [wa, wb] = [nameWords(a), nameWords(b)];
+  if ([...wa].some((w) => wb.has(w))) return 3 + code + sameStart + (sameDay ? 1 : 0);
+  // One order can hold several bookings, so a shared code alone needs the same type and day.
+  if (a.type !== b.type) return 0;
+  if (code && (sameDay || !sa || !sb)) return code + sameStart;
+  if (!sameDay) return 0;
+  // A bare "Tour" could be any of them.
+  return !wa.size || !wb.size ? 1 + sameStart : 0;
+}
+
+const flagged = (d: Draft, field: string): Draft => ({
+  ...d,
+  toCheck: [...new Set([...(d.toCheck ?? []), field])],
+});
+
+/** The better of two readings of one booking: less to check, or the stronger model's on a tie. */
+function betterReading(first: Draft, second: Draft): Draft {
+  const [a, b] = [legNumbers(first), legNumbers(second)];
+  if (a.size === b.size && [...a].every((n) => b.has(n)))
+    return doubtOf(first) < doubtOf(second) ? first : second;
+  // One of them left a leg out: the fuller one. Flagged when each has a leg the other lacks.
+  const [full, other] = a.size > b.size ? [first, b] : [second, a];
+  const has = legNumbers(full);
+  return [...other].every((n) => has.has(n)) ? full : flagged(full, 'segments');
+}
+
+/**
+ * The better of two answers, booking by booking. A booking that only the first model found is kept,
+ * flagged so a person decides, unless its legs are all in another ("round trip" against two
+ * one-ways).
+ */
+function better(
+  first: Draft[] | null,
+  second: Draft[] | null,
+  docText: string | null,
+): Draft[] | null {
   if (!second?.length) return first?.length ? first : (second ?? first);
   if (!first?.length) return second;
   const pairs = first
-    .flatMap((f) => second.map((s) => ({ f, s, like: likeness(f, s) })))
+    .flatMap((f) => second.map((s) => ({ f, s, like: likeness(f, s, docText) })))
     .filter((p) => p.like > 0)
     .sort((a, b) => b.like - a.like);
   const readings = new Map<Draft, Draft>();
@@ -356,14 +406,17 @@ function better(first: Draft[] | null, second: Draft[] | null): Draft[] | null {
       readings.set(s, f);
       paired.add(f);
     }
+  const kept = second.map((s) => {
+    const f = readings.get(s);
+    return f ? betterReading(f, s) : s;
+  });
+  const legKeys = (d: Draft) =>
+    d.segments.map((s) => `${s.number?.replace(/\s/g, '')} ${s.departLocal.slice(0, 10)}`);
+  const inKept = new Set(kept.flatMap(legKeys));
+  const repeats = (d: Draft) => d.segments.length > 0 && legKeys(d).every((k) => inKept.has(k));
   return [
-    ...second.map((s) => {
-      const f = readings.get(s);
-      return f && doubtOf(f) < doubtOf(s) ? f : s;
-    }),
-    ...first
-      .filter((f) => !paired.has(f))
-      .map((f) => ({ ...f, toCheck: [...new Set([...(f.toCheck ?? []), 'title'])] })),
+    ...kept,
+    ...first.filter((f) => !paired.has(f) && !repeats(f)).map((f) => flagged(f, 'title')),
   ];
 }
 
@@ -378,7 +431,7 @@ export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draf
   if (!stronger || stronger === 'none' || stronger === cfg.model) return first;
   if (first?.length && first.every((d) => doubtOf(d) === 0)) return first;
   const second = await callModel(cfg, stronger, input);
-  return better(first, second);
+  return better(first, second, input.docText ?? null);
 }
 
 async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<Draft[] | null> {

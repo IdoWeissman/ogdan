@@ -204,5 +204,23 @@ describe('gear hire and forwarded mail', () => {
       'FYI\n---------- Forwarded message ---------\nFrom: Example Stays <hi@example.com>\nDate: Tue, 5 Jan 2027 at 10:00\nSubject: Your stay\n\nArrival 14 May';
     expect(originalDate(text)?.toISOString().slice(0, 10)).toBe('2027-01-05');
     expect(originalDate('Arrival 14 May\nDate: 5 Jan 2027')).toBeNull();
+    expect(originalDate('From: Tel Aviv\nTo: Rome\nDate: 17 Nov 2027')).toBeNull();
+  });
+
+  it.each([
+    ['Sent: 3/12/2027 9:14 AM', '2027-03-12'],
+    ['Sent: 3/12/2027 09:14', null],
+    ['נשלח: 3/12/2027 09:14', '2027-12-03'],
+  ])('reads "%s" as %s', (sent, day) => {
+    const at = originalDate(`From: Example <hi@example.com>\n${sent}\nSubject: x`);
+    expect(at?.toISOString().slice(0, 10) ?? null).toBe(day);
+  });
+
+  it('reads a text padded with thousands of blanks without stalling', () => {
+    const booking = 'Dinner reservation\nBooking number: AB1234\n14 May 2027 19:30';
+    const started = performance.now();
+    for (const blank of [' ', '\n', '\u00a0', ' \n'])
+      expect(draftFromText(blank.repeat(10_000) + booking)?.confirmationCode).toBe('AB1234');
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

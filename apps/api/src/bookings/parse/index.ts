@@ -242,7 +242,7 @@ export async function parseFile(
       const pdfTexts = await Promise.all(pdfs.map((p) => pdfText(p).catch(() => '')));
       const ai = await extractWithAi(opts.ai, {
         subject: mail.subject,
-        context: { sentAt: originalDate(rules.text) ?? mail.date, trip: opts.trip },
+        context: { sentAt: originalDate(rules.text, mail.date) ?? mail.date, trip: opts.trip },
         text: rules.text,
         calendars: rules.calendars,
         pdfs,
