@@ -137,6 +137,26 @@ describe('composeItinerary: placement', () => {
       ]);
   });
 
+  it('moves for a night away and back, and stays with the one that is left', () => {
+    const base = booking({ type: 'STAY', title: 'Base', start: `${D1}T10:00`, end: `${D3}T20:00` });
+    const stays = (other: BookingModel) =>
+      composeItinerary({ trip: TRIP, days, bookings: [base, other], plans: [] }).days.map((d) =>
+        [d.stay?.booking.title, d.nextStay?.booking.title].filter(Boolean).join(' > '),
+      );
+    const away = { type: 'STAY' as const, title: 'Away' };
+    expect(stays(booking({ ...away, start: `${D2}T15:00`, end: `${D3}T11:00` }))).toEqual([
+      'Base',
+      'Base > Away',
+      'Away',
+    ]);
+    // both from the first day, one of them longer
+    expect(stays(booking({ ...away, start: `${D1}T15:00`, end: `${D2}T11:00` }))).toEqual([
+      'Away',
+      'Away > Base',
+      'Base',
+    ]);
+  });
+
   it('gives a car rental pick-up and return entries and a rental day for each day in between', () => {
     const car = booking({
       type: 'CAR_RENTAL',

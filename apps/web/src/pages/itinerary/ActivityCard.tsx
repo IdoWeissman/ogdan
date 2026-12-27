@@ -7,7 +7,7 @@ import { ClockIcon, PinIcon } from '../../components/Icons';
 import { activityDirections } from '../../lib/activityForm';
 import { BOOKING_TYPES, type LiveState } from '../../lib/bookings';
 import { useMessages } from '../../lib/language';
-import { formatMoney, toNumber } from '../../lib/format';
+import { formatMoney, todayIn, toNumber } from '../../lib/format';
 import { whenText } from '../../lib/partOfDay';
 import { asksWho, nameList } from '../../lib/joining';
 import { useMemberIndexOf, useTrip } from '../../lib/trip';
@@ -64,7 +64,10 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
   const asks = asksWho(a, trip.members.length);
   const out = asks && a.viewerJoining === false;
   const unanswered = asks && a.viewerJoining === null && !done;
-  const directions = state && !lifted && !out ? activityDirections(a, trip.destination) : null;
+  const directions =
+    state && !lifted && !out
+      ? activityDirections(a, trip.destination, todayIn(trip.timeZone))
+      : null;
   const cost = a.costPerPerson
     ? toNumber(a.costPerPerson) === 0
       ? t.free

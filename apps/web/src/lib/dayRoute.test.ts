@@ -192,6 +192,17 @@ describe('dayRoute', () => {
     ]);
   });
 
+  it('does not count breakfast at the stay, and leaves an unknown last hop to Google', () => {
+    const leaving = { ...base, stay: { ...stay, isCheckOut: true } };
+    const station = { ...ride, from: { title: 'Station', text: 'Station' } };
+    const breakfast = { ...stay, title: 'Breakfast' };
+    expect(dayRoute({ ...leaving, stops: [breakfast, station] })).toBeNull();
+    expect(dayRoute({ ...leaving, stops: [breakfast, a] })).toBeNull();
+    expect(dayRoute({ ...leaving, stops: [breakfast, a, b] })!.stops).toBe(2);
+    const walk = dayRoute({ ...leaving, stops: [a, b, station] })!;
+    expect([walk.way, q(walk.parts[0]!.url).travelmode]).toEqual([null, undefined]);
+  });
+
   it('moves from one stay to the next', () => {
     const move = {
       ...base,
@@ -331,10 +342,18 @@ describe('dayRouteText', () => {
     );
     const leaving = { stay: { ...stay, isCheckOut: true } };
     expect(say({ ...leaving, stops: [stops[0]!, ride] })[1]).toBe(
-      'From Home, ending at LIS airport · 1 stop · by car or taxi · for the 17:40 LIS → TLV',
+      'From Home, ending at LIS airport · 1 stop · for the 17:40 LIS → TLV',
     );
-    const nextStay = { ...stay, isCheckIn: true, title: 'Porto flat' };
+    const nextStay = {
+      ...stay,
+      isCheckIn: true,
+      title: 'Porto flat',
+      place: at('porto', 41.15).place,
+    };
     expect(say({ ...leaving, nextStay, stops })[1]).toMatch(/^From Home, ending at Porto flat · /);
+    // two flats with one name
+    const again = { ...nextStay, title: 'Home', place: at('flat', 38.72).place };
+    expect(say({ ...leaving, nextStay: again, stops })[1]).toMatch(/^From Home, ending at Home · /);
     expect(say({ ...leaving, nextStay }, true)[0]).toBe('Directions to Porto flat');
   });
 

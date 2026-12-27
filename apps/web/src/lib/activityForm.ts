@@ -3,7 +3,11 @@
  * Activity form): the fields, their checks, and what to send. Plain TypeScript, no React.
  */
 
-import { planStop, typedPlace } from './dayRoute';
+import { departure, legAt } from './bookings';
+import { planStop, typedPlace, type PlanLike, type RoutePoint } from './dayRoute';
+import type { BookingType } from '../gql/graphql';
+
+type Leg = NonNullable<Parameters<typeof departure>[1]> & { departLocal?: string | null };
 import { isPartOfDay } from './partOfDay';
 
 export interface ActivityValues {
@@ -140,14 +144,34 @@ export function nextFreeTime(timed: readonly Timed[], now: string | null): strin
  * looked for where the day's route looks for it (`planStop`).
  */
 export function activityDirections(
-  a: Pick<Parameters<typeof planStop>[0], 'location' | 'place' | 'booking'>,
+  a: Pick<PlanLike, 'location' | 'place'> & {
+    booking?:
+      | (NonNullable<PlanLike['booking']> & {
+          type: BookingType;
+          segments: Parameters<typeof legAt<Leg>>[0];
+        })
+      | null;
+  },
   /** The trip's. */
   destination: string,
+  /** Its day, "YYYY-MM-DD": which leg of a flight or a train it stands for. */
+  date?: string,
 ): string | null {
-  const stop = planStop({ ...a, title: '' });
-  // one that stands for a flight or a train is where its people say it is
-  const { place, text } = 'ride' in stop ? { place: a.place, text: a.location } : stop;
-  const to = place ? `${place.lat},${place.lng}` : typedPlace(text ?? '', destination);
+  const { booking } = a;
+  const leaves = booking && departure(booking.type, date ? legAt(booking.segments, date) : null);
+  const stop = planStop({ ...a, title: '' }, leaves);
+  // one that stands for a flight or a train goes to where it leaves, maybe from another country
+  const { place, text, exact }: Partial<RoutePoint> =
+    'ride' in stop
+      ? a.place
+        ? { place: a.place }
+        : (stop.from ?? { text: a.location?.trim(), exact: true })
+      : stop;
+  const to = place
+    ? `${place.lat},${place.lng}`
+    : exact
+      ? text
+      : typedPlace(text ?? '', destination);
   return to ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(to)}` : null;
 }
 

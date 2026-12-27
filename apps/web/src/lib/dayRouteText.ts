@@ -37,7 +37,7 @@ export function dayRouteText(
   return {
     title,
     about: list([
-      back ? t.whereYouStay : today ? t.fromHere(to) : t.ends(from, to, from === to),
+      back ? t.whereYouStay : today ? t.fromHere(to) : t.ends(from, to, route.back),
       !back && t.stops(route.stops),
       way(route.way),
       after && t.after(isolated(after)),

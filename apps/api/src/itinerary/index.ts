@@ -46,7 +46,7 @@ export interface ItineraryDay<P extends PlanLike = Activity> {
   date: string;
   /** Where the group sleeps that night, or the stay checked out of that morning. */
   stay: StayNightModel | null;
-  /** The stay checked in to on the day another (`stay`) is checked out of. */
+  /** On a day the group moves: where it sleeps that night, `stay` being where it woke up. */
   nextStay: StayNightModel | null;
   /** The rental car the group has that day, pick-up and return days included. */
   carRental: CarRentalDayModel | null;
@@ -142,10 +142,16 @@ function staysOn(
       },
     ];
   });
-  const leaving = stays.find((s) => s.isCheckOut && !s.isCheckIn);
-  const arriving = stays.find((s) => s.isCheckIn && !s.isCheckOut);
-  if (leaving && arriving) return { stay: leaving, nextStay: arriving };
-  return { stay: stays[0] ?? null, nextStay: null };
+  // A night away while another stay is kept: the group sleeps at the one it came to last.
+  const latest = (list: StayNightModel[]) =>
+    list.reduce<StayNightModel | null>(
+      (best, s) => (best && best.booking.startsAt! >= s.booking.startsAt! ? best : s),
+      null,
+    );
+  const wokeAt = latest(stays.filter((s) => !s.isCheckIn));
+  const sleepsAt = latest(stays.filter((s) => !s.isCheckOut));
+  if (wokeAt && sleepsAt && wokeAt !== sleepsAt) return { stay: wokeAt, nextStay: sleepsAt };
+  return { stay: sleepsAt ?? wokeAt ?? stays[0] ?? null, nextStay: null };
 }
 
 /** Where an entry sits in the day: its time, else its plan's part of the day. */

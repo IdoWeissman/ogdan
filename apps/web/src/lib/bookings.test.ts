@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bookingPrice,
   directions,
+  legAt,
   agendaStates,
   bookingRows,
   bookingWhen,
@@ -206,6 +207,16 @@ describe('directions', () => {
     ).toContain('destination=1.5%2C-9');
     expect(directions({ type: 'EVENT' })).toBeNull();
   });
+});
+
+it('finds the leg of a day, and of a time when a day has two', () => {
+  const legs = ['2026-12-25T06:30', '2026-12-25T18:00', '2026-12-30T17:40'].map((departLocal) => ({
+    departLocal,
+  }));
+  expect(legAt(legs, '2026-12-25')).toBe(legs[0]);
+  expect(legAt(legs, '2026-12-25', '18:00')).toBe(legs[1]);
+  expect(legAt(legs, '2026-12-30')).toBe(legs[2]);
+  expect(legAt(legs, '2026-12-28')).toBeUndefined();
 });
 
 describe('reminders on Today', () => {

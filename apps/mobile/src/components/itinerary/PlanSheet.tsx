@@ -64,7 +64,11 @@ export function PlanSheet({
   const it = msgs.itinerary;
   const t = it.sheet;
   const { trip } = useTrip();
-  const directions = activityDirections(p, trip.destination);
+  const directions = activityDirections(
+    p,
+    trip.destination,
+    days.find((d) => d.id === dayId)?.date.slice(0, 10),
+  );
   const minutes = p.durationMinutes;
   const group = asksWho(p, trip.members.length);
   const asks = group && !over;

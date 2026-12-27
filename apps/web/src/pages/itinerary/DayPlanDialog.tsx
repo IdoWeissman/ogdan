@@ -44,6 +44,7 @@ interface Props {
   stayPlace: RoutePlace | null;
   /** Where it sleeps, another one on a day it moves: the last travel row's. */
   home: { title: string; place?: RoutePlace | null } | null;
+  moves: boolean;
   /** In the small hours of today: the way to last night's stay. */
   lastNight: DayRoute | null;
   /** The day in Google Maps, for what the viewer is joining. */
@@ -74,6 +75,7 @@ export function DayPlanDialog({
   bookings,
   stayPlace,
   home,
+  moves,
   lastNight,
   route,
   pace,
@@ -208,7 +210,7 @@ export function DayPlanDialog({
             {plan.backToStay && (
               <TravelRow
                 leg={plan.backToStay}
-                text={t.backToStay(legText(plan.backToStay))}
+                text={(moves ? t.toNextStay : t.backToStay)(legText(plan.backToStay))}
                 from={ends.last}
                 to={home?.place}
                 toName={home?.title ?? ''}

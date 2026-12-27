@@ -88,6 +88,9 @@ const DayAgendaDocument = graphql(`
             address
             segments {
               id
+              fromCode
+              fromName
+              departLocal
             }
             place {
               id
@@ -781,7 +784,8 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
       {label && <p className="pt-1 text-meta font-bold text-sign-ink-soft">{label}</p>}
       <ul>
         {during.plans.map((p) => {
-          const way = p.activity && activityDirections(p.activity, trip.destination);
+          const way =
+            p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
           return (
             <li key={p.activity?.id} className="flex items-center justify-between gap-4">
               <Link
@@ -827,7 +831,8 @@ function PlanBoard({
   const type = a.booking ? BOOKING_TYPES[a.booking.type] : null;
   const { trip } = useTrip();
   const o = useMessages().overview;
-  const way = a.activity && activityDirections(a.activity, trip.destination);
+  const way =
+    a.activity && activityDirections(a.activity, trip.destination, todayIn(trip.timeZone));
   return (
     <section
       aria-labelledby="ov-next"

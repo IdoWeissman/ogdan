@@ -671,7 +671,7 @@ export default function ItineraryScreen() {
       !soon || (plan && outIds.has(plan.id))
         ? null
         : plan
-          ? activityDirections(plan, trip.destination)
+          ? activityDirections(plan, trip.destination, dayDate)
           : a.booking && a.kind !== 'DROP_OFF'
             ? (directions(a.booking)?.url ?? null)
             : null;

@@ -138,7 +138,7 @@ const he: Translation<typeof en> = {
   dayN: (n: number) => `יום ${n}`,
   directions: 'הוראות הגעה',
   directionsTo: (place: string) => `הוראות הגעה אל ${place}`,
-  airport: (code: string) => (/airport/i.test(code) ? code : `שדה התעופה ${code}`),
+  airport: (code: string) => (/airport/i.test(code) ? code : `${code} (שדה תעופה)`),
   missing: {
     'departure time': 'שעת יציאה',
     'pick-up time': 'שעת איסוף',

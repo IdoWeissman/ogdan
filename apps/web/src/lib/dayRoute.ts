@@ -167,6 +167,8 @@ export interface DayRoute {
   /** The stay's name when the route starts there, and when it ends there. */
   fromStay: string | null;
   toStay: string | null;
+  /** Both, at the same place. */
+  back: boolean;
   /** The airport or the station it ends at, for the ride in `rides.until`. */
   toRide: string | null;
   /** The titles of stops with neither a place nor a typed location. */
@@ -231,12 +233,16 @@ export function dayRoute({
   const end = cut ? null : known(sleeps);
   const drives = getAround === 'DRIVE';
   const kept = stretches.flatMap((stretch, at) => {
-    const visited = different(stretch.filter((s) => queryOf(s)).map(located));
+    const begins = start && at === 0 ? [start] : [];
+    const placed = stretch.filter((s) => queryOf(s)).map(located);
+    // breakfast where the group sleeps is no stop
+    const visited = different([...begins, ...placed]).filter((p) => p !== start);
     // on the way to nothing but the ride, its own card has the way
     const ride = visited.length ? rides[at]?.from : null;
-    const leaves = ride && queryOf(ride) ? ride : null;
+    const leaves =
+      ride && queryOf(ride) && queryOf(ride) !== queryOf(visited.at(-1)!) ? ride : null;
     const points = different([
-      ...(start && at === 0 ? [start] : []),
+      ...begins,
       ...visited,
       ...(leaves ? [leaves] : []),
       ...(end && at === stretches.length - 1 ? [end] : []),
@@ -246,10 +252,11 @@ export function dayRoute({
       alone.push(...visited.map((s) => s.title));
       return [];
     }
-    const walkable = allWalkable(points);
+    // how far the airport or the station is, nobody knows either
+    const walkable = allWalkable(points.filter((p) => p !== leaves));
     const byCar = !drives && !walkable && legs > 1;
     // how far the first stop is from here, nobody knows
-    const walks = walkable && !fromHere;
+    const walks = walkable && !fromHere && !leaves;
     const mode: MapsMode | undefined = drives || byCar ? 'driving' : walks ? 'walking' : undefined;
     const way: RouteWay | null = byCar ? 'CAR' : walks && !drives ? 'FOOT' : null;
     return [{ at, points, visited, leaves, mode, way }];
@@ -287,6 +294,7 @@ export function dayRoute({
     stops: visited.length,
     fromStay: firstAt === 0 ? (start?.title ?? null) : null,
     toStay: lastAt === stretches.length - 1 ? (end?.title ?? null) : null,
+    back: !!start && !!end && queryOf(start) === queryOf(end),
     toRide: kept.at(-1)!.leaves?.title ?? null,
     withoutPlace: stretches.flat().flatMap((s) => (queryOf(s) ? [] : [s.title])),
     alone,
@@ -322,16 +330,15 @@ interface RouteBooking {
   place?: RoutePlace | null;
 }
 
+export interface PlanLike {
+  title: string;
+  location?: string | null;
+  place?: RoutePlace | null;
+  booking?: (RouteBooking & { segments: readonly unknown[] }) | null;
+}
+
 /** A plan as a stop, at its booking's place when it has none; the ride it stands for, when it does. */
-export function planStop(
-  plan: {
-    title: string;
-    location?: string | null;
-    place?: RoutePlace | null;
-    booking?: (RouteBooking & { segments: readonly unknown[] }) | null;
-  },
-  leaves?: RoutePoint | null,
-): RoutePoint | Ride {
+export function planStop(plan: PlanLike, leaves?: RoutePoint | null): RoutePoint | Ride {
   const { title, location, place, booking } = plan;
   const booked = booking && bookingStop({ ...booking, title }, booking.segments.length > 0, leaves);
   if (booked && isRide(booked)) return booked;

@@ -79,7 +79,7 @@ export function ItineraryPage() {
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
-  const [planFor, setPlanFor] = useState<Column | null>(null);
+  const [planForId, setPlanFor] = useState<string | null>(null);
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
@@ -141,6 +141,7 @@ export function ItineraryPage() {
     }
     return { columns, serverItems, byId };
   }, [data, today, t]);
+  const planFor = columns.find((c) => c.id === planForId);
 
   const items = pending ?? serverItems;
 
@@ -556,7 +557,7 @@ export function ItineraryPage() {
           getAround={planSettings?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={setPlanFor}
+          onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -581,7 +582,7 @@ export function ItineraryPage() {
           getAround={planSettings?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={setPlanFor}
+          onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -598,10 +599,11 @@ export function ItineraryPage() {
           bookings={planFor.day ? shownBookings(planFor.day) : []}
           stayPlace={planFor.day?.stay?.booking.place ?? null}
           home={(planFor.day?.nextStay ?? planFor.day?.stay)?.booking ?? null}
+          moves={!!planFor.day?.nextStay}
           lastNight={
             planFor.isToday
               ? homeOfNight(
-                  columns[columns.findIndex((c) => c.id === planFor.id) - 1]?.day,
+                  columns[columns.indexOf(planFor) - 1]?.day,
                   nowTime,
                   rowsOf(planFor),
                   trip.destination,

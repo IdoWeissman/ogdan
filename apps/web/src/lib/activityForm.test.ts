@@ -122,11 +122,30 @@ it('points directions at the real place, else at the typed location', () => {
     'destination=Sintra%2C%20Portugal',
   );
   // a booked show is at its booking's place, as in the day's route
-  const booking = { type: 'EVENT', segments: [], place: { lat: 2, lng: 3 } };
+  const booking = { type: 'EVENT' as const, segments: [], place: { lat: 2, lng: 3 } };
   expect(activityDirections({ location: 'Bairro Alto', booking }, 'Lisbon, Portugal')).toContain(
     '2%2C3',
   );
   expect(activityDirections({ location: ' ' }, 'Lisbon, Portugal')).toBeNull();
+});
+
+it('points a plan that stands for a flight at the airport it leaves from', () => {
+  const flight = {
+    type: 'FLIGHT' as const,
+    segments: [
+      { fromName: 'Tel Aviv', fromCode: 'TLV', departLocal: '2026-12-25T06:30' },
+      { fromName: 'Lisbon', fromCode: 'LIS', departLocal: '2026-12-30T17:40' },
+    ],
+  };
+  const to = (location: string | null, date?: string) =>
+    decodeURIComponent(
+      activityDirections({ location, booking: flight }, 'Lisbon, Portugal', date) ?? 'nowhere',
+    ).split('destination=')[1];
+  expect(to(null, '2026-12-25')).toBe('Tel Aviv TLV airport');
+  expect(to('Ben Gurion', '2026-12-30')).toBe('Lisbon LIS airport');
+  // no leg that day: what somebody typed, never moved to the trip's country
+  expect(to('Ben Gurion', '2026-12-28')).toBe('Ben Gurion');
+  expect(to(null)).toBeUndefined();
 });
 
 it('shows a link the way people read it', () => {
