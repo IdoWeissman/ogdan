@@ -33,11 +33,6 @@ const HE_MONTHS = [
 
 const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   [
-    // Gear hire has no type of its own. First, so it wins a tie: "Ski hire, reservation for 3 people".
-    'OTHER',
-    /\b(?:skis?|snowboards?|boots?|bikes?|e-?bikes?|bicycles?|surfboards?|kayaks?|wetsuits?|gear|equipment)\s+(?:hire|rentals?)\b|השכרת (?:ציוד|סקי|סנובורד|אופניים|גלשן|גלשנים|קיאק)/i,
-  ],
-  [
     'FLIGHT',
     /\b(flight|boarding pass|e-?ticket|airline|departure gate|baggage allowance|itinerary receipt)\b|טיסה|טיסות|כרטיס טיסה|כבודה/i,
   ],
@@ -69,6 +64,18 @@ const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   ],
 ];
 
+/** Skis, bikes, boards and other gear to hire. It has no type of its own, so it is OTHER. */
+const GEAR = String.raw`(?:skis?|snowboards?|snowshoes?|boots?|e-?bikes?|bikes?|bicycles?|surfboards?|kayaks?|wetsuits?|gear|equipment)`;
+const GEAR_HIRE = new RegExp(
+  [
+    String.raw`\b${GEAR}(?:[\s-]+(?:set|pack|equipment|gear))?[\s-]+(?:hire|rentals?)\b`,
+    String.raw`\b(?:hire|rental)\s+(?:of\s+)?${GEAR}\b`,
+    'השכרת (?:ציוד|סקי|מגלשיים|סנובורד|אופניים|גלשן|גלשנים|קיאק)',
+  ].join('|'),
+  'gi',
+);
+const gearHits = (text: string) => text.match(GEAR_HIRE)?.length ?? 0;
+
 export function guessType(text: string): BookingTypeName {
   let best: BookingTypeName = 'OTHER';
   let score = 0;
@@ -79,6 +86,9 @@ export function guessType(text: string): BookingTypeName {
       score = hits;
     }
   }
+  // "Ski hire, reservation for 3 people" is no restaurant. Any other type wins: a hotel or a tour
+  // may only mention that bikes can be hired.
+  if (best === 'DINING' && gearHits(text) >= score) return 'OTHER';
   return best;
 }
 
@@ -136,6 +146,13 @@ export function findDates(text: string): string[] {
     add(m.index!, +m[3]!, HE_MONTHS.indexOf(m[2]!) + 1, +m[1]!);
   return out.sort((a, b) => a.at - b.at).map((x) => x.v);
 }
+
+/** "15.01 - 20.01.2027" → "15.01.2027 - 20.01.2027": so the first day isn't read as 15:01. */
+const fullDateRanges = (text: string) =>
+  text.replace(
+    /(?<![\d.])(\d{1,2}\.\d{1,2})\.?(\s*[-–—]\s*\d{1,2}\.\d{1,2}\.(\d{4}))\b/g,
+    '$1.$3$2',
+  );
 
 /** Clock times as "HH:mm". The start of a dotted date (15.01.2027) is not a time. */
 export function findTimes(text: string): string[] {
@@ -857,7 +874,7 @@ export function draftFromText(
   opts: { subject?: string; fallbackTitle?: string; sender?: Sender | null } = {},
 ): Draft | null {
   // Dates, times, codes and amounts come from the message itself, not forwarding headers.
-  const text = stripForwardHeaders(raw);
+  const text = fullDateRanges(stripForwardHeaders(raw));
   const haystack = `${(opts.subject ?? '').replace(BIDI, '')}\n${text}`.slice(0, 50_000);
   // Flight rows of an airline e-ticket settle the type, whatever words the page uses.
   const ticket = eticketLegs(text);
@@ -869,7 +886,7 @@ export function draftFromText(
   const dates = findDates(haystack);
   const times = findTimes(haystack);
   const money = findPrice(haystack);
-  if (!code && !dates.length && type === 'OTHER') return null;
+  if (!code && !dates.length && type === 'OTHER' && !gearHits(haystack)) return null;
 
   const eticket = ticket.legs.length ? ticket : null;
   const segments = eticket

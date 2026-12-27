@@ -4,6 +4,7 @@ import {
   findConfirmationCode,
   findDates,
   findPrice,
+  draftFromText,
   findTimes,
   guessType,
   titleFromLines,
@@ -79,7 +80,27 @@ describe('plain text and PDFs', () => {
     expect(guessType('Ski rental reservation for 3 people\nAlpine Example Shop')).toBe('OTHER');
     expect(guessType('Bike hire\nParty of 2')).toBe('OTHER');
     expect(guessType('השכרת ציוד סקי')).toBe('OTHER');
+    expect(guessType('Ski-hire, reservation for 2 people')).toBe('OTHER');
+    expect(guessType('Rental skis, party of 2')).toBe('OTHER');
     expect(guessType('Reservation for 4 people at a restaurant')).toBe('DINING');
+    // Only mentioned: the hotel and the tour keep their type.
+    expect(guessType('Example Hotel\nBike rental available')).toBe('STAY');
+    expect(guessType('Sintra day tour\nBike rental included')).toBe('TOUR');
+  });
+
+  it('reads a dotted date range whose first day has no year', () => {
+    expect(
+      draftFromText(
+        'Ski rental reservation for 3 people\nAlpine Example Shop\n15.01 - 20.01.2027\nTotal: $210.00',
+      ),
+    ).toMatchObject({ type: 'OTHER', startLocal: '2027-01-15', endLocal: null, travellers: 3 });
+  });
+
+  it('keeps gear hire that has no code or date yet', () => {
+    expect(draftFromText('Ski hire for 3 people\nTotal: $210.00')).toMatchObject({
+      type: 'OTHER',
+      price: '210.00',
+    });
   });
 
   it('does not take a dotted date for a time', () => {
