@@ -16,7 +16,7 @@ import type {
   ItineraryIssuesQuery,
 } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
-import { failing, renderScreen, trip, tripContext, tripDatesFit } from './render';
+import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
 
 const day = {
   __typename: 'Day' as const,
@@ -232,7 +232,7 @@ describe('Itinerary', () => {
   test('loading: skeletons and no error', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,
-      mocks: [days, emptyAgenda, tripDatesFit],
+      mocks: [pending(days), emptyAgenda, tripDatesFit],
     });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(2);
     expect(screen.queryByText('Try again')).toBeNull();

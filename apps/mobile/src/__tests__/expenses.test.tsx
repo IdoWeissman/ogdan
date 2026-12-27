@@ -5,7 +5,7 @@ import * as ExpoRouter from 'expo-router';
 import { router } from 'expo-router';
 import ExpensesScreen, { TripExpensesDocument } from '../../app/(app)/trips/[id]/expenses/index';
 import type { TripExpensesQuery } from '../gql/graphql';
-import { failing, renderScreen, trip } from './render';
+import { failing, renderScreen, trip, pending } from './render';
 
 /** Stats with no day chart (the day chart has its own tests). */
 const NO_DAYS = {
@@ -265,7 +265,7 @@ describe('Expenses · Group | Mine', () => {
 
 describe('Expenses', () => {
   test('loading: skeletons and no error', async () => {
-    await renderScreen(<ExpensesScreen />, { inTrip: true, mocks: [expenses()] });
+    await renderScreen(<ExpensesScreen />, { inTrip: true, mocks: [pending(expenses())] });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(4);
     // A 56px row holds Spending stats' place.
     expect(

@@ -121,7 +121,8 @@ pnpm --filter @ogdan/api eval:import --update   # accept improved scores as the 
 ```
 
 CI runs `eval:import --check` and fails if any case scores below `evals/importer/baseline.json`, so a parser or
-prompt change can't make extraction worse unnoticed. Current rules-only score: seen formats 100%, unseen 81%.
+prompt change can't make extraction worse unnoticed. Real confirmations go in a private folder that git
+ignores: see `evals/importer/README.md`.
 
 ### Real places and the trip map
 

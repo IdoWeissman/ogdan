@@ -61,7 +61,7 @@ const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   ],
   [
     'EVENT',
-    /\b(concert|show|theatre|theater|performance|tickets?|seat \w+|row \w+)\b|הופעה|קונצרט|הצגה|מופע/i,
+    /\b(concert|show(?!\s+(?:it|them)\b|\s+(?:this|your|the)\s+(?:\w+\s+)?(?:at|e-?mail|e-?ticket|ticket|voucher|confirmation|booking)\b)|theatre|theater|performance|tickets?|seat \w+|row \w+)\b|הופעה|קונצרט|הצגה|מופע/i,
   ],
 ];
 
@@ -97,6 +97,7 @@ export function guessType(text: string): BookingTypeName {
   // "Ski hire, reservation for 3 people" is no restaurant. Any other type wins: a hotel or a tour
   // may only mention that bikes can be hired.
   if (best === 'DINING' && gearHits(text) >= score) return 'OTHER';
+  if (best === 'EVENT' && gearHits(text) > score) return 'OTHER';
   return best;
 }
 
@@ -153,6 +154,23 @@ export function findDates(text: string): string[] {
   for (const m of text.matchAll(new RegExp(`(\\d{1,2})\\s+ב?${he}\\s+(\\d{4})`, 'g')))
     add(m.index!, +m[3]!, HE_MONTHS.indexOf(m[2]!) + 1, +m[1]!);
   return out.sort((a, b) => a.at - b.at).map((x) => x.v);
+}
+
+/** The dates a booking can be for: without those labelled as booked on, cancel by or born on. */
+function travelDates(text: string): string[] {
+  const all = findDates(text);
+  // Line by line: "3 nights booked" above a date says nothing about it.
+  const others = text.split('\n').flatMap((line) => [
+    ...new Set(
+      datesIn(line)
+        .filter((d) => d.notTravel && d.year)
+        .map((d) => `${d.index} ${d.year}-${pad(d.month)}-${pad(d.day)}`),
+    ),
+  ]);
+  const count = (v: string) => others.filter((x) => x.endsWith(v)).length;
+  // The day itself can also be the deadline: a date that stands without a label too is kept.
+  const travel = all.filter((v) => all.filter((x) => x === v).length > count(v));
+  return travel.length ? travel : all;
 }
 
 /** "15.01 - 20.01.2027" → "15.01.2027 - 20.01.2027": so the first day isn't read as 15:01. */
@@ -250,6 +268,12 @@ export function findTravellers(text: string): number | null {
     ].map((m) => m[1]!.toLowerCase()),
   );
   if (names.size) return names.size;
+  // One birthday for each person: "Date of Birth : 01-02-1990".
+  const birthdays = text.match(
+    /\b(?:date of birth|birth date)\b[ \t]*:?[ \t]*\d|תאריך לידה[ \t]*:?[ \t]*\d/gi,
+  );
+  // A single one is often just the lead traveller's.
+  if (birthdays && birthdays.length > 1) return birthdays.length;
   // A product line with a quantity: "culinary tour (4)".
   const qty = /^[ \t]*[^\n()]{3,80}\(([1-9]\d?)\)[ \t]*$/m.exec(text);
   return qty ? Number(qty[1]) : null;
@@ -494,6 +518,25 @@ export function originalDate(text: string, forwardedAt?: Date | null): Date | nu
   }
   return dates[0]?.at ?? null;
 }
+
+/** "Booking Period: from 15/01/2027 to 20/01/2027", "Rental dates: 14 May 2027 09:00 - …". */
+function findPeriod(text: string): { start: string; end: string } | null {
+  const m =
+    /(?:\b(?:booking|rental|hire|reservation)[ \t]+(?:period|dates)\b|תקופת ה(?:השכרה|הזמנה))[ \t]*:?([^\n]*)/i.exec(
+      text,
+    );
+  const dates = findDates(m?.[1] ?? '');
+  if (dates.length !== 2 || dates[1]! < dates[0]!) return null;
+  const times = findTimes(m![1]!);
+  const at = (i: number) => (times.length === 2 ? `${dates[i]}T${times[i]}` : dates[i]!);
+  return { start: at(0), end: at(1) };
+}
+
+/** The shop named in its own block: "YOUR SKI STORE\nName: Example Sports". */
+const findShop = (text: string): string | null =>
+  /^[^\n:]{0,40}\b(?:store|shop)[ \t]*:?[ \t]*\n+[ \t]*Name[ \t]*:[ \t]*([^\n]{2,80})$/im
+    .exec(text)?.[1]
+    ?.trim() ?? null;
 
 /** The last day of a range that starts on `start`: "15.01.2027 - 20.01.2027". */
 function rangeEnd(text: string, start: string): string | null {
@@ -954,7 +997,7 @@ export function draftFromText(
     ?.match(/^#?\s*([A-Z0-9][A-Z0-9-]{3,20})\b/i)?.[1]
     ?.toUpperCase();
   const code = labelledCode ?? findConfirmationCode(haystack);
-  const dates = findDates(haystack);
+  const dates = travelDates(haystack);
   const times = findTimes(haystack);
   const money = findPrice(haystack);
   if (!code && !dates.length && type === 'OTHER' && !gearHits(haystack)) return null;
@@ -1009,9 +1052,13 @@ export function draftFromText(
     findAddress(text) ?? (type === 'STAY' ? (findStreetLine(text)?.address ?? null) : null);
   if (type !== 'STAY' && !segments.length) {
     // "10:00 - 14:00" or "Duration 4 hours" gives the end; the meeting point gives the place.
+    const period = type === 'OTHER' ? findPeriod(text) : null;
     const span = findTimeSpan(text);
     const day = dates[0];
-    if (span && day) {
+    if (period) {
+      // Its own times, or none: any others are opening hours.
+      ({ start, end } = period);
+    } else if (span && day) {
       start = at(day, span.start);
       const next =
         span.end < span.start
@@ -1049,6 +1096,15 @@ export function draftFromText(
       // Same title as the structured path: "Car rental · <company>".
       title ??= provider ? `Car rental · ${provider}` : 'Car rental';
     }
+  }
+  const gear = type === 'OTHER' ? haystack.match(GEAR_HIRE)?.[0] : undefined;
+  const shop = gear ? findShop(text) : null;
+  if (gear && shop) {
+    // As for a car: "Ski hire · <shop>".
+    const what = gear.replace(/\s+/g, ' ').toLowerCase();
+    title = `${what[0]!.toUpperCase()}${what.slice(1)} · ${shop}`;
+    provider = shop;
+    location = shop;
   }
   const subject =
     opts.subject && !isNoiseSubject(cleanSubject(opts.subject) ?? '') ? opts.subject : undefined;

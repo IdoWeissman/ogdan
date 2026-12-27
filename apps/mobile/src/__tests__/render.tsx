@@ -81,6 +81,12 @@ export function renderScreen(
   return render(ui, { wrapper });
 }
 
+/** `mock` with no answer yet: a loading state that can't be over before the test looks at it. */
+export const pending = (mock: MockLink.MockedResponse): MockLink.MockedResponse => ({
+  ...mock,
+  delay: Infinity,
+});
+
 /** A response that fails the way a dropped connection does. */
 export const networkError = new Error('Network request failed');
 
