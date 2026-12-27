@@ -13,6 +13,7 @@ import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
 import { runAssistant, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
 import { confirmOnce } from './confirmOnce.js';
+import { withCards } from './cards.js';
 import { demoClaude } from './demo.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { searchTrip, syncTrip } from './search.js';
@@ -23,6 +24,13 @@ const Ask = z.object({
   question: z.string().trim().min(1).max(2000),
   history: z
     .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(8000) }))
+    .max(20)
+    .default([]),
+  /** Suggestion cards of the conversation and what the user did with them. */
+  cards: z
+    .array(
+      z.object({ what: z.string().max(300), state: z.enum(['added', 'dismissed', 'waiting']) }),
+    )
     .max(20)
     .default([]),
 });
@@ -170,7 +178,7 @@ export function assistantRouter(opts: {
           tools: defineTools(gql, m.userId),
           search: (q) => searchTrip(db, m.tripId, q, embedder),
           history: parsed.data.history,
-          question: parsed.data.question,
+          question: withCards(parsed.data.question, parsed.data.cards),
           emit,
           signal: disconnected.signal,
         });

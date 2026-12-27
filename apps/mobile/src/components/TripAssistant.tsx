@@ -19,9 +19,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   assistant,
   citedSources,
+  conversationOf,
   describeSuggestion,
   failedQuestion,
-  historyOf,
   parseBlocks,
   parseInline,
   questionsResetAt,
@@ -105,7 +105,7 @@ export function TripAssistant({
       await assistant.ask(
         trip.id,
         question,
-        historyOf(earlier),
+        conversationOf(earlier, trip.currency),
         (e) => {
           if (signal.aborted) return;
           if (e.type === 'text') answer += e.text;
@@ -221,6 +221,7 @@ function AssistantScreen({
 }) {
   const all = useMessages();
   const t = all.assistant.panel;
+  const { canEdit } = useTrip();
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
   const large = isLargeText(useWindowDimensions().fontScale);
@@ -228,6 +229,7 @@ function AssistantScreen({
   const atEnd = useRef(true);
   const busy = messages.some((m) => m.pending);
   const usedUp = status?.remaining === 0;
+  const canRetry = failedQuestion(messages) !== undefined && !usedUp;
   const canSend = !busy && !usedUp && draft.trim().length > 0;
 
   const toEnd = () => {
@@ -337,6 +339,11 @@ function AssistantScreen({
                     onSee={() => onOpen(sectionOf[card.tool])}
                   />
                 ))}
+                {!canEdit && !!m.suggestions?.length && (
+                  <Text variant="meta" color={colors.inkMuted}>
+                    {t.viewerCant}
+                  </Text>
+                )}
                 {!m.pending && sources.length > 0 && (
                   <View style={{ gap: space.s }}>
                     <Text variant="label" color={colors.inkMuted}>
@@ -373,10 +380,10 @@ function AssistantScreen({
                     accessibilityRole="alert"
                     accessibilityLiveRegion="assertive"
                   >
-                    {m.error}
+                    {canRetry && i === messages.length - 1 ? m.error : t.unfinished}
                   </Text>
                 ) : null}
-                {i === messages.length - 1 && failedQuestion(messages) !== undefined && !usedUp ? (
+                {canRetry && i === messages.length - 1 ? (
                   <Button
                     testID="assistant-retry"
                     variant="secondary"
@@ -504,7 +511,7 @@ function Answer({ text: answer, sources }: { text: string; sources: CitedSource[
           <View key={i} style={{ gap: space.xs }}>
             {block.items.map((item, j) => (
               <View key={j} style={styles.bullet}>
-                <Text aria-hidden>•</Text>
+                <Text>{block.kind === 'ol' ? `${block.start + j}.` : '•'}</Text>
                 <Text selectable style={styles.fill}>
                   {inline(item)}
                 </Text>
@@ -534,11 +541,11 @@ function SuggestionCardView({
   const t = useMessages().assistant.panel;
   const { title, lines } = describeSuggestion(card, trip.currency);
   const what = lines[0]!;
-  if (card.state === 'dismissed')
+  if (card.state === 'dismissed' || card.state === 'replaced')
     return (
       <View style={styles.dismissed}>
         <Text variant="ui" color={colors.inkMuted} style={{ flexShrink: 1 }}>
-          {`${t.dismissed} · ${what}`}
+          {`${card.state === 'replaced' ? t.replaced : t.dismissed} · ${what}`}
         </Text>
         <LinkButton label={t.undo} a11y={t.undoA11y(what)} onPress={() => onDismiss(false)} />
       </View>
@@ -552,11 +559,11 @@ function SuggestionCardView({
         <Text variant="strong" color={colors.accentDeep}>
           {what}
         </Text>
-        {lines[1] ? (
-          <Text variant="meta" color={colors.accentInkSoft}>
-            {lines[1]}
+        {lines.slice(1).map((line, i) => (
+          <Text key={i} variant="meta" color={colors.accentInkSoft}>
+            {line}
           </Text>
-        ) : null}
+        ))}
       </View>
       {card.state === 'saved' ? (
         <View style={styles.saved} accessibilityLiveRegion="polite">
@@ -585,11 +592,7 @@ function SuggestionCardView({
             onPress={() => onDismiss(true)}
           />
         </View>
-      ) : (
-        <Text variant="meta" color={colors.accentInkSoft}>
-          {t.viewerCant}
-        </Text>
-      )}
+      ) : null}
       {card.error ? (
         <Text
           color={colors.negativeInk}

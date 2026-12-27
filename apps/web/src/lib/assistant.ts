@@ -112,11 +112,11 @@ export function assistantClient({ baseUrl = '', fetch }: AssistantTransport) {
     async ask(
       tripId: string,
       question: string,
-      history: Turn[],
+      conversation: Conversation,
       onEvent: (e: AssistantEvent) => void,
       signal?: AbortSignal,
     ): Promise<void> {
-      const res = await call(tripId, '/ask', { question, history }, signal);
+      const res = await call(tripId, '/ask', { question, ...conversation }, signal);
       if (!res.body) throw unreachable();
       let complete = false;
       const feed = createSseParser((e) => {
@@ -153,7 +153,8 @@ export interface Turn {
 }
 
 export type SuggestionCard = Suggestion & {
-  state?: 'saving' | 'saved' | 'dismissed';
+  /** `replaced`: the assistant has since suggested a correction of it. */
+  state?: 'saving' | 'saved' | 'dismissed' | 'replaced';
   error?: string;
 };
 
@@ -183,6 +184,33 @@ export function historyOf(messages: ChatMessage[]): Turn[] {
   return firstQuestion < 0 ? [] : turns.slice(firstQuestion);
 }
 
+/** What went before a question: the turns, and what became of the suggestions in them. */
+export interface Conversation {
+  history: Turn[];
+  cards: { what: string; state: 'added' | 'dismissed' | 'waiting' }[];
+}
+
+const MAX_CARDS = 20;
+
+export const conversationOf = (messages: ChatMessage[], tripCurrency: string): Conversation => ({
+  history: historyOf(messages),
+  cards: messages
+    .flatMap((m) => m.suggestions ?? [])
+    .slice(-MAX_CARDS)
+    .map((card) => {
+      const { title, lines } = describeSuggestion(card, tripCurrency);
+      return {
+        what: `${title}: ${lines[0]}`.slice(0, 300),
+        state:
+          card.state === 'saved'
+            ? 'added'
+            : card.state === 'dismissed' || card.state === 'replaced'
+              ? 'dismissed'
+              : 'waiting',
+      };
+    }),
+});
+
 /** Adds a question and the answer that's on its way. */
 export const withQuestion = (
   messages: ChatMessage[],
@@ -197,9 +225,29 @@ export const withQuestion = (
 const patchLast = (messages: ChatMessage[], fn: (m: ChatMessage) => ChatMessage) =>
   messages.map((m, i) => (i === messages.length - 1 ? fn(m) : m));
 
+const nameOf = ({ tool, args }: Suggestion) =>
+  String((tool === 'add_expense' ? args.description : args.title) ?? '')
+    .trim()
+    .toLowerCase();
+
+/** Folds away waiting suggestions of the same name in earlier answers: `next` corrects them. */
+const withReplaced = (messages: ChatMessage[], next: Suggestion): ChatMessage[] =>
+  messages.map((m, i) =>
+    i === messages.length - 1 || !m.suggestions
+      ? m
+      : {
+          ...m,
+          suggestions: m.suggestions.map((s) =>
+            !s.state && s.tool === next.tool && nameOf(s) === nameOf(next)
+              ? { ...s, state: 'replaced' as const, error: undefined }
+              : s,
+          ),
+        },
+  );
+
 /** Applies a streamed event to the answer in progress (the last message). */
 export const withEvent = (messages: ChatMessage[], e: AssistantEvent): ChatMessage[] =>
-  patchLast(messages, (m) => {
+  patchLast(e.type === 'suggestion' ? withReplaced(messages, e) : messages, (m) => {
     switch (e.type) {
       case 'status':
         return { ...m, status: e.text };
@@ -308,88 +356,115 @@ export function parseInline(text: string): Inline[] {
 }
 
 /** Answer text as paragraphs and bullet lists (the model is asked for nothing fancier). */
-export type BlockNode = { kind: 'p'; text: string } | { kind: 'ul'; items: string[] };
+export type BlockNode =
+  | { kind: 'p'; text: string }
+  | { kind: 'ul'; items: string[] }
+  | { kind: 'ol'; items: string[]; start: number };
 
 export function parseBlocks(text: string): BlockNode[] {
   const blocks: BlockNode[] = [];
   for (const para of text.trim().split(/\n{2,}/)) {
-    const lines = para.split('\n').filter((l) => l.trim());
-    let list: string[] | null = null;
-    for (const line of lines) {
-      const bullet = /^\s*(?:[-*•]|\d+\.)\s+(.*)$/.exec(line);
-      if (bullet) {
-        if (!list) blocks.push({ kind: 'ul', items: (list = []) });
-        list.push(bullet[1]!);
-      } else {
-        list = null;
-        const prev = blocks.at(-1);
-        if (prev?.kind === 'p' && lines.indexOf(line) > 0) prev.text += `\n${line}`;
-        else blocks.push({ kind: 'p', text: line });
-      }
+    const first = blocks.length;
+    for (const line of para.split('\n').filter((l) => l.trim())) {
+      const open = blocks.length > first ? blocks.at(-1) : undefined;
+      const [, number, item] = /^\s*(?:[-*•]|(\d+)\.)\s+(.*)$/.exec(line) ?? [];
+      if (item !== undefined) {
+        if (open?.kind === (number ? 'ol' : 'ul') && 'items' in open) open.items.push(item);
+        else if (number) blocks.push({ kind: 'ol', items: [item], start: Number(number) });
+        else blocks.push({ kind: 'ul', items: [item] });
+      } else if (open?.kind === 'p') open.text += `\n${line}`;
+      else blocks.push({ kind: 'p', text: line });
     }
   }
   return blocks;
 }
 
-/** One-line summary of what a suggestion card will add. */
+/**
+ * What a suggestion card will add: the first line names it, the others say everything else that
+ * Confirm saves, so nothing is saved unseen. An argument added to these tools needs a place here.
+ */
 export function describeSuggestion(
   s: Suggestion,
-  currency: string,
+  tripCurrency: string,
 ): { title: string; lines: string[] } {
-  const a = s.args as Record<string, string | string[] | number | undefined>;
+  const a = s.args;
   const t = messagesFor().assistant.suggest;
-  const money = (v: unknown, cur = currency) => (v ? formatMoney(Number(v), cur) : null);
-  /** "2026-12-28T18:05" → "Mon, Dec 28 · 18:05". */
-  const when = (v: unknown) => {
+  const text = (v: unknown) => (v == null || v === '' ? undefined : String(v));
+  const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
+  const money = (v: unknown, currency = text(a.currency) ?? tripCurrency) =>
+    text(v) && formatMoney(Number(v), currency);
+  /** "2026-12-28T18:05" → "Mon, Dec 28 · 18:05"; just the time when it's on the day `after`. */
+  const when = (v: unknown, after?: unknown) => {
     const [, day, time] = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v ?? '')) ?? [];
-    if (!day || Number.isNaN(Date.parse(day))) return v ? String(v) : undefined;
-    return [formatDay(day), time].filter(Boolean).join(' · ');
+    if (!day || Number.isNaN(Date.parse(day))) return text(v);
+    return time && text(after)?.startsWith(day) ? time : joined(formatDay(day), time);
   };
-  const typeName = (type: string) =>
-    (messagesFor().bookingText.types as Record<string, string>)[type] ?? type;
+  const between = (from: unknown, to: unknown) =>
+    [when(from), when(to, from)].filter(Boolean).join(' – ');
+  const who = (name: unknown) => (name === 'me' ? t.me : String(name));
+  const card = (title: string, first: string, ...rest: (string | undefined)[]) => ({
+    title,
+    lines: [first, ...rest.filter((l): l is string => !!l)],
+  });
+
   switch (s.tool) {
     case 'add_expense':
-      return {
-        title: t.addExpense,
-        lines: [
-          `${a.description} · ${money(a.amount)}`,
-          t.paidBy(
-            a.paidBy === 'me' || !a.paidBy ? null : String(a.paidBy),
-            Array.isArray(a.splitBetween) ? a.splitBetween : null,
-          ),
-        ],
-      };
+      return card(
+        t.addExpense,
+        joined(text(a.description), money(a.amount)),
+        t.paidBy(
+          a.paidBy === 'me' || !a.paidBy ? null : String(a.paidBy),
+          Array.isArray(a.splitBetween) ? a.splitBetween.map(who) : null,
+        ),
+        joined(
+          text(a.category) &&
+            (messagesFor().expenses.categories[String(a.category)] ?? text(a.category)),
+          when(text(a.spentAt)?.slice(0, 10)),
+        ),
+      );
     case 'propose_activity':
-      return {
-        title: t.propose,
-        lines: [
-          String(a.title),
-          [
-            when(a.date),
-            a.startTime ??
-              (typeof a.partOfDay === 'string' && isPartOfDay(a.partOfDay)
-                ? partLabel(a.partOfDay)
-                : undefined),
-            a.location,
-            a.costPerPerson && t.perPerson(money(a.costPerPerson) ?? ''),
-          ]
-            .filter(Boolean)
-            .join(' · ') || t.forVote,
-        ],
-      };
+      return card(
+        t.propose,
+        String(a.title),
+        joined(
+          when(a.date),
+          text(a.startTime) ??
+            (typeof a.partOfDay === 'string' && isPartOfDay(a.partOfDay)
+              ? partLabel(a.partOfDay)
+              : undefined),
+          text(a.location),
+          text(a.costPerPerson) && t.perPerson(money(a.costPerPerson) ?? ''),
+        ) || t.forVote,
+        text(a.description),
+      );
     case 'add_booking':
-      return {
-        title: t.addBooking,
-        lines: [
-          `${String(a.title)}${a.provider ? ` · ${a.provider}` : ''}`,
-          [
-            when(a.startLocal),
-            a.location,
-            money(a.price, typeof a.currency === 'string' ? a.currency : currency),
-          ]
-            .filter(Boolean)
-            .join(' · ') || typeName(String(a.type)),
-        ],
-      };
+      return card(
+        t.addBooking,
+        joined(String(a.title), text(a.provider)),
+        joined(
+          (messagesFor().bookingText.types as Record<string, string>)[String(a.type)] ??
+            text(a.type),
+          between(a.startLocal, a.endLocal),
+          text(a.location),
+          money(a.price),
+        ),
+        ...(Array.isArray(a.segments) ? (a.segments as Record<string, unknown>[]) : []).map((leg) =>
+          joined(
+            [leg.carrier, leg.number].filter(Boolean).join(' '),
+            [text(leg.fromCode) ?? text(leg.fromName), text(leg.toCode) ?? text(leg.toName)]
+              .filter(Boolean)
+              .join(' – '),
+            between(leg.departLocal, leg.arriveLocal),
+          ),
+        ),
+        joined(
+          text(a.confirmationCode) && t.code(String(a.confirmationCode)),
+          text(a.travellers) && t.travellers(Number(a.travellers)),
+          text(a.timeZone) && t.timesIn(String(a.timeZone)),
+        ),
+        text(a.address),
+        text(a.bookingUrl),
+        text(a.notes),
+      );
   }
 }

@@ -1,13 +1,13 @@
 import { useApolloClient } from '@apollo/client/react';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createElement, useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
 import {
   ask,
   citedSources,
+  conversationOf,
   confirmSuggestion,
   describeSuggestion,
   fetchStatus,
-  historyOf,
   parseBlocks,
   parseInline,
   questionsResetAt,
@@ -85,13 +85,13 @@ export function AssistantPanel({
   async function send(question: string) {
     const q = question.trim();
     if (!q || busy) return;
-    const history = historyOf(messages);
+    const conversation = conversationOf(messages, currency);
     setInput('');
     setMessages((prev) => withQuestion(prev, q, msg.thinking));
     const { signal } = (abort.current = new AbortController());
     let failed: string | undefined;
     try {
-      await ask(tripId, q, history, (e) => setMessages((prev) => withEvent(prev, e)), signal);
+      await ask(tripId, q, conversation, (e) => setMessages((prev) => withEvent(prev, e)), signal);
     } catch (err) {
       if (!signal.aborted) failed = (err as Error).message;
     }
@@ -209,8 +209,14 @@ export function AssistantPanel({
                     onDismiss={() =>
                       setMessages((prev) => withCard(prev, i, s.id, { state: 'dismissed' }))
                     }
+                    onRestore={() =>
+                      setMessages((prev) => withCard(prev, i, s.id, { state: undefined }))
+                    }
                   />
                 ))}
+                {!canEdit && !!m.suggestions?.length && (
+                  <p className="text-[13px] text-ink-muted">{msg.viewerCant}</p>
+                )}
                 {!m.pending && citedSources(m).length > 0 && (
                   <SourceList sources={citedSources(m)} tripId={tripId} />
                 )}
@@ -307,11 +313,15 @@ function Answer({
             {inline(b.text)}
           </p>
         ) : (
-          <ul key={i} className="flex list-disc flex-col gap-1 ps-5">
-            {b.items.map((item, j) => (
-              <li key={j}>{inline(item)}</li>
-            ))}
-          </ul>
+          createElement(
+            b.kind,
+            {
+              key: i,
+              start: b.kind === 'ol' ? b.start : undefined,
+              className: `flex flex-col gap-1 ps-5 ${b.kind === 'ol' ? 'list-decimal' : 'list-disc'}`,
+            },
+            b.items.map((item, j) => <li key={j}>{inline(item)}</li>),
+          )
         ),
       )}
     </div>
@@ -346,22 +356,42 @@ function SuggestionCard({
   canEdit,
   onConfirm,
   onDismiss,
+  onRestore,
 }: {
   card: Card;
   currency: string;
   canEdit: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
+  onRestore: () => void;
 }) {
   const msg = useMessages().assistant.panel;
   if (card.state === 'dismissed') return null;
   const { title, lines } = describeSuggestion(card, currency);
+  if (card.state === 'replaced')
+    return (
+      <p className="flex flex-wrap items-center gap-x-4 text-sm text-ink-muted">
+        {`${msg.replaced} · ${lines[0]}`}
+        <button
+          type="button"
+          aria-label={msg.undoA11y(lines[0]!)}
+          onClick={onRestore}
+          className="min-h-11 min-w-11 text-start font-semibold text-accent-strong underline"
+        >
+          {msg.undo}
+        </button>
+      </p>
+    );
   return (
     <div className="flex flex-col gap-3 rounded-card border border-accent-tint-border bg-accent-tint p-4">
       <div className="flex flex-col gap-1">
         <p className="text-[13px] font-semibold text-accent-strong">{title}</p>
         <p className="text-[15px] font-semibold text-accent-deep">{lines[0]}</p>
-        {lines[1] && <p className="text-[13px] text-accent-ink-soft">{lines[1]}</p>}
+        {lines.slice(1).map((line, i) => (
+          <p key={i} className="text-[13px] break-words text-accent-ink-soft">
+            {line}
+          </p>
+        ))}
       </div>
       {card.state === 'saved' ? (
         <p
@@ -379,9 +409,7 @@ function SuggestionCard({
             {msg.dismiss}
           </Button>
         </div>
-      ) : (
-        <p className="text-[13px] text-accent-ink-soft">{msg.viewerCant}</p>
-      )}
+      ) : null}
       {card.error && (
         <p role="alert" className="text-sm text-negative-ink">
           {card.error}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assistantClient,
   citedSources,
+  conversationOf,
   createSseParser,
   describeSuggestion,
   failedQuestion,
@@ -9,9 +10,11 @@ import {
   parseBlocks,
   parseInline,
   questionsResetAt,
+  withEvent,
   withoutFailed,
   type AssistantEvent,
   type ChatMessage,
+  type SuggestTool,
 } from './assistant';
 
 describe('assistant answers', () => {
@@ -33,6 +36,14 @@ describe('assistant answers', () => {
       { kind: 'p', text: 'Two payments:' },
       { kind: 'ul', items: ['Noa pays Maya', 'Daniel pays Ido'] },
       { kind: 'p', text: 'That settles it.' },
+    ]);
+  });
+
+  it('keeps the numbers of numbered steps', () => {
+    expect(parseBlocks('1. Tram\n2. Castle\n\n3. Dinner\n- or a snack')).toEqual([
+      { kind: 'ol', start: 1, items: ['Tram', 'Castle'] },
+      { kind: 'ol', start: 3, items: ['Dinner'] },
+      { kind: 'ul', items: ['or a snack'] },
     ]);
   });
 
@@ -73,9 +84,113 @@ describe('suggestion cards', () => {
     ).toBe('Mon, Dec 28 · 17:30');
     expect(
       lines('add_booking', { type: 'FLIGHT', title: 'Home', startLocal: '2026-12-30T18:05' }),
-    ).toBe('Wed, Dec 30 · 18:05');
+    ).toBe('Flight · Wed, Dec 30 · 18:05');
     expect(lines('propose_activity', { title: 'Sail', date: '2026-13-01' })).toBe('2026-13-01');
     expect(lines('add_booking', { type: 'CAR_RENTAL', title: 'Car' })).toBe('Car rental');
+  });
+});
+
+describe('a suggestion card says everything Confirm saves', () => {
+  const all = (tool: SuggestTool, args: Record<string, unknown>) =>
+    describeSuggestion({ id: 'c', tool, args }, 'EUR').lines;
+
+  it('an expense, in the currency it was paid in', () => {
+    expect(
+      all('add_expense', {
+        description: 'Falafel',
+        amount: '45',
+        currency: 'ILS',
+        category: 'Food',
+        paidBy: 'me',
+        splitBetween: ['me', 'Maya'],
+        spentAt: '2026-12-25T10:00:00Z',
+      }),
+    ).toEqual([
+      'Falafel · ₪45.00',
+      'Paid by you · split equally between you, Maya',
+      'Food · Fri, Dec 25',
+    ]);
+  });
+
+  it('a booking, with its code, legs and notes', () => {
+    expect(
+      all('add_booking', {
+        type: 'FLIGHT',
+        title: 'Flight home',
+        provider: 'TAP',
+        confirmationCode: 'K7Q2ZP',
+        startLocal: '2026-12-30T17:40',
+        endLocal: '2026-12-30T23:55',
+        timeZone: 'Europe/Lisbon',
+        location: 'LIS',
+        address: 'Alameda das Comunidades',
+        price: '120',
+        currency: 'USD',
+        travellers: 2,
+        bookingUrl: 'https://tap.example',
+        notes: 'Two bags',
+        segments: [
+          {
+            carrier: 'TP',
+            number: '1395',
+            fromCode: 'LIS',
+            toCode: 'TLV',
+            departLocal: '2026-12-30T17:40',
+            arriveLocal: '2026-12-31T00:55',
+          },
+        ],
+      }),
+    ).toEqual([
+      'Flight home · TAP',
+      'Flight · Wed, Dec 30 · 17:40 – 23:55 · LIS · $120.00',
+      'TP 1395 · LIS – TLV · Wed, Dec 30 · 17:40 – Thu, Dec 31 · 00:55',
+      'Code K7Q2ZP · 2 travellers · Times in Europe/Lisbon',
+      'Alameda das Comunidades',
+      'https://tap.example',
+      'Two bags',
+    ]);
+  });
+
+  it('a proposal, with its description', () => {
+    expect(all('propose_activity', { title: 'Sail', description: 'Bring a coat' })).toEqual([
+      'Sail',
+      'For the group to vote on',
+      'Bring a coat',
+    ]);
+  });
+});
+
+describe('a corrected suggestion', () => {
+  const taxi = (amount: string) => ({
+    id: 'card-1',
+    tool: 'add_expense' as const,
+    args: { description: 'Taxi', amount },
+  });
+  const talk = (state?: 'saved'): ChatMessage[] => [
+    { role: 'user', text: 'Add a taxi' },
+    { role: 'assistant', text: 'Here.', suggestions: [{ ...taxi('18'), state }] },
+    { role: 'user', text: 'Make it 20' },
+    { role: 'assistant', text: '' },
+  ];
+  const next = { type: 'suggestion' as const, ...taxi('20') };
+
+  it('folds away the earlier one, unless it was added', () => {
+    const after = withEvent(talk(), next);
+    expect(after[1]!.suggestions![0]!.state).toBe('replaced');
+    expect(after[3]!.suggestions![0]!.state).toBeUndefined();
+    expect(withEvent(talk('saved'), next)[1]!.suggestions![0]!.state).toBe('saved');
+    const other = { ...next, args: { description: 'Dinner', amount: '18' } };
+    expect(withEvent(talk(), other)[1]!.suggestions![0]!.state).toBeUndefined();
+  });
+
+  it('is sent with the next question, with what became of it', () => {
+    expect(conversationOf(talk('saved'), 'EUR').cards).toEqual([
+      { what: 'Add expense: Taxi · €18.00', state: 'added' },
+    ]);
+    expect(conversationOf(withEvent(talk(), next), 'EUR').cards.map((c) => c.state)).toEqual([
+      'dismissed',
+      'waiting',
+    ]);
   });
 });
 
@@ -154,16 +269,16 @@ describe('assistant client', () => {
       ),
     );
     const got: string[] = [];
-    await client.ask('t1', 'Hello?', [], (e) => got.push(e.type));
+    await client.ask('t1', 'Hello?', { history: [], cards: [] }, (e) => got.push(e.type));
     expect(got).toEqual(['text', 'done']);
     expect(calls[0]!.url).toBe('https://api.example/api/trips/t1/assistant/ask');
   });
 
   it('fails when the connection drops before the answer is complete', async () => {
     const { client } = clientFor(new Response(events({ type: 'text', text: 'Hal' })));
-    await expect(client.ask('t1', 'Hello?', [], () => undefined)).rejects.toThrow(
-      /Couldn't reach Ogdan/,
-    );
+    await expect(
+      client.ask('t1', 'Hello?', { history: [], cards: [] }, () => undefined),
+    ).rejects.toThrow(/Couldn't reach Ogdan/);
   });
 
   it("passes on the server's own message", async () => {

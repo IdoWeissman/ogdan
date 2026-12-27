@@ -83,7 +83,11 @@ describe('Trip assistant', () => {
     });
     await renderScreen(<InTrip />, { inTrip: true });
     await fireEvent.press(await screen.findByText('Where are we staying?'));
-    expect(ask.mock.calls[0]!.slice(0, 3)).toEqual([trip.id, 'Where are we staying?', []]);
+    expect(ask.mock.calls[0]!.slice(0, 3)).toEqual([
+      trip.id,
+      'Where are we staying?',
+      { history: [], cards: [] },
+    ]);
     await fireEvent.press(await screen.findByLabelText('Source: Casa do Largo'));
     expect(router.navigate).toHaveBeenCalledWith(`/trips/${trip.id}/bookings/b1`, {
       withAnchor: true,
@@ -109,10 +113,13 @@ describe('Trip assistant', () => {
     await fireEvent.press(screen.getByTestId('assistant-send'));
     expect(ask.mock.calls[1]!.slice(1, 3)).toEqual([
       'How much?',
-      [
-        { role: 'user', content: 'Who owes whom?' },
-        { role: 'assistant', content: 'Maya owes Ido.' },
-      ],
+      {
+        history: [
+          { role: 'user', content: 'Who owes whom?' },
+          { role: 'assistant', content: 'Maya owes Ido.' },
+        ],
+        cards: [],
+      },
     ]);
   });
 
@@ -127,7 +134,7 @@ describe('Trip assistant', () => {
     );
     await fireEvent.press(screen.getByTestId('assistant-retry'));
     expect(await screen.findByText('Dinner at 20:00.')).toBeTruthy();
-    expect(ask.mock.calls[1]!.slice(1, 3)).toEqual(["What's next?", []]);
+    expect(ask.mock.calls[1]!.slice(1, 3)).toEqual(["What's next?", { history: [], cards: [] }]);
     expect(screen.queryByText("Couldn't reach Ogdan.")).toBeNull();
     expect(screen.getAllByText("What's next?")).toHaveLength(1);
     await fireEvent.changeText(screen.getByTestId('assistant-input'), 'Again');
@@ -150,6 +157,22 @@ describe('Trip assistant', () => {
     expect(router.navigate).toHaveBeenCalledWith(`/trips/${trip.id}/expenses`, {
       withAnchor: true,
     });
+  });
+
+  test('a corrected suggestion replaces the earlier one, which can be brought back', async () => {
+    ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) => onEvent(card));
+    ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) =>
+      onEvent({ ...card, args: { ...card.args, amount: '20.00' } }),
+    );
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    await fireEvent.changeText(screen.getByTestId('assistant-input'), 'Make it 20');
+    await fireEvent.press(screen.getByTestId('assistant-send'));
+    expect(await screen.findByText('Taxi · €20.00')).toBeTruthy();
+    expect(screen.getByText('Replaced · Taxi · €18.00')).toBeTruthy();
+    expect(screen.getAllByTestId('assistant-confirm')).toHaveLength(1);
+    await fireEvent.press(screen.getByText('Undo'));
+    expect(screen.getAllByTestId('assistant-confirm')).toHaveLength(2);
   });
 
   test('a dismissed suggestion can be brought back', async () => {

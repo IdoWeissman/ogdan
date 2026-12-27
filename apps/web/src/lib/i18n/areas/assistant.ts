@@ -95,6 +95,8 @@ const en = {
     canBeWrong: 'Answers can be wrong, so check what matters.',
     stop: 'Stop',
     stopped: 'Stopped.',
+    /** Where a failed answer has no Try again. */
+    unfinished: "This answer wasn't finished.",
     /** Said by screen readers, and by the dot on Ask, when an answer came while it was closed. */
     newAnswer: 'The trip assistant has a new answer',
     noAnswer: "The trip assistant couldn't answer",
@@ -107,8 +109,10 @@ const en = {
     confirmA11y: (what: string) => `Confirm: ${what}`,
     dismissA11y: (what: string) => `Dismiss: ${what}`,
     dismissed: 'Dismissed',
+    /** An earlier suggestion the assistant has since corrected. */
+    replaced: 'Replaced',
     undo: 'Undo',
-    undoA11y: (what: string) => `Undo dismissing: ${what}`,
+    undoA11y: (what: string) => `Bring back: ${what}`,
     /** Opens the section where a confirmed suggestion went. */
     see: {
       add_expense: 'See expenses',
@@ -128,6 +132,10 @@ const en = {
     perPerson: (amount: string) => `${amount} per person`,
     forVote: 'For the group to vote on',
     addBooking: 'Add booking',
+    me: 'you',
+    code: (code: string) => `Code ${code}`,
+    travellers: (n: number) => (n === 1 ? '1 traveller' : `${n} travellers`),
+    timesIn: (zone: string) => `Times in ${zone}`,
   },
 };
 
@@ -219,6 +227,7 @@ const he: Translation<typeof en> = {
     canBeWrong: 'תשובות יכולות לטעות, כדאי לבדוק מה שחשוב.',
     stop: 'עצירה',
     stopped: 'נעצר.',
+    unfinished: 'התשובה לא הושלמה.',
     newAnswer: 'לעוזר הטיול יש תשובה חדשה',
     noAnswer: 'עוזר הטיול לא הצליח לענות',
     sources: 'מקורות',
@@ -230,8 +239,9 @@ const he: Translation<typeof en> = {
     confirmA11y: (what: string) => `אישור: ${what}`,
     dismissA11y: (what: string) => `סגירה: ${what}`,
     dismissed: 'נסגר',
+    replaced: 'הוחלף',
     undo: 'ביטול',
-    undoA11y: (what: string) => `ביטול הסגירה: ${what}`,
+    undoA11y: (what: string) => `החזרת ההצעה: ${what}`,
     see: {
       add_expense: 'להוצאות',
       propose_activity: 'להצעות',
@@ -243,11 +253,15 @@ const he: Translation<typeof en> = {
   suggest: {
     addExpense: 'הוספת הוצאה',
     paidBy: (who: string | null, between: string[] | null) =>
-      `${who ? `שולם ע״י ${who}` : 'שילמתי'} · חלוקה שווה${between ? ` בין ${between.join(', ')}` : ' בין כולם'}`,
+      `${who ? `שולם ע״י ${who}` : 'שילמתי'} · חלוקה שווה${between ? `: ${between.join(', ')}` : ' בין כולם'}`,
     propose: 'הצעת פעילות',
     perPerson: (amount: string) => `${amount} לאדם`,
     forVote: 'להצבעת הקבוצה',
     addBooking: 'הוספת הזמנה',
+    me: 'אני',
+    code: (code: string) => `קוד ${code}`,
+    travellers: (n: number) => (n === 1 ? 'נוסע אחד' : `${n} נוסעים`),
+    timesIn: (zone: string) => `השעות לפי ${zone}`,
   },
 };
 

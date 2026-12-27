@@ -28,9 +28,9 @@ export const assistant = assistantClient({
 /** Answers, sources and suggestion cards, the same as the web's panel. */
 export {
   citedSources,
+  conversationOf,
   describeSuggestion,
   failedQuestion,
-  historyOf,
   parseBlocks,
   parseInline,
   questionsResetAt,

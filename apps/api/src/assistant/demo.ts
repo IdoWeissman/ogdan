@@ -1,3 +1,5 @@
+import { withoutCards } from './cards.js';
+
 /**
  * A stand-in for Claude with a few prepared answers (`ASSISTANT_DRIVER=demo`), so CI screenshots
  * and a local setup without a key can show the trip assistant. It speaks the Messages API's
@@ -85,7 +87,9 @@ function answerFrom(found: string, hebrew: boolean): string {
 export const demoClaude: typeof fetch = async (_url, init) => {
   const { messages } = JSON.parse(String(init?.body)) as DemoRequest;
   const last = messages.at(-1)!.content;
-  const question = messages.findLast((m) => typeof m.content === 'string')!.content as string;
+  const question = withoutCards(
+    messages.findLast((m) => typeof m.content === 'string')!.content as string,
+  );
   const hebrew = isHebrew(question);
   const expense = expenseIn(question);
 
