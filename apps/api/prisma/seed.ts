@@ -545,7 +545,7 @@ async function main() {
       title: 'Bike hire, Belém',
       provider: 'Example Bikes · 2 city bikes',
       confirmationCode: 'BH-20655',
-      startLocal: on(4, '').slice(0, 10),
+      startLocal: on(3, '').slice(0, 10),
       location: 'Belém riverside',
       price: '32.00',
       currency: 'EUR',
