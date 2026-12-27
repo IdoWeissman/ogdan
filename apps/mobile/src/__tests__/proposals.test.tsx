@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import ProposalsScreen, { ProposalListDocument } from '../../app/(app)/trips/[id]/proposals';
 import type { ProposalListQuery } from '../gql/graphql';
-import { failing, renderScreen, trip } from './render';
+import { failing, renderScreen, trip, pending } from './render';
 
 type Proposal = NonNullable<ProposalListQuery['trip']>['proposals'][number];
 const variables = { id: trip.id, status: 'PROPOSED' };
@@ -46,7 +46,7 @@ const tram: Proposal = {
 
 describe('Proposals', () => {
   test('loading: skeletons and no error', async () => {
-    await renderScreen(<ProposalsScreen />, { inTrip: true, mocks: [proposals([])] });
+    await renderScreen(<ProposalsScreen />, { inTrip: true, mocks: [pending(proposals([]))] });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(3);
     expect(screen.queryByText('Try again')).toBeNull();
   });

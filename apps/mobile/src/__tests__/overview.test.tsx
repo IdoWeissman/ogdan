@@ -5,7 +5,7 @@ import OverviewScreen, {
   TripOverviewDocument,
 } from '../../app/(app)/trips/[id]/overview';
 import type { DayAgendaQuery, TripOverviewQuery } from '../gql/graphql';
-import { failing, renderScreen, trip, tripContext, tripDatesFit } from './render';
+import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
 
 const day = { __typename: 'Day' as const, id: 'day-1', date: '2030-05-01', position: 0 };
 
@@ -50,7 +50,7 @@ describe('Overview', () => {
   test('loading: skeletons and no error', async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
-      mocks: [overview, emptyAgenda, tripDatesFit],
+      mocks: [pending(overview), emptyAgenda, tripDatesFit],
     });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(3);
     expect(screen.queryByText('Try again')).toBeNull();
