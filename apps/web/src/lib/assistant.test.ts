@@ -74,6 +74,7 @@ describe('suggestion cards', () => {
     expect(
       lines('add_booking', { type: 'FLIGHT', title: 'Home', startLocal: '2026-12-30T18:05' }),
     ).toBe('Wed, Dec 30 · 18:05');
+    expect(lines('propose_activity', { title: 'Sail', date: '2026-13-01' })).toBe('2026-13-01');
     expect(lines('add_booking', { type: 'CAR_RENTAL', title: 'Car' })).toBe('Car rental');
   });
 });
@@ -118,6 +119,7 @@ describe('a failed answer', () => {
         suggestions: [{ id: 'c', tool: 'add_expense', args: {}, state: 'saved' }],
       },
     ];
+    expect(failedQuestion(failed)).toBeUndefined();
     expect(withoutFailed(failed)).toBe(failed);
   });
 });

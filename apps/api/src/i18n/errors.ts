@@ -113,8 +113,8 @@ const EXACT: Record<string, string> = {
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
   'You’ve reached today’s assistant limit.': 'השאלות לעוזר להיום נגמרו.',
-  'This is still being added. Check the trip before you try again.':
-    'זה עדיין בתהליך הוספה. כדאי לבדוק בטיול לפני שמנסים שוב.',
+  "We can't tell if this was added. Check the trip before you add it again.":
+    'לא ברור אם זה נוסף. כדאי לבדוק בטיול לפני שמוסיפים שוב.',
   'The assistant ran into a problem. Please try again.': 'העוזר נתקל בבעיה. אפשר לנסות שוב.',
   'Unknown action.': 'פעולה לא מוכרת.',
   'Invalid details.': 'הפרטים לא תקינים.',

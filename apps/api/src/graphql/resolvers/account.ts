@@ -88,6 +88,7 @@ export const accountResolvers: Resolvers = {
         await tx.reminderLog.deleteMany({ where: { userId } });
         await tx.apiToken.deleteMany({ where: { userId } });
         await tx.assistantUsage.deleteMany({ where: { userId } });
+        await tx.assistantConfirm.deleteMany({ where: { userId } });
         // Otherwise the next Continue with Google would sign into the emptied account.
         await tx.authIdentity.deleteMany({ where: { userId } });
         await tx.user.update({

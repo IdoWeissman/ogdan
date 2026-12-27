@@ -211,10 +211,12 @@ export function assistantRouter(opts: {
       const run = () => tool.run(args.data as Record<string, unknown>);
       const { key } = parsed.data;
       const outcome = key ? await confirmOnce(db, m.userId, key, run) : { result: await run() };
-      if (outcome === 'running') {
+      if (outcome === 'unknown') {
         res
           .status(409)
-          .json({ error: 'This is still being added. Check the trip before you try again.' });
+          .json({
+            error: "We can't tell if this was added. Check the trip before you add it again.",
+          });
         return;
       }
       res.json(outcome);

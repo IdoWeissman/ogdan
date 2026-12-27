@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { confirmOnce } from '../src/assistant/confirmOnce.js';
 import type { Db } from '../src/db.js';
+import { ToolError } from '../src/mcp/tools.js';
 
 /** The one table it uses, in memory. */
 function fakeDb() {
@@ -32,21 +33,30 @@ describe('confirming a suggestion', () => {
     expect(add).toHaveBeenCalledTimes(2);
   });
 
-  it('says so while the first one is still running', async () => {
+  it("doesn't run again while the first one is running", async () => {
     const db = fakeDb();
     let finish = () => {};
     const first = confirmOnce(db, 'u', 'k', () => new Promise<void>((r) => (finish = r)));
     await vi.waitFor(async () => {
-      expect(await confirmOnce(db, 'u', 'k', async () => 'twice')).toBe('running');
+      expect(await confirmOnce(db, 'u', 'k', async () => 'twice')).toBe('unknown');
     });
     finish();
     await first;
   });
 
-  it('can be tried again after it failed', async () => {
+  it('can be tried again after it was refused', async () => {
     const db = fakeDb();
-    const add = vi.fn(async () => 'added').mockRejectedValueOnce(new Error('Not allowed'));
+    const add = vi.fn(async () => 'added').mockRejectedValueOnce(new ToolError('Not allowed'));
     await expect(confirmOnce(db, 'u', 'k', add)).rejects.toThrow('Not allowed');
     expect(await confirmOnce(db, 'u', 'k', add)).toEqual({ result: 'added' });
+  });
+
+  it("isn't run again when a failure may have come after it was saved", async () => {
+    const db = fakeDb();
+    const add = vi.fn(async () => 'added').mockRejectedValueOnce(new Error('Connection lost'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => undefined);
+    expect(await confirmOnce(db, 'u', 'k', add)).toBe('unknown');
+    expect(await confirmOnce(db, 'u', 'k', add)).toBe('unknown');
+    expect(add).toHaveBeenCalledTimes(1);
   });
 });

@@ -62,8 +62,8 @@ export function TripAssistant({
 }: {
   open: boolean;
   onClose: () => void;
-  /** An answer ended while the assistant was closed. */
-  onAnswered?: () => void;
+  /** An answer arrived, or failed, while the assistant was closed. */
+  onAnswered?: (failed: boolean) => void;
 }) {
   const { trip } = useTrip();
   const t = useMessages().assistant.panel;
@@ -100,6 +100,7 @@ export function TripAssistant({
     setMessages(withQuestion(earlier, question, t.thinking));
     let answer = '';
     let failed: string | undefined;
+    let errored = false;
     try {
       await assistant.ask(
         trip.id,
@@ -108,21 +109,22 @@ export function TripAssistant({
         (e) => {
           if (signal.aborted) return;
           if (e.type === 'text') answer += e.text;
-          if (e.type === 'error') answer = '';
+          if (e.type === 'error') errored = true;
           setMessages((prev) => withEvent(prev, e));
         },
         signal,
       );
     } catch (err) {
       failed = (err as Error).message;
+      errored = true;
     }
     if (signal.aborted) return; // stopped, or left the trip
     answering.current = null;
     setMessages((prev) => withAnswerEnded(prev, failed));
     if (!onScreen.current) {
-      onAnswered?.();
-      AccessibilityInfo.announceForAccessibility(t.newAnswer);
-    } else if (answer && !failed)
+      onAnswered?.(errored);
+      AccessibilityInfo.announceForAccessibility(errored ? t.noAnswer : t.newAnswer);
+    } else if (answer && !errored)
       AccessibilityInfo.announceForAccessibility(answer.replace(/\*\*|\s?\[S\d+\]/g, ''));
     void loadStatus();
   }
@@ -374,7 +376,7 @@ function AssistantScreen({
                     {m.error}
                   </Text>
                 ) : null}
-                {m.error && i === messages.length - 1 && !usedUp ? (
+                {i === messages.length - 1 && failedQuestion(messages) !== undefined && !usedUp ? (
                   <Button
                     testID="assistant-retry"
                     variant="secondary"

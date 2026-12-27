@@ -37,8 +37,9 @@ export default function TripLayout() {
   const { ask } = useGlobalSearchParams<{ ask?: string }>();
   const [asking, setAsking] = useState(ask === 'open');
   // An answer came while the assistant was closed: a dot on Ask until it's opened.
-  const [answered, setAnswered] = useState(false);
-  if (asking && answered) setAnswered(false);
+  const [news, setNews] = useState<{ trip: string; failed: boolean } | null>(null);
+  if (asking && news) setNews(null);
+  const answered = news?.trip === id ? news : null;
   // The assistant covers everything, so any other screen opening (a notification's, a shared
   // file's, another trip's) closes it.
   const path = usePathname();
@@ -119,7 +120,11 @@ export default function TripLayout() {
         <Pressable
           testID="open-assistant"
           accessibilityRole="button"
-          accessibilityLabel={answered ? `${sh.ask}, ${t.assistant.panel.newAnswer}` : sh.ask}
+          accessibilityLabel={
+            answered
+              ? `${sh.ask}, ${t.assistant.panel[answered.failed ? 'noAnswer' : 'newAnswer']}`
+              : sh.ask
+          }
           onPress={() => setAsking(true)}
           style={({ pressed }) => [styles.ask, pressed && { opacity: 0.7 }]}
         >
@@ -212,7 +217,7 @@ export default function TripLayout() {
           key={value.trip.id}
           open={asking}
           onClose={() => setAsking(false)}
-          onAnswered={() => setAnswered(true)}
+          onAnswered={(failed) => setNews({ trip: value.trip.id, failed })}
         />
       </View>
     </TripContext.Provider>

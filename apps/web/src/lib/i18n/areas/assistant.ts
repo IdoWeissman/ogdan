@@ -97,6 +97,7 @@ const en = {
     stopped: 'Stopped.',
     /** Said by screen readers, and by the dot on Ask, when an answer came while it was closed. */
     newAnswer: 'The trip assistant has a new answer',
+    noAnswer: "The trip assistant couldn't answer",
     sources: 'Sources',
     sourceA11y: (title: string) => `Source: ${title}`,
     added: 'Added to the trip',
@@ -219,6 +220,7 @@ const he: Translation<typeof en> = {
     stop: 'עצירה',
     stopped: 'נעצר.',
     newAnswer: 'לעוזר הטיול יש תשובה חדשה',
+    noAnswer: 'עוזר הטיול לא הצליח לענות',
     sources: 'מקורות',
     sourceA11y: (title: string) => `מקור: ${title}`,
     added: 'נוסף לטיול',
@@ -228,8 +230,8 @@ const he: Translation<typeof en> = {
     confirmA11y: (what: string) => `אישור: ${what}`,
     dismissA11y: (what: string) => `סגירה: ${what}`,
     dismissed: 'נסגר',
-    undo: 'החזרה',
-    undoA11y: (what: string) => `החזרה: ${what}`,
+    undo: 'ביטול',
+    undoA11y: (what: string) => `ביטול הסגירה: ${what}`,
     see: {
       add_expense: 'להוצאות',
       propose_activity: 'להצעות',

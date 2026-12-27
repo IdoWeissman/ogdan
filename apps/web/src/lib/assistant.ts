@@ -229,15 +229,18 @@ export const withAnswerEnded = (messages: ChatMessage[], error?: string): ChatMe
 export const withAnswerStopped = (messages: ChatMessage[]): ChatMessage[] =>
   withAnswerEnded(patchLast(messages, (m) => ({ ...m, stopped: true })));
 
-/** The question to send again when the last answer failed, else undefined. */
-export const failedQuestion = (messages: ChatMessage[]): string | undefined =>
-  messages.at(-1)?.error ? messages.at(-2)?.text : undefined;
+/**
+ * The question to send again when the last answer failed, else undefined. Not when it left a
+ * suggestion: asking again could bring the same one twice, each to be added.
+ */
+export const failedQuestion = (messages: ChatMessage[]): string | undefined => {
+  const last = messages.at(-1);
+  return last?.error && !last.suggestions?.length ? messages.at(-2)?.text : undefined;
+};
 
-/** Takes a failed answer and its question off the end, to ask again. Suggestions in it are kept. */
+/** Takes a failed answer and its question off the end, to ask again. */
 export const withoutFailed = (messages: ChatMessage[]): ChatMessage[] =>
-  failedQuestion(messages) !== undefined && !messages.at(-1)!.suggestions?.length
-    ? messages.slice(0, -2)
-    : messages;
+  failedQuestion(messages) === undefined ? messages : messages.slice(0, -2);
 
 /** A source an answer cites, with the number shown in the text and beside its title. */
 export type CitedSource = Source & { number: number };
@@ -339,7 +342,8 @@ export function describeSuggestion(
   /** "2026-12-28T18:05" → "Mon, Dec 28 · 18:05". */
   const when = (v: unknown) => {
     const [, day, time] = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v ?? '')) ?? [];
-    return day && [formatDay(day), time].filter(Boolean).join(' · ');
+    if (!day || Number.isNaN(Date.parse(day))) return v ? String(v) : undefined;
+    return [formatDay(day), time].filter(Boolean).join(' · ');
   };
   const typeName = (type: string) =>
     (messagesFor().bookingText.types as Record<string, string>)[type] ?? type;
