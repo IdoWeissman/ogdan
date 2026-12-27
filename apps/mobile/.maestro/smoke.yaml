@@ -929,7 +929,7 @@ appId: ${APP_ID}
     commands:
       - tapOn:
           id: assistant-input
-      - inputText: Add a taxi for 18
+      - inputText: Add an 18 euro taxi expense
       - waitForAnimationToEnd:
           timeout: 3000
       - takeScreenshot: assistant-keyboard-${FONT}
@@ -947,6 +947,7 @@ appId: ${APP_ID}
       - extendedWaitUntil:
           visible: Added to the trip
           timeout: 30000
+      - takeScreenshot: assistant-added-${FONT}
 - tapOn:
     id: close-assistant
 - extendedWaitUntil:

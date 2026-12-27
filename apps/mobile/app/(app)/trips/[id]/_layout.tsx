@@ -36,6 +36,9 @@ export default function TripLayout() {
   const { width, fontScale } = useWindowDimensions();
   const { ask } = useGlobalSearchParams<{ ask?: string }>();
   const [asking, setAsking] = useState(ask === 'open');
+  // An answer came while the assistant was closed: a dot on Ask until it's opened.
+  const [answered, setAnswered] = useState(false);
+  if (asking && answered) setAnswered(false);
   // The assistant covers everything, so any other screen opening (a notification's, a shared
   // file's, another trip's) closes it.
   const path = usePathname();
@@ -116,7 +119,7 @@ export default function TripLayout() {
         <Pressable
           testID="open-assistant"
           accessibilityRole="button"
-          accessibilityLabel={sh.ask}
+          accessibilityLabel={answered ? `${sh.ask}, ${t.assistant.panel.newAnswer}` : sh.ask}
           onPress={() => setAsking(true)}
           style={({ pressed }) => [styles.ask, pressed && { opacity: 0.7 }]}
         >
@@ -127,6 +130,7 @@ export default function TripLayout() {
               {sh.ask}
             </Text>
           )}
+          {answered && <View testID="new-answer" style={styles.newAnswer} />}
         </Pressable>
       )}
       {trip && (
@@ -204,7 +208,12 @@ export default function TripLayout() {
           <Tabs.Screen name="members" options={{ title: sh.sections.members }} />
         </Tabs>
         {/* Always here, so the conversation is kept while it's closed; a new trip starts a new one. */}
-        <TripAssistant key={value.trip.id} open={asking} onClose={() => setAsking(false)} />
+        <TripAssistant
+          key={value.trip.id}
+          open={asking}
+          onClose={() => setAsking(false)}
+          onAnswered={() => setAnswered(true)}
+        />
       </View>
     </TripContext.Provider>
   );
@@ -239,6 +248,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m - 4,
     borderRadius: radius.control,
     backgroundColor: colors.signRaised,
+  },
+  newAnswer: {
+    position: 'absolute',
+    top: -3,
+    end: -3,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.sign,
+    backgroundColor: colors.signal,
   },
   live: { paddingHorizontal: space.s },
   liveDot: { width: 8, height: 8, borderRadius: 4 },

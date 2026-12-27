@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   assistantClient,
+  citedSources,
   createSseParser,
   describeSuggestion,
+  failedQuestion,
   historyOf,
   parseBlocks,
   parseInline,
+  questionsResetAt,
+  withoutFailed,
   type AssistantEvent,
   type ChatMessage,
 } from './assistant';
@@ -56,6 +60,73 @@ describe('assistant answers', () => {
       title: 'Add expense',
       lines: ['Coffee · €9.00', 'Paid by you · split equally with everyone'],
     });
+  });
+});
+
+describe('suggestion cards', () => {
+  const lines = (tool: 'propose_activity' | 'add_booking', args: Record<string, unknown>) =>
+    describeSuggestion({ id: 'c', tool, args }, 'EUR').lines[1];
+
+  it("write dates and booking types the app's way", () => {
+    expect(
+      lines('propose_activity', { title: 'Sail', date: '2026-12-28', startTime: '17:30' }),
+    ).toBe('Mon, Dec 28 · 17:30');
+    expect(
+      lines('add_booking', { type: 'FLIGHT', title: 'Home', startLocal: '2026-12-30T18:05' }),
+    ).toBe('Wed, Dec 30 · 18:05');
+    expect(lines('add_booking', { type: 'CAR_RENTAL', title: 'Car' })).toBe('Car rental');
+  });
+});
+
+describe('sources', () => {
+  const source = (id: string) => ({ id, kind: 'BOOKING' as const, title: id, path: 'bookings' });
+
+  it('are the ones the answer cites, numbered as it cites them', () => {
+    const cited = citedSources({
+      role: 'assistant',
+      text: 'The stay [S3], then the flight [S1][S3] [S9].',
+      sources: [source('S1'), source('S2'), source('S3')],
+    });
+    expect(cited.map((s) => [s.id, s.number])).toEqual([
+      ['S3', 1],
+      ['S1', 2],
+    ]);
+  });
+});
+
+describe('a failed answer', () => {
+  const talk: ChatMessage[] = [
+    { role: 'user', text: 'One' },
+    { role: 'assistant', text: 'Answer' },
+    { role: 'user', text: 'Two' },
+  ];
+
+  it('can be asked again in its place', () => {
+    const failed: ChatMessage[] = [...talk, { role: 'assistant', text: 'Ha', error: 'Dropped' }];
+    expect(failedQuestion(failed)).toBe('Two');
+    expect(withoutFailed(failed)).toEqual(talk.slice(0, 2));
+    expect(failedQuestion(talk.slice(0, 2))).toBeUndefined();
+  });
+
+  it('stays when it holds a suggestion, which may have been added', () => {
+    const failed: ChatMessage[] = [
+      ...talk,
+      {
+        role: 'assistant',
+        text: '',
+        error: 'Dropped',
+        suggestions: [{ id: 'c', tool: 'add_expense', args: {}, state: 'saved' }],
+      },
+    ];
+    expect(withoutFailed(failed)).toBe(failed);
+  });
+});
+
+describe('daily questions', () => {
+  it("reset at midnight UTC, on the reader's clock", () => {
+    const now = new Date('2026-12-27T13:00:00Z');
+    expect(questionsResetAt(now, 'Asia/Jerusalem')).toBe('02:00');
+    expect(questionsResetAt(now, 'UTC')).toBe('00:00');
   });
 });
 

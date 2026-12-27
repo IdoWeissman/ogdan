@@ -62,7 +62,7 @@ describe('demo assistant (ASSISTANT_DRIVER=demo)', () => {
   });
 
   it('suggests an expense it is asked to add', async () => {
-    const res = await ask('Add a taxi for 18');
+    const res = await ask('Add an 18 euro taxi expense');
     expect(res.card).toMatchObject({
       tool: 'add_expense',
       args: { description: 'Taxi', amount: '18.00', category: 'Transport' },

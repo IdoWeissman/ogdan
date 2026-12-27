@@ -1,5 +1,5 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { router, useGlobalSearchParams, usePathname } from 'expo-router';
 import TripLayout from '../../app/(app)/trips/[id]/_layout';
 import { assistant } from '../lib/assistant';
@@ -59,4 +59,20 @@ test('a link with ?ask=open opens it once', async () => {
   params.mockReturnValue({});
   await rerender(<TripLayout />);
   expect(screen.getByTestId('trip-assistant')).toBeTruthy();
+});
+
+test('an answer that comes while it is closed puts a dot on Ask until it is opened', async () => {
+  let finish = () => {};
+  jest
+    .spyOn(assistant, 'ask')
+    .mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+  await renderScreen(<TripLayout />, { mocks });
+  await fireEvent.press(await screen.findByTestId('open-assistant'));
+  await fireEvent.press(await screen.findByText('Who owes whom?'));
+  await fireEvent.press(screen.getByTestId('close-assistant'));
+  expect(screen.queryByTestId('new-answer')).toBeNull();
+  await act(async () => finish());
+  expect(screen.getByTestId('new-answer')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('open-assistant'));
+  expect(screen.queryByTestId('new-answer')).toBeNull();
 });

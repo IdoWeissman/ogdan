@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ApolloServer } from '@apollo/server';
 import express, { Router, type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -11,6 +12,7 @@ import { localDate } from '../lib/time.js';
 import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
 import { runAssistant, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { confirmOnce } from './confirmOnce.js';
 import { demoClaude } from './demo.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { searchTrip, syncTrip } from './search.js';
@@ -28,6 +30,7 @@ const Ask = z.object({
 const Confirm = z.object({
   tool: z.enum(Object.values(SUGGEST_TOOLS) as [string, ...string[]]),
   args: z.record(z.string(), z.unknown()),
+  key: z.uuid().optional(),
 });
 
 const today = () => new Date(new Date().toISOString().slice(0, 10));
@@ -117,9 +120,7 @@ export function assistantRouter(opts: {
         return;
       }
       if ((await remaining(m.userId)) <= 0) {
-        res
-          .status(429)
-          .json({ error: 'You’ve reached today’s assistant limit. It resets at midnight UTC.' });
+        res.status(429).json({ error: 'You’ve reached today’s assistant limit.' });
         return;
       }
       const day = today();
@@ -141,6 +142,7 @@ export function assistantRouter(opts: {
         if (event.type === 'status') event = { ...event, text: translateError(event.text, locale) };
         if (event.type === 'error')
           event = { ...event, message: translateError(event.message, locale) };
+        if (event.type === 'suggestion') event = { ...event, key: randomUUID() };
         if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
       };
 
@@ -206,7 +208,16 @@ export function assistantRouter(opts: {
       return;
     }
     try {
-      res.json({ result: await tool.run(args.data as Record<string, unknown>) });
+      const run = () => tool.run(args.data as Record<string, unknown>);
+      const { key } = parsed.data;
+      const outcome = key ? await confirmOnce(db, m.userId, key, run) : { result: await run() };
+      if (outcome === 'running') {
+        res
+          .status(409)
+          .json({ error: 'This is still being added. Check the trip before you try again.' });
+        return;
+      }
+      res.json(outcome);
     } catch (err) {
       if (err instanceof ToolError) {
         res.status(400).json({ error: err.message });

@@ -3,19 +3,21 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Link } from 'react-router';
 import {
   ask,
+  citedSources,
   confirmSuggestion,
   describeSuggestion,
   fetchStatus,
   historyOf,
   parseBlocks,
   parseInline,
+  questionsResetAt,
   withAnswerEnded,
   withCard,
   withEvent,
   withQuestion,
   type AssistantStatus,
   type ChatMessage,
-  type Source,
+  type CitedSource,
   type Suggestion,
   type SuggestionCard as Card,
 } from '../lib/assistant';
@@ -187,7 +189,7 @@ export function AssistantPanel({
             ) : (
               <li key={i} className="flex flex-col gap-3">
                 <span className="sr-only">{msg.assistant}</span>
-                {m.text && <Answer text={m.text} sources={m.sources ?? []} tripId={tripId} />}
+                {m.text && <Answer text={m.text} sources={citedSources(m)} tripId={tripId} />}
                 {m.status && (
                   <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
                     <span
@@ -209,8 +211,8 @@ export function AssistantPanel({
                     }
                   />
                 ))}
-                {m.sources && m.sources.length > 0 && !m.pending && (
-                  <SourceList sources={m.sources} tripId={tripId} />
+                {!m.pending && citedSources(m).length > 0 && (
+                  <SourceList sources={citedSources(m)} tripId={tripId} />
                 )}
                 {m.error && (
                   <p role="alert" className="text-sm text-negative-ink">
@@ -258,7 +260,9 @@ export function AssistantPanel({
             </Button>
           </div>
           <p className="text-xs text-ink-muted">
-            {status.remaining === 0 ? msg.usedUp : msg.left(status.remaining, status.limit)}
+            {status.remaining === 0
+              ? msg.usedUp(questionsResetAt())
+              : msg.left(status.remaining, status.limit)}
           </p>
         </form>
       )}
@@ -266,7 +270,15 @@ export function AssistantPanel({
   );
 }
 
-function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tripId: string }) {
+function Answer({
+  text,
+  sources,
+  tripId,
+}: {
+  text: string;
+  sources: CitedSource[];
+  tripId: string;
+}) {
   const msg = useMessages().assistant.panel;
   const byId = new Map(sources.map((s) => [s.id, s]));
   const inline = (t: string) =>
@@ -283,7 +295,7 @@ function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tr
           aria-label={msg.sourceA11y(src.title)}
           className="mx-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-chip bg-surface-muted px-1.5 align-baseline text-xs font-semibold text-accent-strong no-underline hover:bg-accent-tint"
         >
-          {part.id.slice(1)}
+          {src.number}
         </Link>
       );
     });
@@ -306,7 +318,7 @@ function Answer({ text, sources, tripId }: { text: string; sources: Source[]; tr
   );
 }
 
-function SourceList({ sources, tripId }: { sources: Source[]; tripId: string }) {
+function SourceList({ sources, tripId }: { sources: CitedSource[]; tripId: string }) {
   const msg = useMessages().assistant.panel;
   return (
     <div className="flex flex-col gap-1.5">
@@ -318,7 +330,7 @@ function SourceList({ sources, tripId }: { sources: Source[]; tripId: string }) 
               to={`/trips/${tripId}/${s.path}`}
               className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-control border border-border px-3 text-[13px] text-ink-secondary no-underline hover:bg-surface-muted"
             >
-              <span className="font-semibold text-accent-strong">{s.id.slice(1)}</span>
+              <span className="font-semibold text-accent-strong">{s.number}</span>
               <span className="truncate">{s.title}</span>
             </Link>
           </li>

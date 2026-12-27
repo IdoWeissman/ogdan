@@ -4,7 +4,7 @@
  * streaming format, so the agent loop, its tools, the search and the sources are the real ones.
  * Never calls Anthropic; refused in production (config.ts).
  *
- *   "Add a taxi for 18"          → a suggested expense to confirm
+ *   "Add an 18 euro taxi expense" → a suggested expense to confirm
  *   anything else ("Where are we staying?") → searches the trip and lists what it found, with sources
  */
 
@@ -50,17 +50,15 @@ function stream(blocks: Block[]): Response {
 
 const isHebrew = (s: string) => /[\u0590-\u05ff]/.test(s);
 
-/** "Add a taxi for 18" → a taxi, 18.00; null when the question doesn't ask to add anything. */
+/** "Add an 18 euro taxi expense" → a taxi, 18.00; null when the question doesn't ask to add anything. */
 function expenseIn(question: string) {
-  const m = /^(?:add|הוספת|להוסיף)\s+(?:an?\s+)?(.+?)\s+(?:for|ב-?)\s*€?(\d+(?:\.\d{1,2})?)/iu.exec(
-    question.trim(),
-  );
+  const m = /^add an? (\d+(?:\.\d{1,2})?) euro (.+) expense/i.exec(question.trim());
   if (!m) return null;
-  const what = m[1]!;
+  const what = m[2]!;
   return {
     description: what[0]!.toUpperCase() + what.slice(1),
-    amount: Number(m[2]).toFixed(2),
-    category: /taxi|train|bus|מונית|רכבת/i.test(what) ? 'Transport' : 'Other',
+    amount: Number(m[1]).toFixed(2),
+    category: /taxi|train|bus/i.test(what) ? 'Transport' : 'Other',
   };
 }
 

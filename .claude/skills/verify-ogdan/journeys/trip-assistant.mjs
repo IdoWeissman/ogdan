@@ -22,7 +22,7 @@ try {
   await panel.getByRole('button', { name: 'Where are we staying?' }).click();
   await panel.getByText('Sources').waitFor();
   await s.shot('01-answer');
-  await panel.getByLabel('Ask about this trip').fill('Add a taxi for 18');
+  await panel.getByLabel('Ask about this trip').fill('Add an 18 euro taxi expense');
   await panel.getByRole('button', { name: 'Send' }).click();
   await panel.getByRole('button', { name: 'Confirm' }).waitFor();
   await s.shot('02-suggestion');

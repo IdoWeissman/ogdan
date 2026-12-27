@@ -121,6 +121,15 @@ describe('Trip assistant', () => {
     await renderScreen(<InTrip />, { inTrip: true });
     await fireEvent.press(await screen.findByText("What's next?"));
     expect(await screen.findByText("Couldn't reach Ogdan.")).toBeTruthy();
+    // Try again asks the same question in the failed one's place.
+    ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) =>
+      onEvent({ type: 'text', text: 'Dinner at 20:00.' }),
+    );
+    await fireEvent.press(screen.getByTestId('assistant-retry'));
+    expect(await screen.findByText('Dinner at 20:00.')).toBeTruthy();
+    expect(ask.mock.calls[1]!.slice(1, 3)).toEqual(["What's next?", []]);
+    expect(screen.queryByText("Couldn't reach Ogdan.")).toBeNull();
+    expect(screen.getAllByText("What's next?")).toHaveLength(1);
     await fireEvent.changeText(screen.getByTestId('assistant-input'), 'Again');
     expect(screen.getByTestId('assistant-send')).toBeEnabled();
   });
@@ -132,11 +141,50 @@ describe('Trip assistant', () => {
     await fireEvent.press(await screen.findByText("What's next?"));
     expect(await screen.findByText('Taxi · €18.00')).toBeTruthy();
     expect(confirm).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByText('Confirm'));
+    await fireEvent.press(screen.getByLabelText('Confirm: Taxi · €18.00'));
     expect(await screen.findByText('Try later.')).toBeTruthy();
-    await fireEvent.press(screen.getByText('Confirm'));
+    await fireEvent.press(screen.getByLabelText('Confirm: Taxi · €18.00'));
     expect(await screen.findByText('Added to the trip')).toBeTruthy();
     expect(screen.queryByText('Confirm')).toBeNull();
+    await fireEvent.press(screen.getByText('See expenses'));
+    expect(router.navigate).toHaveBeenCalledWith(`/trips/${trip.id}/expenses`, {
+      withAnchor: true,
+    });
+  });
+
+  test('a dismissed suggestion can be brought back', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) => onEvent(card));
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    await fireEvent.press(await screen.findByLabelText('Dismiss: Taxi · €18.00'));
+    expect(screen.queryByTestId('assistant-confirm')).toBeNull();
+    await fireEvent.press(screen.getByText('Undo'));
+    expect(screen.getByTestId('assistant-confirm')).toBeTruthy();
+  });
+
+  test('Stop ends the answer, keeps what was written and ignores the rest', async () => {
+    let late = () => {};
+    ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) => {
+      onEvent({ type: 'text', text: 'Maya owes' });
+      await new Promise<void>((resolve) => (late = resolve));
+      onEvent({ type: 'text', text: ' Ido.' });
+    });
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText('Who owes whom?'));
+    await fireEvent.press(screen.getByTestId('assistant-stop'));
+    expect(ask.mock.calls[0]![4]!.aborted).toBe(true);
+    await act(async () => late());
+    expect(screen.getByText('Maya owes')).toBeTruthy();
+    expect(screen.getByText('Stopped.')).toBeTruthy();
+    expect(screen.getByTestId('assistant-send')).toBeTruthy();
+  });
+
+  test('a half-typed question is kept while closed', async () => {
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.changeText(await screen.findByTestId('assistant-input'), 'Where do');
+    await fireEvent.press(screen.getByTestId('close-assistant'));
+    await fireEvent.press(screen.getByTestId('reopen'));
+    expect((await screen.findByTestId('assistant-input')).props.value).toBe('Where do');
   });
 
   test('a viewer sees a note instead of Confirm', async () => {

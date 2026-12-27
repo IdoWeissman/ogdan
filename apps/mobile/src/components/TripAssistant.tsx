@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -17,25 +18,31 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   assistant,
+  citedSources,
   describeSuggestion,
+  failedQuestion,
   historyOf,
   parseBlocks,
   parseInline,
+  questionsResetAt,
+  sectionOf,
   withAnswerEnded,
+  withAnswerStopped,
   withCard,
   withEvent,
+  withoutFailed,
   withQuestion,
   type AssistantStatus,
   type ChatMessage,
-  type Source,
+  type CitedSource,
   type SuggestionCard,
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
-import { MAX_FONT_SCALE } from '../lib/textScale';
+import { isLargeText, MAX_FONT_SCALE } from '../lib/textScale';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
 import { Button } from './Button';
-import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
+import { CheckIcon, CloseIcon, SendIcon, SparkleIcon, StopIcon } from './Icons';
 import { useKeyboardUp } from './Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
@@ -45,16 +52,26 @@ const NEAR_END = 80;
 
 /**
  * The trip assistant on the phone (rules M1–M4 · App trip assistant), the web's Ask panel as a
- * full screen over the trip. It stays mounted while closed, so the conversation is kept and an
- * answer being written carries on.
+ * full screen over the trip. It stays mounted while closed, so the conversation and a half-typed
+ * question are kept and an answer being written carries on; `onAnswered` says when it arrives.
  */
-export function TripAssistant({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TripAssistant({
+  open,
+  onClose,
+  onAnswered,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** An answer ended while the assistant was closed. */
+  onAnswered?: () => void;
+}) {
   const { trip } = useTrip();
   const t = useMessages().assistant.panel;
   const client = useApolloClient();
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [draft, setDraft] = useState('');
   const onScreen = useRef(open);
   useEffect(() => {
     onScreen.current = open;
@@ -77,18 +94,19 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
     if (open) void loadStatus();
   }, [open, loadStatus]);
 
-  async function send(question: string) {
+  async function send(question: string, earlier = messages) {
     if (answering.current) return;
     const { signal } = (answering.current = new AbortController());
-    setMessages((prev) => withQuestion(prev, question, t.thinking));
+    setMessages(withQuestion(earlier, question, t.thinking));
     let answer = '';
     let failed: string | undefined;
     try {
       await assistant.ask(
         trip.id,
         question,
-        historyOf(messages),
+        historyOf(earlier),
         (e) => {
+          if (signal.aborted) return;
           if (e.type === 'text') answer += e.text;
           if (e.type === 'error') answer = '';
           setMessages((prev) => withEvent(prev, e));
@@ -98,12 +116,28 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
     } catch (err) {
       failed = (err as Error).message;
     }
-    if (signal.aborted) return; // left the trip
+    if (signal.aborted) return; // stopped, or left the trip
     answering.current = null;
     setMessages((prev) => withAnswerEnded(prev, failed));
-    if (answer && !failed && onScreen.current)
+    if (!onScreen.current) {
+      onAnswered?.();
+      AccessibilityInfo.announceForAccessibility(t.newAnswer);
+    } else if (answer && !failed)
       AccessibilityInfo.announceForAccessibility(answer.replace(/\*\*|\s?\[S\d+\]/g, ''));
     void loadStatus();
+  }
+
+  function stop() {
+    answering.current?.abort();
+    answering.current = null;
+    setMessages(withAnswerStopped);
+    AccessibilityInfo.announceForAccessibility(t.stopped);
+    void loadStatus();
+  }
+
+  function retry() {
+    const question = failedQuestion(messages);
+    if (question !== undefined) void send(question, withoutFailed(messages));
   }
 
   async function confirm(messageIndex: number, card: SuggestionCard) {
@@ -130,15 +164,21 @@ export function TripAssistant({ open, onClose }: { open: boolean; onClose: () =>
         void loadStatus();
       }}
       messages={messages}
+      draft={draft}
+      onDraft={setDraft}
       onSend={(q) => void send(q)}
+      onStop={stop}
+      onRetry={retry}
       onConfirm={(i, card) => void confirm(i, card)}
-      onDismiss={(i, card) =>
-        setMessages((prev) => withCard(prev, i, card.id, { state: 'dismissed' }))
+      onDismiss={(i, card, dismissed) =>
+        setMessages((prev) =>
+          withCard(prev, i, card.id, { state: dismissed ? 'dismissed' : undefined }),
+        )
       }
-      onOpenSource={(source) => {
+      onOpen={(path) => {
         onClose();
         // `withAnchor` puts the section's list under a booking, so back returns to it.
-        router.navigate(`/trips/${trip.id}/${source.path}` as Href, { withAnchor: true });
+        router.navigate(`/trips/${trip.id}/${path}` as Href, { withAnchor: true });
       }}
       onClose={onClose}
     />
@@ -150,32 +190,43 @@ function AssistantScreen({
   statusFailed,
   onRetryStatus,
   messages,
+  draft,
+  onDraft,
   onSend,
+  onStop,
+  onRetry,
   onConfirm,
   onDismiss,
-  onOpenSource,
+  onOpen,
   onClose,
 }: {
   status: AssistantStatus | null;
   statusFailed: boolean;
   onRetryStatus: () => void;
   messages: ChatMessage[];
+  draft: string;
+  onDraft: (text: string) => void;
   onSend: (question: string) => void;
+  onStop: () => void;
+  /** Asks the question again whose answer failed. */
+  onRetry: () => void;
   onConfirm: (messageIndex: number, card: SuggestionCard) => void;
-  onDismiss: (messageIndex: number, card: SuggestionCard) => void;
-  onOpenSource: (source: Source) => void;
+  /** Dismisses a card, or with `false` brings it back. */
+  onDismiss: (messageIndex: number, card: SuggestionCard, dismissed: boolean) => void;
+  /** Closes the assistant and opens a page of the trip, relative to it. */
+  onOpen: (path: string) => void;
   onClose: () => void;
 }) {
   const all = useMessages();
   const t = all.assistant.panel;
   const insets = useSafeAreaInsets();
   const keyboardUp = useKeyboardUp();
-  const [input, setInput] = useState('');
+  const large = isLargeText(useWindowDimensions().fontScale);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
   const busy = messages.some((m) => m.pending);
   const usedUp = status?.remaining === 0;
-  const canSend = !busy && !usedUp && input.trim().length > 0;
+  const canSend = !busy && !usedUp && draft.trim().length > 0;
 
   const toEnd = () => {
     if (atEnd.current && messages.length > 0) scroll.current?.scrollToEnd({ animated: false });
@@ -187,7 +238,7 @@ function AssistantScreen({
   const send = (question: string) => {
     Keyboard.dismiss(); // room to read the answer
     atEnd.current = true;
-    setInput('');
+    onDraft('');
     onSend(question.trim());
   };
 
@@ -256,8 +307,9 @@ function AssistantScreen({
               </View>
             </>
           )}
-          {messages.map((m, i) =>
-            m.role === 'user' ? (
+          {messages.map((m, i) => {
+            const sources = citedSources(m);
+            return m.role === 'user' ? (
               <View key={i} style={styles.question}>
                 <Text color={colors.accentDeep} accessibilityLabel={`${t.you}${m.text}`} selectable>
                   {m.text}
@@ -265,7 +317,7 @@ function AssistantScreen({
               </View>
             ) : (
               <View key={i} style={styles.answer}>
-                {m.text.trim() ? <Answer text={m.text} sources={m.sources ?? []} /> : null}
+                {m.text.trim() ? <Answer text={m.text} sources={sources} /> : null}
                 {m.status ? (
                   <View style={styles.status} accessibilityLiveRegion="polite">
                     <Skeleton tone={colors.accent} style={styles.dot} />
@@ -279,25 +331,26 @@ function AssistantScreen({
                     key={card.id}
                     card={card}
                     onConfirm={() => onConfirm(i, card)}
-                    onDismiss={() => onDismiss(i, card)}
+                    onDismiss={(dismissed) => onDismiss(i, card, dismissed)}
+                    onSee={() => onOpen(sectionOf[card.tool])}
                   />
                 ))}
-                {!m.pending && !!m.sources?.length && (
+                {!m.pending && sources.length > 0 && (
                   <View style={{ gap: space.s }}>
                     <Text variant="label" color={colors.inkMuted}>
                       {t.sources}
                     </Text>
                     <View style={styles.wrap}>
-                      {m.sources.map((s) => (
+                      {sources.map((s) => (
                         <Pressable
                           key={s.id}
                           accessibilityRole="link"
                           accessibilityLabel={t.sourceA11y(s.title)}
-                          onPress={() => onOpenSource(s)}
+                          onPress={() => onOpen(s.path)}
                           style={({ pressed }) => [styles.source, pressed && styles.pressed]}
                         >
                           <Text variant="meta" color={colors.accentStrong} style={styles.number}>
-                            {s.id.slice(1)}
+                            {s.number}
                           </Text>
                           <Text
                             variant="meta"
@@ -321,8 +374,31 @@ function AssistantScreen({
                     {m.error}
                   </Text>
                 ) : null}
+                {m.error && i === messages.length - 1 && !usedUp ? (
+                  <Button
+                    testID="assistant-retry"
+                    variant="secondary"
+                    label={all.common.tryAgain}
+                    style={styles.start}
+                    onPress={() => {
+                      atEnd.current = true;
+                      onRetry();
+                    }}
+                  />
+                ) : null}
+                {m.stopped ? (
+                  <Text variant="ui" color={colors.inkMuted}>
+                    {t.stopped}
+                  </Text>
+                ) : null}
               </View>
-            ),
+            );
+          })}
+          {/* Large text: said here instead of beside the count, to leave the answer more room. */}
+          {status?.enabled && large && !busy && (
+            <Text variant="meta" color={colors.inkMuted}>
+              {t.canBeWrong}
+            </Text>
           )}
         </ScrollView>
 
@@ -340,32 +416,49 @@ function AssistantScreen({
                 multiline
                 maxLength={2000}
                 maxFontSizeMultiplier={MAX_FONT_SCALE}
-                value={input}
-                onChangeText={setInput}
+                value={draft}
+                onChangeText={onDraft}
                 placeholder={t.askPlaceholder}
                 placeholderTextColor={colors.inkMuted}
                 selectionColor={colors.accent}
                 editable={!usedUp}
                 style={styles.input}
               />
-              <Pressable
-                testID="assistant-send"
-                accessibilityRole="button"
-                accessibilityLabel={t.send}
-                accessibilityState={{ disabled: !canSend, busy }}
-                disabled={!canSend}
-                onPress={() => send(input)}
-                style={({ pressed }) => [
-                  styles.send,
-                  pressed && { backgroundColor: colors.signRaised },
-                  !canSend && { backgroundColor: colors.accentTintBorder },
-                ]}
-              >
-                <SendIcon color={canSend ? colors.surface : colors.accentDeep} />
-              </Pressable>
+              {busy ? (
+                <Pressable
+                  testID="assistant-stop"
+                  accessibilityRole="button"
+                  accessibilityLabel={t.stop}
+                  onPress={onStop}
+                  style={({ pressed }) => [
+                    styles.send,
+                    pressed && { backgroundColor: colors.signRaised },
+                  ]}
+                >
+                  <StopIcon color={colors.surface} />
+                </Pressable>
+              ) : (
+                <Pressable
+                  testID="assistant-send"
+                  accessibilityRole="button"
+                  accessibilityLabel={t.send}
+                  accessibilityState={{ disabled: !canSend }}
+                  disabled={!canSend}
+                  onPress={() => send(draft)}
+                  style={({ pressed }) => [
+                    styles.send,
+                    pressed && { backgroundColor: colors.signRaised },
+                    !canSend && { backgroundColor: colors.accentTintBorder },
+                  ]}
+                >
+                  <SendIcon color={canSend ? colors.surface : colors.accentDeep} />
+                </Pressable>
+              )}
             </View>
             <Text variant="meta" color={colors.inkMuted}>
-              {usedUp ? t.usedUp : t.left(status.remaining, status.limit)}
+              {usedUp
+                ? t.usedUp(questionsResetAt())
+                : (large ? t.leftShort : t.left)(status.remaining, status.limit)}
             </Text>
           </View>
         )}
@@ -378,8 +471,8 @@ function AssistantScreen({
  * Paragraphs, bullets, bold, and citations as small numbers. The numbers match the Sources row
  * under the answer, which has the touch targets.
  */
-function Answer({ text: answer, sources }: { text: string; sources: Source[] }) {
-  const known = new Set(sources.map((s) => s.id));
+function Answer({ text: answer, sources }: { text: string; sources: CitedSource[] }) {
+  const numbers = new Map(sources.map((s) => [s.id, s.number]));
   const inline = (line: string) =>
     parseInline(line).map((part, i) => {
       if (part.kind === 'text') return part.text;
@@ -389,10 +482,12 @@ function Answer({ text: answer, sources }: { text: string; sources: Source[] }) 
             {part.text}
           </Text>
         );
-      if (!known.has(part.id)) return null;
+      const number = numbers.get(part.id);
+      if (!number) return null;
       return (
         <Text key={i} variant="meta" color={colors.accentStrong} style={styles.cite}>
-          {`\u00a0${part.id.slice(1)}\u00a0`}
+          {/* an isolate: in Hebrew the number stays after an English name instead of joining it */}
+          {`\u2068\u00a0${number}\u00a0\u2069`}
         </Text>
       );
     });
@@ -425,15 +520,27 @@ function SuggestionCardView({
   card,
   onConfirm,
   onDismiss,
+  onSee,
 }: {
   card: SuggestionCard;
   onConfirm: () => void;
-  onDismiss: () => void;
+  onDismiss: (dismissed: boolean) => void;
+  /** Opens the section it was added to. */
+  onSee: () => void;
 }) {
   const { trip, canEdit } = useTrip();
   const t = useMessages().assistant.panel;
-  if (card.state === 'dismissed') return null;
   const { title, lines } = describeSuggestion(card, trip.currency);
+  const what = lines[0]!;
+  if (card.state === 'dismissed')
+    return (
+      <View style={styles.dismissed}>
+        <Text variant="ui" color={colors.inkMuted} style={{ flexShrink: 1 }}>
+          {`${t.dismissed} · ${what}`}
+        </Text>
+        <LinkButton label={t.undo} a11y={t.undoA11y(what)} onPress={() => onDismiss(false)} />
+      </View>
+    );
   return (
     <View style={styles.card}>
       <View style={{ gap: space.xs }}>
@@ -441,7 +548,7 @@ function SuggestionCardView({
           {title}
         </Text>
         <Text variant="strong" color={colors.accentDeep}>
-          {lines[0]}
+          {what}
         </Text>
         {lines[1] ? (
           <Text variant="meta" color={colors.accentInkSoft}>
@@ -451,24 +558,29 @@ function SuggestionCardView({
       </View>
       {card.state === 'saved' ? (
         <View style={styles.saved} accessibilityLiveRegion="polite">
-          <CheckIcon size={16} color={colors.accentStrong} />
-          <Text variant="strong" color={colors.accentStrong}>
-            {t.added}
-          </Text>
+          <View style={styles.status}>
+            <CheckIcon size={16} color={colors.accentStrong} />
+            <Text variant="strong" color={colors.accentStrong}>
+              {t.added}
+            </Text>
+          </View>
+          <LinkButton label={t.see[card.tool]} onPress={onSee} />
         </View>
       ) : canEdit ? (
         <View style={styles.wrap}>
           <Button
             testID="assistant-confirm"
             label={card.state === 'saving' ? t.adding : t.confirm}
+            accessibilityLabel={card.state === 'saving' ? undefined : t.confirmA11y(what)}
             busy={card.state === 'saving'}
             onPress={onConfirm}
           />
           <Button
             variant="secondary"
             label={t.dismiss}
+            accessibilityLabel={t.dismissA11y(what)}
             disabled={card.state === 'saving'}
-            onPress={onDismiss}
+            onPress={() => onDismiss(true)}
           />
         </View>
       ) : (
@@ -486,6 +598,30 @@ function SuggestionCardView({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/** A text button, 44px tall. */
+function LinkButton({
+  label,
+  a11y,
+  onPress,
+}: {
+  label: string;
+  a11y?: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11y ?? label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.link, pressed && { opacity: 0.7 }]}
+    >
+      <Text variant="strong" color={colors.accentStrong} style={styles.underlined}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -554,7 +690,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     backgroundColor: colors.accentTint,
   },
-  saved: { flexDirection: 'row', alignItems: 'center', gap: space.s },
+  saved: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m },
+  dismissed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m },
+  link: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center' },
+  underlined: { textDecorationLine: 'underline' },
+  start: { alignSelf: 'flex-start' },
   composer: {
     gap: space.s,
     paddingHorizontal: space.m,

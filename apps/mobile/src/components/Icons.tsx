@@ -217,6 +217,11 @@ export const SendIcon = (p: IconProps) => (
     <Path d="M5 12h14M13 6l6 6-6 6" />
   </Icon>
 );
+export const StopIcon = ({ size = 18, color }: IconProps) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Path d="M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" />
+  </Svg>
+);
 /** Filled, like the web's rating star. */
 export const StarIcon = ({ size = 18, color }: IconProps) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>

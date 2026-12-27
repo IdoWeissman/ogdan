@@ -2,7 +2,8 @@
  * Client for the trip assistant: status, streaming answers (SSE over fetch), confirm, and the
  * conversation's state. The website and the phone app both use it, each with its own transport.
  */
-import { getLocale, intlLocale } from './i18n/locale';
+import { formatDay, formatMoney } from './format';
+import { getLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 import { isPartOfDay, partLabel } from './partOfDay';
 
@@ -19,6 +20,8 @@ export interface Source {
 
 export interface Suggestion {
   id: string;
+  /** Sent back on Confirm: the server adds a card once, however often it's confirmed. */
+  key?: string;
   tool: SuggestTool;
   args: Record<string, unknown>;
 }
@@ -133,7 +136,7 @@ export function assistantClient({ baseUrl = '', fetch }: AssistantTransport) {
     },
 
     async confirmSuggestion(tripId: string, s: Suggestion): Promise<void> {
-      await call(tripId, '/confirm', { tool: s.tool, args: s.args });
+      await call(tripId, '/confirm', { tool: s.tool, args: s.args, key: s.key });
     },
   };
 }
@@ -162,6 +165,8 @@ export interface ChatMessage {
   status?: string | null;
   error?: string;
   pending?: boolean;
+  /** Ended by the person before it was complete. */
+  stopped?: boolean;
 }
 
 /** The API reads at most this many earlier turns, and refuses a turn longer than this. */
@@ -219,6 +224,52 @@ export const withAnswerEnded = (messages: ChatMessage[], error?: string): ChatMe
     status: null,
     ...(error ? { error } : {}),
   }));
+
+/** Ends the answer in progress because the person stopped it; what was written stays. */
+export const withAnswerStopped = (messages: ChatMessage[]): ChatMessage[] =>
+  withAnswerEnded(patchLast(messages, (m) => ({ ...m, stopped: true })));
+
+/** The question to send again when the last answer failed, else undefined. */
+export const failedQuestion = (messages: ChatMessage[]): string | undefined =>
+  messages.at(-1)?.error ? messages.at(-2)?.text : undefined;
+
+/** Takes a failed answer and its question off the end, to ask again. Suggestions in it are kept. */
+export const withoutFailed = (messages: ChatMessage[]): ChatMessage[] =>
+  failedQuestion(messages) !== undefined && !messages.at(-1)!.suggestions?.length
+    ? messages.slice(0, -2)
+    : messages;
+
+/** A source an answer cites, with the number shown in the text and beside its title. */
+export type CitedSource = Source & { number: number };
+
+/**
+ * The sources an answer cites, numbered in the order it cites them. A search finds more than the
+ * answer uses; the rest would read as sources they aren't.
+ */
+export function citedSources({ text, sources = [] }: ChatMessage): CitedSource[] {
+  const ids = [...new Set([...text.matchAll(/\[(S\d+)\]/g)].map((m) => m[1]))];
+  return ids
+    .flatMap((id) => sources.find((s) => s.id === id) ?? [])
+    .map((s, i) => ({ ...s, number: i + 1 }));
+}
+
+/** When today's questions reset, "HH:MM" on the reader's clock (the server counts days in UTC). */
+export function questionsResetAt(now = new Date(), timeZone?: string): string {
+  const reset = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(reset);
+}
+
+/** Trip section where a confirmed suggestion shows up. */
+export const sectionOf: Record<SuggestTool, 'expenses' | 'proposals' | 'bookings'> = {
+  add_expense: 'expenses',
+  propose_activity: 'proposals',
+  add_booking: 'bookings',
+};
 
 /** Changes one suggestion card of one message (card ids repeat from answer to answer). */
 export const withCard = (
@@ -284,10 +335,14 @@ export function describeSuggestion(
 ): { title: string; lines: string[] } {
   const a = s.args as Record<string, string | string[] | number | undefined>;
   const t = messagesFor().assistant.suggest;
-  const money = (v: unknown, cur = currency) =>
-    v
-      ? new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: cur }).format(Number(v))
-      : null;
+  const money = (v: unknown, cur = currency) => (v ? formatMoney(Number(v), cur) : null);
+  /** "2026-12-28T18:05" → "Mon, Dec 28 · 18:05". */
+  const when = (v: unknown) => {
+    const [, day, time] = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v ?? '')) ?? [];
+    return day && [formatDay(day), time].filter(Boolean).join(' · ');
+  };
+  const typeName = (type: string) =>
+    (messagesFor().bookingText.types as Record<string, string>)[type] ?? type;
   switch (s.tool) {
     case 'add_expense':
       return {
@@ -306,7 +361,7 @@ export function describeSuggestion(
         lines: [
           String(a.title),
           [
-            a.date,
+            when(a.date),
             a.startTime ??
               (typeof a.partOfDay === 'string' && isPartOfDay(a.partOfDay)
                 ? partLabel(a.partOfDay)
@@ -324,12 +379,12 @@ export function describeSuggestion(
         lines: [
           `${String(a.title)}${a.provider ? ` · ${a.provider}` : ''}`,
           [
-            a.startLocal && String(a.startLocal).replace('T', ' '),
+            when(a.startLocal),
             a.location,
             money(a.price, typeof a.currency === 'string' ? a.currency : currency),
           ]
             .filter(Boolean)
-            .join(' · ') || String(a.type).toLowerCase(),
+            .join(' · ') || typeName(String(a.type)),
         ],
       };
   }

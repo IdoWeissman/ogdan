@@ -14,7 +14,14 @@ export type AssistantEvent =
       /** Trip page to open, relative to /trips/:tripId. */
       path: string;
     }
-  | { type: 'suggestion'; id: string; tool: SuggestTool; args: Record<string, unknown> }
+  | {
+      type: 'suggestion';
+      id: string;
+      /** Added by the route: confirming twice with the same key adds once. */
+      key?: string;
+      tool: SuggestTool;
+      args: Record<string, unknown>;
+    }
   | { type: 'done'; inputTokens: number; outputTokens: number }
   | { type: 'error'; message: string };
 
