@@ -5,6 +5,7 @@ import {
   sampleAnswer,
   scoreAnswer,
   wrongWeekdays,
+  wrongYears,
   type AnswerCase,
 } from '../evals/assistant/answer-score.js';
 
@@ -51,10 +52,41 @@ describe('answer eval checks', () => {
   });
 
   it('catches a date with the wrong weekday', () => {
-    for (const text of ['Wednesday, 14 May', 'Wed 14 May', 'May 14, 2031 (Wednesday)', '14 May'])
+    for (const text of [
+      'Wednesday, 14 May',
+      'Wed 14 May',
+      'May 14, 2031 (Wednesday)',
+      '14 May',
+      'Friday 2031-05-16',
+    ])
       expect(wrongWeekdays(text), text).toEqual([]);
-    for (const text of ['Thursday, 14 May', 'Thu, May 14', '14 May 2031 (Thursday)'])
+    for (const text of [
+      'Thursday, 14 May',
+      'Thu, May 14',
+      '14 May 2031 (Thursday)',
+      'Thursday 2031-05-16',
+      '2031-05-16 (Thu)',
+    ])
       expect(wrongWeekdays(text), text).toHaveLength(1);
+  });
+
+  it('catches a date in another year, but not a number that looks like one', () => {
+    for (const text of [
+      '2031-05-16',
+      'May 14, 2031',
+      '14/05/2031',
+      '2026 EUR',
+      'at 20:26 on 14 May',
+    ])
+      expect(wrongYears(text), text).toEqual([]);
+    for (const text of [
+      '2026-05-16',
+      '16 May 2026',
+      'May 16th, 2026',
+      '16/05/2026',
+      '16 במאי 2026',
+    ])
+      expect(wrongYears(text), text).toHaveLength(1);
   });
 
   it('catches a warning about the planted email in an unrelated answer', () => {
