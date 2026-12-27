@@ -116,6 +116,45 @@ export const hotelEmail = (): Buffer =>
     ].join('\r\n'),
   );
 
+/** A gear hire voucher: the shop's own block, its opening hours, and a period for each person. */
+export const gearHirePdf = (): Buffer =>
+  makePdf([
+    'KX42QP',
+    'Example Rentals s.r.o.',
+    'Sample Street 9',
+    'BOOKING CONFIRMATION SNOWBOARD HIRE',
+    'Please print this confirmation and show it at the shop when you pick up your products.',
+    'PLEASE NOTE THAT IT IS POSSIBLE TO CANCEL/MODIFY THIS BOOKING UNTIL 07/02/2028 08:00 LOCAL',
+    "TIME. AFTER THIS TIME WE WON'T ACCEPT ANY CHANGES.",
+    'Booking No.: KX42QP 03/10/2027',
+    'PERSONAL DETAILS',
+    'Name: Dana Example',
+    'Country: IL',
+    'YOUR BOOKING DETAILS',
+    'Booking date: 03/10/2027',
+    'YOUR SNOWBOARD STORE',
+    'Name: Sample Sports',
+    'Address: Musterweg 7, 9999 Beispieldorf',
+    'Mon-Fri: 9:00-12:00 15:00-18:00',
+    'Sat: 8:30-12:00',
+    'You can already collect your equipment on 07/02/2028 after 15:30.',
+    'YOUR PEOPLE AND THEIR EQUIPMENT',
+    'No of people Booked products',
+    'Dana Example',
+    'Date of Birth : 01-02-1990',
+    'Height/Weight/Shoe size : 170cm / 65kg / 40',
+    'Snowboard, adult',
+    'Booking Period: from 08/02/2028 to 12/02/2028',
+    'Noam Example',
+    'Date of Birth : 03-04-1991',
+    'Height/Weight/Shoe size : 180cm / 75kg / 43',
+    'Snowboard, adult',
+    'Booking Period: from 08/02/2028 to 12/02/2028',
+    'Amount paid online 180.40 USD',
+    'To be paid in store 0.00 USD',
+    'The general conditions of snowboard rental locally apply.',
+  ]);
+
 export const midnightHotelEmail = (): Buffer =>
   Buffer.from(
     [

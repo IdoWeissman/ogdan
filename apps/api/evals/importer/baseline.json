@@ -1,7 +1,7 @@
 {
   "mode": "rules",
-  "passed": 199,
-  "total": 199,
+  "passed": 211,
+  "total": 211,
   "cases": {
     "flight-jsonld": {
       "passed": 12,
@@ -82,6 +82,10 @@
     "bike-hire-range-without-first-year": {
       "passed": 8,
       "total": 8
+    },
+    "gear-hire-pdf": {
+      "passed": 12,
+      "total": 12
     },
     "hotel-email-midnight-times": {
       "passed": 8,

@@ -10,7 +10,7 @@ import {
   originalDate,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
-import { flightEmail, hotelEmail, restaurantEmail } from './fixtures/emails.js';
+import { flightEmail, gearHirePdf, hotelEmail, restaurantEmail } from './fixtures/emails.js';
 import { makePdf } from './fixtures/makePdf.js';
 
 describe('file sniffing', () => {
@@ -222,5 +222,39 @@ describe('gear hire and forwarded mail', () => {
     for (const blank of [' ', '\n', '\u00a0', ' \n'])
       expect(draftFromText(blank.repeat(10_000) + booking)?.confirmationCode).toBe('AB1234');
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe('gear hire voucher', () => {
+  it('reads the hire period and the shop, not the deadline and the opening hours', async () => {
+    const [d, ...rest] = await parseFile(gearHirePdf(), 'PDF', 'gear.pdf');
+    expect(rest).toHaveLength(0);
+    expect(d).toMatchObject({
+      type: 'OTHER',
+      title: 'Snowboard hire · Sample Sports',
+      provider: 'Sample Sports',
+      location: 'Sample Sports',
+      address: 'Musterweg 7, 9999 Beispieldorf',
+      confirmationCode: 'KX42QP',
+      startLocal: '2028-02-08',
+      endLocal: '2028-02-12',
+      travellers: 2,
+      price: '180.40',
+      currency: 'USD',
+    });
+  });
+
+  it('keeps the times of a hire period that has them', () => {
+    const d = draftFromText(
+      'Bike rental\nBooking number: BK77XA\nRental period: 14 May 2027 09:00 - 16 May 2027 18:00',
+    );
+    expect(d).toMatchObject({ startLocal: '2027-05-14T09:00', endLocal: '2027-05-16T18:00' });
+  });
+
+  it('starts a booking on its own date, not the day it was booked', () => {
+    const d = draftFromText(
+      'Museum ticket\nBooking date: 02/03/2027\nBooking number: AB1234\n14/05/2027 10:00',
+    );
+    expect(d?.startLocal).toBe('2027-05-14T10:00');
   });
 });
