@@ -168,14 +168,16 @@ export function DayPlanDialog({
         {lastNight && !preview?.better && (
           <DayRouteLinks route={lastNight} out={[]} today on="plan" />
         )}
-        {route && !(lastNight && route.route.stops === 0) && !preview?.better && (
-          <div className="flex flex-col gap-1.5">
-            <DayRouteLinks {...route} today={now !== null} on="plan" />
-            {route.route.noTransit && byTransit && (
-              <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
-            )}
-          </div>
-        )}
+        {route &&
+          !(lastNight && route.route.toStay && route.route.stops === 0) &&
+          !preview?.better && (
+            <div className="flex flex-col gap-1.5">
+              <DayRouteLinks {...route} today={now !== null} on="plan" />
+              {route.route.noTransit && byTransit && (
+                <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
+              )}
+            </div>
+          )}
 
         {preview && (
           <ArrangementPreview

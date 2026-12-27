@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   atTime,
   bookingStop,
+  dayFlight,
   dayRoute,
   legRoute,
   MAX_STOPS,
@@ -154,7 +155,7 @@ describe('dayRoute', () => {
 
   it('on a coming day, goes around a ride: one part before it and one after', () => {
     const r = dayRoute({ ...base, stops: [a, ride, b] })!;
-    expect(r).toMatchObject({ stops: 2, fromStay: 'Home', toStay: 'Home' });
+    expect(r).toMatchObject({ stops: 2, from: 'Home', toStay: 'Home' });
     expect(r.rides).toEqual({ after: null, until: null, between: [ride.ride] });
     expect(r.parts.map((p) => [p.from, p.to])).toEqual([
       [null, 'a'],
@@ -182,7 +183,9 @@ describe('dayRoute', () => {
       waypoint_place_ids: 'a',
       destination: 'Tel Aviv TLV airport',
     });
-    expect(dayRoute({ ...trip, fromHere: true, stops: [{ ...ride, from }] })).toBeNull();
+    expect(
+      dayRoute({ ...trip, fromHere: true, stops: [{ ...ride, from, next: true }] }),
+    ).toBeNull();
     // a stop alone between two rides has somewhere to go
     const between = dayRoute({ ...trip, stops: [a, ride, c, { ...ride, from }, b] })!;
     expect(between.alone).toEqual([]);
@@ -197,7 +200,10 @@ describe('dayRoute', () => {
     const leaving = { ...base, stay: { ...stay, isCheckOut: true } };
     const station = { ...ride, from: { title: 'Station', text: 'Station' } };
     const breakfast = { ...stay, title: 'Breakfast' };
-    expect(dayRoute({ ...leaving, stops: [breakfast, station] })).toBeNull();
+    expect(dayRoute({ ...leaving, stops: [breakfast, station] })).toMatchObject({
+      stops: 0,
+      toRide: 'Station',
+    });
     expect(dayRoute({ ...leaving, stops: [breakfast, a] })).toBeNull();
     expect(dayRoute({ ...leaving, stops: [breakfast, a, b] })!.stops).toBe(2);
     const walk = dayRoute({ ...leaving, stops: [a, b, station] })!;
@@ -266,7 +272,7 @@ it('opens one leg the way the day plan says to go', () => {
 it('a flight or a ride with legs is no stop', () => {
   const b = { title: 'x', type: 'EVENT', location: 'Bairro Alto', address: 'Rua 1' };
   expect(bookingStop(b, false)).toMatchObject({ text: 'Bairro Alto, Rua 1' });
-  expect(atTime(bookingStop(b, true), '09:30')).toEqual({ ride: '09:30 x' });
+  expect(atTime(bookingStop(b, true), '09:30')).toMatchObject({ ride: '09:30 x' });
   expect(bookingStop({ ...b, type: 'FLIGHT' }, false)).toEqual({ ride: 'x' });
 });
 
@@ -303,6 +309,52 @@ it("in the small hours, leads to last night's stay until the day starts", () => 
   expect(wayHome(stay, '04:30', ['now'], '')).toBeNull();
   expect(wayHome({ ...stay, isCheckOut: true }, '00:30', [], '')).toBeNull();
   expect(wayHome(null, '00:30', [], '')).toBeNull();
+});
+
+it("knows what a day's flights do", () => {
+  const fly = (fromCode?: string, toCode?: string, type = 'FLIGHT') => ({
+    booking: { type },
+    segment: fromCode ? { fromCode, toCode } : null,
+  });
+  type Fly = ReturnType<typeof fly>;
+  // the trip's days, `n` the one asked about
+  const what = (n: number, list: Fly[][], over: object = {}) => {
+    const days = list.map((bookingEntries, i) => ({
+      date: `2026-12-2${i}`,
+      stay: { isCheckIn: false },
+      nextStay: null,
+      bookingEntries,
+      ...(i === n && over),
+    }));
+    return dayFlight(days[n]!, days);
+  };
+  const [there, home] = [fly('TLV', 'LIS'), fly('LIS', 'TLV')];
+  expect(what(1, [[there], [], [home]])).toBeNull();
+  expect(what(2, [[there], [], [home]])).toBe('LEAVES');
+  // the stay is booked from the night before an early landing
+  expect(what(0, [[there], [], [home]])).toBe('ARRIVES');
+  expect(what(1, [[], [there], [home]])).toBe('ARRIVES');
+  expect(what(0, [[there], [], [home]], { stay: { isCheckIn: true } })).toBeNull();
+  // someone joins, and someone else goes home before the rest
+  expect(what(1, [[there], [there], [home]])).toBe('JOINS');
+  expect(what(1, [[there], [home], [home]])).toBeNull();
+  // connections, and codes nobody typed
+  const via = [fly('LIS', 'FRA'), fly('FRA', 'TLV')];
+  expect(what(1, [[there], via])).toBe('LEAVES');
+  expect(what(1, [[there], [fly()]])).toBe('LEAVES');
+  // only one flight: at the end it leaves, at the start it arrives, in between nobody knows
+  expect(
+    [0, 1, 2].map((n) =>
+      what(
+        n,
+        [0, 1, 2].map((i) => (i === n ? [home] : [])),
+      ),
+    ),
+  ).toEqual(['ARRIVES', null, 'LEAVES']);
+  // back the same day, another way to move, and a train
+  expect(what(1, [[there], [fly('LIS', 'OPO'), fly('OPO', 'LIS')]])).toBeNull();
+  expect(what(1, [[there], [fly('LIS', 'OPO')]], { nextStay: {} })).toBeNull();
+  expect(what(1, [[there], [fly('LIS', 'TLV', 'TRANSPORT')]])).toBeNull();
 });
 
 it('comes after the next plan, else after what is on', () => {
@@ -378,6 +430,116 @@ describe('dayRouteText', () => {
     const again = { ...nextStay, title: 'Home', place: at('flat', 38.72).place };
     expect(say({ ...leaving, nextStay: again, stops })[1]).toMatch(/^From Home, ending at Home · /);
     expect(say({ ...leaving, nextStay }, true)[0]).toBe('Directions to Porto flat');
+  });
+
+  it('leads to the airport when nothing comes before the flight', () => {
+    const ride = {
+      ride: '17:40 LIS → TLV',
+      time: '17:40',
+      from: { title: 'LIS airport', text: 'LIS airport', exact: true },
+    };
+    const leaving = { stay: { ...stay, isCheckOut: true }, stops: [ride] };
+    expect(say(leaving)).toEqual([
+      'Directions to LIS airport',
+      'From Home · for the 17:40 LIS → TLV',
+      'Part 1 · to LIS airport ()',
+    ]);
+    const named = {
+      ...ride,
+      from: { ...ride.from, title: messagesFor('he').bookingText.airport('LIS') },
+    };
+    expect(say({ ...leaving, stops: [named] }, false, [], 'he').slice(0, 2)).toEqual([
+      'הוראות הגעה אל שדה התעופה LIS',
+      'מ-Home · לקראת 17:40 LIS → TLV',
+    ]);
+    expect(say(leaving, true).slice(0, 2)).toEqual([
+      'Directions to LIS airport',
+      'for the 17:40 LIS → TLV',
+    ]);
+    // the flight's own card has the way when it's next
+    expect(
+      dayRoute({ ...base, ...leaving, fromHere: true, stops: [{ ...ride, next: true }] }),
+    ).toBeNull();
+    // unknown where it leaves, or from where
+    expect(dayRoute({ ...base, ...leaving, stops: [{ ride: 'Flight' }] })).toBeNull();
+    expect(dayRoute({ ...base, stay: null, stops: [ride] })).toBeNull();
+  });
+
+  it('on the day the group arrives, goes from the airport to the stay', () => {
+    const lis = { title: 'LIS airport', text: 'Lisbon LIS airport', exact: true };
+    const flight = { ride: '06:10 TLV → LIS', time: '06:10', from: { title: 'TLV' }, to: lis };
+    const arriving = { stay: { ...stay, isCheckIn: true } };
+    const checkIn = { title: 'Home', place: stay.place };
+    expect(say({ ...arriving, stops: [flight, checkIn, stops[0]!] })[1]).toBe(
+      'From LIS airport, ending at Home · 1 stop · after 06:10 TLV → LIS',
+    );
+    const r = dayRoute({ ...base, ...arriving, stops: [flight, checkIn, stops[0]!] })!;
+    expect(q(r.parts[0]!.url)).toMatchObject({
+      origin: 'Lisbon LIS airport',
+      waypoints: '38.71,-9.13|38.711,-9.13',
+      destination: '38.71,-9.13',
+    });
+    expect(say({ ...arriving, stops: [flight, checkIn] }).slice(0, 2)).toEqual([
+      'Directions to Home',
+      'From LIS airport · after 06:10 TLV → LIS',
+    ]);
+    // without knowing where from: it starts at the stay, and says so
+    expect(say({ ...arriving, stops: [checkIn, ...stops] })[1]).toMatch(
+      /^From Home and back · 2 stops/,
+    );
+    // a flight without a time comes last in the day, but nobody is there before it
+    expect(
+      say({ ...arriving, stops: [checkIn, ...stops, { ride: 'Flight', time: null }] })[1],
+    ).toMatch(/^From Home and back · 2 stops · .* · after Flight$/);
+    expect(
+      dayRoute({ ...base, ...arriving, fromHere: true, stops: [stops[0]!, { ride: 'Flight' }] }),
+    ).toMatchObject({ stops: 1, toStay: 'Home' });
+  });
+
+  it('on the day of a move by flight, one part to the airport and one from the next', () => {
+    const [lis, opo] = ['LIS', 'OPO'].map((c) => ({ title: c, text: `${c} airport`, exact: true }));
+    const flight = { ride: '12:00 LIS → OPO', time: '12:00', from: lis, to: opo };
+    const move = {
+      stay: { ...stay, isCheckOut: true },
+      nextStay: { ...stay, isCheckIn: true, title: 'Flat', place: at('flat', 41.15).place },
+    };
+    expect(say({ ...move, stops: [flight] })).toEqual([
+      'Directions for the day',
+      'From Home, ending at Flat · without the ride itself: 12:00 LIS → OPO',
+      'Part 1 · to LIS ()',
+      'Part 2 · to Flat (From OPO)',
+    ]);
+  });
+
+  it('on the day of a move, a ride without a time leaves no order to follow', () => {
+    const move = {
+      ...base,
+      stay: { ...stay, isCheckOut: true },
+      nextStay: { ...stay, isCheckIn: true, title: 'Flat', place: at('flat', 41.15).place },
+      stops: [...stops, { ride: 'Flight', time: null }],
+    };
+    expect(dayRoute(move)).toBeNull();
+    // today it may have left: the way goes on to the new stay
+    expect(dayRoute({ ...move, fromHere: true, stops: [{ ride: 'Flight' }] })).toMatchObject({
+      stops: 0,
+      toStay: 'Flat',
+    });
+  });
+
+  it('an early landing goes to the stay booked from the night before; a friend flying in is no route', () => {
+    const [tlv, lis] = ['TLV', 'LIS'].map((c) => ({ title: c, text: `${c} airport`, exact: true }));
+    const flight = { ride: '01:30 TLV → LIS', time: '01:30', from: tlv, to: lis };
+    expect(say({ flight: 'ARRIVES', stops: [flight] }).slice(0, 2)).toEqual([
+      'Directions to Home',
+      'From LIS · after 01:30 TLV → LIS',
+    ]);
+    expect(dayRoute({ ...base, flight: 'JOINS', stops: [flight] })).toBeNull();
+  });
+
+  it('has no way back to a stay the group flew away from', () => {
+    expect(dayRoute({ ...base, fromHere: true, flight: 'LEAVES', stops: [] })).toBeNull();
+    const after = { ride: 'LIS → TLV' };
+    expect(say({ flight: 'LEAVES', stops: [...stops, after] })[1]).toMatch(/^From Home · /);
   });
 
   it('has two lines for the board: how it goes and how many it leaves out', () => {

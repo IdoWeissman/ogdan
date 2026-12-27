@@ -604,6 +604,7 @@ export function ItineraryPage() {
             planFor.isToday
               ? homeOfNight(
                   columns[columns.indexOf(planFor) - 1]?.day,
+                  data?.trip?.days ?? [],
                   nowTime,
                   rowsOf(planFor),
                   trip.destination,
@@ -612,6 +613,7 @@ export function ItineraryPage() {
           }
           route={routeOfDay({
             ...planFor,
+            days: data?.trip?.days ?? [],
             rows: rowsOf(planFor),
             nowTime,
             planned: planByDay.get(planFor.id)!.stops,
@@ -784,8 +786,10 @@ function MobileDayList({
     out,
     hidden,
   );
+  const days = columns.flatMap((c) => c.day ?? []);
   const way = routeOfDay({
     ...column,
+    days,
     rows,
     nowTime,
     byId,
@@ -824,8 +828,8 @@ function MobileDayList({
   };
 
   const before = columns[columns.indexOf(column) - 1]?.day;
-  const home = column.isToday ? homeOfNight(before, nowTime, rows, destination) : null;
-  const wayThrough = way && !(home && way.route.stops === 0) && (
+  const home = column.isToday ? homeOfNight(before, days, nowTime, rows, destination) : null;
+  const wayThrough = way && !(home && way.route.toStay && way.route.stops === 0) && (
     <div className="flex flex-col gap-1.5">
       <DayRouteLinks {...way} today={!!column.isToday} />
       {way.route.noTransit && (

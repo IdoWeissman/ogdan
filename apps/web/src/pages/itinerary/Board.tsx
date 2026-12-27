@@ -181,6 +181,7 @@ export function Board({
       prev.size === seen.size && [...seen].every((x) => prev.has(x)) ? prev : seen,
     );
   }, []);
+  const days = columns.flatMap((c) => c.day ?? []);
   const todayId = columns.find((c) => c.isToday)?.id;
   const scrollToColumn = useCallback((id: string, behavior: ScrollBehavior = jump()) => {
     const el = scroller.current;
@@ -334,6 +335,7 @@ export function Board({
             );
             const way = routeOfDay({
               ...c,
+              days,
               rows,
               nowTime,
               byId,
@@ -342,7 +344,7 @@ export function Board({
               destination,
             });
             const home = c.isToday
-              ? homeOfNight(columns[n - 1]?.day, nowTime, rows, destination)
+              ? homeOfNight(columns[n - 1]?.day, days, nowTime, rows, destination)
               : null;
             const folds = (r: (typeof rows)[number]) => !!c.isToday && r.state === 'done';
             const over = rows.filter(folds);
@@ -415,7 +417,7 @@ export function Board({
                       />
                     )}
                     {home && <DayRouteLinks route={home} out={[]} today on="board" />}
-                    {way && !(home && way.route.stops === 0) && (
+                    {way && !(home && way.route.toStay && way.route.stops === 0) && (
                       <DayRouteLinks {...way} today={!!c.isToday} on="board" />
                     )}
                   </>

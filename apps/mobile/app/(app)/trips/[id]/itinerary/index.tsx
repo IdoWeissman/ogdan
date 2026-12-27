@@ -44,12 +44,14 @@ import { mapStops } from '../../../../../src/lib/mapStops';
 import {
   activityDirections,
   agendaStates,
+  arrival,
   PART_OF_DAY,
   endsAt,
   asksWho,
   atTime,
   bookedPoint,
   bookingStop,
+  dayFlight,
   dayRoute,
   departure,
   legAt,
@@ -110,6 +112,15 @@ export const ItineraryDaysDocument = graphql(`
           plan {
             id
           }
+          booking {
+            id
+            type
+          }
+          segment {
+            id
+            fromCode
+            toCode
+          }
         }
       }
       unplannedActivities {
@@ -161,6 +172,8 @@ export const ItineraryDaysDocument = graphql(`
         id
         fromCode
         fromName
+        toCode
+        toName
         departLocal
       }
       place {
@@ -198,6 +211,8 @@ export const ItineraryAgendaDocument = graphql(`
             id
             fromCode
             fromName
+            toCode
+            toName
             departLocal
             arriveLocal
           }
@@ -607,24 +622,31 @@ export default function ItineraryScreen() {
   );
   agenda.forEach((a, i) => {
     if (!toGo[i]) return;
+    const next = states[i] === 'next';
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
     if (plan) {
       const { booking } = plan;
+      const leg = booking && legAt(booking.segments, dayDate ?? '');
       const stop = planStop(
         plan,
-        booking && departure(booking.type, legAt(booking.segments, dayDate ?? '')),
+        booking && departure(booking.type, leg),
+        booking && arrival(booking.type, leg),
       );
-      if (!outIds.has(plan.id)) routeStops.push(atTime(stop, a.time));
+      if (!outIds.has(plan.id)) routeStops.push(atTime(stop, a.time, next));
       else if (!('ride' in stop)) routeOut.push(plan.title);
       return;
     }
     // Where the group sleeps is the route's end; a car may go back somewhere else than its desk.
     if (!a.booking || (a.kind !== 'BOOKING' && a.kind !== 'PICK_UP')) return;
     const { type, segments } = a.booking;
-    const leaves = departure(type, legAt(segments, dayDate ?? '', a.time));
-    routeStops.push(
-      atTime(bookingStop({ ...a.booking, title: a.title }, segments.length > 0, leaves), a.time),
+    const leg = legAt(segments, dayDate ?? '', a.time);
+    const stop = bookingStop(
+      { ...a.booking, title: a.title },
+      segments.length > 0,
+      departure(type, leg),
+      arrival(type, leg),
     );
+    routeStops.push(atTime(stop, a.time, next));
   });
   const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
   // a free day has no way back either, until the evening
@@ -636,6 +658,7 @@ export default function ItineraryScreen() {
           stops: routeStops,
           stay: stayOf(day?.stay),
           nextStay: stayOf(day?.nextStay),
+          flight: day && dayFlight(day, days),
           fromHere: isToday,
           getAround: data?.trip?.getAround,
           destination: trip.destination,
@@ -644,9 +667,16 @@ export default function ItineraryScreen() {
       : null;
   const before = days[days.findIndex((d) => d.id === dayId) - 1];
   const home = isToday
-    ? wayHome(stayOf(before?.nextStay ?? before?.stay), nowTime, states, trip.destination)
+    ? wayHome(
+        before && dayFlight(before, days) !== 'LEAVES'
+          ? stayOf(before.nextStay ?? before.stay)
+          : null,
+        nowTime,
+        states,
+        trip.destination,
+      )
     : null;
-  const wayThrough = route && !(home && route.stops === 0) && (
+  const wayThrough = route && !(home && route.toStay && route.stops === 0) && (
     <DayRouteLinks route={route} out={routeOut} today={isToday} />
   );
   const openBooking = (bookingId: string) =>
@@ -673,7 +703,7 @@ export default function ItineraryScreen() {
         : plan
           ? activityDirections(plan, trip.destination, dayDate)
           : a.booking && a.kind !== 'DROP_OFF'
-            ? (directions(a.booking)?.url ?? null)
+            ? (directions(a.booking, legAt(a.booking.segments, dayDate ?? '', a.time))?.url ?? null)
             : null;
     return (
       <AgendaRow

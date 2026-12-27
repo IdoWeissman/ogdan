@@ -26,6 +26,7 @@ export const ItineraryDocument = graphql(`
             fromCode
             fromName
             toCode
+            toName
             departLocal
             arriveLocal
           }
@@ -119,6 +120,8 @@ export const ItineraryDocument = graphql(`
         id
         fromCode
         fromName
+        toCode
+        toName
         departLocal
         arriveLocal
       }

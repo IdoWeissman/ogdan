@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Directions for the day: today's row starts from the phone, Day 4's goes from the stay and back,
 // a booked show's own link goes where the route does, a day between two stays ends at the next one,
+// the day of the flight home leads to its airport,
 // each travel row of its day plan opens its own leg (not across the car's pick-up), and a long day splits into parts on a phone.
 // Reads the links' addresses; Google's own page isn't opened. Leaves the demo trip as it was.
 // Both sizes add stops to Day 4, so run one at a time.
@@ -51,21 +52,24 @@ try {
   // the plan itself, opened from the day check
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
   // on the board every coming day has it, on a phone the day shown
+  // the bike hire has a date but no time, so it comes last; its 4 stops are two parts in a phone's browser
   await page
-    .getByRole('link', { name: /^Directions (for the day|· ).*From .* and back.* 3\sstops/ })
+    .getByText(/From .* and back.* 4\sstops/)
     .filter({ visible: true })
     .first()
     .waitFor();
   await s.shot('02-day-4');
   await page.getByRole('button', { name: /^Day plan for Day 4/ }).filter({ visible: true }).click();
-  const whole = await query(dialog.getByRole('link', { name: /^Directions for the day/ }).first());
+  const links = dialog.getByRole('link', { name: /^(Directions for the day|Part \d)/ });
+  const [whole, end] = [await query(links.first()), await query(links.last())];
   expect(
-    whole.origin === '38.7118,-9.1278' && whole.destination === whole.origin,
+    whole.origin === '38.7118,-9.1278' && end.destination === whole.origin,
     'Day 4, from the stay and back',
     whole,
   );
   const legs = dialog.getByRole('listitem').getByRole('link', { name: /Directions/ });
-  expect((await legs.count()) === 2, 'travel rows with their own directions', await legs.count());
+  // not across the pick-up before them or the bike hire after them
+  expect((await legs.count()) === 1, 'travel rows with their own directions', await legs.count());
   const middle = await query(legs.nth(0));
   expect(
     middle.origin_place_id === 'demo_jeronimos' &&
@@ -81,6 +85,20 @@ try {
   await page.getByRole('button', { name: /Fado night/ }).filter({ visible: true }).first().click();
   const fado = await query(dialog.getByRole('link', { name: /Directions/ }).first());
   expect(fado.destination === '38.7128,-9.1452', "Fado night, to its booking's place", fado);
+
+  // the day of the flight home, with nothing to go to before it
+  const day6 = t.days[5];
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day6.date.slice(0, 10)}`);
+  const airport = page.getByRole('link', { name: /^Directions to .*LIS airport/ }).filter({ visible: true }).first();
+  await airport.waitFor();
+  const last = await query(airport);
+  expect(
+    last.origin === '38.7118,-9.1278' && last.destination === 'Lisbon LIS airport',
+    'Day 6, from the stay to the airport',
+    last,
+  );
+  await airport.scrollIntoViewIfNeeded();
+  await s.shot('03-day-6');
 
   // the group moves to another stay on Day 4
   await page.route('**/graphql', async (route) => {
@@ -105,16 +123,14 @@ try {
     await route.fulfill({ response: answer, json: body });
   });
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
-  const moving = page
-    .getByRole('link', { name: /^Directions (for the day|· ).*From .*ending at .*Porto flat/ })
-    .filter({ visible: true })
-    .first();
-  await moving.waitFor();
-  const move = await query(moving);
+  await page.getByText(/From .*ending at .*Porto flat/).filter({ visible: true }).first().waitFor();
+  const column = page.locator('div:has(> a, > p)', { hasText: /ending at .*Porto flat/ }).last();
+  const ways = column.getByRole('link', { name: /^(Directions|Part \d)/ });
+  const [move, there] = [await query(ways.first()), await query(ways.last())];
   expect(
-    move.origin === '38.7118,-9.1278' && move.destination === '41.15,-8.61',
+    move.origin === '38.7118,-9.1278' && there.destination === '41.15,-8.61',
     'a day between two stays',
-    move,
+    { move, there },
   );
   await s.shot('04-moving-day');
   await page.unroute('**/graphql');

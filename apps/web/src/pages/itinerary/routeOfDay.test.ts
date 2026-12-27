@@ -18,11 +18,13 @@ const moving = {
   date: '2026-12-28',
   stay: stay('home', 38.71, { isCheckOut: true }),
   nextStay: stay('flat', 38.72, { isCheckIn: true }),
+  bookingEntries: [],
 };
-const free = { date: '2026-12-28', stay: home, nextStay: null };
+const free = { date: '2026-12-28', stay: home, nextStay: null, bookingEntries: [] };
 const route = (over: Partial<Args>) =>
   routeOfDay({
     rows: [],
+    days: over.day ? [over.day] : [],
     nowTime: '12:00',
     byId: new Map(),
     outIds: new Set(),
@@ -38,8 +40,8 @@ it('has a way back on a free day only today, from the evening', () => {
 
 it('leads to the next stay on the day the group moves, and after midnight', () => {
   expect(route({ day: moving, isToday: true })).toMatchObject({ toStay: 'flat' });
-  expect(homeOfNight(moving, '00:40', [], '')).toMatchObject({ toStay: 'flat' });
-  expect(homeOfNight(free, '00:40', [], '')).toMatchObject({ toStay: 'home' });
+  expect(homeOfNight(moving, [moving], '00:40', [], '')).toMatchObject({ toStay: 'flat' });
+  expect(homeOfNight(free, [free], '00:40', [], '')).toMatchObject({ toStay: 'home' });
 });
 
 it('ends at the airport of the leg that leaves that day', () => {
@@ -100,4 +102,49 @@ it("follows the day plan's order there, bookings by their time", () => {
     { activity: { id: 'coffee' }, start: '15:30' },
   ] as unknown as Args['planned'];
   expect(ids(planned)).toEqual(['palace', 'show', 'coffee', 'new']);
+});
+
+it('after the flight home, no way leads back to the stay, that day or the night after', () => {
+  const flight = {
+    kind: 'BOOKING',
+    time: '17:40',
+    booking: { id: 'f', type: 'FLIGHT', title: 'Flights', location: null, address: null },
+    segment: { id: 's', fromCode: 'LIS', fromName: 'Lisbon', toCode: 'TLV', toName: 'Tel Aviv' },
+  };
+  const day = { ...free, bookingEntries: [flight] } as unknown as NonNullable<Args['day']>;
+  const row = (state: string) =>
+    [
+      { entry: { kind: 'booking', entry: flight, time: '17:40' }, state },
+    ] as unknown as Args['rows'];
+  const at = (nowTime: string, state: string) =>
+    route({ day, isToday: true, nowTime, rows: row(state) });
+  expect(at('12:00', 'ahead')).toMatchObject({ toRide: 'LIS airport', stops: 0 });
+  // its own card has the way
+  expect(at('12:00', 'next')).toBeUndefined();
+  expect(at('18:00', 'now')).toBeUndefined();
+  expect(at('23:30', 'done')).toBeUndefined();
+  expect(homeOfNight(day, [day], '00:40', [], '')).toBeNull();
+  // a plan without a time that stands for it is over when it has left
+  const plan = {
+    id: 'p',
+    title: 'Flight home',
+    location: null,
+    place: null,
+    booking: {
+      type: 'FLIGHT',
+      segments: [{ ...flight.segment, departLocal: '2026-12-28T17:40' }],
+    },
+  } as unknown as ItineraryActivity;
+  const planned = (nowTime: string) =>
+    route({
+      day,
+      isToday: true,
+      nowTime,
+      byId: new Map([['p', plan]]),
+      rows: [
+        { entry: { kind: 'activity', id: 'p', time: null }, state: 'untimed' },
+      ] as unknown as Args['rows'],
+    });
+  expect(planned('12:00')?.rides.until).toBe('17:40 Flight home');
+  expect(planned('23:30')).toBeUndefined();
 });

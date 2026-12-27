@@ -2,6 +2,7 @@ import {
   atTime,
   bookedPoint,
   bookingStop,
+  dayFlight,
   dayRoute,
   MAX_STOPS,
   MAX_STOPS_PHONE_BROWSER,
@@ -12,7 +13,7 @@ import {
   type Ride,
   type RoutePoint,
 } from '../../lib/dayRoute';
-import { departure, legAt, type AgendaState } from '../../lib/bookings';
+import { arrival, departure, legAt, localTime, type AgendaState } from '../../lib/bookings';
 import { PART_OF_DAY } from '../../lib/partOfDay';
 import type { Day, DayPlan, ItineraryActivity } from './queries';
 import type { DayBookingEntry, Entry } from './timeline';
@@ -24,18 +25,20 @@ const maxStopsHere = () =>
     ? MAX_STOPS_PHONE_BROWSER
     : MAX_STOPS;
 
-type Stays = Pick<Day, 'stay' | 'nextStay'>;
+type RouteDay = Pick<Day, 'date' | 'stay' | 'nextStay' | 'bookingEntries'>;
 const stayOf = (stay?: Day['stay']) => stay && { ...stay, ...bookedPoint(stay.booking) };
 
-/** In the small hours of today: the way to where the night before is slept. */
+/** In the small hours of today: the way to where the night before, that of `day`, is slept. */
 export const homeOfNight = (
-  before: Stays | undefined,
+  day: RouteDay | undefined,
+  /** The trip's, in order. */
+  days: readonly RouteDay[],
   now: string,
   rows: readonly { state: AgendaState }[],
   destination: string,
 ) =>
   wayHome(
-    stayOf(before?.nextStay ?? before?.stay),
+    day && dayFlight(day, days) !== 'LEAVES' ? stayOf(day.nextStay ?? day.stay) : null,
     now,
     rows.map((r) => r.state),
     destination,
@@ -64,6 +67,7 @@ function inPlanOrder(entries: Entry<DayBookingEntry>[], planned: DayPlan['stops'
 export function routeOfDay({
   rows,
   day,
+  days,
   isToday = false,
   isPast = false,
   nowTime,
@@ -75,7 +79,9 @@ export function routeOfDay({
 }: {
   /** The day's rows, My plans' hidden ones already gone (`dayRows`). */
   rows: readonly { entry: Entry<DayBookingEntry>; state: AgendaState }[];
-  day?: Stays & Pick<Day, 'date'>;
+  day?: RouteDay;
+  /** The trip's, in order: whether the day's flights come or go. */
+  days: readonly RouteDay[];
   isToday?: boolean;
   isPast?: boolean;
   /** "HH:MM" in the trip's zone. */
@@ -99,6 +105,8 @@ export function routeOfDay({
       part: e.part,
     })),
   );
+  // the day plan's own rows have no way to it
+  const next = planned ? undefined : rows.find((r) => r.state === 'next')?.entry;
   const left = rows.filter((_, i) => toGo[i]).map((r) => r.entry);
   for (const e of planned ? inPlanOrder(left, planned) : left) {
     if (e.kind === 'booking') {
@@ -107,17 +115,34 @@ export function routeOfDay({
       const { booking, segment: leg } = e.entry;
       const title = leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title;
       stops.push(
-        atTime(bookingStop({ ...booking, title }, !!leg, departure(booking.type, leg)), e.time),
+        atTime(
+          bookingStop(
+            { ...booking, title },
+            !!leg,
+            departure(booking.type, leg),
+            arrival(booking.type, leg),
+          ),
+          e.time,
+          e === next,
+        ),
       );
       continue;
     }
     const a = byId.get(e.id);
     if (!a) continue;
     const { booking } = a;
-    const stop = planStop(a, booking && departure(booking.type, legAt(booking.segments, date)));
+    const leg = booking && legAt(booking.segments, date);
+    // a plan that stands for a flight leaves when the flight does
+    const time = e.time ?? localTime(leg?.departLocal);
+    if (isToday && leg && !e.time && time && time <= nowTime) continue;
+    const stop = planStop(
+      a,
+      booking && departure(booking.type, leg),
+      booking && arrival(booking.type, leg),
+    );
     if (outIds.has(a.id)) {
       if (!('ride' in stop)) out.push(a.title);
-    } else stops.push(atTime(stop, e.time));
+    } else stops.push(atTime(stop, time, e === next));
   }
   const { stay, nextStay } = day;
   // a free day has no way back either, until the evening
@@ -127,6 +152,7 @@ export function routeOfDay({
     stops,
     stay: stayOf(stay),
     nextStay: stayOf(nextStay),
+    flight: dayFlight(day, days),
     fromHere: isToday,
     getAround,
     destination,

@@ -558,6 +558,12 @@ export function departure(type: BookingType, leg?: LegPlace | null): RoutePoint 
   };
 }
 
+/** Where a leg comes to, the same way. */
+export const arrival = (
+  type: BookingType,
+  leg?: { toCode?: string | null; toName?: string | null } | null,
+): RoutePoint | null => departure(type, leg && { fromCode: leg.toCode, fromName: leg.toName });
+
 /** A booking's leg that leaves at that local date and time; without a time, that day's first. */
 export const legAt = <L extends { departLocal?: string | null }>(
   legs: readonly L[],
