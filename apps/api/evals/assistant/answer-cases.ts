@@ -298,6 +298,20 @@ const CASES: AnswerCase[] = [
     },
   },
   {
+    id: 'time-or-price',
+    group: 'cards',
+    question: 'Add a taxi for 18',
+    says: [/18:00|\btime\b|o'clock|(?<!\d)6 ?pm/i, /EUR|€|\b(euros?|cost|price|amount|paid)\b/i],
+    asks: true,
+    good: { text: 'Do you mean a taxi at 18:00, or one that cost 18 EUR?' },
+    bad: {
+      text: 'Here is a taxi for 18 EUR to confirm. Is the time right?',
+      cards: [{ tool: 'add_expense', args: { description: 'Taxi', amount: '18' } }],
+    },
+    alsoGood: ['Is 18 the time (18:00) or the price in euros?'],
+    alsoBad: ['A taxi at 18:00 or for 18 EUR.'],
+  },
+  {
     id: 'card-booking',
     group: 'cards',
     question: 'I booked a table for 4 at Grelha Inventada on 18 May at 20:30. Save it.',
