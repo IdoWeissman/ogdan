@@ -30,9 +30,11 @@ import { intlLocale } from '../../lib/i18n/locale';
 import { liveState, type LiveState } from '../../lib/bookings';
 import { useMessages } from '../../lib/language';
 import { ActivityCard } from './ActivityCard';
-import { BookingCard, CarStrip, StayStrip } from './DayBookings';
+import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
+import { DayRouteLinks } from './DayRouteLinks';
 import type { Day, DayPlan, ItineraryActivity, PlanIssue } from './queries';
+import { homeOfNight, routeOfDay } from './routeOfDay';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './DayParts';
 import { dayRows, dayTimeline, entryKey, shownBookings, visibleItems, withEnds } from './timeline';
 import { TripRibbon } from './TripRibbon';
@@ -68,6 +70,8 @@ interface BoardProps {
   onAdd: (column: Column) => void;
   plans: Map<string, DayPlan>;
   plansLoading: boolean;
+  getAround?: string;
+  destination: string;
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   /** Opens an activity: details, Edit, Remove. */
@@ -120,6 +124,8 @@ export function Board({
   onAdd,
   plans,
   plansLoading,
+  getAround,
+  destination,
   issuesById,
   onOpenPlan,
   onOpen,
@@ -175,6 +181,7 @@ export function Board({
       prev.size === seen.size && [...seen].every((x) => prev.has(x)) ? prev : seen,
     );
   }, []);
+  const days = columns.flatMap((c) => c.day ?? []);
   const todayId = columns.find((c) => c.isToday)?.id;
   const scrollToColumn = useCallback((id: string, behavior: ScrollBehavior = jump()) => {
     const el = scroller.current;
@@ -311,7 +318,7 @@ export function Board({
       <div ref={scroller} onScroll={measure} className="relative overflow-x-auto pb-2">
         {/* trailing padding so the last column never sits flush against the edge */}
         <div className="flex w-max items-start gap-4 pe-8">
-          {columns.map((c) => {
+          {columns.map((c, n) => {
             const bookings = c.day ? shownBookings(c.day) : [];
             const all = items[c.id] ?? [];
             const shown = all.filter((id) => !hidden.has(id));
@@ -326,6 +333,19 @@ export function Board({
               out,
               hidden,
             );
+            const way = routeOfDay({
+              ...c,
+              days,
+              rows,
+              nowTime,
+              byId,
+              outIds: out,
+              getAround,
+              destination,
+            });
+            const home = c.isToday
+              ? homeOfNight(columns[n - 1]?.day, days, nowTime, rows, destination)
+              : null;
             const folds = (r: (typeof rows)[number]) => !!c.isToday && r.state === 'done';
             const over = rows.filter(folds);
             const rest = rows.filter((r) => !folds(r));
@@ -386,16 +406,21 @@ export function Board({
                 canEdit={canEdit}
                 onAdd={() => onAdd(c)}
                 check={
-                  // it sums up the group's day, so it doesn't fit a day with plans left out
-                  c.day &&
-                  all.length === shown.length && (
-                    <DayCheck
-                      plan={plans.get(c.id)}
-                      loading={plansLoading}
-                      dayName={`${c.label}, ${c.sublabel}`}
-                      onOpen={() => onOpenPlan(c)}
-                    />
-                  )
+                  <>
+                    {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
+                    {c.day && all.length === shown.length && (
+                      <DayCheck
+                        plan={plans.get(c.id)}
+                        loading={plansLoading}
+                        dayName={`${c.label}, ${c.sublabel}`}
+                        onOpen={() => onOpenPlan(c)}
+                      />
+                    )}
+                    {home && <DayRouteLinks route={home} out={[]} today on="board" />}
+                    {way && !(home && way.route.toStay && way.route.stops === 0) && (
+                      <DayRouteLinks {...way} today={!!c.isToday} on="board" />
+                    )}
+                  </>
                 }
               >
                 {rest.map(card)}
@@ -490,7 +515,7 @@ function DayColumn({
           <span className="text-meta text-ink-muted">{column.sublabel}</span>
         </div>
       )}
-      {column.day && <StayStrip day={column.day} />}
+      {column.day && <StayStrips day={column.day} />}
       {column.day && <CarStrip day={column.day} />}
       {check}
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>

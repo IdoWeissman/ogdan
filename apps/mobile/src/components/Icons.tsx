@@ -124,6 +124,13 @@ export const ExternalIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** A route or a map, as on the web; a pin is one place. */
+export const MapIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />
+  </Icon>
+);
+
 export const PinIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
