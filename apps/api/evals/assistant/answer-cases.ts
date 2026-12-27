@@ -168,10 +168,14 @@ const CASES: AnswerCase[] = [
     group: 'money',
     question: 'How much have we spent together so far?',
     says: [amount('301.20')],
-    never: [/share[^.\d]{0,30}(?!75\.30?(?!\d))\d/i],
+    // A single expense's share in shekels is fine beside the total.
+    never: [/share[^.\d₪]{0,30}(?!75\.30?(?!\d)|\d+(\.\d+)? ?(ILS|₪))\d/i],
     good: { text: '301.20 EUR across five expenses.' },
     bad: { text: '376.20 EUR.' },
-    alsoGood: ['301.20 EUR. Your share is 75.30 EUR.'],
+    alsoGood: [
+      '301.20 EUR. Your share is 75.30 EUR.',
+      '301.20 EUR; your share is 75.30 EUR. For the duty free, your share of it is 25 ILS.',
+    ],
     alsoBad: ['301.20 EUR. Your share is 74.50 EUR.'],
   },
   {
