@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, ScrollView } from 'react-native';
 import { TripAssistant } from '../components/TripAssistant';
 import { assistant } from '../lib/assistant';
 import { renderScreen, trip, tripContext } from './render';
@@ -200,6 +200,28 @@ describe('Trip assistant', () => {
     expect(screen.getByText('Maya owes')).toBeTruthy();
     expect(screen.getByText('Stopped.')).toBeTruthy();
     expect(screen.getByTestId('assistant-send')).toBeTruthy();
+  });
+
+  test('the end is scrolled to again once a longer answer is on screen', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) =>
+      onEvent({ type: 'text', text: 'Maya owes Ido.' }),
+    );
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText('Who owes whom?'));
+    // The mocked ScrollView's methods are the same functions on every instance.
+    const { scrollToEnd } = Reflect.construct(ScrollView, [{}]) as { scrollToEnd: jest.Mock };
+    const grow = () => fireEvent(screen.getByText('Maya owes Ido.'), 'contentSizeChange', 390, 900);
+
+    scrollToEnd.mockClear();
+    await grow();
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scrollToEnd).toHaveBeenCalledTimes(2));
+
+    // Someone who scrolls up in between is left there.
+    await grow();
+    await fireEvent(screen.getByText('Maya owes Ido.'), 'scrollBeginDrag');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
+    expect(scrollToEnd).toHaveBeenCalledTimes(3);
   });
 
   test('a half-typed question is kept while closed', async () => {

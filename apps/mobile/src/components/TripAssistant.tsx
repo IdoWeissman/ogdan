@@ -49,6 +49,8 @@ import { Text } from './Text';
 
 /** This close to the end of the conversation, a growing answer keeps the end in view. */
 const NEAR_END = 80;
+/** Long enough for Android to put a new layout on screen, in ms. */
+const SETTLE_MS = 150;
 
 /**
  * The trip assistant on the phone (rules M1–M4 · App trip assistant), the web's Ask panel as a
@@ -227,14 +229,24 @@ function AssistantScreen({
   const large = isLargeText(useWindowDimensions().fontScale);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
+  const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busy = messages.some((m) => m.pending);
   const usedUp = status?.remaining === 0;
   const canRetry = failedQuestion(messages) !== undefined && !usedUp;
   const canSend = !busy && !usedUp && draft.trim().length > 0;
 
-  const toEnd = () => {
-    if (atEnd.current && messages.length > 0) scroll.current?.scrollToEnd({ animated: false });
+  const follow = () => {
+    if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
   };
+  const toEnd = () => {
+    if (messages.length === 0) return;
+    follow();
+    // Android can run a scroll before the layout that asked for it, which left the sources, the
+    // last thing to appear, below the fold. So scroll once more when the layout is on screen.
+    clearTimeout(settled.current);
+    settled.current = setTimeout(follow, SETTLE_MS);
+  };
+  useEffect(() => () => clearTimeout(settled.current), []);
   const noteEnd = ({ nativeEvent: n }: NativeSyntheticEvent<NativeScrollEvent>) => {
     atEnd.current =
       n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y < NEAR_END;
