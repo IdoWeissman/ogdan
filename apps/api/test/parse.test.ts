@@ -10,7 +10,7 @@ import {
   originalDate,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
-import { flightEmail, hotelEmail, restaurantEmail } from './fixtures/emails.js';
+import { flightEmail, gearHirePdf, hotelEmail, restaurantEmail } from './fixtures/emails.js';
 import { makePdf } from './fixtures/makePdf.js';
 
 describe('file sniffing', () => {
@@ -222,5 +222,80 @@ describe('gear hire and forwarded mail', () => {
     for (const blank of [' ', '\n', '\u00a0', ' \n'])
       expect(draftFromText(blank.repeat(10_000) + booking)?.confirmationCode).toBe('AB1234');
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe('gear hire voucher', () => {
+  it('reads the hire period and the shop, not the deadline and the opening hours', async () => {
+    const [d, ...rest] = await parseFile(gearHirePdf(), 'PDF', 'gear.pdf');
+    expect(rest).toHaveLength(0);
+    expect(d).toMatchObject({
+      type: 'OTHER',
+      title: 'Snowboard hire · Sample Sports',
+      provider: 'Sample Sports',
+      location: 'Sample Sports',
+      address: 'Musterweg 7, 9999 Beispieldorf',
+      confirmationCode: 'KX42QP',
+      startLocal: '2028-02-08',
+      endLocal: '2028-02-12',
+      travellers: 2,
+      price: '180.40',
+      currency: 'USD',
+    });
+  });
+
+  it('keeps the times of a hire period that has them', () => {
+    const d = draftFromText(
+      'Bike rental\nBooking number: BK77XA\nRental period: 14 May 2027 09:00 - 16 May 2027 18:00',
+    );
+    expect(d).toMatchObject({ startLocal: '2027-05-14T09:00', endLocal: '2027-05-16T18:00' });
+  });
+
+  it('starts a booking on its own date, not the day it was booked', () => {
+    const d = draftFromText(
+      'Museum ticket\nBooking date: 02/03/2027\nBooking number: AB1234\n14/05/2027 10:00',
+    );
+    expect(d?.startLocal).toBe('2027-05-14T10:00');
+  });
+
+  it.each([
+    [
+      'a hotel that can be cancelled until the first day',
+      'Example Hotel, 3 nights\n14 May 2027 - 17 May 2027\nFree cancellation before 14 May 2027',
+      { startLocal: '2027-05-14', endLocal: '2027-05-17' },
+    ],
+    [
+      'a table booked for a day',
+      'Restaurant Example\nA table for 4 is booked for 14 May 2027 at 19:30.\nSent 3 March 2027',
+      { type: 'DINING', startLocal: '2027-05-14T19:30' },
+    ],
+    [
+      'nights booked, with the dates below',
+      'Example Hotel\n3 nights booked\n14 May 2027 - 17 May 2027\nPayment due 1 May 2027',
+      { startLocal: '2027-05-14', endLocal: '2027-05-17' },
+    ],
+    [
+      'a car with a rental period and a drop-off time',
+      'Car rental\nRental period: 14/05/2027 - 17/05/2027\nPick-up: 14 May 2027 10:00\nDrop-off: 17 May 2027 09:00',
+      { type: 'CAR_RENTAL', startLocal: '2027-05-14T10:00', endLocal: '2027-05-17T09:00' },
+    ],
+    [
+      'a concert near a bike hire',
+      'Concert in the park\n14 May 2027 20:00\nBike hire is next to the gate.',
+      { type: 'EVENT', startLocal: '2027-05-14T20:00' },
+    ],
+    ['a show on a named day', 'Magic show this Friday\n14 May 2027 20:00', { type: 'EVENT' }],
+    [
+      'the birthday of one of four',
+      'Harbour cruise (4)\n14 May 2027 10:00\nLead traveller\nDate of birth: 01-02-1990',
+      { travellers: 4 },
+    ],
+    [
+      'a title with "born" in it',
+      'Theatre performance: A Star Is Born\n14 May 2027 20:00\nSeason runs to 30 June 2027',
+      { startLocal: '2027-05-14T20:00' },
+    ],
+  ])('still reads %s', (_name, text, expected) => {
+    expect(draftFromText(text)).toMatchObject(expected);
   });
 });

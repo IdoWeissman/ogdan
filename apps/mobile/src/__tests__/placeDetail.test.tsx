@@ -4,7 +4,7 @@ import PlaceDetailScreen, {
   PlaceDetailViewDocument,
 } from '../../app/(app)/trips/[id]/itinerary/place/[placeId]';
 import type { PlaceDetailViewQuery } from '../gql/graphql';
-import { failing, renderScreen, trip } from './render';
+import { failing, renderScreen, trip, pending } from './render';
 
 const vars = { tripId: trip.id, id: 'place-1' };
 
@@ -49,7 +49,7 @@ const found = (d: typeof details | null) => ({
 
 describe('Place details', () => {
   test('loading: the title it was opened with, over skeletons', async () => {
-    await renderScreen(<PlaceDetailScreen />, { inTrip: true, mocks: [found(details)] });
+    await renderScreen(<PlaceDetailScreen />, { inTrip: true, mocks: [pending(found(details))] });
     expect(screen.getByText('Pena Palace')).toBeTruthy();
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(4);
   });

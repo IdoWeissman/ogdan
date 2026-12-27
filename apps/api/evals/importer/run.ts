@@ -16,7 +16,7 @@ import '../../src/env.js';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../../src/config.js';
-import { aiConfig, parseFile, parseText } from '../../src/bookings/parse/index.js';
+import { aiConfig, parseFile, parseText, sniff } from '../../src/bookings/parse/index.js';
 import type { AiUsage } from '../../src/bookings/parse/ai.js';
 import type { Draft } from '../../src/bookings/parse/types.js';
 import { CASES, type EvalCase } from './cases.js';
@@ -40,6 +40,8 @@ interface Result {
   score: CaseScore;
   ms: number;
   drafts: Draft[];
+  /** The AI was asked and gave no usable answer, so the rules' answer was scored. */
+  aiFailed: boolean;
 }
 
 const useAi = has('--ai');
@@ -52,13 +54,28 @@ const usage: AiUsage[] = [];
 if (ai) ai.onUsage = (u) => usage.push(u);
 
 async function run(c: EvalCase): Promise<Result> {
-  const opts = { ai };
+  const opts = { ai, trip: c.trip };
+  const answered = usage.length;
   const started = performance.now();
   const drafts =
     c.input.kind === 'TEXT'
       ? await parseText(c.input.text, opts)
       : await parseFile(c.input.file(), c.input.kind, c.input.fileName, opts);
-  return { c, drafts, ms: performance.now() - started, score: scoreCase(c.expect, drafts) };
+  return {
+    c,
+    drafts,
+    ms: performance.now() - started,
+    score: scoreCase(c.expect, drafts),
+    aiFailed: useAi && usage.length === answered,
+  };
+}
+
+/** What a file is, read from its bytes as the app does, so a wrong extension doesn't matter. */
+function kindOf(buf: Buffer, name: string) {
+  const kind = sniff(buf)?.kind;
+  if (kind && kind !== 'TEXT') return kind;
+  console.error(`${name}: not a file the app can import (PDF, .eml, .msg, PNG, JPEG or .txt).`);
+  process.exit(2);
 }
 
 /**
@@ -76,6 +93,7 @@ function privateCases(): EvalCase[] {
     id: string;
     about?: string;
     file: string;
+    trip?: EvalCase['trip'];
     expect: EvalCase['expect'];
   }[];
   return list.map((c) => {
@@ -85,12 +103,13 @@ function privateCases(): EvalCase[] {
       id: c.id,
       group: 'unseen',
       about: c.about ?? c.file,
+      trip: c.trip,
       expect: c.expect,
       input:
         ext === 'txt'
           ? { kind: 'TEXT', text: readFileSync(path, 'utf8') }
           : {
-              kind: ext === 'pdf' ? 'PDF' : 'EMAIL',
+              kind: kindOf(readFileSync(path), c.file),
               fileName: c.file,
               file: () => readFileSync(path),
             },
@@ -105,8 +124,13 @@ if (usePrivate && (has('--update') || has('--check'))) {
 }
 const only = has('--case') ? value('--case') : null;
 const results: Result[] = [];
+/** Photos: only the AI reads them. */
+const skipped: string[] = [];
 for (const c of usePrivate ? privateCases() : CASES)
-  if (!only || c.id === only) results.push(await run(c));
+  if (!only || c.id === only) {
+    if (c.input.kind === 'IMAGE' && !ai) skipped.push(c.id);
+    else results.push(await run(c));
+  }
 
 // ---------------------------------------------------------------- report
 const pct = (p: number, t: number) => (t ? `${Math.round((p / t) * 100)}%` : '—');
@@ -140,11 +164,24 @@ md.push(
   `**Overall ${pct(all.p, all.t)}** (${all.p}/${all.t} fields) · seen formats ${pct(seen.p, seen.t)} · unseen formats ${pct(unseen.p, unseen.t)} · ${results.length} cases`,
 );
 md.push('');
+const misses = results.flatMap((r) => r.score.misses);
+const unmarked = misses.filter((m) => !m.marked).length;
+if (useAi) {
+  const needless = results.reduce((a, r) => a + r.score.needlessMarks.length, 0);
+  md.push(
+    `**Wrong and not marked: ${unmarked}** · wrong but marked "Check this": ${misses.length - unmarked} · right but marked anyway: ${needless}`,
+  );
+  const failed = results.filter((r) => r.aiFailed).map((r) => r.c.id);
+  if (failed.length) md.push('', `**The AI gave no answer** (rules scored): ${failed.join(', ')}`);
+  md.push('');
+}
+if (skipped.length) md.push(`Photos, read only with --ai, skipped: ${skipped.join(', ')}`, '');
 md.push('| Case | Group | Score | Time | Flagged "Check this" | Misses |');
 md.push('| --- | --- | --- | --- | --- | --- |');
 for (const r of results) {
   const misses = r.score.misses.map(
-    (m) => `${m.field}: expected ${short(m.expected)}, got ${short(m.actual)}`,
+    (m) =>
+      `${useAi && !m.marked ? '**not marked** ' : ''}${m.field}: expected ${short(m.expected)}, got ${short(m.actual)}`,
   );
   md.push(
     `| ${r.c.id} | ${r.c.group} | ${r.score.passed}/${r.score.total} | ${Math.round(r.ms)} ms | ${r.drafts.flatMap((d) => d.toCheck ?? []).join(', ') || '—'} | ${misses.join('<br>') || '✔'} |`,

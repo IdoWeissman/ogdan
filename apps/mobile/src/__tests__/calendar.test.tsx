@@ -5,7 +5,7 @@ import CalendarScreen, {
   UpdateRemindersDocument,
 } from '../../app/(app)/trips/[id]/bookings/calendar';
 import type { AppCalendarSettingsQuery } from '../gql/graphql';
-import { failing, renderScreen, trip } from './render';
+import { failing, renderScreen, trip, pending } from './render';
 
 type Prefs = NonNullable<AppCalendarSettingsQuery['trip']>['myReminderPreferences'];
 
@@ -37,7 +37,7 @@ const switchFor = (name: string) => screen.getByRole('switch', { name });
 
 describe('Calendar & reminders', () => {
   test('loading: skeletons and no error', async () => {
-    await renderScreen(<CalendarScreen />, { inTrip: true, mocks: [settings()] });
+    await renderScreen(<CalendarScreen />, { inTrip: true, mocks: [pending(settings())] });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(2);
     expect(screen.queryByText('Try again')).toBeNull();
   });
