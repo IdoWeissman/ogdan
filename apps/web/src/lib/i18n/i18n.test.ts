@@ -119,7 +119,11 @@ describe('Proposals, Members and the assistant in Hebrew', () => {
     expect(he.common.list(['Ana', 'Ben'])).toBe('Ana ו-Ben');
     expect(describeSuggestion(expense, 'EUR')).toMatchObject({
       title: 'הוספת הוצאה',
-      lines: [expect.stringContaining('Taxi'), 'שולם ע״י Ben · חלוקה שווה בין כולם'],
+      lines: [
+        expect.stringContaining('Taxi'),
+        'שולם ע״י Ben · חלוקה שווה בין כולם',
+        '\u2068אחר\u2069 · \u2068היום\u2069',
+      ],
     });
   });
 });

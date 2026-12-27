@@ -187,7 +187,7 @@ export function historyOf(messages: ChatMessage[]): Turn[] {
 /** What went before a question: the turns, and what became of the suggestions in them. */
 export interface Conversation {
   history: Turn[];
-  cards: { what: string; state: 'added' | 'dismissed' | 'waiting' }[];
+  cards: { what: string; state: 'added' | 'dismissed' | 'waiting' | 'unsure' }[];
 }
 
 const MAX_CARDS = 20;
@@ -200,13 +200,15 @@ export const conversationOf = (messages: ChatMessage[], tripCurrency: string): C
     .map((card) => {
       const { title, lines } = describeSuggestion(card, tripCurrency);
       return {
-        what: `${title}: ${lines[0]}`.slice(0, 300),
+        what: `${title}: ${lines[0]}`.replace(/[\u2066-\u2069]/g, '').slice(0, 300),
         state:
           card.state === 'saved'
             ? 'added'
             : card.state === 'dismissed' || card.state === 'replaced'
               ? 'dismissed'
-              : 'waiting',
+              : card.state === 'saving' || card.error
+                ? 'unsure'
+                : 'waiting',
       };
     }),
 });
@@ -230,7 +232,10 @@ const nameOf = ({ tool, args }: Suggestion) =>
     .trim()
     .toLowerCase();
 
-/** Folds away waiting suggestions of the same name in earlier answers: `next` corrects them. */
+/**
+ * Folds away waiting suggestions of the same name in earlier answers: `next` corrects them. One
+ * whose Confirm failed stays, because it may have been added.
+ */
 const withReplaced = (messages: ChatMessage[], next: Suggestion): ChatMessage[] =>
   messages.map((m, i) =>
     i === messages.length - 1 || !m.suggestions
@@ -238,8 +243,8 @@ const withReplaced = (messages: ChatMessage[], next: Suggestion): ChatMessage[] 
       : {
           ...m,
           suggestions: m.suggestions.map((s) =>
-            !s.state && s.tool === next.tool && nameOf(s) === nameOf(next)
-              ? { ...s, state: 'replaced' as const, error: undefined }
+            !s.state && !s.error && s.tool === next.tool && nameOf(s) === nameOf(next)
+              ? { ...s, state: 'replaced' as const }
               : s,
           ),
         },
@@ -390,9 +395,21 @@ export function describeSuggestion(
   const a = s.args;
   const t = messagesFor().assistant.suggest;
   const text = (v: unknown) => (v == null || v === '' ? undefined : String(v));
-  const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ');
-  const money = (v: unknown, currency = text(a.currency) ?? tripCurrency) =>
-    text(v) && formatMoney(Number(v), currency);
+  /** In Hebrew each part is an isolate, so a code and the number after it don't join and swap. */
+  const isolate = (part: string) => (getLocale() === 'he' ? `\u2068${part}\u2069` : part);
+  const joined = (...parts: (string | undefined)[]) =>
+    parts
+      .filter((part): part is string => !!part)
+      .map((part, _, all) => (all.length > 1 ? isolate(part) : part))
+      .join(' · ');
+  const money = (v: unknown, currency = text(a.currency) ?? tripCurrency) => {
+    if (!text(v)) return undefined;
+    try {
+      return formatMoney(Number(v), currency);
+    } catch {
+      return `${String(v)} ${currency}`; // not a currency code
+    }
+  };
   /** "2026-12-28T18:05" → "Mon, Dec 28 · 18:05"; just the time when it's on the day `after`. */
   const when = (v: unknown, after?: unknown) => {
     const [, day, time] = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/.exec(String(v ?? '')) ?? [];
@@ -417,9 +434,11 @@ export function describeSuggestion(
           Array.isArray(a.splitBetween) ? a.splitBetween.map(who) : null,
         ),
         joined(
-          text(a.category) &&
-            (messagesFor().expenses.categories[String(a.category)] ?? text(a.category)),
-          when(text(a.spentAt)?.slice(0, 10)),
+          messagesFor().expenses.categories[text(a.category) ?? 'Other'] ?? text(a.category),
+          // The API counts an expense on its UTC day.
+          Number.isNaN(Date.parse(String(a.spentAt)))
+            ? messagesFor().expenses.today
+            : formatDay(new Date(String(a.spentAt)).toISOString()),
         ),
       );
     case 'propose_activity':
@@ -437,24 +456,31 @@ export function describeSuggestion(
         ) || t.forVote,
         text(a.description),
       );
-    case 'add_booking':
+    case 'add_booking': {
+      // With legs, the API takes the times from them.
+      const legs = Array.isArray(a.segments) ? (a.segments as Record<string, unknown>[]) : [];
+      const at = (time: unknown, zone: unknown, after?: unknown) =>
+        text(time) &&
+        [when(time, after), text(zone) && `(${String(zone)})`].filter(Boolean).join(' ');
       return card(
         t.addBooking,
         joined(String(a.title), text(a.provider)),
         joined(
           (messagesFor().bookingText.types as Record<string, string>)[String(a.type)] ??
             text(a.type),
-          between(a.startLocal, a.endLocal),
+          legs.length ? undefined : between(a.startLocal, a.endLocal),
           text(a.location),
           money(a.price),
         ),
-        ...(Array.isArray(a.segments) ? (a.segments as Record<string, unknown>[]) : []).map((leg) =>
+        ...legs.map((leg) =>
           joined(
             [leg.carrier, leg.number].filter(Boolean).join(' '),
             [text(leg.fromCode) ?? text(leg.fromName), text(leg.toCode) ?? text(leg.toName)]
               .filter(Boolean)
               .join(' – '),
-            between(leg.departLocal, leg.arriveLocal),
+            [at(leg.departLocal, leg.departTz), at(leg.arriveLocal, leg.arriveTz, leg.departLocal)]
+              .filter(Boolean)
+              .join(' – '),
           ),
         ),
         joined(
@@ -466,5 +492,6 @@ export function describeSuggestion(
         text(a.bookingUrl),
         text(a.notes),
       );
+    }
   }
 }

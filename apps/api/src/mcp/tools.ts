@@ -28,6 +28,8 @@ const money = z
   .regex(/^\d+(\.\d{1,2})?$/, 'A decimal string such as "45" or "45.50"')
   .describe('Decimal string, e.g. "45.50"');
 
+const currencyCode = z.string().regex(/^[A-Za-z]{3}$/, 'An ISO 4217 code such as "EUR"');
+
 const BOOKING_TYPES = [
   'FLIGHT',
   'STAY',
@@ -351,7 +353,9 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
         location: z.string().optional(),
         address: z.string().optional(),
         price: money.optional().describe('Total paid, decimal string'),
-        currency: z.string().length(3).optional().describe('ISO code, e.g. "EUR"'),
+        currency: currencyCode
+          .optional()
+          .describe('ISO code of the price, e.g. "EUR"; defaults to the trip currency'),
         travellers: z.number().int().min(1).max(99).optional(),
         bookingUrl: z.string().url().optional(),
         notes: z.string().max(2000).optional(),
@@ -359,7 +363,12 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
       },
       annotations: WRITE,
     },
-    async ({ tripId, ...input }) => {
+    async ({ tripId, ...booking }) => {
+      // A price without a currency would read as euros later, whatever the trip's is.
+      const input =
+        booking.price && !booking.currency
+          ? { ...booking, currency: (await basics(tripId)).currency }
+          : booking;
       const { createBooking } = await gql<{ createBooking: unknown }>(
         `mutation($t: ID!, $i: BookingInput!) { createBooking(tripId: $t, input: $i, source: MANUAL) { ${BOOKING_SUMMARY} } }`,
         { t: tripId, i: input },
@@ -492,9 +501,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
         tripId,
         description: z.string().min(1).max(200),
         amount: money,
-        currency: z
-          .string()
-          .length(3)
+        currency: currencyCode
           .optional()
           .describe('ISO 4217 code the expense was paid in; defaults to the trip currency'),
         category: z

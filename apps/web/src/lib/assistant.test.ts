@@ -69,7 +69,7 @@ describe('assistant answers', () => {
     );
     expect(card).toEqual({
       title: 'Add expense',
-      lines: ['Coffee · €9.00', 'Paid by you · split equally with everyone'],
+      lines: ['Coffee · €9.00', 'Paid by you · split equally with everyone', 'Other · Today'],
     });
   });
 });
@@ -103,7 +103,7 @@ describe('a suggestion card says everything Confirm saves', () => {
         category: 'Food',
         paidBy: 'me',
         splitBetween: ['me', 'Maya'],
-        spentAt: '2026-12-25T10:00:00Z',
+        spentAt: '2026-12-26T00:30:00+09:00',
       }),
     ).toEqual([
       'Falafel · ₪45.00',
@@ -137,18 +137,25 @@ describe('a suggestion card says everything Confirm saves', () => {
             toCode: 'TLV',
             departLocal: '2026-12-30T17:40',
             arriveLocal: '2026-12-31T00:55',
+            arriveTz: 'Asia/Jerusalem',
           },
         ],
       }),
     ).toEqual([
       'Flight home · TAP',
-      'Flight · Wed, Dec 30 · 17:40 – 23:55 · LIS · $120.00',
-      'TP 1395 · LIS – TLV · Wed, Dec 30 · 17:40 – Thu, Dec 31 · 00:55',
+      'Flight · LIS · $120.00',
+      'TP 1395 · LIS – TLV · Wed, Dec 30 · 17:40 – Thu, Dec 31 · 00:55 (Asia/Jerusalem)',
       'Code K7Q2ZP · 2 travellers · Times in Europe/Lisbon',
       'Alameda das Comunidades',
       'https://tap.example',
       'Two bags',
     ]);
+  });
+
+  it("and doesn't break on something that isn't a currency", () => {
+    expect(all('add_expense', { description: 'Tea', amount: '3', currency: 'US$' })[0]).toBe(
+      'Tea · 3 US$',
+    );
   });
 
   it('a proposal, with its description', () => {
@@ -181,6 +188,14 @@ describe('a corrected suggestion', () => {
     expect(withEvent(talk('saved'), next)[1]!.suggestions![0]!.state).toBe('saved');
     const other = { ...next, args: { description: 'Dinner', amount: '18' } };
     expect(withEvent(talk(), other)[1]!.suggestions![0]!.state).toBeUndefined();
+  });
+
+  it('leaves one that may have been added after a failed Confirm', () => {
+    const failed = talk();
+    failed[1]!.suggestions![0]!.error = 'Dropped';
+    const after = withEvent(failed, next);
+    expect(after[1]!.suggestions![0]!.state).toBeUndefined();
+    expect(conversationOf(after, 'EUR').cards.map((c) => c.state)).toEqual(['unsure', 'waiting']);
   });
 
   it('is sent with the next question, with what became of it', () => {

@@ -29,7 +29,10 @@ const Ask = z.object({
   /** Suggestion cards of the conversation and what the user did with them. */
   cards: z
     .array(
-      z.object({ what: z.string().max(300), state: z.enum(['added', 'dismissed', 'waiting']) }),
+      z.object({
+        what: z.string().max(300),
+        state: z.enum(['added', 'dismissed', 'waiting', 'unsure']),
+      }),
     )
     .max(20)
     .default([]),
