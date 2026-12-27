@@ -1,0 +1,14 @@
+<en-US>
+• New: Ask, your trip assistant. Get answers about bookings, plans and money, and add what it suggests in one tap.
+• Directions for the day: open the day's stops as one route in Google Maps.
+• Importing a booking reads dates, times and prices more accurately.
+• Bookings without a time say "Time not set" instead of 00:00.
+• Equipment hire and other bookings have their own Other filter.
+</en-US>
+<iw-IL>
+• חדש: עוזר הטיול. שואלים על הזמנות, תוכניות וכסף, ומוסיפים את מה שהוא מציע בהקשה אחת.
+• הוראות הגעה לכל היום: כל העצירות של היום במסלול אחד ב-Google Maps.
+• ייבוא הזמנות קורא תאריכים, שעות ומחירים בצורה מדויקת יותר.
+• בהזמנה בלי שעה כתוב "לא נקבעה שעה" במקום 00:00.
+• להשכרת ציוד ולהזמנות אחרות יש עכשיו סינון משלהן: "אחר".
+</iw-IL>
