@@ -554,7 +554,7 @@ export function ItineraryPage() {
           onAdd={addOn}
           plans={planByDay}
           plansLoading={plans.loading}
-          getAround={planSettings?.getAround}
+          getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
           onOpenPlan={(c) => setPlanFor(c.id)}
@@ -579,7 +579,7 @@ export function ItineraryPage() {
           onAdd={addOn}
           plans={planByDay}
           plansLoading={plans.loading}
-          getAround={planSettings?.getAround}
+          getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
           onOpenPlan={(c) => setPlanFor(c.id)}
@@ -614,9 +614,10 @@ export function ItineraryPage() {
             ...planFor,
             rows: rowsOf(planFor),
             nowTime,
+            planned: planByDay.get(planFor.id)!.stops,
             byId,
             outIds,
-            getAround: planSettings.getAround,
+            getAround: data?.trip?.getAround,
             destination: trip.destination,
           })}
           pace={planSettings.pace}
@@ -827,7 +828,9 @@ function MobileDayList({
   const wayThrough = way && !(home && way.route.stops === 0) && (
     <div className="flex flex-col gap-1.5">
       <DayRouteLinks {...way} today={!!column.isToday} />
-      {way.route.byCar && <p className="px-1 text-meta text-ink-muted">{t.route.byTransitPlans}</p>}
+      {way.route.noTransit && (
+        <p className="px-1 text-meta text-ink-muted">{t.route.byTransitPlans}</p>
+      )}
     </div>
   );
   const about: ReactNode = column.day && (

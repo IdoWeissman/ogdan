@@ -73,8 +73,9 @@ describe('dayRoute', () => {
     expect(r).toMatchObject({ stops: 3, withoutPlace: [' '] });
     expect(q(r.parts[0]!.url).waypoints).toBe('38.711,-9.13|Belém → Cascais|38.712,-9.13');
     expect(q(r.parts[0]!.url)).not.toHaveProperty('waypoint_place_ids');
-    // how far a typed place is, nobody knows, and there's no public transport for several stops
-    expect(q(r.parts[0]!.url).travelmode).toBe('driving');
+    // how far a typed place is, nobody knows: Google decides, but it has no bus for several stops
+    expect(q(r.parts[0]!.url)).not.toHaveProperty('travelmode');
+    expect(r).toMatchObject({ way: null, noTransit: true });
   });
 
   it('counts the same place twice in a row once, and needs two stops', () => {
@@ -127,7 +128,7 @@ describe('dayRoute', () => {
       destination: '38.71,-9.13',
       destination_place_id: 'home',
     });
-    expect(back.byCar).toBe(false);
+    expect(back.noTransit).toBe(false);
     // nowhere to go back to
     expect(dayRoute({ ...today, stay: null, stops: [at('a', 38.711)] })).toBeNull();
     expect(dayRoute({ ...today, stay: { ...stay, isCheckOut: true }, stops: [] })).toBeNull();
@@ -225,11 +226,23 @@ describe('dayRoute', () => {
 
   it('drives, and says so, when a route with several stops is too long to walk', () => {
     const far = dayRoute({ ...base, stops: [a, c] })!;
-    expect(far.byCar).toBe(true);
+    expect(far).toMatchObject({ way: 'CAR', noTransit: true });
     expect(q(far.parts[0]!.url).travelmode).toBe('driving');
-    expect(dayRoute({ ...base, stops: [a, b] })!.byCar).toBe(false);
+    expect(dayRoute({ ...base, stops: [a, b] })!.noTransit).toBe(false);
+    // a typed stop doesn't hide a hop that is surely far
+    expect(dayRoute({ ...base, stops: [a, typed('Cafe'), c] })!.way).toBe('CAR');
+    // each of the two hops around a typed stop may be a short one
+    const across = [a, typed('Cafe'), at('near', a.place!.lat + 0.03)];
+    expect(dayRoute({ ...base, stay: null, stops: across })!.way).toBeNull();
+    // a bit more than a walk: Google decides
+    const bit = dayRoute({ ...base, stops: [a, at('bit', a.place!.lat + 0.015)] })!;
+    expect(bit).toMatchObject({ way: null, noTransit: true });
+    expect(q(bit.parts[0]!.url)).not.toHaveProperty('travelmode');
     // the trip's own way is no news
-    expect(dayRoute({ ...base, getAround: 'DRIVE', stops: [a, c] })!.byCar).toBe(false);
+    expect(dayRoute({ ...base, getAround: 'DRIVE', stops: [a, c] })).toMatchObject({
+      way: null,
+      noTransit: false,
+    });
   });
 
   it('splits when the link would be too long for Google Maps', () => {
@@ -344,6 +357,16 @@ describe('dayRouteText', () => {
     expect(say({ ...leaving, stops: [stops[0]!, ride] })[1]).toBe(
       'From Home, ending at LIS airport · 1 stop · for the 17:40 LIS → TLV',
     );
+    // nobody checks out that day, but the day still ends with the ride
+    expect(say({ stops: [stops[0]!, ride] })[1]).toBe(
+      'From Home, ending at LIS airport · 1 stop · for the 17:40 LIS → TLV',
+    );
+    const { airport: named } = messagesFor('he').bookingText;
+    expect(named('שדה התעופה לוד')).toBe('שדה התעופה לוד');
+    const airport = { ...ride.from, title: named('LIS') };
+    expect(say({ stops: [stops[0]!, { ...ride, from: airport }] }, false, [], 'he')[1]).toBe(
+      'מ-Home, מסתיים בשדה התעופה LIS · עצירה אחת · לקראת 17:40 LIS → TLV',
+    );
     const nextStay = {
       ...stay,
       isCheckIn: true,
@@ -357,20 +380,18 @@ describe('dayRouteText', () => {
     expect(say({ ...leaving, nextStay }, true)[0]).toBe('Directions to Porto flat');
   });
 
-  it('has one line for the board', () => {
-    const short = (today: boolean) =>
-      plain(
-        dayRouteText(
-          dayRoute({ ...base, fromHere: today, stops })!,
-          [],
-          today,
-          messagesFor('en').itinerary.route,
-        ).short,
-      );
-    expect([short(false), short(true)]).toEqual([
+  it('has two lines for the board: how it goes and how many it leaves out', () => {
+    const short = (today: boolean, on: typeof stops | { title: string }[], out: string[]) => {
+      const r = dayRoute({ ...base, fromHere: today, stops: on })!;
+      const text = dayRouteText(r, out, today, messagesFor('en').itinerary.route);
+      return [text.short, text.shortWay, text.shortMissing].map(plain);
+    };
+    expect(short(false, [...stops, { title: 'Pack' }], ['Lunch'])).toEqual([
       'Directions · 2 stops',
-      'Rest of today · 2 stops',
+      'by car or taxi',
+      'leaves out 2 stops',
     ]);
+    expect(short(true, [stops[0]!], [])).toEqual(['Rest of today · 1 stop', '', '']);
   });
 
   it('names the rides it goes around, and a part that is only the way back', () => {

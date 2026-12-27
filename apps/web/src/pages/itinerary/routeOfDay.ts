@@ -14,7 +14,7 @@ import {
 } from '../../lib/dayRoute';
 import { departure, legAt, type AgendaState } from '../../lib/bookings';
 import { PART_OF_DAY } from '../../lib/partOfDay';
-import type { Day, ItineraryActivity } from './queries';
+import type { Day, DayPlan, ItineraryActivity } from './queries';
 import type { DayBookingEntry, Entry } from './timeline';
 
 /** Google Maps in a phone's browser takes fewer stops. An iPad calls itself a Mac with touch. */
@@ -41,6 +41,22 @@ export const homeOfNight = (
     destination,
   );
 
+/** The order the day plan lists them in: its stops, each after the bookings that start by then. */
+function inPlanOrder(entries: Entry<DayBookingEntry>[], planned: DayPlan['stops']) {
+  const bookings = entries.filter((e) => e.kind === 'booking');
+  const plans = new Map(
+    entries.flatMap((e) => (e.kind === 'activity' ? [[e.id, e] as const] : [])),
+  );
+  const ordered = planned.flatMap((s) => {
+    const stop = plans.get(s.activity.id);
+    plans.delete(s.activity.id);
+    const later = bookings.findIndex((b) => !b.time || b.time > s.start);
+    return [...bookings.splice(0, later < 0 ? bookings.length : later), ...(stop ? [stop] : [])];
+  });
+  // a plan added since the day plan loaded
+  return [...ordered, ...bookings, ...plans.values()];
+}
+
 /**
  * The way through a day for the viewer: the rows it shows, minus what's over and what they're out
  * of (`out` names those). On today it starts from where they are. Null for a day gone by.
@@ -51,6 +67,7 @@ export function routeOfDay({
   isToday = false,
   isPast = false,
   nowTime,
+  planned,
   byId,
   outIds,
   getAround,
@@ -63,6 +80,8 @@ export function routeOfDay({
   isPast?: boolean;
   /** "HH:MM" in the trip's zone. */
   nowTime: string;
+  /** In the day plan: its stops, whose order the route follows. */
+  planned?: DayPlan['stops'];
   byId: ReadonlyMap<string, ItineraryActivity>;
   outIds: ReadonlySet<string>;
   getAround?: string;
@@ -80,8 +99,8 @@ export function routeOfDay({
       part: e.part,
     })),
   );
-  for (const [i, { entry: e }] of rows.entries()) {
-    if (!toGo[i]) continue;
+  const left = rows.filter((_, i) => toGo[i]).map((r) => r.entry);
+  for (const e of planned ? inPlanOrder(left, planned) : left) {
     if (e.kind === 'booking') {
       // a car's return may be somewhere else than the desk the booking names
       if (e.entry.kind === 'DROP_OFF') continue;

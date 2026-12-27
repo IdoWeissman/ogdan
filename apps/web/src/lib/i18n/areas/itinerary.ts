@@ -1,3 +1,4 @@
+import { prefixed } from '../hebrew';
 import type { Translation } from '../translation';
 
 const en = {
@@ -226,6 +227,8 @@ const en = {
     shortRest: 'Rest of today',
     byCar: 'by car or taxi',
     onFoot: 'on foot',
+    /** The board's second line: what the names and reasons are, the day plan says. */
+    leavesOut: (n: number) => `leaves out ${n} ${n === 1 ? 'stop' : 'stops'}`,
     /** A flight or a train the route starts after, stops before, or leaves out between its parts. */
     after: (ride: string) => `after ${ride}`,
     until: (ride: string) => `until ${ride}`,
@@ -567,16 +570,17 @@ const he: Translation<typeof en> = {
     whereYouStay: 'מקום הלינה',
     ends: (from: string | null, to: string | null, back: boolean): string =>
       from
-        ? `מ-${from}${back ? ' ובחזרה' : to ? `, מסתיים ב-${to}` : ''}`
+        ? `${prefixed('מ', from)}${back ? ' ובחזרה' : to ? `, מסתיים ${prefixed('ב', to)}` : ''}`
         : to
-          ? `מסתיים ב-${to}`
+          ? `מסתיים ${prefixed('ב', to)}`
           : '',
-    fromHere: (to: string | null): string => (to ? `מכאן, מסתיים ב-${to}` : 'מכאן'),
+    fromHere: (to: string | null): string => (to ? `מכאן, מסתיים ${prefixed('ב', to)}` : 'מכאן'),
     stops: (n: number) => (n === 1 ? 'עצירה אחת' : `${n}\u00a0עצירות`),
     short: 'הוראות הגעה',
     shortRest: 'המשך היום',
     byCar: 'ברכב או במונית',
     onFoot: 'ברגל',
+    leavesOut: (n: number) => (n === 1 ? 'בלי עצירה אחת' : `בלי ${n} עצירות`),
     after: (ride: string) => `אחרי ${ride}`,
     until: (ride: string) => `עד ${ride}`,
     forRide: (ride: string) => `לקראת ${ride}`,
@@ -593,11 +597,11 @@ const he: Translation<typeof en> = {
     partEnds: (from: string | null, to: string, isStop: boolean): string =>
       isStop
         ? from
-          ? `מ-${from}, עצירה אחרונה: ${to}`
+          ? `${prefixed('מ', from)}, עצירה אחרונה: ${to}`
           : `עצירה אחרונה: ${to}`
         : from
-          ? `מ-${from}, מסתיים ב-${to}`
-          : `מסתיים ב-${to}`,
+          ? `${prefixed('מ', from)}, מסתיים ${prefixed('ב', to)}`
+          : `מסתיים ${prefixed('ב', to)}`,
     partBack: (stay: string) => `חזרה אל ${stay}`,
     partTo: (place: string) => `אל ${place}`,
     opensNewTab: ' (פותח את Google Maps בכרטיסייה חדשה)',

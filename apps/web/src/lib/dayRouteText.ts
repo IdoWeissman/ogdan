@@ -18,8 +18,11 @@ export function dayRouteText(
 ): {
   title: string;
   about: string;
-  /** The one line of the board's narrow column, for a day with one link. */
+  /** The board's narrow column, for a day with one link: a line, and how it goes. */
   short: string;
+  shortWay: string;
+  /** There too: how many stops it leaves out. */
+  shortMissing: string;
   /** `short`: there, where a part has no heading over it, its two lines. */
   parts: { name: string; about: string; short: { name: string; about: string } }[];
 } {
@@ -30,6 +33,7 @@ export function dayRouteText(
   const [noPlace, alone, notJoining] = [route.withoutPlace, route.alone, out].map((titles) =>
     titles.length === 1 ? isolated(titles[0]!) : titles.length,
   );
+  const missing = route.withoutPlace.length + route.alone.length + out.length;
   const back = route.stops === 0;
   const short = today ? t.shortRest : t.short;
   const title = back ? t.back(to ?? '') : today ? t.rest : t.day;
@@ -48,18 +52,18 @@ export function dayRouteText(
       notJoining && t.notJoining(notJoining),
     ]),
     short: back ? title : list([short, t.stops(route.stops)]),
+    shortWay: list([way(route.way)]),
+    shortMissing: missing > 0 ? t.leavesOut(missing) : '',
     parts: route.parts.map((p, i) => {
       const end = isolated(p.to);
       const goes = p.stops ? t.stops(p.stops) : p.ends === 'STAY' ? t.partBack(end) : t.partTo(end);
-      const about = list([
-        p.stops > 0 && t.partEnds(p.from && isolated(p.from), end, p.ends === 'STOP'),
-        // said once for the whole day when its parts agree
-        !route.way && way(p.way),
-      ]);
+      const ends = p.stops > 0 && t.partEnds(p.from && isolated(p.from), end, p.ends === 'STOP');
+      // said once for the whole day when its parts agree
+      const about = list([ends, !route.way && way(p.way)]);
       return {
         name: list([t.part(i + 1), goes]),
         about,
-        short: { name: list([short, t.part(i + 1)]), about: list([goes, about]) },
+        short: { name: list([short, t.part(i + 1)]), about: list([goes, ends, way(p.way)]) },
       };
     }),
   };

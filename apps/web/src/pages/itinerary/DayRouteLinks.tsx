@@ -6,8 +6,9 @@ import { useMessages } from '../../lib/language';
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one 44px row.
  * A day that needs several links has a heading, then a row per part. On the `board`, in its narrow
- * columns, there is no heading: one link is one line, and what it leaves out is for screen readers
- * and in the day plan. In the day `plan` the icons line up with the travel rows' under it.
+ * columns, there is no heading: one link is a line, then how it goes and how many it leaves out;
+ * the rest is for screen readers and in the day plan. In the day `plan` the icons line up with the
+ * travel rows' under it.
  */
 export function DayRouteLinks({
   route,
@@ -22,7 +23,7 @@ export function DayRouteLinks({
   on?: 'day' | 'board' | 'plan';
 }) {
   const t = useMessages().itinerary.route;
-  const { title, about, short, parts } = dayRouteText(route, out, today, t);
+  const { title, about, short, shortWay, shortMissing, parts } = dayRouteText(route, out, today, t);
   const many = parts.length > 1;
   const board = on === 'board';
   const headed = many && !board;
@@ -64,12 +65,24 @@ export function DayRouteLinks({
                 <span className={board && !many ? 'sr-only' : 'wrap-anywhere'}>{detail}</span>
               )}
               {board && many && i === 0 && <span className="sr-only"> {about}</span>}
+              {/* the whole line is said above */}
+              {board && !many && (shortWay || shortMissing) && (
+                <span aria-hidden="true" className="wrap-anywhere">
+                  {[shortWay, shortMissing].filter(Boolean).join('\u00a0· ')}
+                </span>
+              )}
             </span>
             <ExternalIcon size={14} className="shrink-0 text-accent-strong" />
             <span className="sr-only">{t.opensNewTab}</span>
           </a>
         );
       })}
+      {/* the first part says it, by name */}
+      {board && many && shortMissing && (
+        <p aria-hidden="true" className="px-3 py-1.5 text-meta wrap-anywhere text-ink-secondary">
+          {shortMissing}
+        </p>
+      )}
     </div>
   );
 }

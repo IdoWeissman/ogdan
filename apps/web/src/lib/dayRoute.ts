@@ -30,6 +30,8 @@ export const MAX_STOPS_PHONE_BROWSER = 4;
 const MAX_URL = 2048;
 /** As far as people walk without thinking of a bus, in a straight line (the planner's 20 minutes). */
 const WALKABLE_METRES = 1230;
+/** Farther than this nobody walks, in a straight line; up to it, how to go is left to Google. */
+const FAR_METRES = 2500;
 
 const LEG_MODE: Record<'WALK' | 'TRANSIT' | 'DRIVE', MapsMode> = {
   WALK: 'walking',
@@ -80,13 +82,23 @@ function metresBetween(a: RoutePlace, b: RoutePlace) {
 
 /** Every hop known, and none longer than people walk. */
 const allWalkable = (points: readonly RoutePoint[]) =>
-  points.every((p, i) => {
-    const before = points[i - 1];
-    return (
-      p.place &&
-      (i === 0 || (before?.place && metresBetween(before.place, p.place) <= WALKABLE_METRES))
-    );
+  points.every((p) => p.place) && longestHop(points) <= WALKABLE_METRES;
+
+/**
+ * The longest hop there surely is: between two known places with typed ones on the way, at least one
+ * hop is as long as an equal share.
+ */
+function longestHop(points: readonly RoutePoint[]): number {
+  let longest = 0;
+  let last = -1;
+  points.forEach(({ place }, i) => {
+    if (!place) return;
+    if (last >= 0)
+      longest = Math.max(longest, metresBetween(points[last]!.place!, place) / (i - last));
+    last = i;
   });
+  return longest;
+}
 
 /**
  * A typed place, looked for in the trip's country ("Bairro Alto, Portugal"): a day trip's town is
@@ -179,8 +191,8 @@ export interface DayRoute {
   rides: { after: string | null; until: string | null; between: string[] };
   /** How all of it goes; null when its parts differ, or it's left to Google. */
   way: RouteWay | null;
-  /** Too far to walk in a group without a car: Google has no public transport for several stops. */
-  byCar: boolean;
+  /** Several stops, not all a walk, on a trip that doesn't drive: Google has no bus or train for them. */
+  noTransit: boolean;
 }
 
 /**
@@ -254,12 +266,13 @@ export function dayRoute({
     }
     // how far the airport or the station is, nobody knows either
     const walkable = allWalkable(points.filter((p) => p !== leaves));
-    const byCar = !drives && !walkable && legs > 1;
+    const byCar = !drives && legs > 1 && longestHop(points) > FAR_METRES;
     // how far the first stop is from here, nobody knows
     const walks = walkable && !fromHere && !leaves;
     const mode: MapsMode | undefined = drives || byCar ? 'driving' : walks ? 'walking' : undefined;
     const way: RouteWay | null = byCar ? 'CAR' : walks && !drives ? 'FOOT' : null;
-    return [{ at, points, visited, leaves, mode, way }];
+    const noTransit = !drives && !walkable && legs > 1;
+    return [{ at, points, visited, leaves, mode, way, noTransit }];
   });
   const visited = kept.flatMap((k) => k.visited);
   const enough = visited.length + kept.filter((k) => k.leaves).length > 1;
@@ -289,12 +302,14 @@ export function dayRoute({
     }
   }
   const [firstAt, lastAt] = [kept[0]!.at, kept.at(-1)!.at];
+  const from = firstAt === 0 ? start : null;
+  const to = lastAt === stretches.length - 1 ? end : null;
   return {
     parts,
     stops: visited.length,
-    fromStay: firstAt === 0 ? (start?.title ?? null) : null,
-    toStay: lastAt === stretches.length - 1 ? (end?.title ?? null) : null,
-    back: !!start && !!end && queryOf(start) === queryOf(end),
+    fromStay: from?.title ?? null,
+    toStay: to?.title ?? null,
+    back: !!from && !!to && queryOf(from) === queryOf(to),
     toRide: kept.at(-1)!.leaves?.title ?? null,
     withoutPlace: stretches.flat().flatMap((s) => (queryOf(s) ? [] : [s.title])),
     alone,
@@ -304,7 +319,7 @@ export function dayRoute({
       between: rides.slice(firstAt, lastAt).map((r) => r.ride),
     },
     way: kept.every((k) => k.way === kept[0]!.way) ? kept[0]!.way : null,
-    byCar: kept.some((k) => k.way === 'CAR'),
+    noTransit: kept.some((k) => k.noTransit),
   };
 }
 

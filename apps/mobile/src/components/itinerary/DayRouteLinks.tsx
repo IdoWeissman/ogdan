@@ -79,7 +79,7 @@ export function DayRouteLinks({
           link(0, title, about)
         )}
       </View>
-      {route.byCar && (
+      {route.noTransit && (
         <Text variant="meta" color={colors.inkMuted} style={styles.note}>
           {t.byTransitPlans}
         </Text>

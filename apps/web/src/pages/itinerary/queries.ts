@@ -6,6 +6,7 @@ export const ItineraryDocument = graphql(`
     trip(id: $id) {
       id
       currency
+      getAround
       days {
         id
         date

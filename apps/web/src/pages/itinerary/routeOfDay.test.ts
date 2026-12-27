@@ -64,3 +64,40 @@ it('ends at the airport of the leg that leaves that day', () => {
   expect(r.rides.until).toBe('17:40 LIS → TLV');
   expect(new URL(r.parts[0]!.url).searchParams.get('destination')).toBe('Lisbon LIS airport');
 });
+
+it("follows the day plan's order there, bookings by their time", () => {
+  const plan = (id: string, lat: number) => ({
+    id,
+    title: id,
+    location: null,
+    place: place(id, lat),
+  });
+  const show = {
+    kind: 'BOOKING',
+    time: '15:00',
+    booking: { id: 'b', type: 'SHOW', title: 'show', location: null, address: null },
+    segment: null,
+  };
+  Object.assign(show.booking, { place: place('show', 38.74) });
+  const rows = [
+    { entry: { kind: 'activity', id: 'coffee', time: null, part: 'MORNING' }, state: 'ahead' },
+    { entry: { kind: 'activity', id: 'palace', time: '09:00' }, state: 'ahead' },
+    { entry: { kind: 'booking', entry: show, time: '15:00' }, state: 'ahead' },
+    { entry: { kind: 'activity', id: 'new', time: null }, state: 'untimed' },
+  ] as unknown as Args['rows'];
+  const byId = new Map(
+    [plan('coffee', 38.72), plan('palace', 38.73), plan('new', 38.75)].map(
+      (a) => [a.id, a as unknown as ItineraryActivity] as const,
+    ),
+  );
+  const ids = (planned?: Args['planned']) =>
+    new URL(route({ day: free, rows, byId, planned })!.parts[0]!.url).searchParams
+      .get('waypoint_place_ids')!
+      .split('|');
+  expect(ids()).toEqual(['coffee', 'palace', 'show', 'new']);
+  const planned = [
+    { activity: { id: 'palace' }, start: '09:00' },
+    { activity: { id: 'coffee' }, start: '15:30' },
+  ] as unknown as Args['planned'];
+  expect(ids(planned)).toEqual(['palace', 'show', 'coffee', 'new']);
+});

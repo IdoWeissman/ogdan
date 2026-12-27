@@ -171,7 +171,7 @@ export function DayPlanDialog({
         {route && !(lastNight && route.route.stops === 0) && !preview?.better && (
           <div className="flex flex-col gap-1.5">
             <DayRouteLinks {...route} today={now !== null} on="plan" />
-            {route.route.byCar && byTransit && (
+            {route.route.noTransit && byTransit && (
               <p className="text-meta text-ink-muted">{msgs.itinerary.route.byTransit}</p>
             )}
           </div>
