@@ -349,16 +349,16 @@ appId: ${APP_ID}
     timeout: 30000
 
 # A plan opens to its notes and link (the seed gives this one both), then its edit form. From the
-# top it's always further down (its Directions button names it too), on its own row or in the "done earlier" opened above.
+# top it's always further down (its Directions button and, before lunch, the day's route name it too), on its own row or in the "done earlier" opened above.
 - scrollUntilVisible:
     element: Add plan
     direction: UP
     timeout: 30000
 - scrollUntilVisible:
-    element: (?!Directions).*Lunch in Sintra village.*
+    element: (?!Directions|.*leaves out).*Lunch in Sintra village.*
     direction: DOWN
     timeout: 30000
-- tapOn: (?!Directions).*Lunch in Sintra village.*
+- tapOn: (?!Directions|.*leaves out).*Lunch in Sintra village.*
 - extendedWaitUntil:
     visible: Who's joining|Who joined
     timeout: 30000
@@ -421,7 +421,7 @@ appId: ${APP_ID}
     timeout: 30000
 - tapOn: Close
 - extendedWaitUntil:
-    visible: (?!Directions).*Lunch in Sintra village.*
+    visible: (?!Directions|.*leaves out).*Lunch in Sintra village.*
     timeout: 30000
 # My plans leaves that lunch out: the seed has the demo account say it isn't joining.
 - scrollUntilVisible:
@@ -433,7 +433,7 @@ appId: ${APP_ID}
     element: ".* hidden: you're not joining.*"
     direction: DOWN
     timeout: 30000
-- assertNotVisible: (?!Directions).*Lunch in Sintra village.*
+- assertNotVisible: (?!Directions|.*leaves out).*Lunch in Sintra village.*
 - takeScreenshot: itinerary-my-day-${FONT}
 - scrollUntilVisible:
     element: Add plan
