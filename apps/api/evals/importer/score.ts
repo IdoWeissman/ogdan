@@ -8,6 +8,8 @@ export interface Miss {
   field: Field;
   expected: unknown;
   actual: unknown;
+  /** Marked "Check this", so the person importing it is warned. */
+  marked: boolean;
 }
 
 export interface CaseScore {
@@ -16,7 +18,25 @@ export interface CaseScore {
   /** passed/total per field, for the per-field table. */
   fields: Partial<Record<Field, { passed: number; total: number }>>;
   misses: Miss[];
+  /** Right values marked "Check this" all the same. */
+  needlessMarks: { booking: number; field: Field }[];
 }
+
+/** The marks (`toCheck`) that warn about each scored field. */
+const MARKS: Partial<Record<Field, string[]>> = {
+  // A booking only one of the two models found is marked on its title.
+  count: ['title'],
+  title: ['title'],
+  code: ['confirmationCode'],
+  start: ['startLocal', 'segments'],
+  end: ['endLocal', 'segments'],
+  legs: ['segments'],
+  price: ['price'],
+  currency: ['currency', 'price'],
+};
+
+const isMarked = (field: Field, d: Draft | undefined) =>
+  !!d?.toCheck?.some((f) => MARKS[field]?.includes(f));
 
 /** Case, spacing and dash style don't matter; everything else does. */
 const norm = (v: unknown) =>
@@ -79,18 +99,24 @@ function fieldOk(field: keyof Expected, expected: unknown, actual: unknown): boo
 
 /** Scores one case: each expected booking is paired with the draft that matches it best. */
 export function scoreCase(expected: Expected[], drafts: Draft[]): CaseScore {
-  const out: CaseScore = { passed: 0, total: 0, fields: {}, misses: [] };
-  const tally = (field: Field, ok: boolean, booking: number, e: unknown, a: unknown) => {
+  const out: CaseScore = { passed: 0, total: 0, fields: {}, misses: [], needlessMarks: [] };
+  const tally = (
+    field: Field,
+    ok: boolean,
+    booking: number,
+    e: unknown,
+    a: unknown,
+    marked: boolean,
+  ) => {
     const f = (out.fields[field] ??= { passed: 0, total: 0 });
     f.total++;
     out.total++;
     if (ok) {
       f.passed++;
       out.passed++;
-    } else out.misses.push({ booking, field, expected: e, actual: a });
+      if (marked) out.needlessMarks.push({ booking, field });
+    } else out.misses.push({ booking, field, expected: e, actual: a, marked });
   };
-
-  tally('count', drafts.length === expected.length, -1, expected.length, drafts.length);
 
   const views = drafts.map(view);
   const used = new Set<number>();
@@ -106,7 +132,26 @@ export function scoreCase(expected: Expected[], drafts: Draft[]): CaseScore {
     if (best >= 0) used.add(best);
     const v = best >= 0 ? views[best]! : null;
     for (const k of keys)
-      tally(k, v ? fieldOk(k, exp[k], v[k]) : false, i, exp[k], v ? v[k] : null);
+      tally(
+        k,
+        v ? fieldOk(k, exp[k], v[k]) : false,
+        i,
+        exp[k],
+        v ? v[k] : null,
+        isMarked(k, drafts[best]),
+      );
   });
+
+  // Too many bookings is a warned mistake when each extra one is marked; a missing one never is.
+  const extra = drafts.filter((_, j) => !used.has(j));
+  const ok = drafts.length === expected.length;
+  tally(
+    'count',
+    ok,
+    -1,
+    expected.length,
+    drafts.length,
+    !ok && extra.length > 0 && extra.every((d) => isMarked('count', d)),
+  );
   return out;
 }

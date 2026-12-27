@@ -43,8 +43,10 @@ export interface EvalCase {
   id: string;
   group: 'seen' | 'unseen';
   about: string;
+  /** The trip it is added to: the AI gets its place and dates, as in the app. */
+  trip?: { destination: string; startDate: string; endDate: string };
   input:
-    | { kind: 'EMAIL' | 'PDF'; fileName: string; file: () => Buffer }
+    | { kind: 'EMAIL' | 'PDF' | 'IMAGE'; fileName: string; file: () => Buffer }
     | { kind: 'TEXT'; text: string };
   /** One entry per booking the file contains; [] means "not a booking". */
   expect: Expected[];
