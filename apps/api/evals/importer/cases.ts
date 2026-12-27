@@ -17,6 +17,7 @@ import {
   forwardedAirlineEmail,
   forwardedHebrewHotelEmail,
   forwardedHebrewTourEmail,
+  gearHirePdf,
   hotelEmail,
   midnightHotelEmail,
   restaurantEmail,
@@ -43,8 +44,10 @@ export interface EvalCase {
   id: string;
   group: 'seen' | 'unseen';
   about: string;
+  /** The trip it is added to: the AI gets its place and dates, as in the app. */
+  trip?: { destination: string; startDate: string; endDate: string };
   input:
-    | { kind: 'EMAIL' | 'PDF'; fileName: string; file: () => Buffer }
+    | { kind: 'EMAIL' | 'PDF' | 'IMAGE'; fileName: string; file: () => Buffer }
     | { kind: 'TEXT'; text: string };
   /** One entry per booking the file contains; [] means "not a booking". */
   expect: Expected[];
@@ -586,6 +589,27 @@ export const CASES: EvalCase[] = [
         travellers: 2,
         price: '64.00',
         currency: 'EUR',
+      },
+    ],
+  },
+  {
+    id: 'gear-hire-pdf',
+    group: 'seen',
+    about: 'Gear hire PDF: a cancellation deadline and opening hours come before the hire period',
+    input: { kind: 'PDF', fileName: 'gear.pdf', file: gearHirePdf },
+    expect: [
+      {
+        type: 'OTHER',
+        title: ['Snowboard hire · Sample Sports', 'Snowboard hire'],
+        provider: ['Sample Sports', 'Example Rentals'],
+        location: 'Sample Sports',
+        address: 'Musterweg 7, 9999 Beispieldorf',
+        code: 'KX42QP',
+        start: '2028-02-08',
+        end: '2028-02-12',
+        travellers: 2,
+        price: '180.40',
+        currency: 'USD',
       },
     ],
   },

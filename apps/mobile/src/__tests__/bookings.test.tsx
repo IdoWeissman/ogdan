@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import { screen } from '@testing-library/react-native';
 import BookingsScreen, { BookingListDocument } from '../../app/(app)/trips/[id]/bookings/index';
 import type { BookingListQuery } from '../gql/graphql';
-import { failing, renderScreen, trip, tripDatesFit } from './render';
+import { failing, renderScreen, trip, tripDatesFit, pending } from './render';
 
 const bookings = (list: NonNullable<BookingListQuery['trip']>['bookings']) => ({
   request: { query: BookingListDocument, variables: { id: trip.id } },
@@ -35,7 +35,10 @@ const hotel: NonNullable<BookingListQuery['trip']>['bookings'][number] = {
 
 describe('Bookings', () => {
   test('loading: skeletons and no error', async () => {
-    await renderScreen(<BookingsScreen />, { inTrip: true, mocks: [bookings([]), tripDatesFit] });
+    await renderScreen(<BookingsScreen />, {
+      inTrip: true,
+      mocks: [pending(bookings([])), tripDatesFit],
+    });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(2);
     expect(screen.queryByText('Try again')).toBeNull();
   });

@@ -4,7 +4,7 @@ import TripsScreen from '../../app/(app)/index';
 import { TripsDocument } from '../lib/trips';
 import type { TripsQuery } from '../gql/graphql';
 import { MeDocument } from '../lib/useMe';
-import { networkError, renderScreen } from './render';
+import { networkError, renderScreen, pending } from './render';
 
 const me = {
   request: { query: MeDocument },
@@ -40,7 +40,7 @@ const lisbon: TripsQuery['trips'][number] = {
 
 describe('Your trips', () => {
   test('loading: skeletons, no error and no counts yet', async () => {
-    await renderScreen(<TripsScreen />, { mocks: [me, trips([lisbon])] });
+    await renderScreen(<TripsScreen />, { mocks: [me, pending(trips([lisbon]))] });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(2);
     expect(screen.queryByText(/upcoming ·/)).toBeNull();
     expect(screen.queryByText('Try again')).toBeNull();
