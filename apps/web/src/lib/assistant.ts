@@ -401,8 +401,11 @@ export function parseBlocks(text: string): BlockNode[] {
   return blocks;
 }
 
-/** "America/New_York" → "New York": what people call a time zone. */
-const cityOf = (zone: unknown) => String(zone).split('/').at(-1)!.replaceAll('_', ' ');
+/** "America/New_York" → "New York": what people call a time zone. "Etc/GMT+3" has no city. */
+const cityOf = (zone: unknown) => {
+  const name = String(zone);
+  return name.startsWith('Etc/') ? name : name.split('/').at(-1)!.replaceAll('_', ' ');
+};
 
 /**
  * What a suggestion card will add: the first line names it, the others say everything else that

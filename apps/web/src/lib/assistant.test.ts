@@ -196,6 +196,20 @@ describe('a corrected suggestion', () => {
     expect(wrong[1]!.suggestions![0]!.state).toBeUndefined();
   });
 
+  it('is found by its place among the last 20 cards', () => {
+    const many: ChatMessage[] = [
+      {
+        role: 'assistant',
+        text: '',
+        suggestions: Array.from({ length: 21 }, (_, i) => ({ ...taxi(`${i}`), id: `card-${i}` })),
+      },
+      { role: 'assistant', text: '' },
+    ];
+    expect(conversationOf(many, 'EUR').cards[0]!.what).toBe('Add expense: Taxi · €1.00');
+    const folded = withEvent(many, next)[0]!.suggestions!.filter((s) => s.state === 'replaced');
+    expect(folded.map((s) => s.id)).toEqual(['card-1']);
+  });
+
   it('leaves one that may have been added after a failed Confirm', () => {
     const failed = talk();
     Object.assign(failed[1]!.suggestions![0]!, confirmFailed(new Error('Dropped')));

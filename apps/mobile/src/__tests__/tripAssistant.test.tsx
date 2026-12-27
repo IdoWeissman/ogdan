@@ -243,6 +243,9 @@ describe('Trip assistant', () => {
     expect(scrollTo).not.toHaveBeenCalled();
     await fireEvent(screen.getByText('A long day.'), 'contentSizeChange', 390, 2000);
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 484, animated: false });
+    // A question taller than the screen leaves half of it for the answer.
+    await fireEvent(screen.getByTestId('assistant-question'), 'layout', layout(500, 900));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 1084, animated: false });
   });
 
   test('a card dismissed after its Confirm may have worked says so', async () => {

@@ -243,8 +243,8 @@ function AssistantScreen({
    */
   const following = useRef<'question' | 'end' | null>('question');
   const heights = useRef({ view: 0, content: 0 });
-  /** Where the last question starts; unknown until a new one is laid out. */
-  const questionY = useRef(Infinity);
+  /** Where the last question starts and how tall it is; unknown until a new one is laid out. */
+  const question = useRef({ y: Infinity, height: 0 });
   const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
   const busy = messages.some((m) => m.pending);
   const usedUp = status?.remaining === 0;
@@ -253,7 +253,9 @@ function AssistantScreen({
 
   const follow = () => {
     if (!following.current) return;
-    const top = questionY.current - space.m;
+    // A question that fills the screen scrolls on, to leave half of it for the answer.
+    const { y, height } = question.current;
+    const top = y - space.m + Math.max(0, height - heights.current.view / 2);
     if (following.current === 'question' && heights.current.content - heights.current.view > top)
       scroll.current?.scrollTo({ y: top, animated: false });
     else scroll.current?.scrollToEnd({ animated: false });
@@ -271,12 +273,12 @@ function AssistantScreen({
     const below = n.contentSize.height - n.layoutMeasurement.height - n.contentOffset.y;
     following.current = below < NEAR_END ? 'end' : null;
   };
-  const send = (question: string) => {
+  const send = (asked: string) => {
     Keyboard.dismiss(); // room to read the answer
     following.current = 'question';
-    questionY.current = Infinity;
+    question.current = { y: Infinity, height: 0 };
     onDraft('');
-    onSend(question.trim());
+    onSend(asked.trim());
   };
 
   return (
@@ -359,7 +361,7 @@ function AssistantScreen({
                 style={styles.question}
                 onLayout={({ nativeEvent }) => {
                   if (i < messages.length - 2) return;
-                  questionY.current = nativeEvent.layout.y;
+                  question.current = nativeEvent.layout;
                   keepUp();
                 }}
               >
@@ -382,8 +384,16 @@ function AssistantScreen({
                   <SuggestionCardView
                     key={card.id}
                     card={card}
-                    onConfirm={() => onConfirm(i, card)}
-                    onDismiss={(dismissed) => onDismiss(i, card, dismissed)}
+                    // Acting on a card changes its height: stay beside it, also for someone who
+                    // got there with a screen reader, whose scrolling isn't a drag.
+                    onConfirm={() => {
+                      following.current = null;
+                      onConfirm(i, card);
+                    }}
+                    onDismiss={(dismissed) => {
+                      following.current = null;
+                      onDismiss(i, card, dismissed);
+                    }}
                     onSee={() => onOpen(sectionOf[card.tool])}
                   />
                 ))}
