@@ -549,6 +549,25 @@ export const CASES: EvalCase[] = [
     ],
   },
   {
+    id: 'ski-hire-pasted',
+    group: 'seen',
+    about: 'Ski hire for a group: gear, not a restaurant; dotted dates and no times',
+    input: {
+      kind: 'TEXT',
+      text: 'Ski rental reservation for 3 people\nAlpine Example Shop\nBooking number: SK12CD\n15.01.2027 - 20.01.2027\nTotal: $210.00',
+    },
+    expect: [
+      {
+        type: 'OTHER',
+        code: 'SK12CD',
+        start: '2027-01-15',
+        travellers: 3,
+        price: '210.00',
+        currency: 'USD',
+      },
+    ],
+  },
+  {
     id: 'restaurant-pasted-english',
     group: 'unseen',
     about: 'Pasted restaurant confirmation without a subject',

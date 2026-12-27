@@ -33,6 +33,11 @@ const HE_MONTHS = [
 
 const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   [
+    // Gear hire has no type of its own. First, so it wins a tie: "Ski hire, reservation for 3 people".
+    'OTHER',
+    /\b(?:skis?|snowboards?|boots?|bikes?|e-?bikes?|bicycles?|surfboards?|kayaks?|wetsuits?|gear|equipment)\s+(?:hire|rentals?)\b|השכרת (?:ציוד|סקי|סנובורד|אופניים|גלשן|גלשנים|קיאק)/i,
+  ],
+  [
     'FLIGHT',
     /\b(flight|boarding pass|e-?ticket|airline|departure gate|baggage allowance|itinerary receipt)\b|טיסה|טיסות|כרטיס טיסה|כבודה/i,
   ],
@@ -132,14 +137,17 @@ export function findDates(text: string): string[] {
   return out.sort((a, b) => a.at - b.at).map((x) => x.v);
 }
 
+/** Clock times as "HH:mm". The start of a dotted date (15.01.2027) is not a time. */
 export function findTimes(text: string): string[] {
-  return [...text.matchAll(/\b([01]?\d|2[0-3])[:.h]([0-5]\d)\s*(am|pm)?\b/gi)].map((m) => {
-    let h = Number(m[1]);
-    const ampm = m[3]?.toLowerCase();
-    if (ampm === 'pm' && h < 12) h += 12;
-    if (ampm === 'am' && h === 12) h = 0;
-    return `${pad(h)}:${m[2]}`;
-  });
+  return [...text.matchAll(/(?<!\d\.)\b([01]?\d|2[0-3])[:.h]([0-5]\d)(?!\.\d)\s*(am|pm)?\b/gi)].map(
+    (m) => {
+      let h = Number(m[1]);
+      const ampm = m[3]?.toLowerCase();
+      if (ampm === 'pm' && h < 12) h += 12;
+      if (ampm === 'am' && h === 12) h = 0;
+      return `${pad(h)}:${m[2]}`;
+    },
+  );
 }
 
 const SYMBOLS: Record<string, string> = { '€': 'EUR', $: 'USD', '£': 'GBP', '₪': 'ILS' };

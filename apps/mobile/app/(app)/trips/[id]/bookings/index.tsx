@@ -1,7 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -40,6 +40,7 @@ import {
 import { useTrip } from '../../../../../src/lib/trip';
 import { useNow } from '../../../../../src/lib/useNow';
 import { useMessages } from '../../../../../src/lib/language';
+import { useReduceMotion } from '../../../../../src/lib/useReduceMotion';
 import { colors, font, radius, space, text, TOUCH } from '../../../../../src/theme/tokens';
 
 export const BookingListDocument = graphql(`
@@ -98,7 +99,29 @@ export default function BookingsScreen() {
     variables: { id: trip.id },
   });
   const m = useMessages().bookings;
-  const [filter, setFilter] = useState<Filter>('ALL');
+  // A link can open the list on one type, as on the website (`?type=OTHER`).
+  const { type: linked } = useLocalSearchParams<{ type?: string }>();
+  const linkedFilter = FILTER_GROUPS.find((g) => g.value === linked)?.value ?? 'ALL';
+  const [filter, setFilter] = useState<Filter>(linkedFilter);
+  const [usedLink, setUsedLink] = useState(linkedFilter);
+  if (usedLink !== linkedFilter) {
+    setUsedLink(linkedFilter);
+    setFilter(linkedFilter);
+  }
+  // The pills are wider than the phone: bring the chosen one into view.
+  const track = useRef<ComponentRef<typeof ScrollView>>(null);
+  const places = useRef(new Map<Filter, { x: number; width: number }>());
+  const [trackWidth, setTrackWidth] = useState(0);
+  const reveal = useCallback(
+    (value: Filter, animated: boolean) => {
+      const at = places.current.get(value);
+      if (at && trackWidth)
+        track.current?.scrollTo({ x: Math.max(0, at.x - (trackWidth - at.width) / 2), animated });
+    },
+    [trackWidth],
+  );
+  const reduceMotion = useReduceMotion();
+  useEffect(() => reveal(filter, !reduceMotion.current), [filter, reveal, reduceMotion]);
   const [showEarlier, setShowEarlier] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -176,9 +199,11 @@ export default function BookingsScreen() {
     body = (
       <>
         <ScrollView
+          ref={track}
           horizontal
           showsHorizontalScrollIndicator={false}
           accessibilityLabel={m.filterByType}
+          onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
           style={styles.pillTrack}
           contentContainerStyle={styles.pills}
         >
@@ -194,6 +219,11 @@ export default function BookingsScreen() {
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${g.label}, ${m.countBookings(count)}`}
                 onPress={() => setFilter(g.value)}
+                onLayout={(e) => {
+                  const { x, width } = e.nativeEvent.layout;
+                  places.current.set(g.value, { x, width });
+                  if (on) reveal(g.value, false);
+                }}
                 style={[styles.pill, on && styles.pillOn]}
               >
                 <Text variant="ui" color={on ? colors.surface : colors.ink} style={styles.bold}>

@@ -4,6 +4,7 @@ import {
   findConfirmationCode,
   findDates,
   findPrice,
+  findTimes,
   guessType,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
@@ -74,6 +75,19 @@ describe('schema.org emails', () => {
 });
 
 describe('plain text and PDFs', () => {
+  it('reads gear hire as Other, not Dining, whoever it is a reservation for', () => {
+    expect(guessType('Ski rental reservation for 3 people\nAlpine Example Shop')).toBe('OTHER');
+    expect(guessType('Bike hire\nParty of 2')).toBe('OTHER');
+    expect(guessType('השכרת ציוד סקי')).toBe('OTHER');
+    expect(guessType('Reservation for 4 people at a restaurant')).toBe('DINING');
+  });
+
+  it('does not take a dotted date for a time', () => {
+    expect(findTimes('15.01.2027 - 20.01.2027')).toEqual([]);
+    expect(findTimes('20.11.2026 20.30')).toEqual(['20:30']);
+    expect(findTimes('at 9.30.')).toEqual(['09:30']);
+  });
+
   it('finds codes, dates, prices and type hints', () => {
     expect(findConfirmationCode('Your booking reference: PNP77120 — enjoy')).toBe('PNP77120');
     expect(findConfirmationCode('Booking number: CONFIRMED')).toBeNull();

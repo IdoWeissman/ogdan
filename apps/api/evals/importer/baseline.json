@@ -1,7 +1,7 @@
 {
   "mode": "rules",
-  "passed": 175,
-  "total": 175,
+  "passed": 182,
+  "total": 182,
   "cases": {
     "flight-jsonld": {
       "passed": 12,
@@ -74,6 +74,10 @@
     "flight-connection-text": {
       "passed": 10,
       "total": 10
+    },
+    "ski-hire-pasted": {
+      "passed": 7,
+      "total": 7
     },
     "restaurant-pasted-english": {
       "passed": 6,

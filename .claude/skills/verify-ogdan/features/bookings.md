@@ -12,6 +12,7 @@ Open a trip, then **Bookings**, then **Add booking** in the header (a second one
 - `node .claude/skills/verify-ogdan/journeys/import-booking.mjs mobile` pastes an invented confirmation, saves the booking, checks its confirmation code in the API, then deletes every booking whose code starts with `VF-`.
 - Paste path: `getByRole('button', { name: 'Add booking' }).first()`, `getByRole('button', { name: 'Paste email text' })`, `getByRole('textbox', { name: 'Confirmation email' }).fill(text)`, **Read text**, `getByRole('button', { name: /^Review 1 booking/ })`, `getByRole('button', { name: /^Save 1 booking/ })`. Saving one booking opens its details page.
 - Text the rule-based parser reads (no AI key needed): `Subject: Booking confirmation for <title>` then `Tickets x4 · 16 May 2027 at 20:00 · Order #<CODE> · Total €120.00`.
+- `node .claude/skills/verify-ogdan/journeys/booking-filters.mjs mobile` checks that the seeded surfboard hire is under **Other**, not **Dining**, in English and Hebrew.
 - Proof: `trip(id) { bookings { id title confirmationCode } }`. Delete with `deleteBooking(id)`.
 
 ## Gotchas

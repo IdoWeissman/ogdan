@@ -171,7 +171,14 @@ export const FILTER_GROUPS = [
     get label() {
       return bt().filters.DINING;
     },
-    types: ['DINING', 'OTHER'],
+    types: ['DINING'],
+  },
+  {
+    value: 'OTHER',
+    get label() {
+      return bt().filters.OTHER;
+    },
+    types: ['OTHER'],
   },
 ] as const satisfies readonly { value: string; label: string; types: readonly BookingType[] }[];
 

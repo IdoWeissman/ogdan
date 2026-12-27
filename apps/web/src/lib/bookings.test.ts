@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_TYPE_ORDER,
+  FILTER_GROUPS,
   bookingPrice,
   directions,
   agendaStates,
@@ -21,6 +23,16 @@ import {
   splitReminders,
   inDays,
 } from './bookings';
+
+describe('Bookings filters', () => {
+  it('puts every type under one filter, and only food under Dining', () => {
+    const groups = FILTER_GROUPS.filter((g) => g.value !== 'ALL');
+    expect(groups.flatMap((g): readonly string[] => g.types).sort()).toEqual(
+      [...BOOKING_TYPE_ORDER].sort(),
+    );
+    expect(groups.find((g) => g.value === 'DINING')!.types).toEqual(['DINING']);
+  });
+});
 
 describe('plans for a part of the day', () => {
   it('says the ones that are on now once, without what the viewer is out of', () => {
