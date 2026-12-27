@@ -36,8 +36,8 @@ describe('bookingTimetable', () => {
     expect(keys(t.earlier[0]!.rows)).toEqual(['flight:0']);
     expect(t.earlierRows).toBe(1);
     expect(t.rest.map((d) => d.date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-04', null]);
-    // the stay first, then today's own rows in time order
-    expect(keys(t.rest[0]!.rows)).toEqual(['hotel', 'market', 'palace', 'fado']);
+    // the stay first, then today's own rows in time order, the one without a time last
+    expect(keys(t.rest[0]!.rows)).toEqual(['hotel', 'palace', 'fado', 'market']);
     expect(t.isOngoing(t.rest[0]!.rows[0]!)).toBe(true);
   });
 

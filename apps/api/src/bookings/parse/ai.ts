@@ -6,7 +6,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { withProvenance, type Draft } from './types.js';
+import { withProvenance, type AiContext, type Draft } from './types.js';
 import { fieldsToCheck, type Evidence } from './verify.js';
 
 export interface AiConfig {
@@ -43,14 +43,6 @@ export interface AiInput {
    */
   docText?: string | null;
   context?: AiContext;
-}
-
-/** What surrounds the document, for what it leaves open: "Fri, May 14" has no year. */
-export interface AiContext {
-  /** When the email was sent. */
-  sentAt?: Date | null;
-  /** The trip the booking is being added to; its dates are "YYYY-MM-DD". */
-  trip?: { destination: string; startDate: string; endDate: string } | null;
 }
 
 /** The context as lines of the request, or null when there is none. */
@@ -279,7 +271,11 @@ const EvidenceSchema = z
  * Validated drafts from the model's tool input. Invalid bookings are dropped one by one, and each
  * draft lists the fields its evidence doesn't support (`toCheck`).
  */
-export function draftsFromAi(input: unknown, docText: string | null = null): Draft[] {
+export function draftsFromAi(
+  input: unknown,
+  docText: string | null = null,
+  context?: AiContext,
+): Draft[] {
   const parsed = Result.safeParse(input);
   if (!parsed.success) return [];
   const drafts: Draft[] = [];
@@ -294,7 +290,7 @@ export function draftsFromAi(input: unknown, docText: string | null = null): Dra
     const evidence = EvidenceSchema.parse(
       (raw as { evidence?: unknown }).evidence ?? {},
     ) as Evidence;
-    draft.toCheck = fieldsToCheck(draft, evidence, docText);
+    draft.toCheck = fieldsToCheck(draft, evidence, docText, context);
     drafts.push(draft);
   }
   return drafts;
@@ -310,13 +306,29 @@ const doubtOf = (d: Draft) =>
 /** How much of a result needs a second look; lower is better. */
 const doubt = (drafts: Draft[]) => drafts.reduce((n, d) => n + doubtOf(d), 0);
 
+/** The same booking in two answers: the same code, or else the same type on the same day. */
+function sameBooking(a: Draft, b: Draft): boolean {
+  if (a.confirmationCode && b.confirmationCode && a.confirmationCode === b.confirmationCode)
+    return true;
+  const day = (d: Draft) => (d.segments[0]?.departLocal ?? d.startLocal)?.slice(0, 10);
+  return a.type === b.type && (day(a) === day(b) || a.title === b.title);
+}
+
 /**
- * The better of two answers. One that found bookings beats one that found none or failed; when they
- * disagree on how many there are the stronger model decides, else the one with less to check.
+ * The better of two answers. One that found bookings beats one that found none or failed. When they
+ * found as many, the one with less to check wins; else the stronger model's, plus any booking only
+ * the first one found, flagged so a person decides.
  */
 function better(first: Draft[] | null, second: Draft[] | null): Draft[] | null {
   if (!second?.length) return first?.length ? first : (second ?? first);
-  if (!first?.length || first.length !== second.length) return second;
+  if (!first?.length) return second;
+  if (first.length !== second.length) {
+    const missed = first.filter((f) => !second.some((s) => sameBooking(f, s)));
+    return [
+      ...second,
+      ...missed.map((d) => ({ ...d, toCheck: [...new Set([...(d.toCheck ?? []), 'title'])] })),
+    ];
+  }
   return doubt(second) <= doubt(first) ? second : first;
 }
 
@@ -366,13 +378,13 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
     const client = new Anthropic({
       apiKey: cfg.apiKey,
       fetch: cfg.fetch,
-      timeout: 60_000,
+      timeout: 90_000,
       maxRetries: 1,
     });
     const res = await client.messages.create({
       model,
       // Thinking counts too: a lower cap cut long itineraries off, which fails the whole call.
-      max_tokens: 16_000,
+      max_tokens: 8_192,
       // The prompt and schema never change: cache them across imports.
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },
@@ -390,7 +402,7 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
     // A refusal or a cut-off answer may not match the schema: treat it as a failed call.
     if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') return null;
     const text = res.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('');
-    return text ? draftsFromAi(JSON.parse(text), input.docText ?? null) : null;
+    return text ? draftsFromAi(JSON.parse(text), input.docText ?? null, input.context) : null;
   } catch (err) {
     const why =
       err instanceof Anthropic.APIError

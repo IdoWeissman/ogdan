@@ -1,11 +1,11 @@
 import type { ParsedMail } from 'mailparser';
-import { extractWithAi, type AiConfig, type AiContext } from './ai.js';
+import { extractWithAi, type AiConfig } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
 import { cityNames, draftFromText } from './text.js';
 import { flightTitle } from './title.js';
-import { withProvenance, type Draft, type SegmentDraft } from './types.js';
+import { withProvenance, type AiContext, type Draft, type SegmentDraft } from './types.js';
 
 export type { Draft, SegmentDraft } from './types.js';
 
@@ -125,6 +125,13 @@ export function reconcile(
     const merged: Omit<Draft, 'fromSource'> = { ...d, segments };
     if (match && opts.exact) {
       for (const k of EXACT_FIELDS) {
+        // The block gives only the day and the model read that day's time too: keep the time.
+        if (
+          (k === 'startLocal' || k === 'endLocal') &&
+          match[k]?.length === 10 &&
+          d[k]?.startsWith(`${match[k]}T`)
+        )
+          continue;
         if (match[k] !== null && match[k] !== undefined) {
           (merged as Record<string, unknown>)[k] = match[k];
           toCheck = toCheck.filter((f) => f !== k);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventSpan } from '../src/bookings/calendar.js';
+import { reconcile } from '../src/bookings/parse/index.js';
+import { draftsFromJsonLd } from '../src/bookings/parse/schemaOrg.js';
 import { toBookingData } from '../src/bookings/service.js';
 import { localToInstant } from '../src/lib/time.js';
 
@@ -63,5 +65,34 @@ describe('a booking in the calendar feed', () => {
     expect(span('TOUR', '2027-05-14T10:00', '2027-05-14').end).toEqual(
       localToInstant('2027-05-14T12:00', TZ),
     );
+  });
+});
+
+describe('dates in an email’s structured data', () => {
+  const block = (checkinTime: string, checkoutTime: string) =>
+    draftsFromJsonLd(
+      `<script type="application/ld+json">${JSON.stringify({
+        '@type': 'LodgingReservation',
+        reservationNumber: 'QX-4471',
+        reservationFor: { '@type': 'LodgingBusiness', name: 'Example Suites' },
+        checkinTime,
+        checkoutTime,
+      })}</script>`,
+    );
+  const midnight = block('2027-05-14T00:00:00', '2027-05-17T00:00:00');
+
+  it('reads a midnight check-in as a date without a time', () => {
+    expect(midnight[0]).toMatchObject({ startLocal: '2027-05-14', endLocal: '2027-05-17' });
+    expect(block('2027-05-14T15:00:00', '2027-05-17T11:00:00')[0]).toMatchObject({
+      startLocal: '2027-05-14T15:00',
+    });
+  });
+
+  it('keeps the time the model read for the same day', () => {
+    const ai = [{ ...midnight[0]!, startLocal: '2027-05-14T15:00', endLocal: '2027-05-18T11:00' }];
+    expect(reconcile(ai, midnight, [], { exact: true })[0]).toMatchObject({
+      startLocal: '2027-05-14T15:00',
+      endLocal: '2027-05-17',
+    });
   });
 });

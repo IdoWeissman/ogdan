@@ -530,10 +530,51 @@ describe('AI-first extraction', () => {
     ['French', '2027-02-03', 'Arrivée : 3 février 2027', true],
     ['another month in French', '2027-03-03', 'Arrivée : 3 février 2027', false],
     ['a dotted date, which is no time', '2027-03-05T15:00', 'Arrival 05.03.2027', false],
+    ['time after a colon', '2027-05-14T19:30', '14/05/2027 שעה:19:30', true],
+    ['time after a comma', '2027-05-14T19:30', '14.05.2027,19:30', true],
+    ['seconds', '2027-05-14T19:30', 'May 14, 2027 7:30:00 PM', true],
+    ['a range in PM', '2027-05-14T19:00', '14 May 2027, 7 - 9 PM', true],
+    ['Spanish p. m.', '2027-05-14T19:30', '14 de mayo de 2027, 7:30 p. m.', true],
+    ['Italian hours', '2027-05-14T19:00', '14 maggio 2027 alle ore 19', true],
+    ['Hebrew evening', '2027-05-14T20:00', '14/5/27 בשעה 8:00 בערב', true],
+    ['a guessed year', '2024-05-14T19:30', '14 May 19:30', false],
+    ['an Italian weekday in another year', '2026-05-14', 'venerdì 14 maggio', false],
+    ['an Italian weekday', '2027-05-14', 'venerdì 14 maggio', true],
+    ['a German weekday in another year', '2026-05-14', 'Freitag 14. Mai', false],
+    ['a Hebrew weekday in another year', '2026-05-14', 'יום שישי 14 במאי', false],
+    ['a Hebrew weekday', '2027-05-14', 'יום שישי, 14 במאי', true],
+    ['a hotel named like a weekday', '2027-05-14', 'Sun Hotel, 14 May 2027', true],
+    ['the word may', '2027-06-14', 'You may arrive 14/06/2027', true],
+    ['an Italian Tuesday', '2027-06-15', 'mar. 15/06/2027', true],
+    ['a stay over New Year', '2026-12-30', 'Dec 30 - Jan 2, 2027', true],
+    ['its wrong year', '2027-12-30', 'Dec 30 - Jan 2, 2027', false],
+    ['a range in one month', '2027-05-14', '14-17 May 2027', true],
+    ['the hour as the day', '2027-05-19', '14 May 2027 19:30', false],
+    ['the hour as the month', '2027-07-14', '14/05/2027 07:30', false],
+    ['a US date', '2027-05-14', '05/14/2027', true],
   ])('checks a date against its quote: %s', (_name, startLocal, quote, ok) => {
     const text = `QX-4471\n${quote}`;
     const out = check({ startLocal, endLocal: '' }, { ...code, startLocal: quote }, text);
     expect(out.includes('startLocal')).toBe(!ok);
+  });
+
+  it('accepts a year the text leaves out only when the trip or the email explains it', () => {
+    const quote = 'Arrival: 14 May';
+    const flags = (startLocal: string, context?: Parameters<typeof draftsFromAi>[2]) =>
+      draftsFromAi(
+        {
+          bookings: [stay({ startLocal, endLocal: '', evidence: { ...code, startLocal: quote } })],
+        },
+        `QX-4471\n${quote}`,
+        context,
+      )[0]!.toCheck;
+    const trip = { destination: 'Lisbon', startDate: '2027-05-14', endDate: '2027-05-19' };
+    expect(flags('2027-05-14', { trip })).toEqual([]);
+    expect(flags('2026-05-14', { trip })).toEqual(['startLocal']);
+    const sentAt = new Date('2026-12-01T10:00:00Z');
+    expect(flags('2027-05-14', { sentAt })).toEqual([]);
+    expect(flags('2026-05-14', { sentAt })).toEqual(['startLocal']);
+    expect(flags('2027-05-14')).toEqual(['startLocal']);
   });
 
   it('finds the time of a date elsewhere in the document', () => {
@@ -556,6 +597,11 @@ describe('AI-first extraction', () => {
     ['1450.00', 'EUR', 'Total: ₪1,450.00', ['currency']],
     ['1450.00', 'CAD', 'Total: $1,450.00', []],
     ['1450.00', 'EUR', 'ALL TAXES INCLUDED 1450.00', ['currency']],
+    ['1450.00', 'ILS', 'סה"כ 1,450 שקלים', []],
+    ['1450.00', 'ILS', '1450 שח', []],
+    ['1450.00', 'TRY', '1.450,00 TL', []],
+    ['1450.00', 'AED', '1,450 Dhs', []],
+    ['1450.00', 'JPY', '1,450 yen', []],
   ])('checks price %s %s against "%s"', (price, currency, quote, expected) => {
     const text = `${doc}\n${quote}`;
     expect(check({ price, currency }, { ...stay().evidence, price: quote }, text)).toEqual(
@@ -583,7 +629,7 @@ describe('AI-first extraction', () => {
     // A leg with only a date would be saved as leaving at 00:00.
     expect(legs('2027-11-17', '')).toEqual(['segments']);
     expect(
-      legs('2027-11-17T08:30', '2027-11-17T11:20', 'QX-4471\nXQ381 TLVFCO 17NOV 0830 1120'),
+      legs('2027-11-17T08:30', '2027-11-17T11:20', 'QX-4471\nXQ381 TLVFCO 17NOV27 0830 1120'),
     ).toEqual([]);
   });
 
@@ -637,6 +683,16 @@ describe('AI-first extraction', () => {
       ).drafts,
     ).toEqual([]);
     expect((await twoModels(failed, failed)).drafts).toBeNull();
+  });
+
+  it('keeps a booking that only the first model found, flagged', async () => {
+    const show = { type: 'event', title: 'Fado night', confirmationCode: 'FN-1', evidence: {} };
+    const { drafts } = await twoModels(
+      () => reply([stay(), stay(show)]),
+      () => reply([stay()]),
+    );
+    expect(drafts!.map((d) => d.title)).toEqual(['Example Suites Midtown', 'Fado night']);
+    expect(drafts![1]!.toCheck).toContain('title');
   });
 
   it('tells the model when the email was sent and which trip it is for', async () => {

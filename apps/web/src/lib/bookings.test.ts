@@ -92,7 +92,7 @@ describe('booking cards', () => {
   it('lists a booking with only a date after the timed ones of its day', () => {
     const at = (id: string, startLocal: string | null) => ({
       id,
-      type: 'OTHER',
+      type: 'OTHER' as const,
       segments: [],
       startLocal,
     });

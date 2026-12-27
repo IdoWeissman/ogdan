@@ -42,4 +42,12 @@ describe('time zones', () => {
     expect(isValidZone('+01:00')).toBe(true);
     expect(isValidZone('Mars/Olympus')).toBe(false);
   });
+
+  it('keeps a date on its day where the clocks skip midnight', () => {
+    for (const [date, tz] of [
+      ['2027-09-05', 'America/Santiago'],
+      ['2027-03-14', 'America/Havana'],
+    ] as const)
+      expect(instantToLocal(localToInstant(date, tz), tz)).toBe(`${date}T01:00`);
+  });
 });

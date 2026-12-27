@@ -44,7 +44,10 @@ export function zoneOffsetMinutes(instant: Date, tz: string): number {
   return Math.round((asUtc - Math.floor(instant.getTime() / 1000) * 1000) / 60000);
 }
 
-/** "2027-05-14T06:10" in `tz` → UTC instant. Date-only strings mean 00:00. */
+/**
+ * "2027-05-14T06:10" in `tz` → UTC instant. Date-only strings mean 00:00. A time the clocks skip
+ * moves on past the gap, so a date whose midnight doesn't exist (Santiago) stays on its day.
+ */
 export function localToInstant(local: string, tz: string): Date {
   const m = LOCAL_RE.exec(local.trim());
   if (!m) throw new Error(`"${local}" is not a valid date/time.`);
@@ -58,6 +61,8 @@ export function localToInstant(local: string, tz: string): Date {
   // Two passes handle DST transitions correctly.
   let instant = wall - zoneOffsetMinutes(new Date(wall), tz) * 60000;
   instant = wall - zoneOffsetMinutes(new Date(instant), tz) * 60000;
+  if (instant + zoneOffsetMinutes(new Date(instant), tz) * 60000 !== wall)
+    instant = wall - zoneOffsetMinutes(new Date(wall - 86_400_000), tz) * 60000;
   return new Date(instant);
 }
 
