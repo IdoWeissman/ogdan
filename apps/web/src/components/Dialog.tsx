@@ -139,7 +139,8 @@ function OpenDialog({
                 <CloseIcon />
               </button>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+            {/* relative: hidden screen-reader text is positioned, and would stretch the dialog instead */}
+            <div className="relative min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
               <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>

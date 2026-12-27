@@ -1,4 +1,5 @@
 import type { BookingSource, BookingType } from '../gql/graphql';
+import type { RoutePoint } from './dayRoute';
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 import { formatMoney } from './format';
@@ -536,15 +537,44 @@ interface PlaceLike {
   type: BookingType;
   location?: string | null;
   address?: string | null;
+  /** Its real place, matched from the name and address. */
+  place?: { lat: number; lng: number } | null;
 }
 interface LegPlace {
   fromCode?: string | null;
   fromName?: string | null;
 }
 
+/** Where a leg leaves from, as Google Maps finds it: the airport or the station. */
+export function departure(type: BookingType, leg?: LegPlace | null): RoutePoint | null {
+  const name = leg?.fromName ?? leg?.fromCode;
+  if (!leg || !name) return null;
+  if (type !== 'FLIGHT') return { title: name, text: name, exact: true };
+  const airport = /airport|arpt|intl/i.test(name) ? null : 'airport';
+  return {
+    title: bt().airport(leg.fromCode ?? name),
+    text: [leg.fromName, leg.fromCode, airport].filter(Boolean).join(' '),
+    exact: true,
+  };
+}
+
+/** Where a leg comes to, the same way. */
+export const arrival = (
+  type: BookingType,
+  leg?: { toCode?: string | null; toName?: string | null } | null,
+): RoutePoint | null => departure(type, leg && { fromCode: leg.toCode, fromName: leg.toName });
+
+/** A booking's leg that leaves at that local date and time; without a time, that day's first. */
+export const legAt = <L extends { departLocal?: string | null }>(
+  legs: readonly L[],
+  date: string,
+  time?: string | null,
+): L | undefined =>
+  legs.find((l) => l.departLocal?.startsWith(date) && (!time || localTime(l.departLocal) === time));
+
 /**
  * Google Maps directions to where you need to be: the departure airport/station for a leg,
- * otherwise the venue (name + address, so Maps finds the exact place). Null when unknown.
+ * otherwise the venue (its real place, else name + address). Null when unknown.
  */
 export function directions(
   b: PlaceLike,
@@ -552,17 +582,14 @@ export function directions(
 ): { url: string; label: string } | null {
   let destination: string | null;
   let label = bt().directions;
-  if (leg && (leg.fromCode || leg.fromName)) {
-    const place = leg.fromName ?? leg.fromCode!;
-    destination =
-      b.type === 'FLIGHT'
-        ? [leg.fromName, leg.fromCode, /airport|arpt|intl/i.test(place) ? null : 'airport']
-            .filter(Boolean)
-            .join(' ')
-        : place;
-    label = bt().directionsTo(leg.fromCode ?? leg.fromName!);
+  const leaves = departure(b.type, leg);
+  if (leaves) {
+    destination = leaves.text!;
+    label = bt().directionsTo(leg!.fromCode ?? leg!.fromName!);
   } else {
-    destination = [b.location, b.address].filter(Boolean).join(', ') || null;
+    destination = b.place
+      ? `${b.place.lat},${b.place.lng}`
+      : [b.location, b.address].filter(Boolean).join(', ') || null;
   }
   if (!destination) return null;
   return {

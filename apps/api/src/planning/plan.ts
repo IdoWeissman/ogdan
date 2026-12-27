@@ -93,6 +93,8 @@ export interface DayInput {
   stops: StopInput[];
   /** Matrix index of where the group sleeps, or null. */
   anchor: number | null;
+  /** Where it sleeps next, on a day it changes stays: the day ends there. Left out: `anchor`. */
+  nextAnchor?: number | null;
   travel: (from: number, to: number) => Leg | null;
   /** Earliest time plans can start (e.g. 90 min after the flight lands), and why. */
   from?: { at: number; reason: string } | null;
@@ -523,9 +525,10 @@ function layOut(input: DayInput): DayPlan {
     prevTitle = s.title;
   }
 
+  const home = input.nextAnchor === undefined ? input.anchor : input.nextAnchor;
   const backToStay =
-    input.anchor !== null && prevPoint !== null && prevPoint !== input.anchor
-      ? input.travel(prevPoint, input.anchor)
+    home !== null && prevPoint !== null && prevPoint !== home
+      ? input.travel(prevPoint, home)
       : null;
   if (backToStay) estimated ||= backToStay.estimated;
 
