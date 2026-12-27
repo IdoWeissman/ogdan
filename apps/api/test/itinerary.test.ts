@@ -32,6 +32,8 @@ function booking(over: Partial<BookingModel> & { start?: string; end?: string; z
     bookingUrl: null,
     startsAt: start ? localToInstant(start, z) : null,
     endsAt: end ? localToInstant(end, z) : null,
+    startHasTime: (start?.length ?? 16) > 10,
+    endHasTime: (end?.length ?? 16) > 10,
     timeZone: null,
     location: null,
     address: null,
@@ -116,6 +118,17 @@ describe('composeItinerary: placement', () => {
       [2, 2, false],
       [0, 2, true],
     ]);
+  });
+
+  it('shows no time for a booking or a stay with only dates, never 00:00', () => {
+    const it = compose([
+      booking({ type: 'STAY', title: 'Casa', start: D1, end: D3 }),
+      booking({ title: 'Tour', start: D1 }),
+      booking({ title: 'Dinner', start: `${D1}T20:00` }),
+    ]);
+    expect(rows(it, D1)[0]).toBe('20:00 BOOKING Dinner');
+    expect(rows(it, D1).slice(1).sort()).toEqual(['-- BOOKING Tour', '-- CHECK_IN Casa']);
+    expect(rows(it, D3)).toEqual(['-- CHECK_OUT Casa']);
   });
 
   it('gives a car rental pick-up and return entries and a rental day for each day in between', () => {

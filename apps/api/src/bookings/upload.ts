@@ -6,7 +6,7 @@ import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import { publishTripEvent } from '../graphql/pubsub.js';
 import type { Storage } from '../storage.js';
-import { aiConfig, documentText, parseFile, sniff } from './parse/index.js';
+import { aiConfig, documentText, parseFile, sniff, tripContext } from './parse/index.js';
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
@@ -38,7 +38,7 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
     }
     const tripId = String(req.params.tripId);
     const member = await db.tripMember
-      .findUnique({ where: { tripId_userId: { tripId, userId } } })
+      .findUnique({ where: { tripId_userId: { tripId, userId } }, include: { trip: true } })
       .catch(() => null);
     if (!member || member.role === 'VIEWER') {
       res.status(403).json({ error: 'You can’t add documents to this trip.' });
@@ -71,7 +71,10 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
         extractedText: await documentText(file.buffer, detected.kind),
       },
     });
-    const drafts = await parseFile(file.buffer, detected.kind, fileName, { ai: aiConfig(env) });
+    const drafts = await parseFile(file.buffer, detected.kind, fileName, {
+      ai: aiConfig(env),
+      trip: tripContext(member.trip),
+    });
     await publishTripEvent(tripId, 'BOOKING_CHANGED', { actorId: userId });
 
     res.status(201).json({

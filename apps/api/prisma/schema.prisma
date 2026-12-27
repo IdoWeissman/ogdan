@@ -336,6 +336,9 @@ model Booking {
   /// Instants (UTC). `timeZone` is an IANA name or a fixed offset like "+01:00".
   startsAt         DateTime?
   endsAt           DateTime?
+  /// False when only the date is known: the instant is then that day's local midnight.
+  startHasTime     Boolean       @default(true)
+  endHasTime       Boolean       @default(true)
   timeZone         String?
   location         String?
   address          String?

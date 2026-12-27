@@ -158,8 +158,13 @@ function single(r: Json, kind: string): Draft | null {
   const at = (v: unknown) => splitIso(v);
   switch (kind) {
     case 'LodgingReservation': {
-      const start = at(r.checkinTime ?? r.checkinDate);
-      const end = at(r.checkoutTime ?? r.checkoutDate);
+      // Nobody checks in or out at midnight: that is how these blocks write a date without a time.
+      const day = (v: unknown) => {
+        const t = splitIso(v);
+        return t && { ...t, local: t.local.replace(/T00:00$/, '') };
+      };
+      const start = day(r.checkinTime ?? r.checkinDate);
+      const end = day(r.checkoutTime ?? r.checkoutDate);
       return withProvenance({
         type: 'STAY',
         title: name(f) ?? 'Stay',

@@ -373,7 +373,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
     {
       title: 'Import a confirmation',
       description:
-        "Reads a pasted confirmation email or text with Ogdan's importer and returns the bookings it found. Nothing is saved unless `save` is true — show the user the result first.",
+        "Reads a pasted confirmation email or text with Ogdan's importer and returns the bookings it found. `toCheck` lists the fields that may be wrong: tell the user to check them. Nothing is saved unless `save` is true — show the user the result first.",
       inputSchema: {
         tripId,
         text: z.string().min(20).max(50_000).describe('The confirmation text'),
@@ -383,24 +383,24 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
     },
     async ({ tripId, text, save }) => {
       const { parseBookingText: drafts } = await gql<{
-        parseBookingText: (Record<string, unknown> & { source: string })[];
+        parseBookingText: (Record<string, unknown> & { source: string; toCheck: string[] })[];
       }>(
         `mutation($t: ID!, $x: String!) { parseBookingText(tripId: $t, text: $x) {
           type title provider confirmationCode bookingUrl startLocal endLocal timeZone location address
-          price currency travellers notes source
+          price currency travellers notes source toCheck
           segments { carrier number fromCode fromName toCode toName departLocal arriveLocal departTz arriveTz }
         } }`,
         { t: tripId, x: text },
       );
       if (!save || drafts.length === 0) return { saved: false, found: drafts };
       const saved = [];
-      for (const { source, ...draft } of drafts) {
+      for (const { source, toCheck, ...draft } of drafts) {
         const input = Object.fromEntries(Object.entries(draft).filter(([, v]) => v !== null));
-        const res = await gql<{ createBooking: unknown }>(
+        const res = await gql<{ createBooking: object }>(
           `mutation($t: ID!, $i: BookingInput!, $s: BookingSource) { createBooking(tripId: $t, input: $i, source: $s) { ${BOOKING_SUMMARY} } }`,
           { t: tripId, i: input, s: source },
         );
-        saved.push(res.createBooking);
+        saved.push({ ...res.createBooking, toCheck });
       }
       return { saved: true, bookings: saved };
     },

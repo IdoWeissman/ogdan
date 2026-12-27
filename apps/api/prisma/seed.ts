@@ -521,6 +521,39 @@ async function main() {
     ido,
   );
 
+  // Fits no other type, so it shows under the Bookings screen's Other filter.
+  await book(
+    {
+      type: 'OTHER',
+      title: 'Surfboard hire, Carcavelos',
+      provider: 'Example Surf Shop · 2 boards',
+      confirmationCode: 'SB-40718',
+      startLocal: on(4, '10:00'),
+      endLocal: on(4, '13:00'),
+      location: 'Carcavelos beach',
+      price: '45.00',
+      currency: 'EUR',
+      travellers: 2,
+    },
+    noa,
+  );
+
+  // A date without a time: the confirmation gives the day only ("Time not set", never 00:00).
+  await book(
+    {
+      type: 'OTHER',
+      title: 'Bike hire, Belém',
+      provider: 'Example Bikes · 2 city bikes',
+      confirmationCode: 'BH-20655',
+      startLocal: on(3, '').slice(0, 10),
+      location: 'Belém riverside',
+      price: '32.00',
+      currency: 'EUR',
+      travellers: 2,
+    },
+    noa,
+  );
+
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):
   // the stay anchors the map, and today's Pena Palace and Fado night open their place details.
   // With Google behind the API these ids would mean nothing, so the trip stays free text there.

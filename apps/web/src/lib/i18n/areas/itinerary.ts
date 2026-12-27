@@ -52,7 +52,7 @@ const en = {
   addedBy: (name: string) => `Added by ${name}`,
   booked: 'Booked',
   bookingSr: (label: string) => `${label} booking: `,
-  timeMissing: 'Time missing',
+  timeMissing: 'Time not set',
   drag: {
     instructions:
       'To move an activity to another day, press Space to pick it up, press Left or Right to change the day, then Space to drop it or Escape to cancel. Within a day, the time sets the order; activities without a time can be reordered.',
@@ -69,8 +69,8 @@ const en = {
   strips: {
     stay: 'Stay: ',
     car: 'Rental car: ',
-    checkIn: (time: string, title: string) => `Check-in ${time} · ${title}`,
-    checkOut: (time: string, title: string) => `Check-out ${time} · ${title}`,
+    checkIn: (time: string, title: string) => `Check-in${time ? ` ${time}` : ''} · ${title}`,
+    checkOut: (time: string, title: string) => `Check-out${time ? ` ${time}` : ''} · ${title}`,
     night: (n: number, of: number, title: string) => `Night ${n} of ${of} · ${title}`,
     carDay: (n: number, of: number, title: string, returns: string | null) =>
       `Day ${n} of ${of} · ${title}${returns ? ` · return ${returns}` : ''}`,
@@ -355,7 +355,7 @@ const he: Translation<typeof en> = {
   addedBy: (name: string) => `נוסף ע״י ${name}`,
   booked: 'הוזמן',
   bookingSr: (label: string) => `הזמנה מסוג ${label}: `,
-  timeMissing: 'חסרה שעה',
+  timeMissing: 'לא נקבעה שעה',
   drag: {
     instructions:
       'כדי להעביר פעילות ליום אחר: מקש רווח מרים אותה, חץ ימינה או שמאלה מחליף יום, ורווח שוב משחרר או Escape מבטל. בתוך יום השעה קובעת את הסדר, ופעילויות בלי שעה אפשר לסדר מחדש.',
@@ -372,8 +372,8 @@ const he: Translation<typeof en> = {
   strips: {
     stay: 'לינה: ',
     car: 'רכב שכור: ',
-    checkIn: (time: string, title: string) => `צ׳ק-אין ${time} · ${title}`,
-    checkOut: (time: string, title: string) => `צ׳ק-אאוט ${time} · ${title}`,
+    checkIn: (time: string, title: string) => `צ׳ק-אין${time ? ` ${time}` : ''} · ${title}`,
+    checkOut: (time: string, title: string) => `צ׳ק-אאוט${time ? ` ${time}` : ''} · ${title}`,
     night: (n: number, of: number, title: string) => `לילה ${n} מתוך ${of} · ${title}`,
     carDay: (n: number, of: number, title: string, returns: string | null) =>
       `יום ${n} מתוך ${of} · ${title}${returns ? ` · החזרה ${returns}` : ''}`,

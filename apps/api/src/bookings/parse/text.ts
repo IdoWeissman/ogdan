@@ -4,6 +4,7 @@
  */
 import { AIRPORTS } from './airports.js';
 import { eticketLegs } from './eticket.js';
+import { datesIn } from './stated.js';
 import { flightTitle } from './title.js';
 import {
   withProvenance,
@@ -64,6 +65,25 @@ const TYPE_HINTS: [BookingTypeName, RegExp][] = [
   ],
 ];
 
+/** Skis, bikes, boards and other gear to hire. It has no type of its own, so it is OTHER. */
+const GEAR = String.raw`(?:skis?|snowboards?|snowshoes?|boots?|e-?bikes?|bikes?|bicycles?|surfboards?|kayaks?|wetsuits?|gear|equipment)`;
+const GEAR_HIRE = new RegExp(
+  [
+    String.raw`\b${GEAR}(?:[\s-]+(?:set|pack|equipment|gear))?[\s-]+(?:hire|rentals?)\b`,
+    String.raw`\b(?:hire|rental)\s+(?:of\s+)?${GEAR}\b`,
+    String.raw`\brent(?:ing)?\s+(?:\p{L}+\s+)?${GEAR}\b`,
+    String.raw`\b${GEAR}(?:\s+(?:and|&)\s+\p{L}+)?\s+(?:to|for)\s+(?:rent|hire)\b`,
+    String.raw`\b(?:ski|snowboard)\s+equipment\b`,
+    String.raw`\bnoleggio\s+(?:sci|snowboard|bici|biciclette|attrezzatura)\b`,
+    String.raw`\blocation\s+(?:de\s+|d['’])(?:skis?|snowboards?|v[ée]los?|équipement)`,
+    String.raw`\b(?:ski|fahrrad|snowboard)verleih\b`,
+    String.raw`\balquiler\s+de\s+(?:esqu[ií]s?|bicicletas?|equipo)`,
+    'השכרת (?:ציוד|סקי|מגלשיים|סנובורד|אופניים|גלשן|גלשנים|קיאק)',
+  ].join('|'),
+  'giu',
+);
+const gearHits = (text: string) => text.match(GEAR_HIRE)?.length ?? 0;
+
 export function guessType(text: string): BookingTypeName {
   let best: BookingTypeName = 'OTHER';
   let score = 0;
@@ -74,6 +94,9 @@ export function guessType(text: string): BookingTypeName {
       score = hits;
     }
   }
+  // "Ski hire, reservation for 3 people" is no restaurant. Any other type wins: a hotel or a tour
+  // may only mention that bikes can be hired.
+  if (best === 'DINING' && gearHits(text) >= score) return 'OTHER';
   return best;
 }
 
@@ -132,14 +155,24 @@ export function findDates(text: string): string[] {
   return out.sort((a, b) => a.at - b.at).map((x) => x.v);
 }
 
+/** "15.01 - 20.01.2027" → "15.01.2027 - 20.01.2027": so the first day isn't read as 15:01. */
+const fullDateRanges = (text: string) =>
+  text.replace(
+    /(?<![\d.])(\d{1,2}\.\d{1,2})\.?(\s*[-–—]\s*\d{1,2}\.\d{1,2}\.(\d{4}))\b/g,
+    '$1.$3$2',
+  );
+
+/** Clock times as "HH:mm". The start of a dotted date (15.01.2027) is not a time. */
 export function findTimes(text: string): string[] {
-  return [...text.matchAll(/\b([01]?\d|2[0-3])[:.h]([0-5]\d)\s*(am|pm)?\b/gi)].map((m) => {
-    let h = Number(m[1]);
-    const ampm = m[3]?.toLowerCase();
-    if (ampm === 'pm' && h < 12) h += 12;
-    if (ampm === 'am' && h === 12) h = 0;
-    return `${pad(h)}:${m[2]}`;
-  });
+  return [...text.matchAll(/(?<!\d\.)\b([01]?\d|2[0-3])[:.h]([0-5]\d)(?!\.\d)\s*(am|pm)?\b/gi)].map(
+    (m) => {
+      let h = Number(m[1]);
+      const ampm = m[3]?.toLowerCase();
+      if (ampm === 'pm' && h < 12) h += 12;
+      if (ampm === 'am' && h === 12) h = 0;
+      return `${pad(h)}:${m[2]}`;
+    },
+  );
 }
 
 const SYMBOLS: Record<string, string> = { '€': 'EUR', $: 'USD', '£': 'GBP', '₪': 'ILS' };
@@ -388,15 +421,25 @@ function cleanSubject(subject: string | undefined): string | null {
 const BIDI = /[‎‏‪-‮⁦-⁩]/g;
 
 /**
+ * Long runs of spaces and blank lines cut short: they say nothing, and searching thousands of them
+ * takes minutes.
+ */
+const withoutPadding = (text: string) =>
+  text
+    .replace(/[^\S\n]{20,}/g, ' '.repeat(20))
+    .replace(/(?<![^\S\n])[^\S\n]+$/gm, '')
+    .replace(/\n{4,}/g, '\n\n\n');
+
+/**
  * Removes the headers of forwarded messages ("From: … Sent: Monday, 7 September 2026 14:43"),
  * whose dates and times would otherwise be mistaken for the booking's.
  */
 export function stripForwardHeaders(text: string): string {
   const header = /^\s*>?\s*(?:From|Sent|Date|To|Cc|Subject|מאת|נשלח|תאריך|אל|נושא)\s*:/i;
-  const lines = text.replace(BIDI, '').split('\n');
+  const lines = withoutPadding(text.replace(BIDI, '')).split('\n');
   const out: string[] = [];
   for (let i = 0; i < lines.length;) {
-    if (/^\s*-{3,}.*(forwarded|original) message/i.test(lines[i]!)) {
+    if (/^\s*-{3}.*(?:forwarded|original) message/i.test(lines[i]!)) {
       i++;
       continue;
     }
@@ -412,6 +455,58 @@ export function stripForwardHeaders(text: string): string {
     i = Math.max(j, i + 1);
   }
   return out.join('\n');
+}
+
+const FROM = /^[ \t>*]*(?:From|מאת|Da|De|Von)[ \t*]*:/i;
+const SUBJECT = /^[ \t>*]*(?:Subject|Betreff|Oggetto|Objet|Asunto|Assunto|נושא)[ \t*]*:/i;
+/** Labels only a mail uses for its date. */
+const MAIL_SENT = /^[ \t>*]*(?:Sent|נשלח|Inviato|Envoyé|Gesendet|Enviado)[ \t*]*:/i;
+const SENT =
+  /^[ \t>*]*(?:(Sent|Date)|נשלח|תאריך|Data|Inviato|Envoyé|Gesendet|Datum|Enviado|Fecha)[ \t*]*:(.*)$/i;
+
+/**
+ * When the message a person forwarded was first sent: the date in the oldest header block inside
+ * it. The forward's own date can be months later, and a date with no year is read from this one.
+ * Null when it isn't clear, such as "3/12/2027", which is March or December.
+ */
+export function originalDate(text: string, forwardedAt?: Date | null): Date | null {
+  const lines = text.replace(BIDI, '').split('\n');
+  let sent: RegExpExecArray | null = null;
+  lines.forEach((line, i) => {
+    if (!FROM.test(line)) return;
+    const block = lines.slice(i + 1, i + 6);
+    // "From: Tel Aviv / To: Rome / Date: …" is an itinerary, not a mail header.
+    if (!line.includes('@') && !block.some((l) => SUBJECT.test(l) || MAIL_SENT.test(l))) return;
+    sent = block.map((l) => SENT.exec(l)).find(Boolean) ?? sent;
+  });
+  if (!sent) return null;
+  const [, english, value] = sent as RegExpExecArray;
+  const dates = datesIn(value!)
+    .filter((d) => d.year)
+    .map((d) => ({ d, at: new Date(Date.UTC(d.year!, d.month - 1, d.day)) }))
+    .filter(({ at }) => !forwardedAt || at <= forwardedAt);
+  const numbers = /(\d{1,2})[./-](\d{1,2})[./-]\d{2,4}/.exec(value!);
+  if (new Set(dates.map(({ at }) => at.getTime())).size > 1 && numbers) {
+    // Only the US writes the month first, and it writes AM and PM.
+    const us = /\d\s?[ap]\.?m\b/i.test(value!);
+    if (!us && english) return null;
+    return dates.find(({ d }) => d.month === Number(numbers[us ? 1 : 2]))?.at ?? null;
+  }
+  return dates[0]?.at ?? null;
+}
+
+/** The last day of a range that starts on `start`: "15.01.2027 - 20.01.2027". */
+function rangeEnd(text: string, start: string): string | null {
+  for (const line of text.split('\n')) {
+    const parts = line.split(/\s*[-–—]\s+|\s+[-–—]\s*/);
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const next =
+        /^\s*(?:\p{L}{2,9}[.,]?\s*)?\d/u.test(parts[i + 1]!) && findDates(parts[i + 1]!)[0];
+      if (next && findDates(parts[i]!).at(-1) === start.slice(0, 10) && next > start.slice(0, 10))
+        return next;
+    }
+  }
+  return null;
 }
 
 const strip = (v: string) =>
@@ -845,11 +940,12 @@ function airportCities(legs: SegmentDraft[]): Record<string, string> {
 
 /** One draft from free text. Returns null when the text clearly isn't a booking. */
 export function draftFromText(
-  raw: string,
+  source: string,
   opts: { subject?: string; fallbackTitle?: string; sender?: Sender | null } = {},
 ): Draft | null {
+  const raw = withoutPadding(source);
   // Dates, times, codes and amounts come from the message itself, not forwarding headers.
-  const text = stripForwardHeaders(raw);
+  const text = fullDateRanges(stripForwardHeaders(raw));
   const haystack = `${(opts.subject ?? '').replace(BIDI, '')}\n${text}`.slice(0, 50_000);
   // Flight rows of an airline e-ticket settle the type, whatever words the page uses.
   const ticket = eticketLegs(text);
@@ -861,7 +957,7 @@ export function draftFromText(
   const dates = findDates(haystack);
   const times = findTimes(haystack);
   const money = findPrice(haystack);
-  if (!code && !dates.length && type === 'OTHER') return null;
+  if (!code && !dates.length && type === 'OTHER' && !gearHits(haystack)) return null;
 
   const eticket = ticket.legs.length ? ticket : null;
   const segments = eticket
@@ -937,6 +1033,7 @@ export function draftFromText(
     if (showTime && dates[0]) start = at(dates[0], showTime);
     end ??= findEndLabelled(text, dates[0] ?? undefined);
     if (end && start && end <= start) end = null;
+    if (start) end ??= rangeEnd(text, start);
     const street = findStreetLine(text);
     if (street && !location) {
       address ??= street.address;

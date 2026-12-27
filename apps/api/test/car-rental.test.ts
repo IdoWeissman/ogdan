@@ -22,6 +22,8 @@ function booking(over: Partial<BookingModel> & { start?: string; end?: string })
     bookingUrl: null,
     startsAt: start ? localToInstant(start, TZ) : null,
     endsAt: end ? localToInstant(end, TZ) : null,
+    startHasTime: (start?.length ?? 16) > 10,
+    endHasTime: (end?.length ?? 16) > 10,
     timeZone: null,
     location: 'Lisbon Airport',
     address: null,
@@ -61,6 +63,11 @@ describe('car rental reminders', () => {
       targetAt: car.endsAt,
     });
     expect(r!.fireAt).toEqual(new Date(car.endsAt!.getTime() - 2 * 3_600_000));
+  });
+
+  it('has no reminder for a return or a start with only a date', () => {
+    const dates = booking({ start: '2027-05-14', end: '2027-05-16' });
+    expect(computeReminders([dates], { ...DEFAULT_PREFS, startingSoon: true }, TZ)).toEqual([]);
   });
 
   it('names the flight that leaves after the return on the same day', () => {

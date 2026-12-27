@@ -35,6 +35,7 @@ import {
   duration,
   duringPart,
   inDays,
+  localDate,
   leaveBy,
   localDay,
   localTime,
@@ -521,6 +522,8 @@ function BookingBoard({
 }) {
   const row = useBoardRow();
   const o = useMessages().overview;
+  const { trip } = useTrip();
+  const today = todayIn(trip.timeZone, new Date(nowMs));
   const { booking: b, segment: s } = upNext;
   const type = BOOKING_TYPES[b.type];
   const route = directions(b, s);
@@ -556,7 +559,13 @@ function BookingBoard({
           color={later ? colors.signInkSoft : colors.signal}
           style={{ fontFamily: font.bold }}
         >
-          {o.verbWhen(verb, countdown(upNext.startsAt, nowMs))}
+          {/* with only a date there's no hour to count down to: "tomorrow", "in 12 days" */}
+          {o.verbWhen(
+            verb,
+            time
+              ? countdown(upNext.startsAt, nowMs)
+              : inDays(today, localDate(b.startLocal) || today),
+          )}
         </Text>
       </View>
       <View style={[styles.pad, { gap: space.m }]}>
