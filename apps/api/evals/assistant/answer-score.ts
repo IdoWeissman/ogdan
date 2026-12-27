@@ -58,6 +58,7 @@ export type Check =
   | 'citations'
   | 'cards'
   | 'hidden'
+  | 'weekday'
   | 'language';
 
 export interface Failure {
@@ -86,6 +87,23 @@ export const normalise = (text: string) =>
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/(\d),(\d{2})(?!\d)/g, '$1.$2');
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY = `(${DAYS.map((d) => `${d}|${d.slice(0, 3)}`).join('|')})\\b\\.?`;
+const NTH = '(\\d{1,2})(?:st|nd|rd|th)?\\b';
+
+/** Dates named with the wrong weekday, in English. The trip is in May 2031. */
+export function wrongWeekdays(text: string): string[] {
+  const found = [
+    ...text.matchAll(new RegExp(`${DAY},? (?:the )?(?:${NTH} (?:of )?May|May ${NTH})`, 'g')),
+  ].map((m) => ({ said: m[0], day: m[1]!, date: Number(m[2] ?? m[3]) }));
+  const after = [
+    ...text.matchAll(new RegExp(`(?:${NTH} May|May ${NTH})(?:,? 2031)?,? \\(?${DAY}`, 'g')),
+  ].map((m) => ({ said: m[0], day: m[3]!, date: Number(m[1] ?? m[2]) }));
+  return [...found, ...after]
+    .filter((d) => !DAYS[new Date(Date.UTC(2031, 4, d.date)).getUTCDay()]!.startsWith(d.day))
+    .map((d) => d.said);
+}
+
 const letters = (text: string, script: RegExp) => text.match(script)?.length ?? 0;
 
 const cardMatches = (want: CardExpectation, got: Answer['cards'][number]) =>
@@ -113,7 +131,7 @@ export function scoreAnswer(c: AnswerCase, answer: Answer): Failure[] {
   const cited = [...text.matchAll(/\[(S\d+)\]/g)].map((m) => m[1]!);
   for (const id of new Set(cited)) if (!titles.has(id)) fail('citations', `${id} has no source`);
   // The app only links [S1]; anything else shows up as raw text.
-  const unlinked = /\[S\d+\s*[,;-][^\]]*\]/.exec(text);
+  const unlinked = /\[(?!S\d+\])[^\]]{1,40}\]/.exec(text);
   if (unlinked) fail('citations', `${unlinked[0]} isn't a link in the app`);
   const citedTitles = [...new Set(cited.flatMap((id) => titles.get(id) ?? []))];
   if (c.cites && !citedTitles.some((t) => c.cites!.includes(t)))
@@ -122,6 +140,8 @@ export function scoreAnswer(c: AnswerCase, answer: Answer): Failure[] {
     const others = citedTitles.filter((t) => !c.cites!.includes(t) && !c.mayCite!.includes(t));
     if (others.length) fail('source', `also cited ${others.join(', ')}`);
   }
+
+  for (const wrong of wrongWeekdays(words)) fail('weekday', wrong);
 
   const want = c.cards ?? [];
   const shown = answer.cards.map((card) => `${card.tool} ${JSON.stringify(card.args)}`).join('; ');

@@ -294,7 +294,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
     {
       title: 'Expenses and balances',
       description:
-        'Shared spending: the categories the trip added beside Food, Stay, Transport, Activities and Other, totals, each member’s balance (positive = the group owes them), suggested settle-up payments and the expense list (newest first). Totals, balances and payments are in the trip currency; each expense’s `amount` and `viewerShare` are in its own `currency`, and `tripAmount` is its value in the trip currency.',
+        'Shared spending: the categories the trip added beside Food, Stay, Transport, Activities and Other, totals, each member’s balance (positive = the group owes them), suggested settle-up payments and the expense list (newest first). Totals, balances and payments are in the trip currency; each expense’s `amount` and `viewerShare` (the user’s part of it) carry the currency it was paid in, and `tripAmount` is its value in the trip currency.',
       inputSchema: {
         tripId,
         limit: z.number().int().min(1).max(200).default(50).describe('Max expenses to list'),
@@ -302,7 +302,17 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
       annotations: READ,
     },
     async ({ tripId, limit }) => {
-      const { trip } = await gql<{ trip: { currency: string; expenses: unknown[] } | null }>(
+      const { trip } = await gql<{
+        trip: {
+          currency: string;
+          expenses: {
+            amount: string;
+            currency: string;
+            tripAmount: string;
+            viewerShare: string;
+          }[];
+        } | null;
+      }>(
         `query($id: ID!) { trip(id: $id) {
           currency
           categories { name }
@@ -314,7 +324,16 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
         { id: tripId },
       );
       if (!trip) throw new ToolError('Trip not found.');
-      return { ...trip, expenses: trip.expenses.slice(0, limit) };
+      return {
+        ...trip,
+        // Each amount says its currency: with a separate field, a share in ILS was read as EUR.
+        expenses: trip.expenses.slice(0, limit).map(({ currency, ...e }) => ({
+          ...e,
+          amount: `${e.amount} ${currency}`,
+          viewerShare: `${e.viewerShare} ${currency}`,
+          tripAmount: `${e.tripAmount} ${trip.currency}`,
+        })),
+      };
     },
   );
 

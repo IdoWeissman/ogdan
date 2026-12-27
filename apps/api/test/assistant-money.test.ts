@@ -50,15 +50,30 @@ describe('money the assistant reads', () => {
     expect(text).not.toContain('In the trip currency');
   });
 
-  it('asks for each expense’s own currency in get_expenses', async () => {
+  it('gives every amount in get_expenses its currency', async () => {
     let query = '';
+    const duty = { description: 'Duty free', amount: '100.00', currency: 'ILS' };
     const gql = async (q: string) => {
       query = q;
-      return { trip: { currency: 'EUR', expenses: [] } };
+      return {
+        trip: {
+          currency: 'EUR',
+          expenses: [{ ...duty, tripAmount: '25.00', viewerShare: '25.00' }],
+        },
+      };
     };
     const tool = defineTools(gql as never, 'u1').find((t) => t.name === 'get_expenses')!;
-    await tool.run({ tripId: 't', limit: 5 });
-    const list = /expenses \{([^{}]|\{[^{}]*\})*\}/.exec(query)![0];
-    expect(list).toMatch(/\bamount currency tripAmount\b/);
+    expect(await tool.run({ tripId: 't', limit: 5 })).toEqual({
+      currency: 'EUR',
+      expenses: [
+        {
+          description: 'Duty free',
+          amount: '100.00 ILS',
+          tripAmount: '25.00 EUR',
+          viewerShare: '25.00 ILS',
+        },
+      ],
+    });
+    expect(query).toMatch(/\bamount currency tripAmount\b/);
   });
 });
