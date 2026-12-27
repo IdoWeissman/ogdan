@@ -4,6 +4,7 @@
  */
 import { AIRPORTS } from './airports.js';
 import { eticketLegs } from './eticket.js';
+import { datesIn } from './stated.js';
 import { flightTitle } from './title.js';
 import {
   withProvenance,
@@ -70,9 +71,16 @@ const GEAR_HIRE = new RegExp(
   [
     String.raw`\b${GEAR}(?:[\s-]+(?:set|pack|equipment|gear))?[\s-]+(?:hire|rentals?)\b`,
     String.raw`\b(?:hire|rental)\s+(?:of\s+)?${GEAR}\b`,
+    String.raw`\brent(?:ing)?\s+(?:\p{L}+\s+)?${GEAR}\b`,
+    String.raw`\b${GEAR}(?:\s+(?:and|&)\s+\p{L}+)?\s+(?:to|for)\s+(?:rent|hire)\b`,
+    String.raw`\b(?:ski|snowboard)\s+equipment\b`,
+    String.raw`\bnoleggio\s+(?:sci|snowboard|bici|biciclette|attrezzatura)\b`,
+    String.raw`\blocation\s+(?:de\s+|d['’])(?:skis?|snowboards?|v[ée]los?|équipement)`,
+    String.raw`\b(?:ski|fahrrad|snowboard)verleih\b`,
+    String.raw`\balquiler\s+de\s+(?:esqu[ií]s?|bicicletas?|equipo)`,
     'השכרת (?:ציוד|סקי|מגלשיים|סנובורד|אופניים|גלשן|גלשנים|קיאק)',
   ].join('|'),
-  'gi',
+  'giu',
 );
 const gearHits = (text: string) => text.match(GEAR_HIRE)?.length ?? 0;
 
@@ -437,6 +445,35 @@ export function stripForwardHeaders(text: string): string {
     i = Math.max(j, i + 1);
   }
   return out.join('\n');
+}
+
+/**
+ * When the message a person forwarded was first sent: the date in the oldest header block inside
+ * it. The forward's own date can be months later, and a date with no year is read from this one.
+ */
+export function originalDate(text: string): Date | null {
+  const blocks = text
+    .replace(BIDI, '')
+    .matchAll(
+      /(?:^[ \t>*]*(?:From|מאת|Da|De|Von)[ \t*]*:[^\n]*\n)(?:[^\n]*\n){0,3}?[ \t>*]*(?:Sent|Date|נשלח|תאריך|Data|Inviato|Envoyé|Gesendet|Datum|Enviado|Fecha)[ \t*]*:([^\n]*)/gim,
+    );
+  const line = [...blocks].at(-1)?.[1];
+  const d = line ? datesIn(line).find((x) => x.year) : undefined;
+  return d ? new Date(Date.UTC(d.year!, d.month - 1, d.day)) : null;
+}
+
+/** The last day of a range that starts on `start`: "15.01.2027 - 20.01.2027". */
+function rangeEnd(text: string, start: string): string | null {
+  for (const line of text.split('\n')) {
+    const parts = line.split(/\s*[-–—]\s+|\s+[-–—]\s*/);
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const next =
+        /^\s*(?:\p{L}{2,9}[.,]?\s*)?\d/u.test(parts[i + 1]!) && findDates(parts[i + 1]!)[0];
+      if (next && findDates(parts[i]!).at(-1) === start.slice(0, 10) && next > start.slice(0, 10))
+        return next;
+    }
+  }
+  return null;
 }
 
 const strip = (v: string) =>
@@ -962,6 +999,7 @@ export function draftFromText(
     if (showTime && dates[0]) start = at(dates[0], showTime);
     end ??= findEndLabelled(text, dates[0] ?? undefined);
     if (end && start && end <= start) end = null;
+    if (start) end ??= rangeEnd(text, start);
     const street = findStreetLine(text);
     if (street && !location) {
       address ??= street.address;

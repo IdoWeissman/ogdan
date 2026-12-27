@@ -552,6 +552,25 @@ describe('AI-first extraction', () => {
     ['the hour as the day', '2027-05-19', '14 May 2027 19:30', false],
     ['the hour as the month', '2027-07-14', '14/05/2027 07:30', false],
     ['a US date', '2027-05-14', '05/14/2027', true],
+    ['Polish', '2027-05-14', '14 maja 2027', true],
+    ['Russian', '2027-05-14', '14 мая 2027', true],
+    ['Greek', '2027-05-14', '14 Μαΐου 2027', true],
+    ['a second Hebrew March', '2027-03-14', '14 במרס 2027', true],
+    ['Japanese', '2027-05-14', '2027年5月14日', true],
+    ['French hours', '2027-05-14T09:30', '14 mai 2027 à 9 h 30', true],
+    ['Spanish hours', '2027-05-14T21:00', '14 de mayo de 2027 a las 21', true],
+    ["o'clock", '2027-05-14T09:00', "14 May 2027, 9 o'clock", true],
+    ['a Hebrew evening read as morning', '2027-05-14T08:30', '14/5/2027 8:30 בערב', false],
+    ['a Hebrew hour read as morning', '2027-05-14T08:00', '14/5/2027 8 בערב', false],
+    ['Hebrew at night', '2027-05-14T23:00', '14/5/2027 11 בלילה', true],
+    ['the day it was booked', '2027-02-10', 'Booked on 10 Feb 2027 for 14 May 2027', false],
+    [
+      'the day beside the day it was booked',
+      '2027-05-14',
+      'Booked on 10 Feb 2027 for 14 May 2027',
+      true,
+    ],
+    ['a time left out', '2027-05-14', 'Arrival: 14 May 2027, 15:00', false],
   ])('checks a date against its quote: %s', (_name, startLocal, quote, ok) => {
     const text = `QX-4471\n${quote}`;
     const out = check({ startLocal, endLocal: '' }, { ...code, startLocal: quote }, text);
@@ -595,7 +614,18 @@ describe('AI-first extraction', () => {
     ['1450.00', 'EUR', 'Totale 1.450,00 €', []],
     ['1450.00', 'EUR', 'Total 1 450 €', []],
     ['1450.00', 'EUR', 'Total: ₪1,450.00', ['currency']],
-    ['1450.00', 'CAD', 'Total: $1,450.00', []],
+    // The document names the dollar elsewhere: "USD 60 Per Day".
+    ['1450.00', 'USD', 'Total: $1,450.00', []],
+    ['1450.00', 'CAD', 'Total: $1,450.00', ['currency']],
+    ['1450.00', 'CAD', 'Total: CA$1,450.00', []],
+    ['1450.00', 'USD', 'Total: CA$1,450.00', ['currency']],
+    ['1450.00', 'EUR', 'Totale 1 450,00 €', []],
+    ['450.00', 'EUR', 'Totale 1 450,00 €', ['price']],
+    ['2.00', 'EUR', 'Total for 2 guests: €450.00', ['price']],
+    ['45.00', 'EUR', 'Total €450.00 incl. tax €45.00', ['price']],
+    ['400.00', 'EUR', 'Subtotal €400.00, total €450.00', ['price']],
+    ['450.00', 'EUR', 'Subtotal €400.00, total €450.00', []],
+    ['1450.00', 'USD', 'Total €1,450.00 (about $1,570.00)', ['currency']],
     ['1450.00', 'EUR', 'ALL TAXES INCLUDED 1450.00', ['currency']],
     ['1450.00', 'ILS', 'סה"כ 1,450 שקלים', []],
     ['1450.00', 'ILS', '1450 שח', []],
@@ -631,6 +661,91 @@ describe('AI-first extraction', () => {
     expect(
       legs('2027-11-17T08:30', '2027-11-17T11:20', 'QX-4471\nXQ381 TLVFCO 17NOV27 0830 1120'),
     ).toEqual([]);
+  });
+
+  it.each([
+    ['times after the number', 'XQ 381 TLV - FCO 08:30 - 11:20\nXQ 382 FCO - TLV 18:00 - 22:15'],
+    ['times before it', '08:30 - 11:20 TLV - FCO XQ 381\n18:00 - 22:15 FCO - TLV XQ 382'],
+  ])('keeps the times of two flights apart: %s', (_name, lines) => {
+    const text = `QX-4471\nWed 17 Nov 2027\n${lines}`;
+    const two = (out: [string, string], back: [string, string]) =>
+      check(
+        {
+          type: 'FLIGHT',
+          startLocal: '',
+          endLocal: '',
+          segments: [
+            { number: 'XQ381', fromCode: 'TLV', toCode: 'FCO', times: out },
+            { number: 'XQ382', fromCode: 'FCO', toCode: 'TLV', times: back },
+          ].map(({ times: [dep, arr], ...s }) => ({
+            ...s,
+            departLocal: `2027-11-17T${dep}`,
+            arriveLocal: arr && `2027-11-17T${arr}`,
+          })),
+        },
+        code,
+        text,
+      );
+    expect(two(['08:30', '11:20'], ['18:00', '22:15'])).toEqual([]);
+    expect(two(['08:30', '22:15'], ['11:20', '18:00'])).toContain('segments');
+    expect(two(['08:30', '18:00'], ['11:20', '22:15'])).toContain('segments');
+    // The document has the arrivals too.
+    expect(two(['08:30', ''], ['18:00', ''])).toEqual(['segments']);
+  });
+
+  it('checks the arrival day of a flight', () => {
+    const night = (arrive: string, arrival: string) =>
+      check(
+        {
+          type: 'FLIGHT',
+          startLocal: '',
+          endLocal: '',
+          segments: [
+            {
+              number: 'XQ381',
+              fromCode: 'TLV',
+              toCode: 'JFK',
+              departLocal: '2027-11-17T08:30',
+              arriveLocal: arrive,
+            },
+          ],
+        },
+        code,
+        `QX-4471\nXQ 381 TLV - JFK 17 Nov 2027 08:30 - ${arrival}`,
+      );
+    expect(night('2027-11-18T11:20', '11:20')).toEqual(['segments']);
+    expect(night('2027-11-18T11:20', '11:20 +1')).toEqual([]);
+    expect(night('2027-11-18T05:20', '05:20')).toEqual([]);
+  });
+
+  it('reads the check-in and check-out hours each from its own label', () => {
+    const text = `${doc}\nCheck-in from 15:00. Check-out until 11:00.`;
+    const hours = (start: string, end: string) =>
+      check(
+        { startLocal: `2027-03-03T${start}`, endLocal: `2027-03-06T${end}` },
+        stay().evidence,
+        text,
+      );
+    expect(hours('15:00', '11:00')).toEqual([]);
+    expect(hours('11:00', '15:00')).toEqual(['startLocal', 'endLocal']);
+  });
+
+  it('checks a year the text leaves out against the trip, then the email', () => {
+    const quote = 'Arrival: Fri, 14 May';
+    const year = (startLocal: string, context: Parameters<typeof draftsFromAi>[2]) =>
+      draftsFromAi(
+        {
+          bookings: [stay({ startLocal, endLocal: '', evidence: { ...code, startLocal: quote } })],
+        },
+        `QX-4471\n${quote}`,
+        context,
+      )[0]!.toCheck!.includes('startLocal');
+    const trip = { startDate: '2027-05-10', endDate: '2027-05-20', destination: 'Rome' };
+    expect(year('2027-05-14', { trip })).toBe(false);
+    // 14 May 2032 is a Friday too.
+    expect(year('2032-05-14', { trip })).toBe(true);
+    expect(year('2032-05-14', { sentAt: new Date('2027-01-05') })).toBe(true);
+    expect(year('2027-05-14', { sentAt: new Date('2027-01-05') })).toBe(false);
   });
 
   const twoModels = async (fast: () => Response, strong: () => Response) => {
@@ -693,6 +808,28 @@ describe('AI-first extraction', () => {
     );
     expect(drafts!.map((d) => d.title)).toEqual(['Example Suites Midtown', 'Fado night']);
     expect(drafts![1]!.toCheck).toContain('title');
+  });
+
+  it('matches the two answers booking by booking', async () => {
+    const tour = (title: string, day: string, evidence = {}) =>
+      stay({ type: 'event', title, confirmationCode: '', startLocal: day, endLocal: '', evidence });
+    // As many bookings each, but not the same ones.
+    const { drafts } = await twoModels(
+      () => reply([tour('Castle tour', '2027-03-04'), tour('Harbour tour', '2027-03-04')]),
+      () => reply([tour('Castle tour', '2027-03-04'), tour('Museum tour', '2027-03-04')]),
+    );
+    expect(drafts!.map((d) => d.title)).toEqual(['Castle tour', 'Museum tour', 'Harbour tour']);
+    expect(drafts![2]!.toCheck).toContain('title');
+  });
+
+  it("keeps the first model's reading of a booking the stronger one read worse", async () => {
+    const show = { type: 'event', title: 'Fado night', confirmationCode: '', evidence: {} };
+    const { drafts } = await twoModels(
+      () => reply([stay(), stay(show)]),
+      () => reply([stay({ startLocal: '', endLocal: '' }), stay(show)]),
+    );
+    expect(drafts).toHaveLength(2);
+    expect(drafts![0]!.startLocal).toBe('2027-03-03');
   });
 
   it('tells the model when the email was sent and which trip it is for', async () => {

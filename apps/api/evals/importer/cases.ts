@@ -18,6 +18,7 @@ import {
   forwardedHebrewHotelEmail,
   forwardedHebrewTourEmail,
   hotelEmail,
+  midnightHotelEmail,
   restaurantEmail,
 } from '../../test/fixtures/emails.js';
 
@@ -561,9 +562,47 @@ export const CASES: EvalCase[] = [
         type: 'OTHER',
         code: 'SK12CD',
         start: '2027-01-15',
+        end: '2027-01-20',
         travellers: 3,
         price: '210.00',
         currency: 'USD',
+      },
+    ],
+  },
+  {
+    id: 'bike-hire-range-without-first-year',
+    group: 'seen',
+    about: 'Bike hire over a dotted range whose first day has no year',
+    input: {
+      kind: 'TEXT',
+      text: 'Bike rental confirmation\nExample Cycles\nBooking number: BK77XA\n28.12 - 30.12.2027\n2 people\nTotal: €64.00',
+    },
+    expect: [
+      {
+        type: 'OTHER',
+        code: 'BK77XA',
+        start: '2027-12-28',
+        end: '2027-12-30',
+        travellers: 2,
+        price: '64.00',
+        currency: 'EUR',
+      },
+    ],
+  },
+  {
+    id: 'hotel-email-midnight-times',
+    group: 'seen',
+    about: 'Hotel email whose structured data writes dates without a time as midnight',
+    input: { kind: 'EMAIL', fileName: 'stay.eml', file: () => midnightHotelEmail() },
+    expect: [
+      {
+        type: 'STAY',
+        title: 'Example Suites',
+        code: 'QX-4471',
+        start: '2027-05-14',
+        end: '2027-05-17',
+        price: '420.00',
+        currency: 'EUR',
       },
     ],
   },

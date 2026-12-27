@@ -52,7 +52,7 @@ const en = {
   addedBy: (name: string) => `Added by ${name}`,
   booked: 'Booked',
   bookingSr: (label: string) => `${label} booking: `,
-  timeMissing: 'Time missing',
+  timeMissing: 'Time not set',
   drag: {
     instructions:
       'To move an activity to another day, press Space to pick it up, press Left or Right to change the day, then Space to drop it or Escape to cancel. Within a day, the time sets the order; activities without a time can be reordered.',
@@ -355,7 +355,7 @@ const he: Translation<typeof en> = {
   addedBy: (name: string) => `נוסף ע״י ${name}`,
   booked: 'הוזמן',
   bookingSr: (label: string) => `הזמנה מסוג ${label}: `,
-  timeMissing: 'חסרה שעה',
+  timeMissing: 'לא נקבעה שעה',
   drag: {
     instructions:
       'כדי להעביר פעילות ליום אחר: מקש רווח מרים אותה, חץ ימינה או שמאלה מחליף יום, ורווח שוב משחרר או Escape מבטל. בתוך יום השעה קובעת את הסדר, ופעילויות בלי שעה אפשר לסדר מחדש.',

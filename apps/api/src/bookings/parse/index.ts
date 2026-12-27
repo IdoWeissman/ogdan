@@ -1,9 +1,10 @@
 import type { ParsedMail } from 'mailparser';
+import { dateKey } from '../../lib/time.js';
 import { extractWithAi, type AiConfig } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
-import { cityNames, draftFromText } from './text.js';
+import { cityNames, draftFromText, originalDate } from './text.js';
 import { flightTitle } from './title.js';
 import { withProvenance, type AiContext, type Draft, type SegmentDraft } from './types.js';
 
@@ -241,7 +242,7 @@ export async function parseFile(
       const pdfTexts = await Promise.all(pdfs.map((p) => pdfText(p).catch(() => '')));
       const ai = await extractWithAi(opts.ai, {
         subject: mail.subject,
-        context: { sentAt: mail.date, trip: opts.trip },
+        context: { sentAt: originalDate(rules.text) ?? mail.date, trip: opts.trip },
         text: rules.text,
         calendars: rules.calendars,
         pdfs,
@@ -297,13 +298,17 @@ export async function parseText(text: string, opts: ParseOptions = {}): Promise<
     rules = d ? [d] : [];
   }
   if (!opts.ai) return rules;
-  const ai = await extractWithAi(opts.ai, { text, docText: text, context: { trip: opts.trip } });
+  const ai = await extractWithAi(opts.ai, {
+    text,
+    docText: text,
+    context: { sentAt: originalDate(text), trip: opts.trip },
+  });
   return ai?.length ? reconcile(ai, rules, [], { exact: exactFromJsonLd }) : rules;
 }
 
 /** A trip as the parser's context. */
 export const tripContext = (t: { destination: string; startDate: Date; endDate: Date }) => ({
   destination: t.destination,
-  startDate: t.startDate.toISOString().slice(0, 10),
-  endDate: t.endDate.toISOString().slice(0, 10),
+  startDate: dateKey(t.startDate),
+  endDate: dateKey(t.endDate),
 });

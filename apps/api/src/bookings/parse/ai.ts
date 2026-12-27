@@ -6,6 +6,8 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import { dateKey } from '../../lib/time.js';
+import { normalize } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
 import { fieldsToCheck, type Evidence } from './verify.js';
 
@@ -48,7 +50,7 @@ export interface AiInput {
 /** The context as lines of the request, or null when there is none. */
 export function contextLines(c: AiContext | undefined): string | null {
   const lines = [
-    c?.sentAt && `Email sent: ${c.sentAt.toISOString().slice(0, 10)}`,
+    c?.sentAt && `Email sent: ${dateKey(c.sentAt)}`,
     c?.trip &&
       `Being added to a trip to ${c.trip.destination}, ${c.trip.startDate} to ${c.trip.endDate}`,
   ].filter(Boolean);
@@ -296,40 +298,73 @@ export function draftsFromAi(
   return drafts;
 }
 
-/** Fields to check, plus what a booking of its type can't be without: when it starts, a stay's end, a flight's legs. */
+/**
+ * How much of a booking needs a second look; lower is better. Something its type can't be without
+ * (when it starts, a stay's end, a flight's legs) weighs more than a value that was flagged.
+ */
 const doubtOf = (d: Draft) =>
   (d.toCheck?.length ?? 0) +
-  (d.startLocal || d.segments.length ? 0 : 1) +
-  (d.type === 'STAY' && !d.endLocal ? 1 : 0) +
-  (d.type === 'FLIGHT' && !d.segments.length ? 1 : 0);
+  (d.startLocal || d.segments.length ? 0 : 3) +
+  (d.type === 'STAY' && !d.endLocal ? 3 : 0) +
+  (d.type === 'FLIGHT' && !d.segments.length ? 3 : 0);
 
-/** How much of a result needs a second look; lower is better. */
-const doubt = (drafts: Draft[]) => drafts.reduce((n, d) => n + doubtOf(d), 0);
+/** Words of a title that tell two bookings apart: not "tour", "ticket" or "hotel". */
+const nameWords = (d: Draft) =>
+  new Set(
+    (normalize(d.title).match(/\p{L}{3,}/gu) ?? []).filter(
+      (w) =>
+        !/^(?:the|and|for|with|tours?|tickets?|hotel|stay|booking|reservation|visit|entry|guided|flight|train|rental|hire|car|סיור|מלון|כרטיס|הזמנה|טיסה)$/.test(
+          w,
+        ),
+    ),
+  );
 
-/** The same booking in two answers: the same code, or else the same type on the same day. */
-function sameBooking(a: Draft, b: Draft): boolean {
-  if (a.confirmationCode && b.confirmationCode && a.confirmationCode === b.confirmationCode)
-    return true;
+/** How sure it is that two answers' bookings are the same one; 0 when they aren't. */
+function likeness(a: Draft, b: Draft): number {
+  const code =
+    a.confirmationCode && b.confirmationCode ? a.confirmationCode === b.confirmationCode : null;
   const day = (d: Draft) => (d.segments[0]?.departLocal ?? d.startLocal)?.slice(0, 10);
-  return a.type === b.type && (day(a) === day(b) || a.title === b.title);
+  const sameDay = !day(a) || !day(b) || day(a) === day(b);
+  const [wa, wb] = [nameWords(a), nameWords(b)];
+  // A bare "Tour" could be any of them.
+  const named = !wa.size || !wb.size ? null : [...wa].some((w) => wb.has(w));
+  const numbers = new Set(a.segments.map((s) => s.number?.replace(/\s/g, '')).filter(Boolean));
+  if (b.segments.some((s) => numbers.has(s.number?.replace(/\s/g, '')))) return 5;
+  if (named) return 3 + (code ? 2 : 0) + (sameDay ? 1 : 0);
+  // One order can hold several bookings, so a shared code alone needs the same type and day.
+  if (a.type !== b.type || !sameDay) return 0;
+  if (code) return 2;
+  return named === null && code === null ? 1 : 0;
 }
 
 /**
- * The better of two answers. One that found bookings beats one that found none or failed. When they
- * found as many, the one with less to check wins; else the stronger model's, plus any booking only
- * the first one found, flagged so a person decides.
+ * The better of two answers, booking by booking: of the two readings of one, that with less to
+ * check (the stronger model's when they tie). A booking that only the first model found is kept,
+ * flagged so a person decides.
  */
 function better(first: Draft[] | null, second: Draft[] | null): Draft[] | null {
   if (!second?.length) return first?.length ? first : (second ?? first);
   if (!first?.length) return second;
-  if (first.length !== second.length) {
-    const missed = first.filter((f) => !second.some((s) => sameBooking(f, s)));
-    return [
-      ...second,
-      ...missed.map((d) => ({ ...d, toCheck: [...new Set([...(d.toCheck ?? []), 'title'])] })),
-    ];
-  }
-  return doubt(second) <= doubt(first) ? second : first;
+  const pairs = first
+    .flatMap((f) => second.map((s) => ({ f, s, like: likeness(f, s) })))
+    .filter((p) => p.like > 0)
+    .sort((a, b) => b.like - a.like);
+  const readings = new Map<Draft, Draft>();
+  const paired = new Set<Draft>();
+  for (const { f, s } of pairs)
+    if (!paired.has(f) && !readings.has(s)) {
+      readings.set(s, f);
+      paired.add(f);
+    }
+  return [
+    ...second.map((s) => {
+      const f = readings.get(s);
+      return f && doubtOf(f) < doubtOf(s) ? f : s;
+    }),
+    ...first
+      .filter((f) => !paired.has(f))
+      .map((f) => ({ ...f, toCheck: [...new Set([...(f.toCheck ?? []), 'title'])] })),
+  ];
 }
 
 /**
@@ -341,7 +376,7 @@ export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draf
   const first = await callModel(cfg, cfg.model, input);
   const stronger = cfg.escalationModel;
   if (!stronger || stronger === 'none' || stronger === cfg.model) return first;
-  if (first?.length && doubt(first) === 0) return first;
+  if (first?.length && first.every((d) => doubtOf(d) === 0)) return first;
   const second = await callModel(cfg, stronger, input);
   return better(first, second);
 }

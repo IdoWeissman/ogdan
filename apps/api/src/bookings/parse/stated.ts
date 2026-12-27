@@ -21,23 +21,32 @@ const spelled = (s: string) =>
 
 /** Accents off too, so "août" and "aout" are one word. */
 const fold = (s: string) => normalize(s).normalize('NFD').replace(/\p{M}/gu, '');
-const plain = (s: string) => fold(spelled(s));
+/** Text as the readers below see it; an index into it is an index into theirs. */
+export const plain = (s: string) => fold(spelled(s));
 
-const LOCALES = ['en', 'he', 'it', 'fr', 'es', 'de', 'pt', 'nl'];
+const LOCALES = ['en', 'he', 'it', 'fr', 'es', 'de', 'pt', 'nl', 'pl', 'cs', 'el', 'ru'];
 const namesOf = (part: 'month' | 'weekday', at: Date) => [
   ...new Set(
     LOCALES.flatMap((l) =>
       (['long', 'short'] as const).map((style) =>
-        fold(new Intl.DateTimeFormat(l, { [part]: style, timeZone: 'UTC' }).format(at))
+        // With a day beside it, as in a date: Polish says "14 maja", not "maj".
+        fold(
+          new Intl.DateTimeFormat(l, { day: 'numeric', [part]: style, timeZone: 'UTC' })
+            .formatToParts(at)
+            .find((p) => p.type === part)?.value ?? '',
+        )
           .replace(/^יום /, '')
           .replace(/[^\p{L}]/gu, ''),
       ),
     ),
   ),
 ];
-const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  namesOf('month', new Date(Date.UTC(2026, i, 1))),
-);
+/** Spellings the language data doesn't have, by month (0 = January). */
+const MORE_MONTHS: Record<number, string[]> = { 2: ['מרס', 'mrz'], 8: ['sept'] };
+const MONTHS = Array.from({ length: 12 }, (_, i) => [
+  ...namesOf('month', new Date(Date.UTC(2026, i, 1))),
+  ...(MORE_MONTHS[i] ?? []),
+]);
 /** From Sunday: 4 January 2026 was one. */
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) =>
   namesOf('weekday', new Date(Date.UTC(2026, 0, 4 + i))),
@@ -51,7 +60,7 @@ function indexesOf(lists: string[][], word: string): number[] {
   );
 }
 
-interface StatedDate {
+export interface StatedDate {
   day: number;
   /** 1 = January. */
   month: number;
@@ -59,6 +68,8 @@ interface StatedDate {
   /** Weekdays named right before the date (0 = Sunday); empty when none is. */
   weekdays: number[];
   index: number;
+  /** The day it was booked, issued or paid, not one to travel on. */
+  bookedOn: boolean;
 }
 
 const RANGE = String.raw`\s*(?:[-–—]|to|until|and|al|au|a|bis|עד)\s*`;
@@ -84,8 +95,13 @@ const NUMERIC = new RegExp(
 const CLOCK =
   /(?<!\d)\d{1,2}(?::\d{2}){1,2}(?!\d)|(?<![\d.,:])\d{1,2}(?:[.h]\d{2})?\s?(?:[ap]\.?\s?m\b\.?|h\b|uhr\b)/g;
 
+/** 2027年5月14日 */
+const JAPANESE = /(20\d{2})年(\d{1,2})月(\d{1,2})日/g;
+const BOOKED_ON =
+  /(?:booked|issued|ordered|purchased|paid|(?:booking|order|issue|purchase|payment) date|date of issue|prenotato|emesso|reserve|emis|gebucht|ausgestellt|reservado|emitido|הוזמן|הונפק|שולם|תאריך (?:ה?הזמנה|הנפקה|תשלום))(?: (?:on|il|le|am|el|em|ב))?[\s:]*(?:\p{L}{2,9}[\s,.]+)?$/u;
+
 /** Every date a text states, in order. */
-function datesIn(text: string): StatedDate[] {
+export function datesIn(text: string): StatedDate[] {
   const q = plain(text).replace(CLOCK, (t) => ' '.repeat(t.length));
   const out: StatedDate[] = [];
   const add = (index: number, day: string, months: number[], year: string | undefined) => {
@@ -100,9 +116,11 @@ function datesIn(text: string): StatedDate[] {
           year: year ? Number(year.length === 2 ? `20${year}` : year) : null,
           weekdays: before ? indexesOf(WEEKDAYS, before) : [],
           index,
+          bookedOn: BOOKED_ON.test(q.slice(Math.max(0, index - 40), index)),
         });
   };
   for (const m of q.matchAll(ISO)) add(m.index, m[3]!, [Number(m[2])], m[1]);
+  for (const m of q.matchAll(JAPANESE)) add(m.index, m[3]!, [Number(m[2])], m[1]);
   for (const m of q.matchAll(NUMERIC)) {
     const [, from, a, , b, year] = m;
     add(m.index, a!, [Number(b)], year);
@@ -129,91 +147,93 @@ function datesIn(text: string): StatedDate[] {
   return out.sort((a, b) => a.index - b.index);
 }
 
+/** Can a date written without a year be this one? `weekday`: a weekday beside it agrees. */
+export type YearFits = (date: string, weekday: boolean) => boolean;
+
 /**
  * Does the text state this date ("YYYY-MM-DD…")? One without a year counts when the date after it
- * in a range gives the year, when its weekday fits, or when `yearFits` accepts the year.
+ * in a range gives the year, or when `yearFits` accepts it and any weekday beside it agrees.
  */
-export function statesDate(
-  text: string,
-  value: string,
-  yearFits: (date: string) => boolean = () => false,
-): boolean {
-  const [y, mo, d] = value.slice(0, 10).split('-').map(Number);
-  const dates = datesIn(text);
+export function statesDate(text: string, value: string, yearFits: YearFits = () => false): boolean {
+  const date = value.slice(0, 10);
+  const [y, mo, d] = date.split('-').map(Number);
+  const all = datesIn(text);
+  // "Booked on 10 Feb 2027 for 14 May 2027": only the second is the booking's.
+  const dates = all.some((s) => !s.bookedOn) ? all.filter((s) => !s.bookedOn) : all;
   return dates.some((s) => {
     if (s.day !== d || s.month !== mo) return false;
     if (s.year) return s.year === y;
     // "Dec 30 - Jan 2, 2027" starts in 2026.
     const next = dates.find((n) => n.year && n.index > s.index && n.index - s.index < 40);
     if (next && next.year! - (s.month > next.month ? 1 : 0) === y) return true;
-    if (s.weekdays.length)
-      return s.weekdays.includes(new Date(`${value.slice(0, 10)}T00:00:00Z`).getUTCDay());
-    return yearFits(value.slice(0, 10));
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (s.weekdays.length && !s.weekdays.includes(weekday)) return false;
+    return yearFits(date, s.weekdays.length > 0);
   });
 }
 
-/** Clock times a text states, as "HH:mm": "15:00", "15.00", "15h", "7-9 PM", "ore 19", "8 בערב". */
-export function timesIn(text: string): Set<string> {
+/** Words after an hour that say which half of the day it is in, or only that it is an hour. */
+const HALVES: [string, (h: number) => number][] = [
+  [String.raw`a\.?\s?m\b`, (h) => h % 12],
+  [String.raw`p\.?\s?m\b`, (h) => (h % 12) + 12],
+  ['בבוקר|לפנות בוקר', (h) => h % 12],
+  [String.raw`בצהריים|אחר הצהריים|אחה["'״׳]*צ|בערב`, (h) => (h % 12) + 12],
+  // "11 at night" is 23:00, "2 at night" is 02:00.
+  ['בלילה', (h) => (h % 12 >= 6 ? (h % 12) + 12 : h % 12)],
+  [String.raw`o['’]?\s?clock\b|uhr\b|h(?:rs?|ours)?\b|heures?\b`, (h) => h % 24],
+];
+const TIME = new RegExp(
+  [
+    // An hour named as one: "ore 19", "בשעה 8", "a las 9".
+    String.raw`(?<=(?<named>(?<!\p{L})(?:ore|alle|um|a las|as|בשעה|שעה)[\s:]*)?)`,
+    String.raw`(?<!\d|\d[.:])(?<hour>\d{1,2})`,
+    String.raw`(?:(?:(?<sep>[:.])|\s?h\s?)(?<minute>\d{2})(?!\d|\.\d)(?::\d{2}(?!\d))?)?`,
+    `(?:\\s?(?:${HALVES.map(([words], i) => `(?<half${i}>${words})`).join('|')}))?`,
+  ].join(''),
+  'gu',
+);
+
+/** Clock times in a text with where they stand: "15:00", "9 h 30", "7-9 PM", "ore 19", "8 בערב". */
+export function clockTimesIn(text: string): { time: string; index: number }[] {
   const q = plain(text);
-  const out = new Set<string>();
-  const add = (hour: string, minute: string | undefined, half?: string) => {
-    const h = Number(hour);
-    const m = Number(minute ?? 0);
-    if (h > 24 || m > 59) return;
-    const at = half === 'p' ? (h % 12) + 12 : half === 'a' ? h % 12 : h % 24;
-    out.add(`${String(at).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+  const out: { time: string; index: number }[] = [];
+  const add = (index: number, h: number, m: number) => {
+    if (h < 24 && m < 60)
+      out.push({ time: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`, index });
   };
-  const HALF = String.raw`\s?([ap])\.?\s?m\b`;
-  // With a colon it is a time whatever stands before it ("Check-in:15:00").
-  for (const m of q.matchAll(
-    new RegExp(String.raw`(?<!\d|\d:)(\d{1,2}):(\d{2})(?::\d{2})?(?!\d)(?:${HALF})?`, 'g'),
-  ))
-    add(m[1]!, m[2], m[3]);
-  for (const m of q.matchAll(
-    /(?<!\d|\d[.,:])(\d{1,2})(?:\s?[.h]\s?(\d{2})(?!\d|\.\d))?\s?(?:([ap])\.?\s?m\b|h\b|uhr\b)/g,
-  ))
-    add(m[1]!, m[2], m[3]);
-  for (const m of q.matchAll(/(?<!\d|\d[.,:])(\d{1,2})[.h](\d{2})(?!\d|\.\d)/g)) add(m[1]!, m[2]);
-  // A range says AM or PM once: "7:30-9:30 PM" starts at 19:30 (or 07:30, already added).
-  for (const m of q.matchAll(
-    new RegExp(
-      String.raw`(?<!\d|\d[.,:])(\d{1,2})(?:[:.](\d{2}))?\s?(?:[-–—]|to|until)\s?\d{1,2}(?:[:.]\d{2})?${HALF}`,
-      'g',
-    ),
-  )) {
-    add(m[1]!, m[2], 'a');
-    if (m[3] === 'p') add(m[1]!, m[2], 'p');
+  for (const m of q.matchAll(TIME)) {
+    const g = m.groups!;
+    const half = HALVES.findIndex((_, i) => g[`half${i}`]);
+    if (!g.minute && half < 0 && (!g.named || /^[\d:/]|^\.\d/.test(q.slice(m.index + m[0].length))))
+      continue;
+    // "1,450.00" and "14.05.2027": after a digit and a comma only a colon makes a time.
+    if (g.sep !== ':' && /\d,$/.test(q.slice(Math.max(0, m.index - 2), m.index))) continue;
+    const h = Number(g.hour);
+    if (h > 24) continue;
+    add(m.index, half < 0 ? h % 24 : HALVES[half]![1](h), Number(g.minute ?? 0));
   }
-  for (const m of q.matchAll(/(?<!\p{L})(?:ore|alle|um|בשעה|שעה)[\s:]*(\d{1,2})(?![\d:/]|\.\d)/gu))
-    add(m[1]!, undefined);
+  // A range says AM or PM once: "7:30-9:30 PM" starts at 19:30 (or 07:30).
   for (const m of q.matchAll(
-    /(?<!\d|\d[.,:])(\d{1,2})(?::(\d{2}))?\s?(?:בערב|בלילה|בצהריים|אחר הצהריים|אחה["'״׳]*צ)/g,
-  ))
-    add(m[1]!, m[2], 'p');
+    /(?<!\d|\d[.,:])(\d{1,2})(?:[:.](\d{2}))?\s?(?:[-–—]|to|until)\s?\d{1,2}(?:[:.]\d{2})?\s?([ap])\.?\s?m\b/g,
+  )) {
+    const h = Number(m[1]);
+    if (h > 12) continue;
+    add(m.index, h % 12, Number(m[2] ?? 0));
+    if (m[3] === 'p') add(m.index, (h % 12) + 12, Number(m[2] ?? 0));
+  }
   // Airline tickets: "830A 1120P".
-  for (const m of q.matchAll(/(?<!\d)(\d{1,2})(\d{2})([ap])\b/g)) add(m[1]!, m[2], m[3]);
-  if (/\bnoon\b/.test(q)) out.add('12:00');
-  if (/\bmidnight\b/.test(q)) out.add('00:00');
-  return out;
+  for (const m of q.matchAll(/(?<!\d)(\d{1,2})(\d{2})([ap])\b/g))
+    add(m.index, (Number(m[1]) % 12) + (m[3] === 'p' ? 12 : 0), Number(m[2]));
+  for (const m of q.matchAll(/\b(noon|midnight)\b/g)) add(m.index, m[1] === 'noon' ? 12 : 0, 0);
+  return out.sort((a, b) => a.index - b.index);
 }
+
+/** Clock times a text states, as "HH:mm". */
+export const timesIn = (text: string) => new Set(clockTimesIn(text).map((t) => t.time));
 
 /** Airline tickets print times without a separator: "TLV FCO 17NOV 0830 1120". */
 export const printsBareTime = (text: string, time: string) =>
   new RegExp(`(^|\\D)${time.replace(':', '')}(\\D|$)`).test(text);
-
-/** Every amount in a text as a number: "USD 1,450.00", "1.450,00 €" and "1 450" are all 1450. */
-export function amountsIn(text: string): number[] {
-  const toNumber = (raw: string) => {
-    const t = raw.replace(/[\s'’]/g, '');
-    const cents = /[.,](\d{1,2})$/.exec(t);
-    const whole = (cents ? t.slice(0, cents.index) : t).replace(/\D/g, '');
-    return Number(`${whole}.${cents?.[1] ?? 0}`);
-  };
-  return [
-    ...(text.match(/\d+(?:[.,'’]\d+)*/g) ?? []),
-    ...(text.match(/\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?(?!\d)/g) ?? []),
-  ].map(toNumber);
-}
 
 /** Currency codes, less the two that are also words in capitals ("ALL TAXES INCLUDED"). */
 const CODES = new Set(Intl.supportedValuesOf('currency').filter((c) => c !== 'ALL' && c !== 'TOP'));
@@ -222,7 +242,14 @@ const SYMBOLS: [RegExp, string][] = [
   [/€|\beuros?\b|אירו|יורו/i, 'EUR'],
   [/£|\bpounds?\b|ליש["״']ט/i, 'GBP EGP'],
   [/₪|(?<!\p{L})ש["״']?ח(?!\p{L})|שקל|\bNIS\b|\bshekels?\b/iu, 'ILS'],
-  [/\$|\bdollars?\b|דולר/i, DOLLARS],
+  [/(?<![a-z])US\s?\$/i, 'USD'],
+  [/(?<![a-z])CA?\s?\$/i, 'CAD'],
+  [/(?<![a-z])AU?\s?\$/i, 'AUD'],
+  [/(?<![a-z])NZ\s?\$/i, 'NZD'],
+  [/(?<![a-z])S\s?\$/i, 'SGD'],
+  [/(?<![a-z])HK\s?\$/i, 'HKD'],
+  [/(?<![a-z])R\s?\$/i, 'BRL'],
+  [/(?<![a-z]\s?)\$|\bdollars?\b|דולר/i, DOLLARS],
   [/¥|円|\byen\b|\byuan\b/i, 'JPY CNY'],
   [/₹|\bRs\b|\brupees?\b/i, 'INR PKR LKR NPR'],
   [/₺|\bTL\b/i, 'TRY'],
@@ -250,3 +277,51 @@ export const currenciesIn = (text: string) =>
     ...(text.match(/(?<![A-Z])[A-Z]{3}(?![A-Z])/g) ?? []).filter((c) => CODES.has(c)),
     ...SYMBOLS.flatMap(([re, codes]) => (re.test(text) ? codes.split(' ') : [])),
   ]);
+
+interface StatedPrice {
+  amount: number;
+  /** Currencies written beside it; empty when none is. */
+  currencies: Set<string>;
+  /** Labelled as the total. */
+  total: boolean;
+}
+
+const AMOUNT =
+  /(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d+)*)(?!\d)/g;
+const TOTAL =
+  /(?<!sub[\s-]?)total|\bpaid\b|\bcharged\b|סה["'״׳]*כ|שולם|gesamt|importe|montant|\bsumma\b|\btotaal\b/i;
+
+/**
+ * The amounts a text gives as a price: "USD 1,450.00", "1.450,00 €" and "1 450 €" are all 1450.
+ * Amounts beside a currency win over bare numbers ("Total for 2 guests: €450"), then those labelled
+ * as the total over the rest ("Total €450 incl. tax €45").
+ */
+export function pricesIn(text: string): StatedPrice[] {
+  const found = [...text.matchAll(AMOUNT)].map((m) => {
+    const raw = m[0].replace(/[\s\u00a0\u202f'’]/g, '');
+    const cents = /[.,](\d{1,2})$/.exec(raw);
+    const whole = (cents ? raw.slice(0, cents.index) : raw).replace(/\D/g, '');
+    const end = m.index + m[0].length;
+    // The word or sign touching it on each side, plus the digit itself ("R 450", "450:-").
+    const before = /[^\d\s]{0,12}[^\S\n]?$/.exec(text.slice(0, m.index))![0];
+    const after = /^[^\S\n]?[^\d\s]{0,12}/.exec(text.slice(end))![0];
+    const left = currenciesIn(`${before}${raw[0]}`);
+    const right = currenciesIn(`${raw.at(-1)}${after}`);
+    // "$450 USD" names it twice, the second time exactly.
+    const both = [...left].filter((c) => right.has(c));
+    return {
+      amount: Number(`${whole}.${cents?.[1] ?? 0}`),
+      currencies: both.length ? new Set(both) : left.size ? left : right,
+      index: m.index,
+      end,
+    };
+  });
+  const priced = found.some((a) => a.currencies.size)
+    ? found.filter((a) => a.currencies.size)
+    : found;
+  return priced.map((a, i) => ({
+    amount: a.amount,
+    currencies: a.currencies,
+    total: TOTAL.test(text.slice(priced[i - 1]?.end ?? 0, a.index)),
+  }));
+}

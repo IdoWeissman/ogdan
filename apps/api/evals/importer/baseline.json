@@ -1,7 +1,7 @@
 {
   "mode": "rules",
-  "passed": 182,
-  "total": 182,
+  "passed": 199,
+  "total": 199,
   "cases": {
     "flight-jsonld": {
       "passed": 12,
@@ -76,8 +76,16 @@
       "total": 10
     },
     "ski-hire-pasted": {
-      "passed": 7,
-      "total": 7
+      "passed": 8,
+      "total": 8
+    },
+    "bike-hire-range-without-first-year": {
+      "passed": 8,
+      "total": 8
+    },
+    "hotel-email-midnight-times": {
+      "passed": 8,
+      "total": 8
     },
     "restaurant-pasted-english": {
       "passed": 6,

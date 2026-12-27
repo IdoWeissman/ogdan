@@ -7,6 +7,7 @@ import {
   draftFromText,
   findTimes,
   guessType,
+  originalDate,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
 import { flightEmail, hotelEmail, restaurantEmail } from './fixtures/emails.js';
@@ -93,7 +94,12 @@ describe('plain text and PDFs', () => {
       draftFromText(
         'Ski rental reservation for 3 people\nAlpine Example Shop\n15.01 - 20.01.2027\nTotal: $210.00',
       ),
-    ).toMatchObject({ type: 'OTHER', startLocal: '2027-01-15', endLocal: null, travellers: 3 });
+    ).toMatchObject({
+      type: 'OTHER',
+      startLocal: '2027-01-15',
+      endLocal: '2027-01-20',
+      travellers: 3,
+    });
   });
 
   it('keeps gear hire that has no code or date yet', () => {
@@ -177,5 +183,26 @@ describe('titles for files without a subject', () => {
         'Your reservation at Cervejaria Ramiro is confirmed.\nTable for 4 on 18 May 2027 at 21:00',
       ),
     ).toBe('Cervejaria Ramiro');
+  });
+});
+
+describe('gear hire and forwarded mail', () => {
+  it.each([
+    'Rent skis at Example Sport',
+    '2 pairs of skis to rent',
+    'Ski equipment, 3 days',
+    'Noleggio sci Example',
+    'Location de skis Example',
+    'Skiverleih Example',
+    'Alquiler de bicicletas Example',
+  ])('reads "%s" as gear hire', (line) => {
+    expect(guessType(`${line}\nBooking number: SK12AB\n15/01/2027`)).toBe('OTHER');
+  });
+
+  it('dates a forwarded message by its original header', () => {
+    const text =
+      'FYI\n---------- Forwarded message ---------\nFrom: Example Stays <hi@example.com>\nDate: Tue, 5 Jan 2027 at 10:00\nSubject: Your stay\n\nArrival 14 May';
+    expect(originalDate(text)?.toISOString().slice(0, 10)).toBe('2027-01-05');
+    expect(originalDate('Arrival 14 May\nDate: 5 Jan 2027')).toBeNull();
   });
 });
