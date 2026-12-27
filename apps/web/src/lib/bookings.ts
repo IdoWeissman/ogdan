@@ -172,7 +172,14 @@ export const FILTER_GROUPS = [
     get label() {
       return bt().filters.DINING;
     },
-    types: ['DINING', 'OTHER'],
+    types: ['DINING'],
+  },
+  {
+    value: 'OTHER',
+    get label() {
+      return bt().filters.OTHER;
+    },
+    types: ['OTHER'],
   },
 ] as const satisfies readonly { value: string; label: string; types: readonly BookingType[] }[];
 
@@ -401,9 +408,9 @@ export function bookingWhen(b: WhenLike): string {
     return out ? t.stayFull(inn, out) : t.stayNoOut(inn);
   }
   const start = localTime(b.startLocal);
-  if (!start) return b.startLocal ? t.timeNotSet : t.dateTimeMissing;
-  const end = localTime(b.endLocal);
   const more = people(b.travellers, t.people);
+  if (!start) return b.startLocal ? t.timeNotSet + more : t.dateTimeMissing;
+  const end = localTime(b.endLocal);
   // A car kept for days names the return day, or "10:00 – 14:00" would read as one afternoon.
   if (
     b.type === 'CAR_RENTAL' &&
@@ -425,9 +432,16 @@ export function dayHeading(localDateStr: string, tripStartIso: string, tripEndIs
   return n >= 1 && n <= last ? `${day} · ${bt().dayN(n)}` : day;
 }
 
+/** Orders local starts: a day's untimed things ("YYYY-MM-DD") after its timed ones, undated last. */
+const inTimeOrder = (a: string | null | undefined, b: string | null | undefined) => {
+  const key = (start: string | null | undefined) =>
+    !start ? '9999' : start.length > 10 ? start : `${start}T99`;
+  return key(a).localeCompare(key(b));
+};
+
 /** Bookings grouped by the local day they start, in time order; undated ones last. */
 export function groupByDay<T extends WhenLike>(items: T[]): { date: string | null; items: T[] }[] {
-  const sorted = [...items].sort((a, b) => (startOf(a) ?? '￿').localeCompare(startOf(b) ?? '￿'));
+  const sorted = [...items].sort((a, b) => inTimeOrder(startOf(a), startOf(b)));
   const groups: { date: string | null; items: T[] }[] = [];
   for (const item of sorted) {
     const date = startOf(item)?.slice(0, 10) ?? null;
@@ -487,7 +501,7 @@ export function bookingRows<
       });
     }
   }
-  return rows.sort((a, b) => (a.start ?? '￿').localeCompare(b.start ?? '￿'));
+  return rows.sort((a, b) => inTimeOrder(a.start, b.start));
 }
 
 /** Rows grouped by the local day they start, in time order; undated ones last. */

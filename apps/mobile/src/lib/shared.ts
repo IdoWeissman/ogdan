@@ -32,6 +32,7 @@ export {
   isOver,
   leaveBy,
   liveState,
+  localDate,
   localDay,
   localTime,
   missingList,

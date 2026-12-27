@@ -2,7 +2,7 @@ import { Router } from 'express';
 import ical, { ICalCalendarMethod } from 'ical-generator';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
-import { dateKey, localToInstant } from '../lib/time.js';
+import { dateKey, localDate, localToInstant } from '../lib/time.js';
 
 const LABEL: Record<string, string> = {
   FLIGHT: 'Flight',
@@ -17,6 +17,37 @@ const LABEL: Record<string, string> = {
 };
 
 const PART = { MORNING: 'Morning', AFTERNOON: 'Afternoon', EVENING: 'Evening' };
+
+/**
+ * When a booking without legs is on the calendar. With no start time it takes whole days: from its
+ * first to its last (a stay's check-out day isn't slept in). All-day dates are UTC midnights, and the
+ * end of an all-day event is the day after its last.
+ */
+export function eventSpan(
+  b: {
+    type: string;
+    startsAt: Date;
+    endsAt: Date | null;
+    startHasTime: boolean;
+    endHasTime: boolean;
+  },
+  tz: string,
+) {
+  const day = (at: Date, plus = 0) =>
+    new Date(Date.parse(`${localDate(at, tz)}T00:00:00Z`) + plus * 86_400_000);
+  if (!b.startHasTime) {
+    const first = day(b.startsAt);
+    const last = b.endsAt ? day(b.endsAt, b.type === 'STAY' ? 0 : 1) : first;
+    return { start: first, end: last > first ? last : day(b.startsAt, 1), allDay: true };
+  }
+  const usual = new Date(b.startsAt.getTime() + 2 * 3_600_000);
+  if (!b.endsAt) return { start: b.startsAt, end: usual, allDay: false };
+  if (b.endHasTime || b.type === 'STAY') return { start: b.startsAt, end: b.endsAt, allDay: false };
+  // An end that is only a date: that day counts whole, unless it is the day it starts.
+  const sameDay = localDate(b.endsAt, tz) === localDate(b.startsAt, tz);
+  const end = sameDay ? usual : new Date(b.endsAt.getTime() + 86_400_000);
+  return { start: b.startsAt, end, allDay: false };
+}
 
 /**
  * Read-only iCalendar feed: GET /cal/:token.ics?include=bookings,activities,proposals
@@ -78,8 +109,7 @@ export function calendarRouter(env: Env, db: Db) {
         } else if (b.startsAt) {
           cal.createEvent({
             id: `${b.id}@ogdan`,
-            start: b.startsAt,
-            end: b.endsAt ?? new Date(b.startsAt.getTime() + 2 * 3_600_000),
+            ...eventSpan({ ...b, startsAt: b.startsAt }, b.timeZone ?? trip.timeZone),
             summary: b.type === 'STAY' ? `Stay · ${b.title}` : b.title,
             location: b.address ?? b.location ?? undefined,
             description: desc([b.provider, b.travellers ? `${b.travellers} people` : null]),

@@ -116,6 +116,27 @@ export const hotelEmail = (): Buffer =>
     ].join('\r\n'),
   );
 
+export const midnightHotelEmail = (): Buffer =>
+  Buffer.from(
+    [
+      'From: Stays <bookings@example-stays.com>',
+      'Subject: Your stay is confirmed',
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      `<script type="application/ld+json">${JSON.stringify({
+        '@context': 'http://schema.org',
+        '@type': 'LodgingReservation',
+        reservationNumber: 'QX-4471',
+        checkinTime: '2027-05-14T00:00:00',
+        checkoutTime: '2027-05-17T00:00:00',
+        price: '420.00',
+        priceCurrency: 'EUR',
+        reservationFor: { '@type': 'LodgingBusiness', name: 'Example Suites' },
+      })}</script><p>See you soon!</p>`,
+    ].join('\r\n'),
+  );
+
 export const restaurantEmail = (): Buffer =>
   Buffer.from(
     [

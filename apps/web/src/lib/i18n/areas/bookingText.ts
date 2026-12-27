@@ -28,6 +28,7 @@ const en = {
     THINGS: 'Things to do',
     TRANSPORT: 'Transport',
     DINING: 'Dining',
+    OTHER: 'Other',
   },
   sources: {
     MANUAL: 'Entered manually',
@@ -102,6 +103,7 @@ const he: Translation<typeof en> = {
     THINGS: 'מה עושים',
     TRANSPORT: 'תחבורה',
     DINING: 'אוכל',
+    OTHER: 'אחר',
   },
   sources: {
     MANUAL: 'הוזן ידנית',

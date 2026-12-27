@@ -4,7 +4,10 @@ import {
   findConfirmationCode,
   findDates,
   findPrice,
+  draftFromText,
+  findTimes,
   guessType,
+  originalDate,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
 import { flightEmail, hotelEmail, restaurantEmail } from './fixtures/emails.js';
@@ -74,6 +77,44 @@ describe('schema.org emails', () => {
 });
 
 describe('plain text and PDFs', () => {
+  it('reads gear hire as Other, not Dining, whoever it is a reservation for', () => {
+    expect(guessType('Ski rental reservation for 3 people\nAlpine Example Shop')).toBe('OTHER');
+    expect(guessType('Bike hire\nParty of 2')).toBe('OTHER');
+    expect(guessType('השכרת ציוד סקי')).toBe('OTHER');
+    expect(guessType('Ski-hire, reservation for 2 people')).toBe('OTHER');
+    expect(guessType('Rental skis, party of 2')).toBe('OTHER');
+    expect(guessType('Reservation for 4 people at a restaurant')).toBe('DINING');
+    // Only mentioned: the hotel and the tour keep their type.
+    expect(guessType('Example Hotel\nBike rental available')).toBe('STAY');
+    expect(guessType('Sintra day tour\nBike rental included')).toBe('TOUR');
+  });
+
+  it('reads a dotted date range whose first day has no year', () => {
+    expect(
+      draftFromText(
+        'Ski rental reservation for 3 people\nAlpine Example Shop\n15.01 - 20.01.2027\nTotal: $210.00',
+      ),
+    ).toMatchObject({
+      type: 'OTHER',
+      startLocal: '2027-01-15',
+      endLocal: '2027-01-20',
+      travellers: 3,
+    });
+  });
+
+  it('keeps gear hire that has no code or date yet', () => {
+    expect(draftFromText('Ski hire for 3 people\nTotal: $210.00')).toMatchObject({
+      type: 'OTHER',
+      price: '210.00',
+    });
+  });
+
+  it('does not take a dotted date for a time', () => {
+    expect(findTimes('15.01.2027 - 20.01.2027')).toEqual([]);
+    expect(findTimes('20.11.2026 20.30')).toEqual(['20:30']);
+    expect(findTimes('at 9.30.')).toEqual(['09:30']);
+  });
+
   it('finds codes, dates, prices and type hints', () => {
     expect(findConfirmationCode('Your booking reference: PNP77120 — enjoy')).toBe('PNP77120');
     expect(findConfirmationCode('Booking number: CONFIRMED')).toBeNull();
@@ -142,5 +183,44 @@ describe('titles for files without a subject', () => {
         'Your reservation at Cervejaria Ramiro is confirmed.\nTable for 4 on 18 May 2027 at 21:00',
       ),
     ).toBe('Cervejaria Ramiro');
+  });
+});
+
+describe('gear hire and forwarded mail', () => {
+  it.each([
+    'Rent skis at Example Sport',
+    '2 pairs of skis to rent',
+    'Ski equipment, 3 days',
+    'Noleggio sci Example',
+    'Location de skis Example',
+    'Skiverleih Example',
+    'Alquiler de bicicletas Example',
+  ])('reads "%s" as gear hire', (line) => {
+    expect(guessType(`${line}\nBooking number: SK12AB\n15/01/2027`)).toBe('OTHER');
+  });
+
+  it('dates a forwarded message by its original header', () => {
+    const text =
+      'FYI\n---------- Forwarded message ---------\nFrom: Example Stays <hi@example.com>\nDate: Tue, 5 Jan 2027 at 10:00\nSubject: Your stay\n\nArrival 14 May';
+    expect(originalDate(text)?.toISOString().slice(0, 10)).toBe('2027-01-05');
+    expect(originalDate('Arrival 14 May\nDate: 5 Jan 2027')).toBeNull();
+    expect(originalDate('From: Tel Aviv\nTo: Rome\nDate: 17 Nov 2027')).toBeNull();
+  });
+
+  it.each([
+    ['Sent: 3/12/2027 9:14 AM', '2027-03-12'],
+    ['Sent: 3/12/2027 09:14', null],
+    ['נשלח: 3/12/2027 09:14', '2027-12-03'],
+  ])('reads "%s" as %s', (sent, day) => {
+    const at = originalDate(`From: Example <hi@example.com>\n${sent}\nSubject: x`);
+    expect(at?.toISOString().slice(0, 10) ?? null).toBe(day);
+  });
+
+  it('reads a text padded with thousands of blanks without stalling', () => {
+    const booking = 'Dinner reservation\nBooking number: AB1234\n14 May 2027 19:30';
+    const started = performance.now();
+    for (const blank of [' ', '\n', '\u00a0', ' \n'])
+      expect(draftFromText(blank.repeat(10_000) + booking)?.confirmationCode).toBe('AB1234');
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });

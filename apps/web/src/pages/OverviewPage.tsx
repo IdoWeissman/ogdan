@@ -28,6 +28,7 @@ import {
   duration,
   duringPart,
   inDays,
+  localDate,
   leaveBy,
   localDay,
   localTime,
@@ -919,6 +920,8 @@ function BookingBoard({
   const toast = useToast();
   const o = useMessages().overview;
   const [copied, setCopied] = useState(false);
+  const { trip } = useTrip();
+  const today = todayIn(trip.timeZone, new Date(nowMs));
   const { booking: b, segment: s } = upNext;
   const t = BOOKING_TYPES[b.type];
   const route = directions(b, s);
@@ -951,7 +954,13 @@ function BookingBoard({
         </h2>
         {/* sand is for today's next; a later day's countdown stays quiet */}
         <span className={later ? 'text-sign-ink-soft' : 'text-signal'}>
-          {o.verbWhen(verb, countdown(upNext.startsAt, nowMs))}
+          {/* with only a date there's no hour to count down to: "tomorrow", "in 12 days" */}
+          {o.verbWhen(
+            verb,
+            time
+              ? countdown(upNext.startsAt, nowMs)
+              : inDays(today, localDate(b.startLocal) || today),
+          )}
         </span>
       </div>
       <div

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { GraphQLError } from 'graphql';
-import { aiConfig, parseText } from '../../bookings/parse/index.js';
+import { aiConfig, parseText, tripContext } from '../../bookings/parse/index.js';
 import {
   CarRentalInputError,
   cleanCarRental,
@@ -18,7 +18,7 @@ import {
 } from '../../bookings/service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Entry } from '../../itinerary/index.js';
-import { instantToLocal, localTime } from '../../lib/time.js';
+import { instantToLocal, localTime, wallClock } from '../../lib/time.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, forbidden, requireTripRole } from '../errors.js';
@@ -40,6 +40,9 @@ const END_LABEL = {
   PICK_UP: 'Pick up',
   DROP_OFF: 'Return',
 } as const;
+
+/** From a day's midnight to its last minute. */
+const LAST_MINUTE = (24 * 60 - 1) * 60_000;
 
 /** An itinerary entry as the agenda shows it: a plan paired with a booking rides on its row. */
 function agendaItem(e: Entry): AgendaItemModel {
@@ -152,10 +155,15 @@ export const bookingResolvers: Resolvers = {
         segment: BookingModel['segments'] extends (infer S)[] | undefined ? S | null : null;
         startsAt: Date;
       } | null = null;
+      let bestKey = Infinity;
       for (const b of await ctx.loaders.bookingsByTrip.load(t.id)) {
         for (const p of timedParts(b)) {
-          if (p.at.getTime() > now && (!best || p.at < best.startsAt))
+          // With no time it comes after that day's timed things, and stops being next once its day starts.
+          const key = p.at.getTime() + (p.timed ? 0 : LAST_MINUTE);
+          if (p.at.getTime() > now && key < bestKey) {
             best = { booking: b, segment: p.segment, startsAt: p.at };
+            bestKey = key;
+          }
         }
       }
       return best;
@@ -217,9 +225,9 @@ export const bookingResolvers: Resolvers = {
       ctx.db.bookingSegment.findMany({ where: { bookingId: b.id }, orderBy: { position: 'asc' } }),
     attachments: (b, _a, ctx) => ctx.loaders.attachmentsByBooking.load(b.id),
     startLocal: async (b, _a, ctx) =>
-      b.startsAt ? instantToLocal(b.startsAt, await zoneOf(ctx, b)) : null,
+      b.startsAt ? wallClock(b.startsAt, b.startHasTime, await zoneOf(ctx, b)) : null,
     endLocal: async (b, _a, ctx) =>
-      b.endsAt ? instantToLocal(b.endsAt, await zoneOf(ctx, b)) : null,
+      b.endsAt ? wallClock(b.endsAt, b.endHasTime, await zoneOf(ctx, b)) : null,
     missingFields: (b) => missingFields(b),
     carRental: (b) => {
       if (b.type !== 'CAR_RENTAL') return null;
@@ -450,7 +458,9 @@ export const bookingResolvers: Resolvers = {
       await requireTripRole(ctx, tripId, 'EDITOR');
       if (text.length > 200_000)
         throw badInput('That text is too long — paste just the confirmation email.');
-      return (await parseText(text, { ai: aiConfig(ctx.env) })).map((d) => ({
+      const trip = await ctx.db.trip.findUniqueOrThrow({ where: { id: tripId } });
+      const drafts = await parseText(text, { ai: aiConfig(ctx.env), trip: tripContext(trip) });
+      return drafts.map((d) => ({
         ...d,
         source: 'TEXT' as const,
         attachmentId: null,
