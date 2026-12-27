@@ -212,11 +212,9 @@ export function assistantRouter(opts: {
       const { key } = parsed.data;
       const outcome = key ? await confirmOnce(db, m.userId, key, run) : { result: await run() };
       if (outcome === 'unknown') {
-        res
-          .status(409)
-          .json({
-            error: "We can't tell if this was added. Check the trip before you add it again.",
-          });
+        res.status(409).json({
+          error: "We can't tell if this was added. Check the trip before you add it again.",
+        });
         return;
       }
       res.json(outcome);
