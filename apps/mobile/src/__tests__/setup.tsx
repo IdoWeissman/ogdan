@@ -8,6 +8,7 @@ import type * as ReactNative from 'react-native';
 jest.mock('expo-router', () => ({
   router: {
     push: jest.fn(),
+    navigate: jest.fn(),
     replace: jest.fn(),
     back: jest.fn(),
     dismissTo: jest.fn(),
@@ -49,6 +50,7 @@ void [
   RN.Image,
   RN.KeyboardAvoidingView,
   RN.Linking,
+  RN.Modal,
   RN.Platform,
   RN.Pressable,
   RN.RefreshControl,

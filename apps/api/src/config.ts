@@ -32,6 +32,8 @@ const EnvSchema = z.object({
   // Trip assistant (RAG chat on trip screens). Needs ANTHROPIC_API_KEY; VOYAGE_API_KEY adds
   // semantic search (pgvector) on top of keyword search.
   ASSISTANT_MODEL: z.string().optional(),
+  /** "demo": a few prepared answers instead of Claude (CI screenshots, no key). Not in production. */
+  ASSISTANT_DRIVER: z.enum(['claude', 'demo']).default('claude'),
   VOYAGE_API_KEY: z.string().min(1).optional(),
   VOYAGE_MODEL: z.string().default('voyage-4-lite'),
   /** Questions per user per day (UTC). */
@@ -102,6 +104,12 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
     parsed.data.PLACES_DRIVER === 'demo'
   )
     throw new Error('PLACES_DRIVER=demo is for CI and development, not production');
+  if (
+    parsed.success &&
+    parsed.data.NODE_ENV === 'production' &&
+    parsed.data.ASSISTANT_DRIVER === 'demo'
+  )
+    throw new Error('ASSISTANT_DRIVER=demo is for CI and development, not production');
   if (!parsed.success) {
     console.error('Invalid environment configuration:', z.treeifyError(parsed.error));
     throw new Error('Invalid environment configuration');

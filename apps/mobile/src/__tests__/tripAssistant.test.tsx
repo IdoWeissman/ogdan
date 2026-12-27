@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
+import { TripAssistant } from '../components/TripAssistant';
+import { assistant } from '../lib/assistant';
+import { renderScreen, trip, tripContext } from './render';
+
+jest.mock('expo/fetch', () => ({ fetch: jest.fn() }));
+
+const fetchStatus = jest.spyOn(assistant, 'fetchStatus');
+const ask = jest.spyOn(assistant, 'ask');
+const confirm = jest.spyOn(assistant, 'confirmSuggestion');
+const ready = { enabled: true, semantic: false, remaining: 12, limit: 20 };
+
+const card = {
+  type: 'suggestion' as const,
+  id: 'card-1',
+  tool: 'add_expense' as const,
+  args: { description: 'Taxi', amount: '18.00' },
+};
+
+/** The assistant as the trip layout holds it: always mounted, opened by a button. */
+function InTrip() {
+  const [open, setOpen] = useState(true);
+  return (
+    <>
+      <Pressable testID="reopen" onPress={() => setOpen(true)} />
+      <TripAssistant open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchStatus.mockResolvedValue(ready);
+  ask.mockResolvedValue(undefined);
+  confirm.mockResolvedValue(undefined);
+});
+
+describe('Trip assistant', () => {
+  test('loading: a skeleton and no composer', async () => {
+    fetchStatus.mockReturnValue(new Promise(() => undefined));
+    await renderScreen(<InTrip />, { inTrip: true });
+    expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true })).toHaveLength(1);
+    expect(screen.queryByTestId('assistant-input')).toBeNull();
+  });
+
+  test('error: says so and tries again', async () => {
+    fetchStatus.mockRejectedValueOnce(new Error('offline'));
+    await renderScreen(<InTrip />, { inTrip: true });
+    expect(await screen.findByText("We couldn't reach the assistant.")).toBeTruthy();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByText('Who owes whom?')).toBeTruthy();
+  });
+
+  test('off: says it is unavailable, without a composer', async () => {
+    fetchStatus.mockResolvedValue({ ...ready, enabled: false, remaining: 0 });
+    await renderScreen(<InTrip />, { inTrip: true });
+    expect(await screen.findByText(/isn't available right now/)).toBeTruthy();
+    expect(screen.queryByTestId('assistant-input')).toBeNull();
+  });
+
+  test('used up: nothing more can be asked today', async () => {
+    fetchStatus.mockResolvedValue({ ...ready, remaining: 0 });
+    await renderScreen(<InTrip />, { inTrip: true });
+    expect(await screen.findByText(/You've used today's questions/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Who owes whom?'));
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  test('a starter is asked, and its source opens the booking', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) => {
+      onEvent({
+        type: 'source',
+        id: 'S1',
+        kind: 'BOOKING',
+        title: 'Casa do Largo',
+        path: 'bookings/b1',
+      });
+      onEvent({ type: 'text', text: 'You stay at **Casa do Largo** [S1].' });
+    });
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText('Where are we staying?'));
+    expect(ask.mock.calls[0]!.slice(0, 3)).toEqual([trip.id, 'Where are we staying?', []]);
+    await fireEvent.press(await screen.findByLabelText('Source: Casa do Largo'));
+    expect(router.navigate).toHaveBeenCalledWith(`/trips/${trip.id}/bookings/b1`, {
+      withAnchor: true,
+    });
+    expect(screen.queryByTestId('trip-assistant')).toBeNull();
+  });
+
+  test('an answer carries on while closed, and the next question sends the conversation', async () => {
+    let finish = () => {};
+    ask.mockImplementationOnce(async (_trip, _q, _history, onEvent) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      onEvent({ type: 'text', text: 'Maya owes Ido.' });
+    });
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText('Who owes whom?'));
+    expect(screen.getByText('Thinking…')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('close-assistant'));
+    await act(async () => finish());
+    await fireEvent.press(screen.getByTestId('reopen'));
+    expect(await screen.findByText('Maya owes Ido.')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByTestId('assistant-input'), ' How much? ');
+    await fireEvent.press(screen.getByTestId('assistant-send'));
+    expect(ask.mock.calls[1]!.slice(1, 3)).toEqual([
+      'How much?',
+      [
+        { role: 'user', content: 'Who owes whom?' },
+        { role: 'assistant', content: 'Maya owes Ido.' },
+      ],
+    ]);
+  });
+
+  test('a failed answer says why and leaves the composer usable', async () => {
+    ask.mockRejectedValueOnce(new Error("Couldn't reach Ogdan."));
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    expect(await screen.findByText("Couldn't reach Ogdan.")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('assistant-input'), 'Again');
+    expect(screen.getByTestId('assistant-send')).toBeEnabled();
+  });
+
+  test('a suggestion is saved only on Confirm; a failure keeps the card', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) => onEvent(card));
+    confirm.mockRejectedValueOnce(new Error('Try later.'));
+    await renderScreen(<InTrip />, { inTrip: true });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    expect(await screen.findByText('Taxi · €18.00')).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Confirm'));
+    expect(await screen.findByText('Try later.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Confirm'));
+    expect(await screen.findByText('Added to the trip')).toBeTruthy();
+    expect(screen.queryByText('Confirm')).toBeNull();
+  });
+
+  test('a viewer sees a note instead of Confirm', async () => {
+    ask.mockImplementation(async (_trip, _q, _history, onEvent) => onEvent(card));
+    await renderScreen(<InTrip />, { inTrip: true, context: { ...tripContext, canEdit: false } });
+    await fireEvent.press(await screen.findByText("What's next?"));
+    await waitFor(() => expect(screen.getByText(/Viewers can't add/)).toBeTruthy());
+    expect(screen.queryByText('Confirm')).toBeNull();
+  });
+});

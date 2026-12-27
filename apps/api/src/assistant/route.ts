@@ -11,6 +11,7 @@ import { localDate } from '../lib/time.js';
 import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
 import { runAssistant, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { demoClaude } from './demo.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { searchTrip, syncTrip } from './search.js';
 import { translateError } from '../i18n/errors.js';
@@ -46,7 +47,8 @@ export function assistantRouter(opts: {
 }): Router {
   const { env, db, storage, apollo } = opts;
   const router = Router();
-  const enabled = Boolean(env.ANTHROPIC_API_KEY);
+  const demo = env.ASSISTANT_DRIVER === 'demo';
+  const enabled = demo || Boolean(env.ANTHROPIC_API_KEY);
   const embedder: Embedder | null = env.VOYAGE_API_KEY
     ? voyageEmbedder({ apiKey: env.VOYAGE_API_KEY, model: env.VOYAGE_MODEL, fetch: opts.fetch })
     : null;
@@ -154,7 +156,7 @@ export function assistantRouter(opts: {
         const usage = await runAssistant({
           apiKey: env.ANTHROPIC_API_KEY!,
           model: env.ASSISTANT_MODEL ?? env.ANTHROPIC_MODEL,
-          fetch: opts.fetch,
+          fetch: demo ? demoClaude : opts.fetch,
           trip: {
             id: m.tripId,
             name: m.trip.name,

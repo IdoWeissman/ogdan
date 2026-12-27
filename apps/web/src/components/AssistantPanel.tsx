@@ -6,26 +6,23 @@ import {
   confirmSuggestion,
   describeSuggestion,
   fetchStatus,
+  historyOf,
   parseBlocks,
   parseInline,
+  withAnswerEnded,
+  withCard,
+  withEvent,
+  withQuestion,
   type AssistantStatus,
+  type ChatMessage,
   type Source,
   type Suggestion,
+  type SuggestionCard as Card,
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
 import { Button } from './Button';
 import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
 import { EmptyState, ErrorState, Skeleton } from './States';
-
-export interface ChatMessage {
-  role: 'user' | 'assistant';
-  text: string;
-  sources?: Source[];
-  suggestions?: (Suggestion & { state?: 'saving' | 'saved' | 'dismissed'; error?: string })[];
-  status?: string | null;
-  error?: string;
-  pending?: boolean;
-}
 
 interface Props {
   tripId: string;
@@ -59,9 +56,11 @@ export function AssistantPanel({
   const busy = messages.some((m) => m.pending);
 
   const loadStatus = useCallback(() => {
-    setStatusError(false);
     fetchStatus(tripId)
-      .then(setStatus)
+      .then((s) => {
+        setStatus(s);
+        setStatusError(false);
+      })
       .catch(() => setStatusError(true));
   }, [tripId]);
 
@@ -81,66 +80,26 @@ export function AssistantPanel({
     [],
   );
 
-  const updateLast = (fn: (m: ChatMessage) => ChatMessage) =>
-    setMessages((prev) => prev.map((m, i) => (i === prev.length - 1 ? fn(m) : m)));
-
   async function send(question: string) {
     const q = question.trim();
     if (!q || busy) return;
-    const history = messages
-      .filter((m) => !m.error && m.text)
-      .map((m) => ({ role: m.role, content: m.text }));
+    const history = historyOf(messages);
     setInput('');
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', text: q },
-      {
-        role: 'assistant',
-        text: '',
-        sources: [],
-        suggestions: [],
-        pending: true,
-        status: msg.thinking,
-      },
-    ]);
-    abort.current = new AbortController();
+    setMessages((prev) => withQuestion(prev, q, msg.thinking));
+    const { signal } = (abort.current = new AbortController());
+    let failed: string | undefined;
     try {
-      await ask(
-        tripId,
-        q,
-        history,
-        (e) => {
-          if (e.type === 'status') updateLast((m) => ({ ...m, status: e.text }));
-          if (e.type === 'text') updateLast((m) => ({ ...m, text: m.text + e.text, status: null }));
-          if (e.type === 'source')
-            updateLast((m) => ({ ...m, sources: [...(m.sources ?? []), e] }));
-          if (e.type === 'suggestion')
-            updateLast((m) => ({ ...m, suggestions: [...(m.suggestions ?? []), e] }));
-          if (e.type === 'error') updateLast((m) => ({ ...m, error: e.message }));
-        },
-        abort.current.signal,
-      );
+      await ask(tripId, q, history, (e) => setMessages((prev) => withEvent(prev, e)), signal);
     } catch (err) {
-      if ((err as Error).name !== 'AbortError')
-        updateLast((m) => ({ ...m, error: (err as Error).message }));
+      if (!signal.aborted) failed = (err as Error).message;
     }
-    updateLast((m) => ({ ...m, pending: false, status: null }));
+    setMessages((prev) => withAnswerEnded(prev, failed));
     setStatus((s) => (s ? { ...s, remaining: Math.max(0, s.remaining - 1) } : s));
     inputRef.current?.focus();
   }
 
   async function confirm(msgIndex: number, card: Suggestion) {
-    const patch = (p: Partial<NonNullable<ChatMessage['suggestions']>[number]>) =>
-      setMessages((prev) =>
-        prev.map((m, i) =>
-          i === msgIndex
-            ? {
-                ...m,
-                suggestions: m.suggestions?.map((s) => (s.id === card.id ? { ...s, ...p } : s)),
-              }
-            : m,
-        ),
-      );
+    const patch = (p: Partial<Card>) => setMessages((prev) => withCard(prev, msgIndex, card.id, p));
     patch({ state: 'saving', error: undefined });
     try {
       await confirmSuggestion(tripId, card);
@@ -186,7 +145,15 @@ export function AssistantPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4" aria-live="polite" aria-busy={busy}>
         {!status && !statusError && <Skeleton className="h-28" />}
-        {statusError && <ErrorState message={msg.unreachable} onRetry={loadStatus} />}
+        {statusError && (
+          <ErrorState
+            message={msg.unreachable}
+            onRetry={() => {
+              setStatusError(false);
+              loadStatus();
+            }}
+          />
+        )}
         {status && !status.enabled && <EmptyState title={msg.off} body={msg.offBody} />}
         {status?.enabled && messages.length === 0 && (
           <div className="flex flex-col gap-4">
@@ -238,18 +205,7 @@ export function AssistantPanel({
                     canEdit={canEdit}
                     onConfirm={() => void confirm(i, s)}
                     onDismiss={() =>
-                      setMessages((prev) =>
-                        prev.map((x, j) =>
-                          j === i
-                            ? {
-                                ...x,
-                                suggestions: x.suggestions?.map((y) =>
-                                  y.id === s.id ? { ...y, state: 'dismissed' } : y,
-                                ),
-                              }
-                            : x,
-                        ),
-                      )
+                      setMessages((prev) => withCard(prev, i, s.id, { state: 'dismissed' }))
                     }
                   />
                 ))}
@@ -379,7 +335,7 @@ function SuggestionCard({
   onConfirm,
   onDismiss,
 }: {
-  card: NonNullable<ChatMessage['suggestions']>[number];
+  card: Card;
   currency: string;
   canEdit: boolean;
   onConfirm: () => void;

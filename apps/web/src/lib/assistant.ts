@@ -1,4 +1,7 @@
-/** Client for the trip assistant: status, streaming answers (SSE over fetch) and confirm. */
+/**
+ * Client for the trip assistant: status, streaming answers (SSE over fetch), confirm, and the
+ * conversation's state. The website and the phone app both use it, each with its own transport.
+ */
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 import { isPartOfDay, partLabel } from './partOfDay';
@@ -35,20 +38,6 @@ export interface AssistantStatus {
   limit: number;
 }
 
-async function errorFrom(res: Response): Promise<Error> {
-  const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  return new Error(body?.error ?? messagesFor().common.somethingWrong);
-}
-
-export async function fetchStatus(tripId: string): Promise<AssistantStatus> {
-  const res = await fetch(`/api/trips/${tripId}/assistant`, {
-    credentials: 'include',
-    headers: { 'accept-language': getLocale() },
-  });
-  if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as AssistantStatus;
-}
-
 /** Splits an SSE byte stream into JSON events. Exported for tests. */
 export function createSseParser(onEvent: (e: AssistantEvent) => void) {
   let buffer = '';
@@ -68,41 +57,184 @@ export function createSseParser(onEvent: (e: AssistantEvent) => void) {
   };
 }
 
-export async function ask(
-  tripId: string,
-  question: string,
-  history: { role: 'user' | 'assistant'; content: string }[],
-  onEvent: (e: AssistantEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await fetch(`/api/trips/${tripId}/assistant/ask`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json', 'accept-language': getLocale() },
-    body: JSON.stringify({ question, history }),
-    signal,
-  });
-  if (!res.ok || !res.body) throw await errorFrom(res);
-  const feed = createSseParser(onEvent);
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    feed(decoder.decode(value, { stream: true }));
-  }
+/** How a client reaches the API: the website by its cookie, the phone app by its session token. */
+export interface AssistantTransport {
+  /** The API's address; empty for the website's own origin. */
+  baseUrl?: string;
+  fetch: (url: string, init: AssistantRequest) => Promise<AssistantResponse>;
 }
 
-export async function confirmSuggestion(tripId: string, s: Suggestion): Promise<unknown> {
-  const res = await fetch(`/api/trips/${tripId}/assistant/confirm`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json', 'accept-language': getLocale() },
-    body: JSON.stringify({ tool: s.tool, args: s.args }),
-  });
-  if (!res.ok) throw await errorFrom(res);
-  return ((await res.json()) as { result: unknown }).result;
+export interface AssistantRequest {
+  method?: 'POST';
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
 }
+
+/** The parts of a fetch Response used here (Expo's fetch has its own Response type). */
+export interface AssistantResponse {
+  ok: boolean;
+  body: ReadableStream<Uint8Array> | null;
+  json(): Promise<unknown>;
+}
+
+const unreachable = (cause?: unknown) => new Error(messagesFor().common.unreachable, { cause });
+
+export function assistantClient({ baseUrl = '', fetch }: AssistantTransport) {
+  /** An answer from the API, or an Error whose message can be shown. */
+  async function call(tripId: string, path: string, body?: unknown, signal?: AbortSignal) {
+    const res = await fetch(`${baseUrl}/api/trips/${tripId}/assistant${path}`, {
+      headers: {
+        'accept-language': getLocale(),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { method: 'POST' as const, body: JSON.stringify(body) }),
+      signal,
+    }).catch((err: unknown) => {
+      throw unreachable(err);
+    });
+    if (!res.ok) {
+      const said = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(said?.error ?? messagesFor().common.somethingWrong);
+    }
+    return res;
+  }
+
+  return {
+    async fetchStatus(tripId: string): Promise<AssistantStatus> {
+      return (await (await call(tripId, '')).json()) as AssistantStatus;
+    },
+
+    /** Streams one answer. Rejects when the connection drops before the answer is complete. */
+    async ask(
+      tripId: string,
+      question: string,
+      history: Turn[],
+      onEvent: (e: AssistantEvent) => void,
+      signal?: AbortSignal,
+    ): Promise<void> {
+      const res = await call(tripId, '/ask', { question, history }, signal);
+      if (!res.body) throw unreachable();
+      let complete = false;
+      const feed = createSseParser((e) => {
+        if (e.type === 'done' || e.type === 'error') complete = true;
+        onEvent(e);
+      });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read().catch((err: unknown) => {
+          throw unreachable(err);
+        });
+        if (done) break;
+        feed(decoder.decode(value, { stream: true }));
+      }
+      if (!complete) throw unreachable();
+    },
+
+    async confirmSuggestion(tripId: string, s: Suggestion): Promise<void> {
+      await call(tripId, '/confirm', { tool: s.tool, args: s.args });
+    },
+  };
+}
+
+/** The website's client: same origin, signed in by its cookie. */
+export const { fetchStatus, ask, confirmSuggestion } = assistantClient({
+  fetch: (url, init) => fetch(url, { ...init, credentials: 'include' }),
+});
+
+/** A question or answer as the API takes it back for context. */
+export interface Turn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export type SuggestionCard = Suggestion & {
+  state?: 'saving' | 'saved' | 'dismissed';
+  error?: string;
+};
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  sources?: Source[];
+  suggestions?: SuggestionCard[];
+  status?: string | null;
+  error?: string;
+  pending?: boolean;
+}
+
+/** The API reads at most this many earlier turns, and refuses a turn longer than this. */
+const HISTORY_TURNS = 10;
+const MAX_TURN_CHARS = 8000;
+
+/** The conversation so far, as sent with the next question: failed answers are left out. */
+export function historyOf(messages: ChatMessage[]): Turn[] {
+  const turns = messages
+    .filter((m) => !m.error && m.text.trim())
+    .slice(-HISTORY_TURNS)
+    .map((m) => ({ role: m.role, content: m.text.slice(0, MAX_TURN_CHARS) }));
+  const firstQuestion = turns.findIndex((t) => t.role === 'user');
+  return firstQuestion < 0 ? [] : turns.slice(firstQuestion);
+}
+
+/** Adds a question and the answer that's on its way. */
+export const withQuestion = (
+  messages: ChatMessage[],
+  question: string,
+  status: string,
+): ChatMessage[] => [
+  ...messages,
+  { role: 'user', text: question },
+  { role: 'assistant', text: '', sources: [], suggestions: [], pending: true, status },
+];
+
+const patchLast = (messages: ChatMessage[], fn: (m: ChatMessage) => ChatMessage) =>
+  messages.map((m, i) => (i === messages.length - 1 ? fn(m) : m));
+
+/** Applies a streamed event to the answer in progress (the last message). */
+export const withEvent = (messages: ChatMessage[], e: AssistantEvent): ChatMessage[] =>
+  patchLast(messages, (m) => {
+    switch (e.type) {
+      case 'status':
+        return { ...m, status: e.text };
+      case 'text':
+        return { ...m, text: m.text + e.text, status: null };
+      case 'source':
+        return { ...m, sources: [...(m.sources ?? []), e] };
+      case 'suggestion':
+        return { ...m, suggestions: [...(m.suggestions ?? []), e] };
+      case 'error':
+        return { ...m, error: e.message };
+      case 'done':
+        return m;
+    }
+  });
+
+/** Ends the answer in progress, with the reason when it failed. */
+export const withAnswerEnded = (messages: ChatMessage[], error?: string): ChatMessage[] =>
+  patchLast(messages, (m) => ({
+    ...m,
+    pending: false,
+    status: null,
+    ...(error ? { error } : {}),
+  }));
+
+/** Changes one suggestion card of one message (card ids repeat from answer to answer). */
+export const withCard = (
+  messages: ChatMessage[],
+  messageIndex: number,
+  cardId: string,
+  patch: Partial<SuggestionCard>,
+): ChatMessage[] =>
+  messages.map((m, i) =>
+    i === messageIndex
+      ? {
+          ...m,
+          suggestions: m.suggestions?.map((s) => (s.id === cardId ? { ...s, ...patch } : s)),
+        }
+      : m,
+  );
 
 /** Inline pieces of an answer: plain text, **bold**, and citations like [S2]. */
 export type Inline =

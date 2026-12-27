@@ -1,23 +1,25 @@
 import { useApolloClient, useQuery, useSubscription } from '@apollo/client/react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useGlobalSearchParams, useLocalSearchParams } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
-import { useMemo, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { UsersIcon } from '../../../../src/components/Icons';
+import { SparkleIcon, UsersIcon } from '../../../../src/components/Icons';
 import { Logo } from '../../../../src/components/Logo';
 import { ErrorBlock, Skeleton } from '../../../../src/components/States';
 import { TabBar } from '../../../../src/components/TabBar';
+import { TripAssistant } from '../../../../src/components/TripAssistant';
 import { Text } from '../../../../src/components/Text';
 import { formatDateRange } from '../../../../src/lib/format';
+import { isLargeText } from '../../../../src/lib/textScale';
 import {
   TripContext,
   TripEventsDocument,
   TripShellDocument,
   type TripContextValue,
 } from '../../../../src/lib/trip';
-import { colors, font, ground, space, TOUCH } from '../../../../src/theme/tokens';
+import { colors, ground, radius, space, TOUCH } from '../../../../src/theme/tokens';
 import { useMessages, mirrored } from '../../../../src/lib/language';
 
 // Back from any tab goes to the Overview first, then out of the trip.
@@ -25,11 +27,20 @@ export const unstable_settings = { anchor: 'overview' };
 
 /**
  * The trip shell on phones (rules §1.4): a one-row sign header (back to trips, trip name and
- * dates, Live) over the five tabs. Any change someone else makes refetches what's on screen.
+ * dates, Ask, Members, Live) over the five tabs. Any change someone else makes refetches what's
+ * on screen. A link with `?ask=open` opens the trip assistant too.
  */
 export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const { ask } = useGlobalSearchParams<{ ask?: string }>();
+  const [asking, setAsking] = useState(ask === 'open');
+  const [seenAsk, setSeenAsk] = useState(ask);
+  if (ask !== seenAsk) {
+    setSeenAsk(ask);
+    if (ask === 'open') setAsking(true);
+  }
   const client = useApolloClient();
   const t = useMessages();
   const sh = t.shell;
@@ -95,6 +106,23 @@ export default function TripLayout() {
       </View>
       {trip && (
         <Pressable
+          testID="open-assistant"
+          accessibilityRole="button"
+          accessibilityLabel={sh.ask}
+          onPress={() => setAsking(true)}
+          style={({ pressed }) => [styles.ask, pressed && { opacity: 0.7 }]}
+        >
+          <SparkleIcon size={16} color={colors.surface} />
+          {/* narrow phones and large text keep the icon; the name stays for screen readers */}
+          {width >= 360 && !isLargeText(fontScale) && (
+            <Text variant="strong" color={colors.surface}>
+              {sh.ask}
+            </Text>
+          )}
+        </Pressable>
+      )}
+      {trip && (
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel={sh.membersCount(trip.members.length)}
           onPress={() => router.navigate({ pathname: '/trips/[id]/members', params: { id } })}
@@ -115,13 +143,6 @@ export default function TripLayout() {
               { backgroundColor: liveError ? colors.signInkSoft : colors.live },
             ]}
           />
-          <Text
-            variant="meta"
-            color={liveError ? colors.signInkSoft : colors.surface}
-            style={{ fontFamily: font.bold }}
-          >
-            {liveError ? sh.reconnecting : sh.live}
-          </Text>
         </View>
       )}
     </View>
@@ -174,6 +195,8 @@ export default function TripLayout() {
           <Tabs.Screen name="expenses" options={{ title: sh.sections.expenses }} />
           <Tabs.Screen name="members" options={{ title: sh.sections.members }} />
         </Tabs>
+        {/* Always here, so the conversation is kept while it's closed; a new trip starts a new one. */}
+        <TripAssistant key={value.trip.id} open={asking} onClose={() => setAsking(false)} />
       </View>
     </TripContext.Provider>
   );
@@ -198,7 +221,18 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, minWidth: 0 },
   members: { minHeight: TOUCH, minWidth: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  live: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s },
+  ask: {
+    minHeight: TOUCH,
+    minWidth: TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.s,
+    paddingHorizontal: space.m - 4,
+    borderRadius: radius.control,
+    backgroundColor: colors.signRaised,
+  },
+  live: { paddingHorizontal: space.s },
   liveDot: { width: 8, height: 8, borderRadius: 4 },
   pad: { padding: space.m, gap: space.m },
 });

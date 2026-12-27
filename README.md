@@ -163,7 +163,7 @@ and gives each a time — shown as a preview first, and only offered when it's b
 
 ### Trip assistant (RAG)
 
-An **Ask** panel on every trip screen answers questions like "what's the key box code?" or "who owes whom?",
+An **Ask** panel on every trip screen, on the web and in the phone app, answers questions like "what's the key box code?" or "who owes whom?",
 with numbered citations that link to the booking, plan or expense they came from. It can also suggest an
 expense, an activity idea or a booking as a card — nothing is saved until you press **Confirm**.
 
@@ -189,6 +189,8 @@ question ─► index sync (only changed chunks are re-embedded)
   semantic and hybrid.
 - **Tested**: `test/assistant.integration.test.ts` runs the full flow against Postgres + pgvector with
   scripted Claude and Voyage responses in their real wire formats.
+- **Demo answers**: `ASSISTANT_DRIVER=demo` replaces Claude with a few prepared answers over the real search
+  and tools (no key, no calls), so CI's screenshots can show it. The API refuses it in production.
 
 Local Postgres needs pgvector: `docker-compose.yml` uses the `pgvector/pgvector:pg17` image (Neon has it built in).
 

@@ -97,6 +97,8 @@ const en = {
     confirm: 'Confirm',
     dismiss: 'Dismiss',
     viewerCant: "Viewers can't add to this trip. Ask an editor to add it.",
+    /** The phone app says it for people who can't change the server. */
+    offApp: "The assistant isn't available right now. Everything else on the trip works.",
   },
   /** What a suggestion card will add. */
   suggest: {
@@ -200,6 +202,7 @@ const he: Translation<typeof en> = {
     confirm: 'אישור',
     dismiss: 'סגירה',
     viewerCant: 'צופים לא יכולים להוסיף לטיול. אפשר לבקש מעורך להוסיף.',
+    offApp: 'העוזר לא זמין כרגע. כל השאר בטיול עובד כרגיל.',
   },
   suggest: {
     addExpense: 'הוספת הוצאה',

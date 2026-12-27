@@ -14,5 +14,6 @@ One file per user-facing feature: how a person reaches it, how to drive it with 
 | Members: Remove confirmation (says the member's personal expenses on the trip will be deleted; settles Daniel first, cancels, cleans up) | (this row) | `journeys/remove-member.mjs` |
 | Segmented controls: the highlight slides (200ms ease-out), instant under reduced motion; keyboard unchanged (Proposals status tabs) | (this row) | `journeys/segmented-slide.mjs` |
 | Switches: the knob slides 18px and the track fades to accent (200ms ease-out), instant under reduced motion (Leave out of budget in Add expense, Starting soon in Calendar & reminders, which it turns back) | (this row) | `journeys/switch-slide.mjs` |
+| Trip assistant (Ask): an answer with sources, a suggested expense confirmed, a source opened (prepared answers, `ASSISTANT_DRIVER=demo`; 20 questions a day per account) | (this row) | `journeys/trip-assistant.mjs` |
 
-Other screens without a file yet: Overview, Proposals, Members, the trip assistant ("Ask"), AI assistants (`/settings/ai`), invite links (`/join/:token`), forgot and reset password.
+Other screens without a file yet: Overview, Proposals, Members, AI assistants (`/settings/ai`), invite links (`/join/:token`), forgot and reset password.

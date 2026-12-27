@@ -10,7 +10,8 @@ import {
   useTripId,
   type TripContext,
 } from '../lib/trip';
-import { AssistantPanel, type ChatMessage } from './AssistantPanel';
+import type { ChatMessage } from '../lib/assistant';
+import { AssistantPanel } from './AssistantPanel';
 import { AvatarStack, CountBadge, LiveIndicator } from './Bits';
 import {
   BulbIcon,
