@@ -35,7 +35,7 @@ export async function createFixture(db: Db): Promise<string> {
     provider: 'TAP Air Portugal',
     confirmationCode: 'QZX9KD',
     travellers: 4,
-    startsAt: at('2031-05-14T06:10'),
+    startsAt: localToInstant('2031-05-14T06:10', 'Asia/Jerusalem'),
     timeZone: 'Asia/Jerusalem',
     segments: {
       create: [
@@ -139,6 +139,7 @@ export async function createFixture(db: Db): Promise<string> {
         currency: trip.currency,
         tripAmount: amount,
         category,
+        spentAt: new Date('2031-04-20T09:00:00Z'), // before the trip, like the bookings
       },
     });
   await expense('Airport taxi', '64.00', 'Transport');

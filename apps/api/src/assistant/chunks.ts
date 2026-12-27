@@ -70,6 +70,9 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
   const dayOf = new Map(trip.days.map((d) => [d.id, d]));
   const local = (d: Date | null, zone?: string | null) =>
     d ? instantToLocal(d, zone || tz).replace('T', ' ') : null;
+  /** A leg's time with its zone: the two ends of a flight are often in different ones. */
+  const zoned = (d: Date | null, zone?: string | null) =>
+    d ? `${local(d, zone)} (${zone || tz} time)` : null;
   /** A booking's start or end; only the date when it has no time. */
   const at = (d: Date | null, hasTime: boolean, zone?: string | null) =>
     d ? wallClock(d, hasTime, zone || tz).replace('T', ' ') : null;
@@ -94,7 +97,7 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
 
   for (const b of trip.bookings) {
     const legs = b.segments.map((s, i) =>
-      `Leg ${i + 1}: ${[s.carrier, s.number].filter(Boolean).join(' ')} ${s.fromName ?? ''} (${s.fromCode ?? '?'}) ${local(s.departsAt, s.departTz)} → ${s.toName ?? ''} (${s.toCode ?? '?'}) ${local(s.arrivesAt, s.arriveTz) ?? ''}`.replace(
+      `Leg ${i + 1}: ${[s.carrier, s.number].filter(Boolean).join(' ')} ${s.fromName ?? ''} (${s.fromCode ?? '?'}) ${zoned(s.departsAt, s.departTz) ?? ''} → ${s.toName ?? ''} (${s.toCode ?? '?'}) ${zoned(s.arrivesAt, s.arriveTz) ?? ''}`.replace(
         /\s+/g,
         ' ',
       ),
@@ -158,7 +161,10 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
       sourceId: e.id,
       title: e.description,
       content: lines(
-        `Expense of ${e.amount.toFixed(2)} ${trip.currency} (${e.category})`,
+        `Expense of ${e.amount.toFixed(2)} ${e.currency} (${e.category})`,
+        e.currency === trip.currency
+          ? null
+          : `In the trip currency: ${e.tripAmount.toFixed(2)} ${trip.currency}`,
         line('Paid by', names.get(e.paidById)),
         line('Date', ymd(e.spentAt)),
       ),

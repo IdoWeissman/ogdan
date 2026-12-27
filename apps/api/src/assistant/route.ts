@@ -7,12 +7,11 @@ import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import type { Context } from '../graphql/context.js';
 import { graphqlAs } from '../graphql/run.js';
-import { localDate } from '../lib/time.js';
 import { defineTools, ToolError } from '../mcp/tools.js';
 import type { Storage } from '../storage.js';
-import { runAssistant, SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { SUGGEST_TOOLS, type AssistantEvent } from './agent.js';
+import { askAssistant } from './ask.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
-import { searchTrip, syncTrip } from './search.js';
 import { translateError } from '../i18n/errors.js';
 import { localeFromHeader } from '../i18n/locale.js';
 
@@ -149,27 +148,11 @@ export function assistantRouter(opts: {
 
       try {
         emit({ type: 'status', text: 'Reading the trip…' });
-        await syncTrip(db, m.tripId, embedder);
-        const gql = graphqlAs({ apollo, db, env, storage, viewerId: m.userId, auth: 'session' });
-        const usage = await runAssistant({
-          apiKey: env.ANTHROPIC_API_KEY!,
-          model: env.ASSISTANT_MODEL ?? env.ANTHROPIC_MODEL,
-          fetch: opts.fetch,
-          trip: {
-            id: m.tripId,
-            name: m.trip.name,
-            timeZone: m.trip.timeZone,
-            today: localDate(new Date(), m.trip.timeZone),
-            viewerName: m.user.name,
-            role: m.role,
-          },
-          tools: defineTools(gql, m.userId),
-          search: (q) => searchTrip(db, m.tripId, q, embedder),
-          history: parsed.data.history,
-          question: parsed.data.question,
-          emit,
-          signal: disconnected.signal,
-        });
+        const usage = await askAssistant(
+          { env, db, storage, apollo, embedder, fetch: opts.fetch },
+          m,
+          { ...parsed.data, emit, signal: disconnected.signal },
+        );
         await db.assistantUsage.update({
           where: { day_userId: { day, userId: m.userId } },
           data: {
