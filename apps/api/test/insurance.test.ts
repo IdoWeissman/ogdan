@@ -114,6 +114,43 @@ describe('readInsurance', () => {
     'Passport number: 12345678',
   ])('takes no policy number from "%s"', (text) => expect(read(text).number).toBeNull());
 
+  it.each([
+    'This policy is valid if issued on 01/11/2026 and paid by 05/11/2026',
+    'Winter sports valid from 27/12/2026 to 30/12/2026',
+    'תקופת הביטוח להרחבה ספורט חורף: 27/12/2026 - 30/12/2026',
+    'תקופת הביטוח\tמיום\t26/12/2026\tתוקף הדרכון\t20/08/2029',
+  ])('takes no dates from "%s"', (text) => {
+    expect(read(text)).toMatchObject({ validFrom: null, validUntil: null });
+  });
+
+  const own = 'תחילת הביטוח\t26/12/2026\nסיום הביטוח\t01/01/2027';
+  it.each([
+    `סקי וסנובורד בתוקף מתאריך\t27/12/2026\nעד תאריך\t30/12/2026\n${own}`,
+    `כיסוי ספורט חורף\nבתוקף\tמ-27/12/2026\nעד 30/12/2026\n${own}`,
+    'Travel insurance incl. sports. Valid from 26/12/2026 to 01/01/2027',
+    'Valid once paid: 26/12/2026 - 01/01/2027',
+    'Start date: 26/12/2026\tPlan: Sport\nEnd date: 01/01/2027',
+  ])('reads the policy’s own dates beside others: %s', (text) => {
+    expect(read(text)).toMatchObject({ validFrom: '2026-12-26', validUntil: '2027-01-01' });
+  });
+
+  it.each(['בעל פוליסה: 000000018', 'סוכן פוליסה: 445566', 'מהדורת פוליסה: 01/2026'])(
+    'takes no policy number from "%s"',
+    (text) => expect(read(text).number).toBeNull(),
+  );
+
+  it('leaves the next words out of an Israeli number', () => {
+    expect(read('מוקד חירום: 972-3-5550147 7 ימים בשבוע').phone).toBe('+972-3-5550147');
+  });
+
+  it('takes no claims line from under an emergency heading', () => {
+    expect(read('מוקד חירום 24 שעות\n972-3-5550147 תביעות').phone).toBeNull();
+  });
+
+  it('keeps an American number that starts with 972', () => {
+    expect(read('Emergency: 972-555-0143').phone).toBe('972-555-0143');
+  });
+
   it('knows an insurer that no label names', () => {
     expect(read('Your World Nomads policy\nThank you').issuer).toBe('World Nomads');
   });

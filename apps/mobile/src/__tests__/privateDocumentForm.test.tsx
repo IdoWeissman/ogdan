@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { ScrollView, View } from 'react-native';
 import { PrivateDocumentForm } from '../components/PrivateDocumentForm';
 import { FileError } from '../lib/errors';
 import { readDocumentFile } from '../lib/importer';
@@ -93,6 +94,39 @@ describe('Filling in a private document from its file', () => {
     await fireEvent.press(screen.getByText('Passport or ID'));
     await act(async () => answer(reading));
     expect(screen.queryByDisplayValue('ETC-1')).toBeNull();
+  });
+
+  // The form is 500 high from 100 down, scrolled by 400.
+  test.each([
+    ['above the screen', 40, 316],
+    ['below the screen', 580, 484],
+    ['in view', 200, null],
+  ])('a result %s is brought into view', async (_where, y, to) => {
+    type Measure = (done: (x: number, y: number, w: number, h: number) => void) => void;
+    const measured = View.prototype as unknown as { measureInWindow: Measure };
+    const { scrollTo, getNativeScrollRef } = Reflect.construct(ScrollView, [{}]) as unknown as {
+      scrollTo: jest.Mock;
+      getNativeScrollRef: jest.Mock;
+    };
+    scrollTo.mockClear();
+    getNativeScrollRef.mockReturnValue({
+      measureInWindow: ((done) => done(0, 100, 390, 500)) as Measure,
+    });
+    const spy = jest
+      .spyOn(measured, 'measureInWindow')
+      .mockImplementation((done) => done(0, y, 390, 80));
+    read.mockResolvedValueOnce(reading);
+    await open(policy);
+    await fireEvent.scroll(await screen.findByTestId('document-form'), {
+      nativeEvent: { contentOffset: { x: 0, y: 400 } },
+    });
+    await fireEvent.press(screen.getByText('Fill in from this file'));
+    await fireEvent(await screen.findByTestId('document-fill'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 80 } },
+    });
+    if (to === null) expect(scrollTo).not.toHaveBeenCalled();
+    else expect(scrollTo).toHaveBeenLastCalledWith({ y: to, animated: false });
+    spy.mockRestore();
   });
 
   test('is offered for insurance only', async () => {
