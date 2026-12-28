@@ -37,8 +37,8 @@ Success means a group decides together without endless chat threads, everyone fi
 
 - Money is exact (decimal, integer-cent math); balances always sum to zero and are always shown signed.
 - Every write by AI goes through the same role checks as the app and needs a user confirmation.
-- Booking documents and assistant questions may be in **Hebrew** while the UI is in English; Hebrew content must display and be searchable correctly.
-- **Full Hebrew / right-to-left UI is a committed future requirement.** New work should not block it (use logical layout properties, avoid direction-dependent assumptions). Not yet built.
+- Booking documents and assistant questions may be in **Hebrew** while the UI is in English, or the other way round; Hebrew content must display and be searchable correctly.
+- **The UI ships in English and Hebrew, with a right-to-left layout in Hebrew.** Every change ships in both (logical layout properties, no direction-dependent assumptions).
 - **Phone use during the trip is a primary context**, not a scaled-down afterthought: fast access to next items, codes and adding expenses.
 - The public demo runs on a free host that sleeps when idle; the first load can take 30–60 s. The assistant has daily caps per user and per site.
 - `docs/design-rules.md` is the binding rulebook for every screen (tokens, states, accessibility, formatting); `apps/web/src/styles.css` holds the tokens.
@@ -67,4 +67,4 @@ Success means a group decides together without endless chat threads, everyone fi
 ## Accessibility & Inclusion
 
 - WCAG AA as set in `docs/design-rules.md`: text contrast ≥ 4.5:1, touch targets ≥ 44px, real interactive elements, color never the only signal, works at 390px width.
-- Mixed-language content (Hebrew and English) must render with correct direction per text run; a full RTL interface is a future requirement.
+- Mixed-language content (Hebrew and English) must render with correct direction per text run, in both the left-to-right and the right-to-left interface.

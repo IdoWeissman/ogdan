@@ -10,7 +10,7 @@ android
 
 ## Users
 
-**Groups of friends or family on a trip together.** The app is for the "during the trip" half: a traveller holding a phone, often one-handed and in a hurry, checking what's next, finding a booking code or address, adding an expense right after paying, seeing who owes whom. Everything they change is live for the rest of the group, on the web and on other phones.
+**Groups of friends or family on a trip together.** The app is for the "during the trip" half: a traveller holding a phone, often one-handed and in a hurry, checking what's next, finding a booking code or address, adding an expense right after paying, seeing who owes whom. Every shared change is live for the rest of the group, on the web and on other phones; personal expenses and personal budgets are seen only by their owner.
 
 They can also plan from the app: start a trip, add and move activities and bookings, propose and vote, set budgets, invite people.
 
@@ -22,22 +22,22 @@ Ogdan replaces the mix of group chat, shared docs, spreadsheets and a separate e
 
 ## Positioning
 
-The same all-in-one, live, group-deciding trip as the website, plus what only a phone can do: file a Google Wallet payment as a trip expense, take a booking shared from another app, open an invite link straight in the app, and give directions to the next stop.
+The same all-in-one, live, group-deciding trip as the website, plus what the website can't do: file a Google Wallet payment as a trip expense, and take a booking shared from another app.
 
 ## Operating Context
 
-- Portrait only, on phones; tablets aren't designed for.
+- Portrait only, on phones. No tablet layout exists.
 - A trip has five tabs (Overview, Itinerary, Bookings, Proposals, Expenses), with Members and Ask (the trip assistant) in the trip header. Roles are owner, editor and viewer, as on the web.
-- Outside a trip: Your trips, New trip, Settings, sign in, create account, forgot and reset password, joining by invite link, and choosing a trip for something shared to the app.
+- Outside a trip: Your trips, New trip, Settings, sign in, create account, forgot and reset password, joining by invite link, deleting the account, and choosing a trip for something shared to the app.
 - Phones get a new version in two ways: over the air for JavaScript-only changes, and through Google Play for native ones (`apps/mobile/README.md` → "Updates").
 
 ## Capabilities and Constraints
 
-- Expo SDK 58, React Native and Expo Router, against the same GraphQL API as the website. Formatting and booking rules, and every translated string, are imported from `apps/web/src/lib`, so both apps say things the same way.
+- Expo SDK 58, React Native and Expo Router, against the same GraphQL API as the website. Formatting and booking rules, and the translated strings, are imported from `apps/web/src/lib`, so both apps say things the same way.
 - **Android first, iOS later.** Only Android has a store listing. The iPhone app has not been released or designed for on its own terms. When it is, revisit the platform value above (`adaptive` is the candidate).
-- Android only today: Google Wallet capture, Continue with Google, sharing a booking to the app, and the Google Play update dialog.
+- Android only today: Google Wallet capture, Continue with Google, sharing a booking to the app, invite and reset links that open the app, and the Google Play update dialog.
 - **Captured payments stay on the phone** until their owner files them (ADR 0003). Nothing about an unfiled payment reaches the server, the web or another phone.
-- The app needs a connection: trip data isn't saved on the phone for offline use.
+- The app needs a connection: the itinerary, bookings and expenses aren't saved on the phone for offline use.
 - Design tokens live in `src/theme/tokens.ts`, and a test fails when they drift from the website's.
 - Money is exact, balances are always shown signed, and the assistant's suggestions are saved only after the user confirms.
 
@@ -59,12 +59,12 @@ The same all-in-one, live, group-deciding trip as the website, plus what only a 
 1. **Find it in seconds, one-handed.** The next thing, a booking code and "add expense" are always a short reach away.
 2. **Everyone sees the same trip, now.** A change made on one phone shows on the others and on the web without a refresh.
 3. **Trust before automation.** Imported bookings and the assistant's suggestions are confirmed by a person; a captured payment is filed without asking only once its owner turns that on.
-4. **The phone's data is its owner's.** What the app reads from the phone, such as payments, stays there until the person files it.
+4. **Payments are their owner's business.** A payment read from Google Wallet stays on the phone until the person files it, and is deleted if they dismiss it.
 5. **One product, two apps.** Behaviour, wording and rules match the website unless the phone gives a reason to differ.
 
 ## Accessibility & Inclusion
 
 - `docs/design-rules.md` binds the app too: text contrast ≥ 4.5:1, touch targets ≥ 44px, colour never the only signal, works at 390px width.
-- Text grows with the phone's font size up to 1.6×, and every screen must still work at that size.
-- Every screen ships in English and Hebrew, with a full right-to-left layout in Hebrew. Content may mix both languages, and each run keeps its own direction.
-- Every control has a name for screen readers, and motion respects the phone's reduced-motion setting.
+- Text grows with the phone's font size up to 1.6× (tab labels to 1.2×), and every screen must still work at that size.
+- Every screen ships in English and Hebrew, with a right-to-left layout in Hebrew. Content may mix both languages, and each run keeps its own direction.
+- Required of every screen: a screen reader name on every control, and motion that respects the phone's reduced-motion setting.
