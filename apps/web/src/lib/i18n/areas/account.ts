@@ -6,7 +6,7 @@ const en = {
   whatHappens: [
     'Your name, email and password are erased, any linked Google account is unlinked, and you are signed out everywhere.',
     'Trips where you are the only member are deleted, with their files.',
-    'In trips you share, you leave: ownership passes to the next member, your personal expenses are deleted, and what you shared stays for the group as “Deleted user”.',
+    'In trips you share, you leave: ownership passes to the next member, your personal expenses and private documents are deleted, and what you shared stays for the group as “Deleted user”.',
     'Settle any open balance first.',
   ],
   googleDidntFinish: 'Google sign-in did not finish.',
@@ -35,7 +35,7 @@ const en = {
     whatHappens: [
       'Your name, email and password are erased, and you are signed out everywhere.',
       'Trips where you are the only member are deleted, with their files.',
-      'In trips you share, you leave: ownership passes to the next member, your personal expenses are deleted, and what you shared stays for the group as “Deleted user”.',
+      'In trips you share, you leave: ownership passes to the next member, your personal expenses and private documents are deleted, and what you shared stays for the group as “Deleted user”.',
       'Settle any open balance first.',
     ],
     deleted: 'Your account was deleted.',
@@ -62,7 +62,7 @@ const he: Translation<typeof en> = {
   whatHappens: [
     'השם, האימייל והסיסמה נמחקים, חשבון Google מקושר מנותק, והחשבון מתנתק בכל המכשירים.',
     'טיולים שאין בהם משתתפים אחרים נמחקים, יחד עם הקבצים שלהם.',
-    'בטיולים משותפים, החשבון יוצא מהטיול: הבעלות עוברת למשתתף הבא, ההוצאות האישיות נמחקות, ומה ששותף נשאר לקבוצה בשם “משתמש שנמחק”.',
+    'בטיולים משותפים, החשבון יוצא מהטיול: הבעלות עוברת למשתתף הבא, ההוצאות האישיות והמסמכים הפרטיים נמחקים, ומה ששותף נשאר לקבוצה בשם “משתמש שנמחק”.',
     'צריך לסגור קודם כל יתרה פתוחה.',
   ],
   googleDidntFinish: 'הכניסה עם Google לא הסתיימה.',
@@ -90,7 +90,7 @@ const he: Translation<typeof en> = {
     whatHappens: [
       'השם, האימייל והסיסמה נמחקים, והחשבון מתנתק בכל המכשירים.',
       'טיולים שאין בהם משתתפים אחרים נמחקים, יחד עם הקבצים שלהם.',
-      'בטיולים משותפים, החשבון יוצא מהטיול: הבעלות עוברת למשתתף הבא, ההוצאות האישיות נמחקות, ומה ששותף נשאר לקבוצה בשם “משתמש שנמחק”.',
+      'בטיולים משותפים, החשבון יוצא מהטיול: הבעלות עוברת למשתתף הבא, ההוצאות האישיות והמסמכים הפרטיים נמחקים, ומה ששותף נשאר לקבוצה בשם “משתמש שנמחק”.',
       'צריך לסגור קודם כל יתרה פתוחה.',
     ],
     deleted: 'החשבון נמחק.',

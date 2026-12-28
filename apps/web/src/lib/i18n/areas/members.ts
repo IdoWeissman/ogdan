@@ -17,9 +17,9 @@ const en = {
   leaveTitle: 'Leave this trip?',
   removeTitle: (name: string) => `Remove ${name}?`,
   leaveBody:
-    'You will lose access until someone invites you again. Your personal expenses on this trip will be deleted.',
+    'You will lose access until someone invites you again. Your personal expenses and private documents on this trip will be deleted.',
   removeBody: (name: string) =>
-    `${name} will lose access to this trip, and their personal expenses on it will be deleted. Their balance must be settled first.`,
+    `${name} will lose access to this trip, and their personal expenses and private documents on it will be deleted. Their balance must be settled first.`,
   leaveTrip: 'Leave trip',
   deleted: (trip: string) => `${trip} was deleted.`,
   deleteHeading: 'Delete this trip',
@@ -43,7 +43,7 @@ const en = {
     nowRole: (name: string, role: string) => `${name} is now ${role.toLowerCase()}.`,
     left: (trip: string) => `You left ${trip}.`,
     removeBody: (name: string) =>
-      `${name} will lose access to this trip, and their personal expenses on it will be deleted.`,
+      `${name} will lose access to this trip, and their personal expenses and private documents on it will be deleted.`,
     leaving: 'Leaving…',
     removing: 'Removing…',
     roleA11y: (name: string, role: string) => `Role for ${name}: ${role}. Change`,
@@ -73,9 +73,9 @@ const he: Translation<typeof en> = {
   isOwed: (amount: string) => `מגיע ${amount} · צריך לסגור קודם`,
   leaveTitle: 'לעזוב את הטיול?',
   removeTitle: (name: string) => `להסיר את ${name}?`,
-  leaveBody: 'הגישה תיחסם עד שמישהו יזמין שוב. ההוצאות האישיות בטיול הזה יימחקו.',
+  leaveBody: 'הגישה תיחסם עד שמישהו יזמין שוב. ההוצאות האישיות והמסמכים הפרטיים בטיול הזה יימחקו.',
   removeBody: (name: string) =>
-    `הגישה של ${name} לטיול תיחסם, וההוצאות האישיות של ${name} בו יימחקו. צריך לסגור קודם את היתרה.`,
+    `הגישה של ${name} לטיול תיחסם, וההוצאות האישיות והמסמכים הפרטיים של ${name} בו יימחקו. צריך לסגור קודם את היתרה.`,
   leaveTrip: 'עזיבת הטיול',
   deleted: (trip: string) => `${trip} נמחק.`,
   deleteHeading: 'מחיקת הטיול',
@@ -97,7 +97,7 @@ const he: Translation<typeof en> = {
     nowRole: (name: string, role: string) => `התפקיד של ${name} עכשיו: ${role}.`,
     left: (trip: string) => `עזבת את ${trip}.`,
     removeBody: (name: string) =>
-      `הגישה של ${name} לטיול תיחסם, וההוצאות האישיות של ${name} בו יימחקו.`,
+      `הגישה של ${name} לטיול תיחסם, וההוצאות האישיות והמסמכים הפרטיים של ${name} בו יימחקו.`,
     leaving: 'עוזבים…',
     removing: 'מסירים…',
     roleA11y: (name: string, role: string) => `התפקיד של ${name}: ${role}. שינוי`,

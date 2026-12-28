@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PlainLayout } from '../components/PlainLayout';
 
-export const PRIVACY_UPDATED = 'December 22, 2026';
+export const PRIVACY_UPDATED = 'December 28, 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -46,6 +46,11 @@ export function PrivacyPage() {
             emails.
           </li>
           <li>
+            <strong className="text-ink">Private documents you add:</strong> such as a travel
+            insurance policy: its number, emergency phone, dates, your notes and its files. They are
+            stored so you can open them, and are never sent to an AI service.
+          </li>
+          <li>
             <strong className="text-ink">Photos and files you choose:</strong> the app uses the
             camera or your photos only when you choose to add a ticket or confirmation, and only the
             picture or file you pick is uploaded.
@@ -79,6 +84,7 @@ export function PrivacyPage() {
           <li>
             <strong className="text-ink">Reading bookings:</strong> when you import a confirmation,
             its text or file is sent to Anthropic&apos;s AI service to read the booking details.
+            Private documents are not read this way.
           </li>
           <li>
             <strong className="text-ink">Trip assistant and AI connections:</strong> questions you
@@ -95,7 +101,8 @@ export function PrivacyPage() {
       <Section title="Who can see it">
         <p>
           What you add to a trip is visible to the people on that trip, except your personal
-          expenses and personal budget, which only you can see. Your name and email are shown to the
+          expenses and personal budget, which only you can see, and your private documents, which
+          only you can see unless you share them with people on the trip. Your name and email are shown to the
           people you share trips with. Besides the services above, your data is stored with our
           hosting, database and file storage providers, and reminder emails go through an email
           provider.
@@ -119,7 +126,8 @@ export function PrivacyPage() {
           </Link>
           . Your name, email and password are erased and every session is signed out. Trips where
           you are the only member are deleted with their files. In trips you share, you leave the
-          trip, ownership passes to the next member, your personal expenses there are deleted, and
+          trip, ownership passes to the next member, your personal expenses
+          and private documents there are deleted, and
           what you shared stays for the group, shown as &ldquo;Deleted user&rdquo;. Settle any open
           balance first.
         </p>

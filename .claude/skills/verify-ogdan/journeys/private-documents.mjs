@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+// Private documents: add an insurance policy with a file, check that nobody else on the trip can
+// see it (the API as Maya), share it with her, switch back to private, then delete it. Ends with
+// the section and the form in Hebrew.
+// Usage: node .claude/skills/verify-ogdan/journeys/private-documents.mjs [mobile|desktop]
+import { openSession } from '../scripts/session.mjs';
+
+const viewport = process.argv[2] ?? 'desktop';
+const s = await openSession({ run: 'private-documents', viewport });
+const { page } = s;
+const number = `VF-${String(Date.now()).slice(-6)}${viewport[0]}`;
+const QUERY = `query($id: ID!) { trip(id: $id) { privateDocuments {
+  id number isMine sharedWithAll sharedWith { name } files { fileName } } } }`;
+
+/** The API as another member of the trip, with a phone session of her own. */
+const api = 'http://localhost:4000/graphql';
+const post = async (query, variables, token) =>
+  (
+    await fetch(api, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ query, variables }),
+    })
+  ).json();
+
+let verdict = 'fail';
+let tripId;
+const mine = async () =>
+  (await s.gql(QUERY, { id: tripId })).trip.privateDocuments.find((d) => d.number === number);
+try {
+  const { trips } = await s.gql('{ trips { id name } }');
+  tripId = trips.find((t) => t.name.startsWith('Lisbon')).id;
+  const { data } = await post(
+    'mutation($i: SignInInput!) { createMobileSession(input: $i) { token } }',
+    { i: { email: 'maya@nislope.app', password: 'nislope-demo' } },
+  );
+  const mayaSees = async () => {
+    const res = await post(QUERY, { id: tripId }, data.createMobileSession.token);
+    return res.data.trip.privateDocuments.some((d) => d.number === number);
+  };
+  const check = (what, got, want) => {
+    s.note(what, got);
+    if (got !== want) throw new Error(`${what}: ${got}, expected ${want}`);
+  };
+
+  await page.goto(`${s.base}/trips/${tripId}/bookings`);
+  const section = page.getByRole('region', { name: 'Private documents' });
+  await section.getByText('Example Travel Cover').waitFor();
+  await s.shot('01-section');
+
+  await section.getByRole('button', { name: 'Add insurance' }).click();
+  const form = page.getByRole('dialog', { name: 'Add insurance' });
+  check('Save waits for something', await form.getByRole('button', { name: 'Save' }).isDisabled(), true);
+  await form.getByLabel('Insurer').fill(`Cover ${number}`);
+  await form.getByLabel('Policy number').fill(number);
+  await form.getByLabel('Emergency phone').fill('+1 202 555 0100');
+  await form.locator('input[type=file]').setInputFiles({
+    name: 'policy.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+  });
+  await s.shot('02-form');
+  await form.getByRole('radio', { name: 'Only me' }).scrollIntoViewIfNeeded();
+  await s.shot('03-form-who-sees');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.waitFor({ state: 'detached' });
+  check('file saved', (await mine()).files[0].fileName, 'policy.pdf');
+  check('Maya sees it while private', await mayaSees(), false);
+
+  await section.getByRole('link', { name: new RegExp(number) }).click();
+  const details = page.getByRole('dialog', { name: 'Travel insurance' });
+  await details.getByText('policy.pdf').waitFor();
+  await s.shot('04-details');
+  check(
+    'call link',
+    await details.getByRole('link', { name: /^Call/ }).getAttribute('href'),
+    'tel:+12025550100',
+  );
+
+  await details.getByRole('button', { name: 'Edit insurance' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit insurance' });
+  await edit.getByRole('radio', { name: 'Some people' }).click();
+  check('Save waits for a person', await edit.getByRole('button', { name: 'Save' }).isDisabled(), true);
+  await edit.getByRole('button', { name: 'Maya' }).click();
+  await s.shot('05-share-with-some');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await details.getByText('You, Maya').waitFor();
+  check('Maya sees it once shared', await mayaSees(), true);
+
+  await details.getByRole('button', { name: 'Edit insurance' }).click();
+  await edit.getByRole('radio', { name: 'Only me' }).click();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await details.getByText('Only you', { exact: true }).waitFor();
+  check('Maya sees it after switching back', await mayaSees(), false);
+
+  await details.getByRole('button', { name: 'Delete insurance' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete this insurance?' });
+  await s.shot('06-delete');
+  await confirm.getByRole('button', { name: 'Delete insurance' }).click();
+  await details.waitFor({ state: 'detached' });
+  check('deleted', (await mine()) === undefined, true);
+
+  await page.goto(`${s.base}/trips/${tripId}/bookings?lang=he`);
+  await page.getByRole('region', { name: 'מסמכים פרטיים' }).getByText('Example Travel Cover').waitFor();
+  check('right to left', await page.evaluate(() => document.documentElement.dir), 'rtl');
+  await s.shot('07-hebrew');
+  await page.getByRole('link', { name: /Example Travel Cover/ }).click();
+  await page.getByRole('dialog', { name: 'ביטוח נסיעות' }).getByText('ETC-2047-7781').waitFor();
+  await s.shot('08-hebrew-details');
+  await page.getByRole('button', { name: 'עריכת הביטוח' }).click();
+  await page.getByRole('dialog', { name: 'עריכת הביטוח' }).waitFor();
+  await s.shot('09-hebrew-form');
+  verdict = 'pass';
+} catch (err) {
+  s.note('error', String(err));
+  await s.shot('99-failed').catch(() => undefined);
+  console.error(err);
+} finally {
+  const left = tripId && (await mine().catch(() => null));
+  if (left) await s.gql('mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: left.id });
+}
+const { dir, problems } = await s.close(verdict);
+if (problems.length) verdict = 'fail';
+console.log(verdict === 'pass' ? 'PASS' : 'FAIL', dir, problems);
+process.exit(verdict === 'pass' ? 0 : 1);
