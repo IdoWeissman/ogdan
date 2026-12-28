@@ -15,4 +15,7 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+/** Tailwind's `xl`: a message centred at the bottom fits beside the docked trip assistant. */
+export const useFitsBesideAssistant = () => useMediaQuery('(min-width: 1280px)');
+
 export const useIsDesktop = () => useMediaQuery('(min-width: 768px)');

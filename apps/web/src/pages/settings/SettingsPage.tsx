@@ -12,6 +12,7 @@ import { isDemoAccount } from '../../lib/demo';
 import { messageFromError } from '../../lib/errors';
 import { SettingsQuery, UpdateProfileDocument } from './queries';
 import { useMessages, applyLanguage, browserLocale } from '../../lib/language';
+import { useHoldNotice } from '../../lib/noticeHold';
 import { messagesFor } from '../../lib/i18n/messages';
 import { LANGUAGE_NAMES } from '../../lib/i18n/languages';
 
@@ -110,6 +111,7 @@ function SettingsForm({ me }: { me: Me }) {
     draft.name.trim() !== saved.name ||
     draft.homeCurrency !== saved.homeCurrency ||
     draft.language !== saved.language;
+  useHoldNotice(dirty);
   const currencies = [
     { value: NONE, label: s.noCurrency },
     ...currencyOptions(me.homeCurrency ?? undefined),

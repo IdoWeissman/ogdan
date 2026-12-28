@@ -11,6 +11,7 @@ import { codeFromError, messageFromError } from '../lib/errors';
 import { GoogleCancelled, useGoogleSignIn } from '../lib/google';
 import { MeDocument } from '../lib/session';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 
 const SignInMutation = graphql(`
   mutation SignIn($input: SignInInput!) {
@@ -67,6 +68,7 @@ export function SignInPage({ mode = 'signIn' }: { mode?: 'signIn' | 'signUp' }) 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  useHoldNotice(!!(name || email || password));
   const options = {
     refetchQueries: [{ query: MeDocument }],
     awaitRefetchQueries: true,
