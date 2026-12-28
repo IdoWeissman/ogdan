@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
-import * as ReactNative from 'react-native';
-import { AccessibilityInfo, I18nManager } from 'react-native';
+import { AccessibilityInfo, Dimensions, I18nManager } from 'react-native';
 import { Segmented } from '../components/Segmented';
 
 const OPTIONS = [
@@ -69,23 +68,25 @@ describe('Segmented', () => {
     expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ flexShrink: 1 });
   });
 
-  it('keeps a wrapping label as wide as its longest word on a narrow phone', async () => {
-    jest
-      .spyOn(ReactNative, 'useWindowDimensions')
-      .mockReturnValue({ width: 320, height: 640, scale: 2, fontScale: 1.6 });
+  it('puts three long choices one per row with large text', async () => {
+    const window = { width: 320, height: 640, scale: 2, fontScale: 1.6 };
+    const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
     const options = [
       { value: 'me', label: 'Only me' },
+      { value: 'some', label: 'Some people' },
       { value: 'all', label: 'Everyone' },
     ];
     await render(
       <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
     );
-    const ruler = screen.getByTestId('segmented-ruler', { includeHiddenElements: true });
-    expect(ruler).toHaveTextContent('Only');
-    await fireEvent(ruler, 'layout', {
-      nativeEvent: { layout: { x: 0, y: 0, width: 48.4, height: 28 } },
-    });
-    expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ minWidth: 61 });
+    expect(screen.getByLabelText('Who')).toHaveStyle({ flexDirection: 'column' });
+    await screen.unmount();
+
+    dimensions.mockReturnValue({ ...window, fontScale: 1 });
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    expect(screen.getByLabelText('Who')).toHaveStyle({ flexDirection: 'row' });
   });
 
   it('switches instantly when the phone asks for reduced motion', async () => {
