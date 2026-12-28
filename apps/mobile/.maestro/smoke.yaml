@@ -528,8 +528,10 @@ appId: ${APP_ID}
     timeout: 30000
 - tapOn: Cancel
 - tapOn: All bookings
-- extendedWaitUntil:
-    visible: Add booking
+# The list is where it was left, scrolled down to that document.
+- scrollUntilVisible:
+    element: Add booking
+    direction: UP
     timeout: 30000
 
 # Calendar & reminders, from the bell beside Add booking: the calendar link is there, and a
