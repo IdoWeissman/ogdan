@@ -176,3 +176,21 @@ export {
   type RoutePoint,
 } from '../../../web/src/lib/dayRoute';
 export { dayRouteText } from '../../../web/src/lib/dayRouteText';
+
+/** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
+export {
+  audienceText,
+  documentFilesPath,
+  documentFormFrom,
+  documentProblem,
+  DOCUMENT_TYPES,
+  newDocument,
+  telHref,
+  toDocumentInput,
+  validityText,
+  type Audience,
+  type DocumentFormState,
+} from '../../../web/src/lib/documents';
+
+/** The account anyone can try Ogdan with. */
+export { isDemoAccount } from '../../../web/src/lib/demo';

@@ -55,12 +55,7 @@ export function PrivateDocumentDialog({
     return <PrivateDocumentForm document={document} onClose={onView} onSaved={onView} />;
   if (document)
     return (
-      <Details
-        document={document}
-        onEdit={onEdit}
-        onClose={onClose}
-        returnFocus={returnFocus}
-      />
+      <Details document={document} onEdit={onEdit} onClose={onClose} returnFocus={returnFocus} />
     );
   return (
     <Dialog open onClose={onClose} title={t.title} returnFocus={returnFocus}>

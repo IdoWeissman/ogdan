@@ -60,6 +60,11 @@ const PAGE_SCREENS = [
     ['/trips/:trip/expenses?stats=open', '/trips/:trip/expenses?tab=mine&stats=open'],
   ],
   [/^bookings\/(AddBookingDialog|BookingForm)\.tsx$/, ['/trips/:trip/bookings?add']],
+  [
+    /^bookings\/PrivateDocument(s|Dialog)\.tsx$/,
+    ['/trips/:trip/bookings', '/trips/:trip/bookings?document=:document'],
+  ],
+  [/^bookings\/PrivateDocumentForm\.tsx$/, ['/trips/:trip/bookings?document=new']],
   [/^bookings\/CalendarDialog\.tsx$/, ['/trips/:trip/bookings?calendar']],
 ];
 
@@ -137,6 +142,7 @@ export function appRoute(file) {
     '[bookingId]': ':booking',
     '[expenseId]': ':expense',
     '[placeId]': ':place',
+    '[documentId]': ':document',
   };
   if (parts[0] === 'reset-password') params['[token]'] = ':reset';
   const route = parts.map((p) => params[p] ?? p);
@@ -178,7 +184,7 @@ export function appScreens(files, body) {
 
 /**
  * A route with the demo data's ids filled in (`:trip`, `:booking`, `:expense`, `:place`,
- * `:activity`, `:day`, tomorrow on the demo trip, and `:reset`, a reset link token), or null when the
+ * `:document`, `:activity`, `:day`, tomorrow on the demo trip, and `:reset`, a reset link token), or null when the
  * demo data has nothing for one of them.
  */
 export function fillRoute(route, ids) {
@@ -187,16 +193,20 @@ export function fillRoute(route, ids) {
     ':booking': 'booking',
     ':expense': 'expense',
     ':place': 'place',
+    ':document': 'document',
     ':activity': 'activity',
     ':day': 'day',
     ':reset': 'reset',
   };
   let missing = false;
-  const path = route.replace(/:(trip|booking|expense|place|activity|day|reset)\b/g, (m) => {
-    const id = ids[keys[m]];
-    if (!id) missing = true;
-    return id ?? '';
-  });
+  const path = route.replace(
+    /:(trip|booking|expense|place|document|activity|day|reset)\b/g,
+    (m) => {
+      const id = ids[keys[m]];
+      if (!id) missing = true;
+      return id ?? '';
+    },
+  );
   return missing ? null : path;
 }
 
@@ -209,12 +219,13 @@ export function screenName(route) {
   if (route === '/') return 'trips';
   return (
     route
-      .replace(/=:(trip|booking|expense|activity|day)\b/g, '')
+      .replace(/=:(trip|booking|expense|document|activity|day)\b/g, '')
       .replace(/^\/trips\/:trip\/?/, '')
       .replace(/\/:reset\b/g, '')
       .replace(/:booking/g, 'detail')
       .replace(/:expense/g, 'edit')
       .replace(/\/place\/:place/g, '/place-details')
+      .replace(/:document/g, 'details')
       .replace(/[^a-z0-9]+/gi, '-')
       .replace(/^-+|-+$/g, '')
       .toLowerCase() || 'trip'

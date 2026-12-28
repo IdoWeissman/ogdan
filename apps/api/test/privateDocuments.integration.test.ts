@@ -63,9 +63,13 @@ describe.runIf(run)('Private documents', () => {
       { id, i: { ...INPUT, ...extra } },
     );
   const list = async (as: Name) => {
-    const res = await gql(as, `query($t: ID!) { trip(id: $t) { privateDocuments { ${FIELDS} } } }`, {
-      t: tripId,
-    });
+    const res = await gql(
+      as,
+      `query($t: ID!) { trip(id: $t) { privateDocuments { ${FIELDS} } } }`,
+      {
+        t: tripId,
+      },
+    );
     return res.data?.trip?.privateDocuments ?? null;
   };
   const upload = (as: Name, id: string, body = PDF, name = 'policy.pdf') =>

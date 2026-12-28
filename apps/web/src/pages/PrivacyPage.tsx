@@ -102,10 +102,10 @@ export function PrivacyPage() {
         <p>
           What you add to a trip is visible to the people on that trip, except your personal
           expenses and personal budget, which only you can see, and your private documents, which
-          only you can see unless you share them with people on the trip. Your name and email are shown to the
-          people you share trips with. Besides the services above, your data is stored with our
-          hosting, database and file storage providers, and reminder emails go through an email
-          provider.
+          only you can see unless you share them with people on the trip. Your name and email are
+          shown to the people you share trips with. Besides the services above, your data is stored
+          with our hosting, database and file storage providers, and reminder emails go through an
+          email provider.
         </p>
       </Section>
 
@@ -126,10 +126,9 @@ export function PrivacyPage() {
           </Link>
           . Your name, email and password are erased and every session is signed out. Trips where
           you are the only member are deleted with their files. In trips you share, you leave the
-          trip, ownership passes to the next member, your personal expenses
-          and private documents there are deleted, and
-          what you shared stays for the group, shown as &ldquo;Deleted user&rdquo;. Settle any open
-          balance first.
+          trip, ownership passes to the next member, your personal expenses and private documents
+          there are deleted, and what you shared stays for the group, shown as &ldquo;Deleted
+          user&rdquo;. Settle any open balance first.
         </p>
       </Section>
 

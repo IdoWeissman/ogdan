@@ -41,7 +41,7 @@ export function PrivateDocuments() {
   const add = (
     <Button
       variant="secondary"
-      className="shrink-0 whitespace-nowrap"
+      className="shrink-0 whitespace-nowrap max-sm:px-3"
       onClick={() => setParams(search('new'))}
     >
       <PlusIcon size={16} />

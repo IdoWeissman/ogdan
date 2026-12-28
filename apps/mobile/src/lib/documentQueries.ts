@@ -1,0 +1,90 @@
+import { graphql } from '../gql';
+import type { PrivateDocumentQuery } from '../gql/graphql';
+
+export const PrivateDocumentListDocument = graphql(`
+  query PrivateDocumentList($id: ID!) {
+    trip(id: $id) {
+      id
+      privateDocuments {
+        id
+        ...PrivateDocumentFields
+        files {
+          id
+        }
+      }
+    }
+  }
+
+  fragment PrivateDocumentFields on PrivateDocument {
+    id
+    type
+    isMine
+    issuer
+    number
+    phone
+    validFrom
+    validUntil
+    notes
+    sharedWithAll
+    owner {
+      id
+      name
+    }
+    sharedWith {
+      id
+      name
+    }
+  }
+`);
+
+/** Everything about them, with links to the files; those last 5 minutes. */
+export const PrivateDocumentDocument = graphql(`
+  query PrivateDocument($id: ID!) {
+    trip(id: $id) {
+      id
+      privateDocuments {
+        id
+        ...PrivateDocumentFields
+        files {
+          id
+          fileName
+          mimeType
+          sizeBytes
+          url
+        }
+      }
+    }
+  }
+`);
+
+export const CreatePrivateDocumentDocument = graphql(`
+  mutation CreatePrivateDocument($tripId: ID!, $input: PrivateDocumentInput!) {
+    createPrivateDocument(tripId: $tripId, input: $input) {
+      id
+    }
+  }
+`);
+
+export const UpdatePrivateDocumentDocument = graphql(`
+  mutation UpdatePrivateDocument($id: ID!, $input: PrivateDocumentInput!) {
+    updatePrivateDocument(id: $id, input: $input) {
+      id
+    }
+  }
+`);
+
+export const DeletePrivateDocumentDocument = graphql(`
+  mutation DeletePrivateDocument($id: ID!) {
+    deletePrivateDocument(id: $id)
+  }
+`);
+
+export const DeletePrivateDocumentFileDocument = graphql(`
+  mutation DeletePrivateDocumentFile($id: ID!) {
+    deletePrivateDocumentFile(id: $id)
+  }
+`);
+
+export type PrivateDocumentFull = NonNullable<
+  PrivateDocumentQuery['trip']
+>['privateDocuments'][number];

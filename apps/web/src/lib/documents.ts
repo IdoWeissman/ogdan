@@ -8,9 +8,10 @@ import { messagesFor } from './i18n/messages';
  * value in the API's PrivateDocumentType, an entry here and its words in the `documents` area.
  */
 type DetailField = 'issuer' | 'number' | 'phone' | 'validity' | 'notes';
-export const DOCUMENT_TYPES: Record<PrivateDocumentType, { code: string; fields: DetailField[] }> = {
-  INSURANCE: { code: 'INS', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
-};
+export const DOCUMENT_TYPES: Record<PrivateDocumentType, { code: string; fields: DetailField[] }> =
+  {
+    INSURANCE: { code: 'INS', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
+  };
 
 interface DocumentLike {
   type: PrivateDocumentType;
@@ -100,8 +101,7 @@ const fullDate = (iso: string) =>
 /** "Mar 1, 2027 – Mar 9, 2027", "Until Mar 9, 2027", "From Mar 1, 2027", or null without dates. */
 export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>): string | null {
   const t = messagesFor().documents;
-  if (d.validFrom && d.validUntil) 
-    return `${fullDate(d.validFrom)} – ${fullDate(d.validUntil)}`;
+  if (d.validFrom && d.validUntil) return `${fullDate(d.validFrom)} – ${fullDate(d.validUntil)}`;
   if (d.validUntil) return t.until(fullDate(d.validUntil));
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
 }

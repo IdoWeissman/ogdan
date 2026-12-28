@@ -50,6 +50,15 @@ _Avoid_: Out of range
 A booking whose booking day is more than 2 days from the trip's dates. It is listed apart from the itinerary, and the date-change suggestion ignores it.
 _Avoid_: Orphan booking
 
+## Private documents
+
+**Private document**:
+One member's own paper for the trip, like travel insurance: its details and files. Only its owner sees it until they share it. It isn't a booking, and nothing in Ogdan reads its files. It goes when its owner leaves the trip.
+_Avoid_: Attachment (that is a booking's file, which the whole trip sees), personal document, insurance booking
+
+**Document owner**:
+The member who added a private document; only they change it, share it or delete it. Not the trip's owner, who gets no special access.
+
 ## Accounts
 
 **Account**:
