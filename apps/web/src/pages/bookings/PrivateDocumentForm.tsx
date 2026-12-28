@@ -1,24 +1,28 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { chipCls } from '../../components/chip';
 import { Dialog } from '../../components/Dialog';
 import { DateInputField, TextAreaField, TextField } from '../../components/Fields';
-import { AlertIcon, PlusIcon, TrashIcon } from '../../components/Icons';
+import { AlertIcon, PlusIcon, SparkleIcon, TrashIcon } from '../../components/Icons';
 import { Segmented } from '../../components/Segmented';
 import { useToast } from '../../components/Toast';
 import { ACCEPT, fileSize } from '../../lib/bookings';
 import { isDemoAccount } from '../../lib/demo';
 import {
+  canFillIn,
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPE_ORDER,
+  fillFromFile,
   newDocument,
+  readDocumentFile,
   saveDocument,
   uploadDocumentFile,
   type Audience,
   type DocumentFormState,
+  type Fill,
 } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -62,6 +66,8 @@ export function PrivateDocumentForm({
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fill, setFill] = useState<Fill<File> | null>(null);
+  const [askingAi, setAskingAi] = useState(false);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -78,9 +84,45 @@ export function PrivateDocumentForm({
   const dirty = f !== from || (pending && !error);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
+  const reading = fill?.status === 'reading';
+  // What is typed while a file is read counts as typed.
+  const latest = useRef(f);
+  useEffect(() => {
+    latest.current = f;
+  }, [f]);
+  /** The reading still waited for: its file may be removed meanwhile. */
+  const readingRow = useRef<Fill<File>['row'] | null>(null);
+
+  const result = useRef<HTMLDivElement>(null);
+  // What was filled in may be out of sight, once the AI was asked from further down.
+  useEffect(() => {
+    if (fill && fill.status !== 'reading') result.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [fill]);
+
+  function stopFill() {
+    readingRow.current = null;
+    setFill(null);
+  }
+
+  function fillFrom(row: Fill<File>['row'], name: string, ai: boolean) {
+    readingRow.current = row;
+    void fillFromFile<File>({
+      row,
+      name,
+      ai,
+      values: fill?.row === row ? fill.values : {},
+      read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
+      current: () => latest.current,
+      wanted: () => readingRow.current === row,
+      onForm: setForm,
+      onFill: setFill,
+      messageFrom: messageFromError,
+    });
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (problem || saving || !f.type) return;
+    if (problem || saving || reading || !f.type) return;
     setSaving(true);
     setError(null);
     try {
@@ -140,28 +182,75 @@ export function PrivateDocumentForm({
     attachRef.current?.focus();
   };
 
-  const fileRow = (key: string, name: string, mimeType: string, size: number, drop: () => void) => (
-    <li key={key} className="flex min-h-14 items-center gap-3">
-      <FileChip name={name} mimeType={mimeType} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-semibold">
-          <bdi>{name}</bdi>
-        </span>
-        <span className="text-xs text-ink-muted">{fileSize(size)}</span>
-      </span>
-      <button
-        type="button"
-        aria-label={t.removeFile(name)}
-        onClick={() => {
-          drop();
-          dropped();
-        }}
-        className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-surface-muted hover:text-negative-ink"
-      >
-        <TrashIcon size={16} />
-      </button>
-    </li>
-  );
+  const fileRow = (
+    key: string,
+    row: Fill<File>['row'],
+    file: { name: string; mimeType: string; size: number },
+    drop: () => void,
+  ) => {
+    const mine = fill?.row === row ? fill : null;
+    return (
+      <li key={key} className="flex flex-col gap-2 pb-2">
+        <div className="flex min-h-14 items-center gap-3">
+          <FileChip name={file.name} mimeType={file.mimeType} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-semibold">
+              <bdi>{file.name}</bdi>
+            </span>
+            <span className="text-xs text-ink-muted">{fileSize(file.size)}</span>
+          </span>
+          <button
+            type="button"
+            aria-label={t.removeFile(file.name)}
+            onClick={() => {
+              drop();
+              if (mine) stopFill();
+              dropped();
+            }}
+            className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-surface-muted hover:text-negative-ink"
+          >
+            <TrashIcon size={16} />
+          </button>
+        </div>
+        {canFillIn(f.type) && (
+          <>
+            <Button
+              variant="secondary"
+              className="self-start"
+              disabled={reading || saving}
+              aria-busy={mine?.status === 'reading'}
+              onClick={() => fillFrom(row, file.name, false)}
+            >
+              {mine?.status === 'reading' ? t.fill.reading : t.fill.button}
+            </Button>
+            <div role="status">
+              {mine && mine.lines.length > 0 && (
+                <div
+                  ref={result}
+                  className="flex flex-col items-start gap-2 rounded-card bg-surface-muted px-4 py-3 text-sm"
+                >
+                  {mine.lines.map((line) => (
+                    <p
+                      key={line}
+                      className={mine.status === 'failed' ? 'text-negative-ink' : undefined}
+                    >
+                      {line}
+                    </p>
+                  ))}
+                  {mine.offerAi && (
+                    <Button variant="secondary" disabled={saving} onClick={() => setAskingAi(true)}>
+                      <SparkleIcon size={16} />
+                      {t.fill.askAi}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </li>
+    );
+  };
 
   return (
     <Dialog
@@ -186,7 +275,7 @@ export function PrivateDocumentForm({
           <Button
             type="submit"
             form={formId}
-            disabled={!!problem}
+            disabled={!!problem || reading}
             aria-busy={saving}
             aria-describedby={`${formId}-why`}
           >
@@ -211,7 +300,11 @@ export function PrivateDocumentForm({
                 type="button"
                 role="radio"
                 aria-checked={type === f.type}
-                onClick={() => set('type', type)}
+                onClick={() => {
+                  set('type', type);
+                  // Its answer would go into another type's fields.
+                  if (!canFillIn(type)) stopFill();
+                }}
                 className={chipCls(type === f.type)}
               >
                 {t.types[type].name}
@@ -231,6 +324,54 @@ export function PrivateDocumentForm({
                 onChange={(e) => set('title', e.target.value)}
               />
             )}
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-sm font-semibold">{t.files}</h3>
+              {kept.length + added.length > 0 && (
+                <ul className="flex flex-col">
+                  {kept.map((x) =>
+                    fileRow(
+                      x.id,
+                      x.id,
+                      { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
+                      () => {
+                        setKept((prev) => prev.filter((y) => y.id !== x.id));
+                        setRemoved((prev) => [...prev, x.id]);
+                      },
+                    ),
+                  )}
+                  {added.map((x, i) =>
+                    fileRow(`new-${i}`, x, { name: x.name, mimeType: x.type, size: x.size }, () =>
+                      setAdded((prev) => prev.filter((y) => y !== x)),
+                    ),
+                  )}
+                </ul>
+              )}
+              <button
+                ref={attachRef}
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
+              >
+                <PlusIcon size={16} />
+                {t.attach}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                accept={ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  // Copy first: clearing the input below empties the live FileList.
+                  const picked = [...(e.target.files ?? [])];
+                  setAdded((prev) => [...prev, ...picked]);
+                  e.target.value = '';
+                }}
+              />
+              <p className="text-[13px] text-ink-muted">
+                {canFillIn(f.type) ? t.fill.hint : t.notRead}
+              </p>
+            </div>
             <TextField
               label={words.issuer}
               placeholder={words.issuerPlaceholder}
@@ -282,48 +423,6 @@ export function PrivateDocumentForm({
               onChange={(e) => set('notes', e.target.value)}
             />
 
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-semibold">{t.files}</h3>
-              {kept.length + added.length > 0 && (
-                <ul className="flex flex-col">
-                  {kept.map((x) =>
-                    fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
-                      setKept((prev) => prev.filter((y) => y.id !== x.id));
-                      setRemoved((prev) => [...prev, x.id]);
-                    }),
-                  )}
-                  {added.map((x, i) =>
-                    fileRow(`new-${i}`, x.name, x.type, x.size, () =>
-                      setAdded((prev) => prev.filter((y) => y !== x)),
-                    ),
-                  )}
-                </ul>
-              )}
-              <button
-                ref={attachRef}
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
-              >
-                <PlusIcon size={16} />
-                {t.attach}
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                accept={ACCEPT}
-                className="hidden"
-                onChange={(e) => {
-                  // Copy first: clearing the input below empties the live FileList.
-                  const picked = [...(e.target.files ?? [])];
-                  setAdded((prev) => [...prev, ...picked]);
-                  e.target.value = '';
-                }}
-              />
-              <p className="text-[13px] text-ink-muted">{t.notRead}</p>
-            </div>
-
             <div className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">{t.whoSees}</h3>
               <Segmented
@@ -365,6 +464,32 @@ export function PrivateDocumentForm({
           </>
         )}
       </form>
+      {askingAi && fill && (
+        <Dialog
+          open
+          onClose={() => setAskingAi(false)}
+          title={t.fill.aiTitle}
+          // Agreeing takes away the button that opened it.
+          returnFocus={() => attachRef.current}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setAskingAi(false)}>
+                {msgs.common.cancel}
+              </Button>
+              <Button
+                onClick={() => {
+                  setAskingAi(false);
+                  fillFrom(fill.row, fill.name, true);
+                }}
+              >
+                {t.fill.aiConfirm}
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-ink-secondary">{t.fill.aiBody(fill.name)}</p>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

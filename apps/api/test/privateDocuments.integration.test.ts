@@ -12,12 +12,14 @@ import { hashPassword } from '../src/auth/passwords.js';
 import { loadEnv } from '../src/config.js';
 import { createDb, type Db } from '../src/db.js';
 import { MemoryStorage } from '../src/storage.js';
+import { makePdf } from './fixtures/makePdf.js';
 
 const run = process.env.INTEGRATION === '1';
 const PASSWORD = 'private-documents-password-1';
 const NAMES = ['owner', 'editor', 'viewer', 'outsider'] as const;
 type Name = (typeof NAMES)[number];
 const email = (n: Name) => `private-documents-${n}@example.com`;
+const POLICY = makePdf(['Policy number: ETC-2047-7781', 'Emergency: +1 202 555 0143']);
 const PDF = Buffer.from('%PDF-1.4\nSECRET-DIAGNOSIS\n%%EOF');
 
 describe.runIf(run)('Private documents', () => {
@@ -72,7 +74,7 @@ describe.runIf(run)('Private documents', () => {
     );
     return res.data?.trip?.privateDocuments ?? null;
   };
-  const upload = (as: Name, id: string, body = PDF, name = 'policy.pdf') =>
+  const upload = (as: Name, id: string, body: Buffer = PDF, name = 'policy.pdf') =>
     request(server.app)
       .post(`/api/documents/${id}/files`)
       .set('Authorization', `Bearer ${tokens[as]}`)
@@ -239,6 +241,29 @@ describe.runIf(run)('Private documents', () => {
     expect(storage.files.size).toBe(1);
     await gql('editor', 'mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: doc.id });
     expect(storage.files.size).toBe(0);
+  });
+
+  it('reads a file for whoever sends it, and a saved one only for its owner', async () => {
+    const read = (as: Name, type = 'INSURANCE') =>
+      request(server.app)
+        .post(`/api/trips/${tripId}/documents/read`)
+        .set('Authorization', `Bearer ${tokens[as]}`)
+        .field('type', type);
+    const sent = await read('viewer').attach('file', POLICY, 'policy.pdf');
+    expect(sent.status).toBe(200);
+    expect(sent.body).toMatchObject({ number: 'ETC-2047-7781', phone: '+1 202 555 0143' });
+    expect(storage.files.size).toBe(0);
+    expect((await read('outsider').attach('file', POLICY, 'policy.pdf')).status).toBe(403);
+    expect((await read('viewer').attach('file', Buffer.from('text'), 'a.pdf')).status).toBe(415);
+    expect((await read('viewer').field('ai', 'yes')).status).toBe(400);
+    const passport = await read('viewer', 'PASSPORT').attach('file', POLICY, 'passport.pdf');
+    expect(passport.status).toBe(400);
+
+    const doc = await create('viewer', { sharedWithAll: true });
+    const fileId = (await upload('viewer', doc.id, POLICY)).body.id;
+    const own = await read('viewer').field('fileId', fileId);
+    expect(own.body).toMatchObject({ number: 'ETC-2047-7781' });
+    expect((await read('owner').field('fileId', fileId)).status).toBe(404);
   });
 
   it('holds up to 10 files, also when they arrive together', async () => {

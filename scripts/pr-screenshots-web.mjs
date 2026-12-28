@@ -10,12 +10,13 @@
  *
  * Which screens: a changed page shows its own screen; a change to shared UI (components, styles)
  * shows the main screens; a `Screens: /route, /route` line in the PR description adds any route,
- * query strings included (`?new-version` shows the page after a newer version was released). Dialogs that only open on a click need a script of their own.
+ * query strings included (`?new-version` shows the page after a newer version was released, `?document=new&fill` the form
+ * filled in from an insurance policy). Dialogs that only open on a click need a script of their own.
  * Needs the app running (`pnpm dev`) with a seeded database; files go to qa-output/pr/.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { BASE, discover, launch, releaseNewVersion, signIn } from './qa-lib.mjs';
+import { BASE, discover, fillFromPolicy, launch, releaseNewVersion, signIn } from './qa-lib.mjs';
 import { fillRoute, isPublicScreen, screenName, webScreens } from './pr-screenshots-lib.mjs';
 
 const args = process.argv.slice(2);
@@ -50,6 +51,7 @@ if (screens.length === 0) {
   process.exit(0);
 }
 
+const asksFill = (route) => /[?&]document=new&fill\b/.test(route);
 const asksNewVersion = (route) => /[?&]new-version\b/.test(route);
 
 mkdirSync(OUT, { recursive: true });
@@ -75,6 +77,7 @@ try {
       await page.waitForLoadState('networkidle').catch(() => undefined);
       await page.waitForTimeout(500);
       if (asksNewVersion(route)) await releaseNewVersion(page);
+      if (asksFill(route)) await fillFromPolicy(page);
       const file = `${OUT}/${screenName(route)}.${view}.png`;
       await page.screenshot({ path: file });
       console.log(`✔ ${route} (${view}) → ${file}`);

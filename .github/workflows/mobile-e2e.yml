@@ -118,6 +118,10 @@ jobs:
           done
           cat "$GITHUB_WORKSPACE/api.log"; exit 1
 
+      # The API holds the file in memory, so the seed can't add it.
+      - name: Add an insurance policy to fill in from
+        run: node scripts/demo-policy.mjs
+
       # The APK only depends on the app's own files, the lockfile and the API schema (the app's
       # generated GraphQL types). When none of them changed (a PR that only touches the API, or the
       # Maestro flows), the last APK built from them is reused and the 4-7 minute build is skipped.

@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  NoSuchKey,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -12,6 +13,8 @@ import type { Env } from './config.js';
 /** Private object storage for uploaded documents. */
 export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** The file's bytes, or null when it isn't there. */
+  get(key: string): Promise<Buffer | null>;
   /** Time-limited download URL that opens the file inline with its original name. */
   signedUrl(
     key: string,
@@ -61,6 +64,18 @@ class S3Storage implements Storage {
     );
   }
 
+  async get(key: string) {
+    try {
+      const res = await this.client.send(
+        new GetObjectCommand({ Bucket: this.env.S3_BUCKET, Key: key }),
+      );
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if (err instanceof NoSuchKey) return null;
+      throw err;
+    }
+  }
+
   signedUrl(key: string, fileName: string, contentType: string, ttlSeconds = DOWNLOAD_TTL) {
     return getSignedUrl(
       this.signer,
@@ -92,6 +107,9 @@ export class MemoryStorage implements Storage {
   files = new Map<string, { body: Buffer; contentType: string }>();
   async put(key: string, body: Buffer, contentType: string) {
     this.files.set(key, { body, contentType });
+  }
+  async get(key: string) {
+    return this.files.get(key)?.body ?? null;
   }
   async signedUrl(key: string, fileName: string) {
     return `memory://${key}?name=${encodeURIComponent(fileName)}`;

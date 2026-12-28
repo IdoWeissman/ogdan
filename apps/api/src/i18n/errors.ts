@@ -111,6 +111,11 @@ const EXACT: Record<string, string> = {
   'Give the document a name.': 'צריך לתת למסמך שם.',
   'Documents can only be shared with members of this trip.':
     'אפשר לשתף מסמכים רק עם משתתפים בטיול.',
+  "The AI couldn't read this file. Please try again.":
+    'ה-AI לא הצליח לקרוא את הקובץ. אפשר לנסות שוב.',
+  'Only travel insurance can be filled in from a file.': 'אפשר למלא פרטים מקובץ רק בביטוח נסיעות.',
+  'Too many files at once. Try again in a minute.':
+    'יותר מדי קבצים בבת אחת. אפשר לנסות שוב בעוד דקה.',
   'Choose a file to upload.': 'בוחרים קובץ להעלאה.',
   'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.':
     'אפשר להעלות רק PDF, אימייל (‎.eml או ‎.msg של Outlook), PNG ו-JPG.',

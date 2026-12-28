@@ -182,17 +182,23 @@ export {
   audienceOf,
   audienceText,
   documentFilesPath,
+  canFillIn,
   documentFormFrom,
   documentName,
   documentProblem,
+  documentReadFields,
+  documentReadPath,
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
+  fillFromFile,
   newDocument,
   saveDocument,
   telHref,
   validityText,
   type Audience,
   type DocumentFormState,
+  type DocumentReading,
+  type Fill,
 } from '../../../web/src/lib/documents';
 
 /** The account anyone can try Ogdan with. */

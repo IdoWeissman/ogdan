@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Private documents: choose a type, add an insurance policy with a file, check that nobody else on the trip can
+// Private documents: choose a type, fill it in from an insurance policy, check that nobody else on the trip can
 // see it (the API as Maya), share it with her, switch back to private, then delete it. Ends with
 // the section and the form in Hebrew.
 // Usage: node .claude/skills/verify-ogdan/journeys/private-documents.mjs [mobile|desktop]
+import { fillFromPolicy } from '../../../../scripts/qa-lib.mjs';
 import { openSession } from '../scripts/session.mjs';
 
 const viewport = process.argv[2] ?? 'desktop';
@@ -58,7 +59,30 @@ try {
   await s.shot('02-choose-type');
   await form.getByRole('radio', { name: 'Visa or entry permit' }).click();
   check('a visa asks for the embassy', await form.getByLabel('Embassy phone').count(), 1);
-  await form.getByRole('radio', { name: 'Travel insurance' }).click();
+
+  // The policy names its insurer, number and dates; its phone has no label Ogdan trusts.
+  await fillFromPolicy(page);
+  const value = (label) => form.getByLabel(label, { exact: true }).inputValue();
+  check('insurer from the file', await value('Insurer'), 'Example Travel Cover');
+  check('number from the file', await value('Policy number'), 'ETC-3051-2290');
+  check('no guess at the phone', await value('Emergency phone'), '');
+  check('says what is missing', await form.getByText(/Couldn’t find: Emergency phone/).count(), 1);
+  await s.shot('02-filled-in');
+  const askAi = form.getByRole('button', { name: 'Let AI read it' });
+  if (await askAi.count()) {
+    // With ASSISTANT_DRIVER=demo (or a key): only after agreeing.
+    await askAi.click();
+    const agree = page.getByRole('dialog', { name: 'Let AI read this file?' });
+    await s.shot('02-ask-ai');
+    await agree.getByRole('button', { name: 'Cancel' }).click();
+    check('cancelling sends nothing', await value('Emergency phone'), '');
+    await askAi.click();
+    await agree.getByRole('button', { name: 'Send to AI' }).click();
+    await form.getByText('Filled in: Emergency phone', { exact: false }).waitFor();
+    check('phone from the AI', await value('Emergency phone'), '+1 202 555 0143');
+  }
+  await form.getByRole('button', { name: 'Remove policy.pdf' }).click();
+
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
   await form.getByLabel('Emergency phone').fill('+1 202 555 0100');

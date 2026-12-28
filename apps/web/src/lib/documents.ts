@@ -167,6 +167,146 @@ export async function uploadDocumentFile(documentId: string, file: File): Promis
   return json.id;
 }
 
+/** What the server read in a file (POST …/documents/read). */
+export interface DocumentReading extends Record<ReadField, string | null> {
+  toCheck: ReadField[];
+  canAskAi: boolean;
+  tooLargeForAi: boolean;
+}
+const READ_FIELDS = ['issuer', 'number', 'phone', 'validFrom', 'validUntil'] as const;
+export type ReadField = (typeof READ_FIELDS)[number];
+
+/** Only insurance is read; the other types' files are stored and nothing else. */
+export const canFillIn = (type: PrivateDocumentType | null) => type === 'INSURANCE';
+
+/**
+ * Fills the form's empty fields from a file; what the person typed always stays. `before` is what an
+ * earlier reading put there: the AI may correct it while the person hasn't changed it.
+ */
+export function fillIn(
+  form: DocumentFormState,
+  read: DocumentReading,
+  before: Partial<Record<ReadField, string>> = {},
+) {
+  const filled = READ_FIELDS.filter(
+    (f) => read[f] && read[f] !== form[f] && (!form[f].trim() || form[f] === before[f]),
+  );
+  const next = { ...form };
+  for (const f of filled) next[f] = read[f]!;
+  return {
+    form: next,
+    filled,
+    values: { ...before, ...Object.fromEntries(filled.map((f) => [f, next[f]])) } as typeof before,
+    toCheck: filled.filter((f) => read.toCheck.includes(f)),
+    missing: READ_FIELDS.filter((f) => !next[f].trim()),
+  };
+}
+
+/** What reading a file did, a sentence to a line. */
+export function fillSummary(
+  r: Pick<ReturnType<typeof fillIn>, 'filled' | 'toCheck' | 'missing'>,
+): string[] {
+  const t = messagesFor().documents;
+  const words = t.types.INSURANCE;
+  const names: Record<ReadField, string> = {
+    issuer: words.issuer,
+    number: words.number,
+    phone: words.phone,
+    validFrom: t.validFrom,
+    validUntil: t.validUntil,
+  };
+  const list = (fields: ReadField[]) => fields.map((f) => names[f]).join(', ');
+  return [
+    r.filled.length ? t.fill.filled(list(r.filled)) : !r.missing.length && t.fill.nothingNew,
+    r.toCheck.length > 0 && t.fill.check(list(r.toCheck)),
+    r.missing.length > 0 && t.fill.missing(list(r.missing)),
+  ].filter((line) => line !== false);
+}
+
+/** A file whose details were asked for, and what came of it. */
+export interface Fill<F> {
+  /** The row it is shown under: a saved file's id or the file being added. */
+  row: string | F;
+  name: string;
+  status: 'reading' | 'done' | 'failed';
+  lines: string[];
+  /** Some details are missing or in doubt, and the AI could look for them. */
+  offerAi: boolean;
+  /** What reading this file put in the form. */
+  values: Partial<Record<ReadField, string>>;
+}
+
+interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
+  /** The person agreed to send this file to the AI. */
+  ai: boolean;
+  read: (source: F | { fileId: string }, ai: boolean) => Promise<DocumentReading>;
+  /** The form as it is once the answer comes: what is typed meanwhile counts as typed. */
+  current: () => DocumentFormState;
+  /** Is this file still waited for? It can be removed meanwhile. */
+  wanted: () => boolean;
+  onForm: (form: DocumentFormState) => void;
+  onFill: (fill: Fill<F>) => void;
+  messageFrom: (err: unknown, fallback: string) => string;
+}
+
+/** Reads a file and fills the form in from it, telling the form each step. */
+export async function fillFromFile<F>(q: FillRequest<F>): Promise<void> {
+  const { row, name, ai } = q;
+  const base = { row, name, values: q.values };
+  q.onFill({ ...base, status: 'reading', lines: [], offerAi: false });
+  try {
+    const read = await q.read(typeof row === 'string' ? { fileId: row } : row, ai);
+    if (!q.wanted()) return;
+    const { form, values, ...result } = fillIn(q.current(), read, ai ? q.values : {});
+    q.onForm(form);
+    const wanting = !ai && result.missing.length + result.toCheck.length > 0;
+    const lines = fillSummary(result);
+    if (wanting && read.tooLargeForAi) lines.push(messagesFor().documents.fill.tooLargeForAi);
+    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values });
+  } catch (err) {
+    if (!q.wanted()) return;
+    const why = q.messageFrom(err, messagesFor().documents.fill.failed);
+    // The AI is asked again only after agreeing again.
+    q.onFill({ ...base, status: 'failed', lines: [why], offerAi: ai });
+  }
+}
+
+export const documentReadPath = (tripId: string) => `/api/trips/${tripId}/documents/read`;
+
+/** What goes with the file: its type, and that the person agreed to the AI. */
+export const documentReadFields = (ai: boolean): Record<string, string> => ({
+  type: 'INSURANCE',
+  ...(ai ? { ai: 'yes' } : {}),
+});
+
+/**
+ * Reads the details in a file: one being added, or a saved one by its id. `ai` only after the
+ * person agreed to send that file.
+ */
+export async function readDocumentFile(
+  tripId: string,
+  source: File | { fileId: string },
+  ai: boolean,
+): Promise<DocumentReading> {
+  const t = messagesFor();
+  const body = new FormData();
+  for (const [name, value] of Object.entries(documentReadFields(ai))) body.append(name, value);
+  if (source instanceof File) {
+    if (source.size > MAX_UPLOAD_BYTES) throw new Error(t.bookingText.tooBig);
+    body.append('file', source);
+  } else body.append('fileId', source.fileId);
+  const res = await fetch(documentReadPath(tripId), {
+    method: 'POST',
+    body,
+    credentials: 'include',
+    headers: { 'accept-language': getLocale() },
+  });
+  const json = (await res.json().catch(() => null)) as
+    (DocumentReading & { error?: string }) | null;
+  if (!res.ok || !json) throw new Error(json?.error ?? t.documents.fill.failed);
+  return json;
+}
+
 /** Saving the form: what to save, how each client sends it, and what the form hears about it. */
 interface DocumentSave<F extends { name: string }> {
   /** Null for a document that isn't saved yet. */
