@@ -10,7 +10,7 @@ android
 
 ## Users
 
-**Groups of friends or family on a trip together.** The app is for the "during the trip" half: a traveller holding a phone, often one-handed and in a hurry, checking what's next, finding a booking code or address, adding an expense right after paying, seeing who owes whom. Every shared change is live for the rest of the group, on the web and on other phones; personal expenses and personal budgets are seen only by their owner.
+**Groups of friends or family on a trip together.** The app is for the "during the trip" half: a traveller holding a phone, often one-handed and in a hurry, checking what's next, finding a booking code or address, adding an expense right after paying, seeing who owes whom. Every shared change is live for the rest of the group, on the web and on other phones; personal expenses and personal budgets are seen only by their owner, and a private document (such as travel insurance) only by its owner until they share it.
 
 They can also plan from the app: start a trip, add and move activities and bookings, propose and vote, set budgets, invite people.
 
@@ -37,6 +37,7 @@ The same all-in-one, live, group-deciding trip as the website, plus what the web
 - **Android first, iOS later.** Only Android has a store listing. The iPhone app has not been released or designed for on its own terms. When it is, revisit the platform value above (`adaptive` is the candidate).
 - Android only today: Google Wallet capture, Continue with Google, sharing a booking to the app, invite and reset links that open the app, and the Google Play update dialog.
 - **Captured payments stay on the phone** until their owner files them (ADR 0003). Nothing about an unfiled payment reaches the server, the web or another phone.
+- **Private documents** are kept apart from bookings (ADR 0004): their files are only stored, never read, so the assistant can't answer from them, and changes to them publish no live update.
 - The app needs a connection: the itinerary, bookings and expenses aren't saved on the phone for offline use.
 - Design tokens live in `src/theme/tokens.ts`, and a test fails when they drift from the website's.
 - Money is exact, balances are always shown signed, and the assistant's suggestions are saved only after the user confirms.
