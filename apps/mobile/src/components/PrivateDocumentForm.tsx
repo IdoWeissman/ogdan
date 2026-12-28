@@ -31,6 +31,7 @@ import {
   type Audience,
   type DocumentFormState,
   type Fill,
+  type RefusedFile,
   type SetAside,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
@@ -72,7 +73,7 @@ export function PrivateDocumentForm({
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<PickedFile[]>([]);
   /** Files just picked that can't be stored, and why. */
-  const [refused, setRefused] = useState<string[]>([]);
+  const [refused, setRefused] = useState<RefusedFile[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
@@ -427,16 +428,20 @@ export function PrivateDocumentForm({
                   {t.attach}
                 </Text>
               </Pressable>
-              {refused.map((line, i) => (
-                <Text
-                  key={i}
-                  variant="meta"
-                  color={colors.negativeInk}
-                  accessibilityRole="alert"
-                  accessibilityLiveRegion="polite"
-                >
-                  {line}
-                </Text>
+              {refused.map((file, i) => (
+                // A text each: a Latin file name mustn't turn a Hebrew reason around.
+                <View key={i} accessible accessibilityRole="alert" accessibilityLiveRegion="polite">
+                  <Text
+                    variant="meta"
+                    color={colors.negativeInk}
+                    style={{ fontFamily: font.semibold }}
+                  >
+                    {file.name}
+                  </Text>
+                  <Text variant="meta" color={colors.negativeInk}>
+                    {file.why}
+                  </Text>
+                </View>
               ))}
               <Text variant="meta" color={colors.inkMuted}>
                 {canFillIn(f.type) ? t.fill.hint : t.notRead}
@@ -512,7 +517,7 @@ export function PrivateDocumentForm({
                 value={f.audience}
                 onChange={(v) => {
                   set('audience', v);
-                  showPeople.current = v === 'SOME';
+                  showPeople.current = v === 'SOME' && f.audience !== 'SOME';
                 }}
                 options={audiences.map((value) => ({ value, label: t.audience[value] }))}
               />

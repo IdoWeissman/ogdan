@@ -356,16 +356,16 @@ export const ACCEPT =
   '.pdf,.eml,.msg,.png,.jpg,.jpeg,application/pdf,message/rfc822,application/vnd.ms-outlook,image/png,image/jpeg';
 
 /**
- * Why the API would refuse a file, or null. The API looks inside it; here only a name and a type
- * that both say it is something else count, as phones hand some over without either.
+ * Why the API would refuse a file, or null. The API looks inside it, so this only refuses what is
+ * surely something else: phones hand files over without a type, and "Policy no.4521" has no extension.
  */
 export function fileProblem(name: string, mimeType: string, size?: number | null): string | null {
   if (size && size > MAX_UPLOAD_BYTES) return bt().tooBig;
-  const accepted = ACCEPT.split(',');
-  const ext = /\.[a-z0-9]+$/i.exec(name)?.[0].toLowerCase();
-  const vague = !mimeType || mimeType === 'application/octet-stream';
+  const accepted = [...ACCEPT.split(','), 'image/jpg'];
+  const ext = /\.[a-z][a-z0-9]{1,4}$/i.exec(name)?.[0].toLowerCase();
   if (accepted.includes(mimeType) || (ext && accepted.includes(ext))) return null;
-  return vague && !ext ? null : bt().unsupported;
+  const typeUnknown = !mimeType || mimeType === 'application/octet-stream';
+  return typeUnknown && !ext ? null : bt().unsupported;
 }
 
 export async function uploadBookingFile(tripId: string, file: File): Promise<UploadResult> {

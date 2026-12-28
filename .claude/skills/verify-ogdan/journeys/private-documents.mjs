@@ -152,6 +152,7 @@ try {
   });
   await form.getByText(/^policy\.txt: Only PDF/).waitFor();
   check('a file it cannot store is left out', await form.getByRole('button', { name: 'Remove policy.txt' }).count(), 0);
+  await form.getByText(/^policy\.txt: Only PDF/).scrollIntoViewIfNeeded();
   await s.shot('02-file-refused');
   await form.getByLabel('Name (optional)').fill('Family');
   await form.locator('input[type=file]').setInputFiles({
@@ -175,7 +176,7 @@ try {
   check('Maya sees it while private', await mayaSees(), false);
 
   await section.getByRole('link', { name: new RegExp(number) }).click();
-  const details = page.getByRole('dialog', { name: 'Travel insurance · Family' });
+  const details = page.getByRole('dialog', { name: 'Travel insurance · Family', exact: true });
   await details.getByText('policy.pdf').waitFor();
   check('says it expired', await details.getByText(/^Expired Apr 9/).count(), 1);
   await s.shot('04-details');

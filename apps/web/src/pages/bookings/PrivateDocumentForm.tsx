@@ -31,6 +31,7 @@ import {
   type Audience,
   type DocumentFormState,
   type Fill,
+  type RefusedFile,
   type SetAside,
 } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
@@ -76,7 +77,7 @@ export function PrivateDocumentForm({
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<File[]>([]);
   /** Files just picked that can't be stored, and why. */
-  const [refused, setRefused] = useState<string[]>([]);
+  const [refused, setRefused] = useState<RefusedFile[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
@@ -416,8 +417,10 @@ export function PrivateDocumentForm({
               />
               {refused.length > 0 && (
                 <div role="alert" className="text-[13px] text-negative-ink wrap-anywhere">
-                  {refused.map((line, i) => (
-                    <p key={i}>{line}</p>
+                  {refused.map((file, i) => (
+                    <p key={i}>
+                      <bdi>{file.name}</bdi>: {file.why}
+                    </p>
                   ))}
                 </div>
               )}

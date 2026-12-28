@@ -80,7 +80,7 @@ describe('private documents', () => {
     expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
   });
 
-  it('drops the name of an other document when it is one of the types', () => {
+  it('keeps the name of any type', () => {
     expect(toDocumentInput({ ...form, type: 'VISA', title: ' Maya ' }).title).toBe('Maya');
   });
 
@@ -200,6 +200,9 @@ it('refuses files Ogdan cannot store as they are picked', () => {
     file('mail.msg', 'application/octet-stream'),
     file('scan'),
     file('p.jfif', 'image/jpeg'),
+    file('Policy no.4521'),
+    file('Scan 2026.12.28', 'application/octet-stream'),
+    file('photo', 'image/jpg'),
   ];
   const { accepted, refused } = acceptFiles(
     [
@@ -212,9 +215,9 @@ it('refuses files Ogdan cannot store as they are picked', () => {
   );
   expect(accepted).toEqual(good);
   expect(refused).toEqual([
-    expect.stringMatching(/^note\.txt: Only PDF/),
-    expect.stringMatching(/^run\.exe: Only PDF/),
-    'big.pdf: Files can be up to 15 MB.',
+    { name: 'note.txt', why: expect.stringMatching(/^Only PDF/) },
+    { name: 'run.exe', why: expect.stringMatching(/^Only PDF/) },
+    { name: 'big.pdf', why: 'Files can be up to 15 MB.' },
   ]);
 });
 
@@ -224,6 +227,9 @@ it('says which document is deleted, and how much goes with it', () => {
     title: 'Delete Passport or ID · Maya, Portugal?',
     body: 'Its details are deleted. This can’t be undone.',
   });
+  expect(deleteQuestion({ ...passport, title: null, number: 'X1', files: [] }).title).toBe(
+    'Delete Passport or ID, Portugal, X1?',
+  );
   expect(deleteQuestion({ ...passport, sharedWithAll: true, files: [1, 2] }).body).toBe(
     'Its details and 2 files are deleted. This can’t be undone. The people you shared it with lose it too.',
   );

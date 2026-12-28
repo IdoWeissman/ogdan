@@ -201,7 +201,7 @@ describe.runIf(run)('Private documents', () => {
     expect(await list('editor')).toEqual([]);
   });
 
-  it('keeps other kinds, and a name only for the ones that need it', async () => {
+  it('keeps other kinds, and a name for any, required for other', async () => {
     const visa = await create('viewer', { type: 'VISA', title: ' Maya ' });
     expect(visa).toMatchObject({ type: 'VISA', title: 'Maya' });
     const other = await create('viewer', { type: 'OTHER', title: ' Student card ' });

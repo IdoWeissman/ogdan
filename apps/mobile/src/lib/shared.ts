@@ -207,6 +207,7 @@ export {
   type Audience,
   type DocumentFormState,
   type DocumentReading,
+  type RefusedFile,
   type Fill,
   type SetAside,
 } from '../../../web/src/lib/documents';

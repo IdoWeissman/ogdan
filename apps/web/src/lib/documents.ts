@@ -176,12 +176,13 @@ export function documentName(d: Pick<DocumentLike, 'type' | 'title'>): string {
 
 /** What the delete question says: which document, and how much goes with it. */
 export function deleteQuestion(
-  d: Pick<DocumentLike, 'type' | 'title' | 'issuer' | 'sharedWithAll' | 'sharedWith'> & {
+  d: Pick<DocumentLike, 'type' | 'title' | 'issuer' | 'number' | 'sharedWithAll' | 'sharedWith'> & {
     files: readonly unknown[];
   },
 ): { title: string; body: string } {
   const t = messagesFor().documents;
-  const which = [documentName(d), d.issuer].filter(Boolean).join(', ');
+  // Without a name of its own, its number tells it from another passport of the same country.
+  const which = [documentName(d), d.issuer, !d.title && d.number].filter(Boolean).join(', ');
   const gone = d.files.length ? t.deleteWithFiles(t.fileCount(d.files.length)) : t.deleteDetails;
   return {
     title: t.deleteTitle(which),
@@ -279,16 +280,21 @@ export function phoneHint(phone: string): string {
   return /^tel:(?!00)\d{7,}$/.test(telHref(phone) ?? '') ? t.noCountryCode : t.phoneHint;
 }
 
-/** Splits files as they are picked: the ones to add, and a line for each that can't be stored. */
+export interface RefusedFile {
+  name: string;
+  why: string;
+}
+
+/** Splits files as they are picked: the ones to add, and why each of the others can't be stored. */
 export function acceptFiles<F extends { name: string; size?: number | null }>(
   files: readonly F[],
   mimeOf: (file: F) => string,
-): { accepted: F[]; refused: string[] } {
+): { accepted: F[]; refused: RefusedFile[] } {
   const accepted: F[] = [];
-  const refused: string[] = [];
+  const refused: RefusedFile[] = [];
   for (const file of files) {
     const why = fileProblem(file.name, mimeOf(file), file.size);
-    if (why) refused.push(`${file.name}: ${why}`);
+    if (why) refused.push({ name: file.name, why });
     else accepted.push(file);
   }
   return { accepted, refused };
