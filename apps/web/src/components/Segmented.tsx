@@ -6,6 +6,13 @@ interface Option<T extends string> {
   label: string;
 }
 
+interface Box {
+  left: number;
+  width: number;
+  top: number;
+  height: number;
+}
+
 interface SegmentedProps<T extends string> {
   options: Option<T>[];
   value: T;
@@ -34,18 +41,36 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const isTabs = kind === 'tabs';
   const track = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+  const [stacked, setStacked] = useState(false);
   const selectedIndex = options.findIndex((o) => o.value === value);
   useLayoutEffect(() => {
     const el = track.current;
     if (!el) return;
     const measure = () => {
+      // With large text the segments don't fit side by side: they stack. Measured side by side.
+      el.style.flexDirection = 'row';
+      const overflows = el.scrollWidth > el.clientWidth;
+      el.style.flexDirection = overflows ? 'column' : '';
+      setStacked(overflows);
       const button = el.querySelectorAll<HTMLButtonElement>('button')[selectedIndex];
       const next =
         button && button.offsetWidth
-          ? { left: button.offsetLeft, width: button.offsetWidth }
+          ? {
+              left: button.offsetLeft,
+              width: button.offsetWidth,
+              top: button.offsetTop,
+              height: button.offsetHeight,
+            }
           : null;
-      setBox((b) => (b?.left === next?.left && b?.width === next?.width ? b : next));
+      setBox((b) =>
+        b?.left === next?.left &&
+        b?.width === next?.width &&
+        b?.top === next?.top &&
+        b?.height === next?.height
+          ? b
+          : next,
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -74,8 +99,12 @@ export function Segmented<T extends string>({
         <div
           data-testid="segmented-highlight"
           aria-hidden="true"
-          className="absolute inset-y-1 left-0 -z-10 rounded-control bg-surface shadow-segment motion-safe:transition-[transform,width] motion-safe:duration-(--duration-slide) motion-safe:ease-slide"
-          style={{ width: `${box.width}px`, transform: `translateX(${box.left}px)` }}
+          className="absolute left-0 -z-10 rounded-control bg-surface shadow-segment motion-safe:transition-[transform,width,top] motion-safe:duration-(--duration-slide) motion-safe:ease-slide"
+          style={{
+            width: `${box.width}px`,
+            transform: `translateX(${box.left}px)`,
+            ...(stacked ? { top: box.top, height: box.height } : { top: 4, bottom: 4 }),
+          }}
         />
       )}
       {options.map((o, i) => {

@@ -77,6 +77,8 @@ export function PrivateDocumentForm({
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<File[]>([]);
   /** Files just picked that can't be stored, and why. */
+  const [attached, setAttached] = useState<string[]>([]);
+  const [picks, setPicks] = useState(0);
   const [refused, setRefused] = useState<RefusedFile[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
@@ -412,11 +414,21 @@ export function PrivateDocumentForm({
                   const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type);
                   setAdded((prev) => [...prev, ...files.accepted]);
                   setRefused(files.refused);
+                  setPicks((n) => n + 1);
+                  setAttached(files.accepted.map((file) => file.name));
                   e.target.value = '';
                 }}
               />
+              <p role="status" className="sr-only">
+                {attached.length > 0 && t.attached(attached.join(', '))}
+              </p>
               {refused.length > 0 && (
-                <div role="alert" className="text-[13px] text-negative-ink wrap-anywhere">
+                // A new one per pick, so refusing the same file again is said again.
+                <div
+                  key={picks}
+                  role="alert"
+                  className="text-[13px] text-negative-ink wrap-anywhere"
+                >
                   {refused.map((file, i) => (
                     <p key={i}>
                       <bdi>{file.name}</bdi>: {file.why}

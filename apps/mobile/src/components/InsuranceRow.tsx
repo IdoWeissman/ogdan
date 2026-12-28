@@ -1,10 +1,11 @@
 import { useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
 import { DOCUMENT_CODES, documentName, insuranceToday, telHref } from '../lib/shared';
+import { isLargeText } from '../lib/textScale';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { PhoneIcon } from './Icons';
@@ -17,6 +18,7 @@ export function InsuranceRow({ today }: { today: string }) {
   const { trip } = useTrip();
   const t = useMessages().documents;
   const toast = useToast();
+  const stacked = isLargeText(useWindowDimensions().fontScale);
   const { data, error, refetch } = useQuery(PrivateDocumentListDocument, {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
@@ -32,7 +34,7 @@ export function InsuranceRow({ today }: { today: string }) {
     (line): line is string => !!line,
   );
   return (
-    <View style={styles.row} testID="overview-insurance">
+    <View style={[styles.row, stacked && styles.stacked]} testID="overview-insurance">
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={[name, ...details].join(', ')}
@@ -42,7 +44,7 @@ export function InsuranceRow({ today }: { today: string }) {
             params: { id: trip.id, documentId: d.id },
           })
         }
-        style={styles.open}
+        style={[styles.open, !stacked && { flex: 1 }]}
       >
         <View style={styles.chip}>
           <Text variant="label" color={colors.accentStrong} style={{ fontFamily: font.extrabold }}>
@@ -52,7 +54,7 @@ export function InsuranceRow({ today }: { today: string }) {
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="strong">{name}</Text>
           {details.map((line) => (
-            <Text key={line} variant="meta" color={colors.inkMuted} numberOfLines={1}>
+            <Text key={line} variant="meta" color={colors.inkMuted}>
               {line}
             </Text>
           ))}
@@ -65,7 +67,11 @@ export function InsuranceRow({ today }: { today: string }) {
           onPress={() =>
             void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
           }
-          style={({ pressed }) => [styles.call, pressed && { borderColor: colors.borderInput }]}
+          style={({ pressed }) => [
+            styles.call,
+            stacked && styles.callStacked,
+            pressed && { borderColor: colors.borderInput },
+          ]}
         >
           <PhoneIcon size={16} color={colors.ink} />
           <Text variant="strong">{t.callShort}</Text>
@@ -86,8 +92,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  // With large text there is no room beside the name: Call goes under it, full width.
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingRight: 0 },
+  callStacked: {
+    justifyContent: 'center',
+    marginHorizontal: space.m - 4,
+    marginBottom: space.m - 4,
+  },
   open: {
-    flex: 1,
     minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',

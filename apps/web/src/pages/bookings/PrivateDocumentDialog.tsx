@@ -109,7 +109,7 @@ function Details({
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [remove, { loading: deleting, error: deleteError }] = useMutation(
+  const [remove, { loading: deleting, error: deleteError, reset }] = useMutation(
     DeletePrivateDocumentDocument,
   );
   const tel = telHref(d.phone);
@@ -213,7 +213,9 @@ function Details({
           )}
           {d.notes && (
             <Row label={t.notes}>
-              <span className="font-normal whitespace-pre-line text-ink-secondary">{d.notes}</span>
+              <span className="text-left font-normal whitespace-pre-line text-ink-secondary [unicode-bidi:plaintext] rtl:text-right">
+                {d.notes}
+              </span>
             </Row>
           )}
           <Row label={who.label}>{who.value}</Row>
@@ -252,7 +254,10 @@ function Details({
           confirmLabel={t.delete}
           busy={deleting}
           error={deleteError ? messageFromError(deleteError) : null}
-          onClose={() => setConfirming(false)}
+          onClose={() => {
+            setConfirming(false);
+            reset();
+          }}
           onConfirm={() => void confirmDelete()}
         />
       )}

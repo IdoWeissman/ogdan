@@ -65,6 +65,16 @@ try {
 
   await page.goto(`${s.base}/trips/${tripId}/bookings`);
   const section = page.getByRole('region', { name: 'Private documents' });
+  // On a phone the list is one row, so today's bookings stay on the first screen.
+  const fold = section.getByRole('button', { name: /^\d+ documents/ });
+  if (viewport === 'mobile') {
+    await fold.waitFor();
+    check('the list starts folded', await section.getByText('Example Travel Cover').isVisible(), false);
+    const day = await page.locator('h2[id^="bk-day-"]').first().boundingBox();
+    check('a booking day is on the first screen', day.y < 700, true);
+    await s.shot('01-folded');
+    await fold.click();
+  }
   await section.getByText('Example Travel Cover').waitFor();
   await section.getByText(/^Ends .*, before the trip does$/).waitFor();
   await s.shot('01-section');
@@ -127,6 +137,16 @@ try {
   await form.getByLabel('Valid until', { exact: true }).click();
   await page.getByRole('combobox', { name: /year/i }).click();
   await s.shot('02-years');
+  check(
+    'a year to come is in view',
+    await page
+      .getByRole('option', { name: String(new Date().getFullYear() + 2) })
+      .evaluate((el) => {
+        const list = el.parentElement.closest('[data-radix-select-viewport]').getBoundingClientRect();
+        return el.getBoundingClientRect().bottom <= list.bottom + 1;
+      }),
+    true,
+  );
   await page.getByRole('option', { name: lastYear }).click();
   await page.getByRole('combobox', { name: /month/i }).click();
   await page.getByRole('option', { name: 'April' }).click();
@@ -135,6 +155,13 @@ try {
   await form.getByText(`Expired Apr 9, ${lastYear}`).waitFor();
   await form.getByText(`Expired Apr 9, ${lastYear}`).scrollIntoViewIfNeeded();
   await s.shot('02-expired');
+  check(
+    'the date is read out',
+    await form.getByLabel('Valid until', { exact: true }).evaluate((el) =>
+      el.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id)?.textContent).join(' '),
+    ),
+    new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Number(lastYear), 3, 9)),
+  );
 
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
@@ -226,6 +253,9 @@ try {
     'Delete document',
   );
   await page.unroute('**/graphql');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await details.getByRole('button', { name: 'Delete document' }).click();
+  check('an old error is gone', await confirm.getByRole('alert').count(), 0);
   await confirm.getByRole('button', { name: 'Delete document' }).click();
   await details.waitFor({ state: 'detached' });
   check('deleted', (await mine()) === undefined, true);
@@ -237,13 +267,20 @@ try {
   await s.shot('06-offline');
   await page.unroute('**/graphql');
   await page.getByRole('button', { name: 'Try again' }).click();
+  if (viewport === 'mobile') await fold.click();
   await section.getByText('Example Travel Cover').waitFor();
 
   await page.goto(`${s.base}/trips/${tripId}/overview?lang=he`);
   await page.getByRole('region', { name: 'ביטוח' }).scrollIntoViewIfNeeded();
   await s.shot('07-hebrew-overview');
   await page.goto(`${s.base}/trips/${tripId}/bookings?lang=he`);
-  await page.getByRole('region', { name: 'מסמכים פרטיים' }).getByText('Example Travel Cover').waitFor();
+  const hebrew = page.getByRole('region', { name: 'מסמכים פרטיים' });
+  if (viewport === 'mobile') {
+    await hebrew.getByRole('button', { name: /מסמכים/ }).last().waitFor();
+    await s.shot('07-hebrew-folded');
+    await hebrew.getByRole('button', { name: /^\d+ מסמכים/ }).click();
+  }
+  await hebrew.getByText('Example Travel Cover').waitFor();
   check('right to left', await page.evaluate(() => document.documentElement.dir), 'rtl');
   await s.shot('07-hebrew');
   await page.getByRole('link', { name: /Example Travel Cover/ }).click();

@@ -479,7 +479,18 @@ appId: ${APP_ID}
 - runFlow: tab-bar.yaml
 - takeScreenshot: bookings-${FONT}
 
-# Private documents: the demo account's own insurance, with its number and who to call.
+# Private documents: one row until it is tapped, then the demo account's own insurance, with its
+# number and who to call.
+- scrollUntilVisible:
+    element:
+      id: private-documents-fold
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: private-documents-fold
+- waitForAnimationToEnd
+- takeScreenshot: private-documents-list-${FONT}
 - scrollUntilVisible:
     element: Travel insurance, Only you, Example Travel Cover.*
     direction: DOWN

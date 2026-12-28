@@ -28,12 +28,13 @@ export function InsuranceRow({ today }: { today: string }) {
   return (
     <section
       aria-label={t.insuranceTitle}
-      className="flex min-w-0 items-center gap-3 rounded-card border border-border bg-surface pe-3"
+      className="flex min-w-0 flex-wrap items-center rounded-card border border-border bg-surface pe-3"
     >
+      {/* With large text there is no room beside the name: Call goes under it, full width. */}
       <Link
         to={`../bookings?document=${d.id}`}
         relative="path"
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-card py-3 ps-5 text-ink no-underline hover:text-accent-strong focus-visible:-outline-offset-2"
+        className="flex min-h-16 min-w-0 flex-[999_1_10rem] items-center gap-3 rounded-card py-3 ps-5 text-ink no-underline hover:text-accent-strong focus-visible:-outline-offset-2"
       >
         <span
           aria-hidden="true"
@@ -46,7 +47,7 @@ export function InsuranceRow({ today }: { today: string }) {
             <bdi>{documentName(d)}</bdi>
           </span>
           {details.map((line) => (
-            <span key={String(line)} className="truncate text-meta text-ink-muted">
+            <span key={String(line)} className="text-meta text-ink-muted wrap-anywhere">
               <bdi>{line}</bdi>
             </span>
           ))}
@@ -56,7 +57,7 @@ export function InsuranceRow({ today }: { today: string }) {
         <a
           href={tel}
           aria-label={t.call(d.phone!)}
-          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control border-[1.5px] border-border bg-surface px-4 text-body font-bold text-ink no-underline hover:border-border-input hover:text-ink"
+          className="my-2.5 ms-3 inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-2 rounded-control border-[1.5px] border-border bg-surface px-4 text-body font-bold text-ink no-underline hover:border-border-input hover:text-ink"
         >
           <PhoneIcon size={16} />
           {t.callShort}

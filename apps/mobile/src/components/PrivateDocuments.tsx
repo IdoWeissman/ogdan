@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { todayIn } from '../lib/format';
@@ -14,7 +15,14 @@ import {
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
-import { AlertIcon, ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LockIcon,
+  PlusIcon,
+  UsersIcon,
+} from './Icons';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
 
@@ -32,8 +40,14 @@ export function PrivateDocuments() {
   });
   const documents = data?.trip?.privateDocuments;
   const today = todayIn(trip.timeZone);
-  const add = () =>
+  // One row until asked for: the list would push today's bookings off the screen.
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = (documents?.length ?? 0) > 1;
+  const short = documents?.filter((d) => validityWarning(d, trip, today)).length ?? 0;
+  const add = () => {
+    setUnfolded(true); // to show the new one on the way back
     router.push({ pathname: '/trips/[id]/bookings/document/add', params: { id: trip.id } });
+  };
 
   return (
     <View style={{ gap: space.s }}>
@@ -61,7 +75,40 @@ export function PrivateDocuments() {
         <EmptyBlock message={t.empty} action={{ label: t.add, onPress: add }} />
       ) : (
         <View style={styles.panel}>
-          {documents.map((d, i) => {
+          {folds && (
+            <Pressable
+              testID="private-documents-fold"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: unfolded }}
+              onPress={() => setUnfolded((v) => !v)}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.bg }]}
+            >
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                {!unfolded && (
+                  <Text variant="ui" color={colors.inkSecondary} numberOfLines={1}>
+                    {documents.map((d) => documentName(d)).join(', ')}
+                  </Text>
+                )}
+                {!unfolded && short > 0 && (
+                  <View style={styles.warning}>
+                    <AlertIcon size={14} color={colors.attentionInk} />
+                    <Text
+                      variant="meta"
+                      color={colors.attentionInk}
+                      style={{ flexShrink: 1, fontFamily: font.semibold }}
+                    >
+                      {t.dontLast(short)}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <View style={unfolded && { transform: [{ rotate: '180deg' }] }}>
+                <ChevronDownIcon size={18} color={colors.inkMuted} />
+              </View>
+            </Pressable>
+          )}
+          {(folds && !unfolded ? [] : documents).map((d, i) => {
             const name = documentName(d);
             const who = audienceText(d);
             const warning = validityWarning(d, trip, today);
@@ -84,7 +131,7 @@ export function PrivateDocuments() {
                 }
                 style={({ pressed }) => [
                   styles.row,
-                  i > 0 && styles.rule,
+                  (i > 0 || folds) && styles.rule,
                   pressed && { backgroundColor: colors.bg },
                 ]}
               >

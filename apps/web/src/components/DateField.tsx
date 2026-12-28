@@ -1,5 +1,5 @@
 import * as Popover from '@radix-ui/react-popover';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   DayPicker,
   type ChevronProps,
@@ -54,6 +54,8 @@ function CaptionSelect({ options = [], value, onChange, ...aria }: DropdownProps
         disabled: o.disabled,
       }))}
       value={String(value)}
+      // The chosen one in the middle: an expiry date is years ahead, and they would be out of view.
+      openAt={String(value)}
       onValueChange={(v) =>
         // DayPicker only reads the value.
         onChange?.({ target: { value: v } } as React.ChangeEvent<HTMLSelectElement>)
@@ -101,12 +103,15 @@ export interface DateFieldProps {
   min?: string;
   id?: string;
   placeholder?: string;
+  /** Its name, when no `<label>` gives it one. */
+  'aria-label'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean;
 }
 
 /** Date picker: field-styled trigger + calendar popover (react-day-picker). Design rules §1.5 · Date field. */
 export function DateField({ value, onChange, min, id, placeholder, ...aria }: DateFieldProps) {
+  const valueId = useId();
   const t = useMessages();
   const rtl = isRtl(useLocale());
   const [open, setOpen] = useState(false);
@@ -123,11 +128,13 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
       <Popover.Trigger
         id={id}
         {...aria}
+        // Its label names it, which would leave the date itself unsaid.
+        aria-describedby={[valueId, aria['aria-describedby']].filter(Boolean).join(' ')}
         className={`flex h-11 w-full items-center justify-between gap-2 rounded-control border bg-surface pe-3 ps-3 text-start text-sm transition-colors hover:border-ink-muted aria-[invalid=true]:border-negative data-[state=open]:border-accent ${
           selected ? 'text-ink' : 'text-ink-muted'
         } border-border-input`}
       >
-        <span className="min-w-0 truncate">
+        <span id={valueId} className="min-w-0 truncate">
           {selected ? label(selected) : (placeholder ?? t.shell.selectDate)}
         </span>
         <CalendarIcon size={16} className="shrink-0 text-ink-muted" />

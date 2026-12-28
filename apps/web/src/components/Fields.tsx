@@ -28,7 +28,7 @@ function FieldShell({ label, error, hint, children }: FieldShellProps) {
       </label>
       {children(id, error || hint ? msgId : undefined)}
       {error ? (
-        <p id={msgId} className="text-[13px] text-negative-ink">
+        <p id={msgId} role="alert" className="text-[13px] text-negative-ink">
           {error}
         </p>
       ) : hint ? (
@@ -136,7 +136,8 @@ export function TextAreaField({ label, error, className = '', ...rest }: TextAre
         <textarea
           id={id}
           aria-describedby={describedBy}
-          className={`${control} resize-y py-2.5 ${className}`}
+          // Each paragraph runs its own way: English notes in Hebrew, and the other way round.
+          className={`${control} resize-y py-2.5 [unicode-bidi:plaintext] ${className}`}
           {...rest}
         />
       )}

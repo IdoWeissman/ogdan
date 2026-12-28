@@ -1,8 +1,15 @@
 import { useQuery } from '@apollo/client/react';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
-import { AlertIcon, ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LockIcon,
+  PlusIcon,
+  UsersIcon,
+} from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import {
   audienceOf,
@@ -37,6 +44,12 @@ export function PrivateDocuments() {
   const documents = data?.trip?.privateDocuments;
   const open = params.get('document');
   const today = todayIn(trip.timeZone);
+  // On a phone the list is one row until asked for: it would push today's bookings off the screen.
+  const [unfolded, setUnfolded] = useState(false);
+  // Closing a document goes back to its row, so the row has to be there.
+  if (open && !unfolded) setUnfolded(true);
+  const folds = (documents?.length ?? 0) > 1;
+  const short = documents?.filter((d) => validityWarning(d, trip, today)).length ?? 0;
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
   const search = (document: string | null, edit = false) => {
@@ -82,62 +95,100 @@ export function PrivateDocuments() {
           {add}
         </div>
       ) : (
-        <ul className="overflow-hidden rounded-card border border-border bg-surface">
-          {documents.map((d) => {
-            const warning = validityWarning(d, trip, today);
-            const meta = [
-              d.issuer,
-              !warning && validityText(d),
-              d.files.length > 0 && t.fileCount(d.files.length),
-            ].filter(Boolean);
-            const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
-            return (
-              <li key={d.id} className="border-t border-border first:border-t-0">
-                <Link
-                  id={rowId(d.id)}
-                  to={{ search: search(d.id).toString() }}
-                  className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
-                  >
-                    {DOCUMENT_CODES[d.type]}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <span className="text-[15px] font-bold wrap-anywhere">
+        <div className="overflow-hidden rounded-card border border-border bg-surface">
+          {folds && (
+            <button
+              type="button"
+              aria-expanded={unfolded}
+              onClick={() => setUnfolded(!unfolded)}
+              className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2 sm:hidden"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[15px] font-bold">{t.documentCount(documents.length)}</span>
+                {!unfolded && (
+                  <span className="truncate text-[13px] text-ink-secondary">
+                    {documents.map((d, i) => (
+                      <Fragment key={d.id}>
+                        {i > 0 && ', '}
                         <bdi>{documentName(d)}</bdi>
-                      </span>
-                      <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
-                        <Who size={14} className="shrink-0" />
-                        <bdi>{audienceText(d)}</bdi>
-                      </span>
-                    </span>
-                    {meta.length > 0 && (
-                      <span className="text-[13px] text-ink-secondary wrap-anywhere">
-                        {/* Each part on its own: an English insurer mustn't reorder a Hebrew date. */}
-                        {meta.map((part, i) => (
-                          <Fragment key={i}>
-                            {i > 0 && ' · '}
-                            <bdi>{part}</bdi>
-                          </Fragment>
-                        ))}
-                      </span>
-                    )}
-                    {warning && (
-                      <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
-                        <AlertIcon size={14} className="shrink-0" />
-                        {warning}
-                      </span>
-                    )}
+                      </Fragment>
+                    ))}
                   </span>
-                  <ChevronRightIcon size={18} className="shrink-0 text-ink-muted" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                )}
+                {!unfolded && short > 0 && (
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                    <AlertIcon size={14} className="shrink-0" />
+                    {t.dontLast(short)}
+                  </span>
+                )}
+              </span>
+              <ChevronDownIcon
+                size={18}
+                className={`shrink-0 text-ink-muted motion-safe:transition-transform motion-safe:duration-200 ${unfolded ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+          <ul
+            className={
+              folds ? (unfolded ? 'max-sm:border-t max-sm:border-border' : 'max-sm:hidden') : ''
+            }
+          >
+            {documents.map((d) => {
+              const warning = validityWarning(d, trip, today);
+              const meta = [
+                d.issuer,
+                !warning && validityText(d),
+                d.files.length > 0 && t.fileCount(d.files.length),
+              ].filter(Boolean);
+              const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
+              return (
+                <li key={d.id} className="border-t border-border first:border-t-0">
+                  <Link
+                    id={rowId(d.id)}
+                    to={{ search: search(d.id).toString() }}
+                    className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+                    >
+                      {DOCUMENT_CODES[d.type]}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span className="text-[15px] font-bold wrap-anywhere">
+                          <bdi>{documentName(d)}</bdi>
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                          <Who size={14} className="shrink-0" />
+                          <bdi>{audienceText(d)}</bdi>
+                        </span>
+                      </span>
+                      {meta.length > 0 && (
+                        <span className="text-[13px] text-ink-secondary wrap-anywhere">
+                          {/* Each part on its own: an English insurer mustn't reorder a Hebrew date. */}
+                          {meta.map((part, i) => (
+                            <Fragment key={i}>
+                              {i > 0 && ' · '}
+                              <bdi>{part}</bdi>
+                            </Fragment>
+                          ))}
+                        </span>
+                      )}
+                      {warning && (
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                          <AlertIcon size={14} className="shrink-0" />
+                          {warning}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRightIcon size={18} className="shrink-0 text-ink-muted" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
       {open && (
         <PrivateDocumentDialog
