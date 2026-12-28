@@ -8,10 +8,20 @@ import type {
   SpendingBucket,
   SpendingStats,
 } from '../lib/stats.js';
-import type { Expense, ExpenseSplit } from '../generated/prisma/client.js';
+import type {
+  Expense,
+  ExpenseSplit,
+  PrivateDocument,
+  PrivateDocumentFile,
+  PrivateDocumentShare,
+} from '../generated/prisma/client.js';
 
 export type ExpenseModel = Expense & { splits?: ExpenseSplit[] };
 export type ExpenseSplitModel = ExpenseSplit;
+export type PrivateDocumentModel = PrivateDocument & {
+  shares: PrivateDocumentShare[];
+  files: PrivateDocumentFile[];
+};
 export interface BalanceModel {
   userId: string;
   cents: number;

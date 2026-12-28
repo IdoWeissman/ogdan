@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Avatar } from './Avatar';
+import { fileExt } from '../lib/bookings';
 import { useMessages } from '../lib/language';
 
 export function LiveIndicator({
@@ -154,5 +155,17 @@ export function PageHeader({
       </div>
       {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
     </div>
+  );
+}
+
+/** A file's type (PDF, JPG) as a small tile before its name. */
+export function FileChip({ name, mimeType }: { name: string; mimeType: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-11 w-9 shrink-0 items-center justify-center rounded-chip bg-attention text-xs font-bold text-attention-ink"
+    >
+      {fileExt(name, mimeType)}
+    </span>
   );
 }

@@ -19,18 +19,39 @@ export const safeFileName = (name: string) =>
     .replace(/^\.+/, '')
     .slice(0, 120) || 'document';
 
+/** Reads one multipart file (field "file") into memory. */
+export const singleFile = () =>
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  }).single('file');
+
+export const UNSUPPORTED_FILE =
+  'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.';
+
+/** The name as the person wrote it: multer reads the header as latin1. */
+export const uploadedName = (file: Express.Multer.File) =>
+  safeFileName(Buffer.from(file.originalname, 'latin1').toString('utf8'));
+
+/** Says what was wrong with a file multer refused. */
+export const uploadError: ErrorRequestHandler = (err, _req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+      error: err.code === 'LIMIT_FILE_SIZE' ? 'Files can be up to 15 MB.' : err.message,
+    });
+    return;
+  }
+  next(err);
+};
+
 /**
  * POST /api/trips/:tripId/attachments  (multipart, field "file", one file per request)
  * Stores the file privately and returns any bookings found in it. Editors and owners only.
  */
 export function uploadRouter(env: Env, db: Db, storage: Storage) {
   const router = Router();
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
-  });
 
-  router.post('/api/trips/:tripId/attachments', upload.single('file'), async (req, res) => {
+  router.post('/api/trips/:tripId/attachments', singleFile(), async (req, res) => {
     const userId = await sessionFromRequest(req, env.JWT_SECRET, db);
     if (!userId) {
       res.status(401).json({ error: 'You must be signed in.' });
@@ -51,13 +72,11 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
     }
     const detected = sniff(file.buffer);
     if (!detected) {
-      res.status(415).json({
-        error: 'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.',
-      });
+      res.status(415).json({ error: UNSUPPORTED_FILE });
       return;
     }
 
-    const fileName = safeFileName(Buffer.from(file.originalname, 'latin1').toString('utf8'));
+    const fileName = uploadedName(file);
     const storageKey = `trips/${tripId}/${randomUUID()}/${fileName}`;
     await storage.put(storageKey, file.buffer, detected.mime);
     const attachment = await db.attachment.create({
@@ -89,15 +108,6 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
     });
   });
 
-  const onError: ErrorRequestHandler = (err, _req, res, next) => {
-    if (err instanceof multer.MulterError) {
-      res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
-        error: err.code === 'LIMIT_FILE_SIZE' ? 'Files can be up to 15 MB.' : err.message,
-      });
-      return;
-    }
-    next(err);
-  };
-  router.use(onError);
+  router.use(uploadError);
   return router;
 }

@@ -1,0 +1,154 @@
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { describe, expect, it } from 'vitest';
+import {
+  audienceText,
+  documentFormFrom,
+  documentName,
+  documentProblem,
+  newDocument,
+  saveDocument,
+  telHref,
+  toDocumentInput,
+  validityText,
+} from './documents';
+
+const form = { ...newDocument(), type: 'INSURANCE' as const };
+const doc = {
+  type: 'INSURANCE' as const,
+  isMine: true,
+  sharedWithAll: false,
+  sharedWith: [] as { id: string; name: string }[],
+  owner: { name: 'Ido' },
+};
+const maya = { id: 'm', name: 'Maya' };
+
+describe('private documents', () => {
+  it('starts private', () => {
+    expect(toDocumentInput(form)).toMatchObject({ sharedWithAll: false, sharedWithIds: [] });
+  });
+
+  it('shares with nobody after switching back to "Only me"', () => {
+    const picked = { ...form, audience: 'SOME' as const, sharedWithIds: ['m'] };
+    expect(toDocumentInput(picked).sharedWithIds).toEqual(['m']);
+    expect(toDocumentInput({ ...picked, audience: 'ME' })).toMatchObject({
+      sharedWithAll: false,
+      sharedWithIds: [],
+    });
+  });
+
+  it('opens with who it is shared with now', () => {
+    expect(documentFormFrom(doc).audience).toBe('ME');
+    expect(documentFormFrom({ ...doc, sharedWith: [maya] })).toMatchObject({
+      audience: 'SOME',
+      sharedWithIds: ['m'],
+    });
+    expect(documentFormFrom({ ...doc, sharedWithAll: true }).audience).toBe('ALL');
+  });
+
+  it('says what stops it from being saved', () => {
+    expect(documentProblem(form, 0)).toBe('empty');
+    expect(documentProblem({ ...form, notes: 'only a note' }, 0)).toBe('empty');
+    expect(documentProblem(form, 1)).toBeNull();
+    const named = { ...form, issuer: 'Example' };
+    expect(documentProblem(named, 0)).toBeNull();
+    expect(
+      documentProblem({ ...named, validFrom: '2027-03-09', validUntil: '2027-03-01' }, 0),
+    ).toBe('dates');
+    expect(documentProblem({ ...named, audience: 'SOME' }, 0)).toBe('people');
+  });
+
+  it('asks what it is first, and for a name when it is none of the types', () => {
+    expect(documentProblem({ ...newDocument(), issuer: 'Example' }, 1)).toBe('type');
+    const other = { ...form, type: 'OTHER' as const, number: '1' };
+    expect(documentProblem(other, 0)).toBe('title');
+    expect(documentProblem({ ...other, title: 'Student card' }, 0)).toBeNull();
+    expect(documentName({ type: 'OTHER', title: 'Student card' })).toBe('Student card');
+    expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
+  });
+
+  it('keeps everything but the name when the type changes', () => {
+    const visa = { ...form, type: 'VISA' as const, title: 'Old', phone: '+1 202 555 0143' };
+    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: '+1 202 555 0143' });
+  });
+
+  it('words the dates and who sees it', () => {
+    expect(validityText({})).toBeNull();
+    expect(validityText({ validUntil: '2027-03-09' })).toBe('Until Mar 9, 2027');
+    expect(validityText({ validFrom: '2027-03-01' })).toBe('From Mar 1, 2027');
+    expect(validityText({ validFrom: '2027-03-01', validUntil: '2028-02-29' })).toBe(
+      'Mar 1, 2027 – Feb 29, 2028',
+    );
+    expect(audienceText(doc)).toBe('Only you');
+    expect(audienceText({ ...doc, sharedWith: [maya] })).toBe('You and 1 other');
+    expect(audienceText({ ...doc, sharedWithAll: true })).toBe('Everyone on the trip');
+    expect(audienceText({ ...doc, isMine: false, owner: maya })).toBe('Shared by Maya');
+  });
+
+  it('makes a number to call', () => {
+    expect(telHref('+1 (202) 555-0143')).toBe('tel:+12025550143');
+    expect(telHref('*2407')).toBe('tel:*2407');
+    expect(telHref('ask the agent')).toBeNull();
+    expect(telHref(null)).toBeNull();
+  });
+});
+
+describe('saving a private document', () => {
+  const setup = (fail: Record<string, Error> = {}) => {
+    const log: string[] = [];
+    const step = async (name: string) => {
+      log.push(name);
+      if (fail[name]) throw fail[name];
+    };
+    const save = (id: string | null) =>
+      saveDocument({
+        id,
+        form: { ...form, audience: 'ALL' },
+        removed: ['old'],
+        added: [{ name: 'a.pdf' }, { name: 'b.pdf' }],
+        create: async () => {
+          await step('create');
+          return 'new';
+        },
+        update: (docId) => step(`update ${docId}`),
+        deleteFile: (fileId) => step(`delete ${fileId}`),
+        upload: async (docId, file) => {
+          await step(`upload ${file.name}`);
+          return `${docId}/${file.name}`;
+        },
+        onRemoved: (fileId) => log.push(`removed ${fileId}`),
+        onSaved: (docId) => log.push(`saved ${docId}`),
+        onUploaded: (_file, fileId) => log.push(`uploaded ${fileId}`),
+        messageFrom: (err) => (err as Error).message,
+      });
+    return { log, save };
+  };
+
+  it('deletes removed files before the document can be shared', async () => {
+    const { log, save } = setup();
+    await save('d');
+    expect(log.slice(0, 4)).toEqual(['delete old', 'removed old', 'update d', 'saved d']);
+  });
+
+  it('never shares when a removed file could not be deleted', async () => {
+    const { log, save } = setup({ 'delete old': new Error('offline') });
+    await expect(save('d')).rejects.toThrow('offline');
+    expect(log).toEqual(['delete old']);
+  });
+
+  it('carries on when the file was already gone', async () => {
+    const gone = new CombinedGraphQLErrors({
+      errors: [{ message: 'Document not found', extensions: { code: 'NOT_FOUND' } }],
+    });
+    const { log, save } = setup({ 'delete old': gone });
+    await save('d');
+    expect(log).toContain('removed old');
+    expect(log).toContain('update d');
+  });
+
+  it('names the file that failed and keeps what was saved', async () => {
+    const { log, save } = setup({ 'upload b.pdf': new Error('too big') });
+    await expect(save(null)).rejects.toThrow(/b\.pdf.*too big/);
+    expect(log).toContain('saved new');
+    expect(log).toContain('uploaded new/a.pdf');
+  });
+});

@@ -3,22 +3,21 @@ import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { AttachSheet } from '../../../../../src/components/AttachSheet';
+import { FileChip } from '../../../../../src/components/FileChip';
 import { Button } from '../../../../../src/components/Button';
 import { CodePlate } from '../../../../../src/components/CodePlate';
 import {
   AlertIcon,
   ChevronLeftIcon,
   ExternalIcon,
-  CameraIcon,
-  ImageIcon,
   PinIcon,
   PlusIcon,
   TrashIcon,
-  UploadIcon,
 } from '../../../../../src/components/Icons';
 import { Segmented } from '../../../../../src/components/Segmented';
 import { MoveBookingSheet } from '../../../../../src/components/MoveBookingSheet';
-import { ConfirmSheet, Sheet } from '../../../../../src/components/Sheet';
+import { ConfirmSheet } from '../../../../../src/components/Sheet';
 import { useToast } from '../../../../../src/components/Toast';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../src/components/States';
 import { Text } from '../../../../../src/components/Text';
@@ -32,7 +31,6 @@ import {
 import { canMoveBooking } from '../../../../../src/lib/moveTargets';
 import { messageFromError } from '../../../../../src/lib/errors';
 import { uploadBookingFile, type PickedFile } from '../../../../../src/lib/importer';
-import { pickDocuments, pickPhotos, takePhoto } from '../../../../../src/lib/pick';
 import { formatRelative } from '../../../../../src/lib/format';
 import {
   BOOKING_TYPES,
@@ -41,7 +39,6 @@ import {
   dayShift,
   directions,
   duration,
-  fileExt,
   fileSize,
   localDayLong,
   localDayTime,
@@ -518,11 +515,7 @@ function Detail({
                 onPress={() => void Linking.openURL(a.url)}
                 style={styles.doc}
               >
-                <View style={styles.docChip}>
-                  <Text variant="label" color={colors.attentionInk}>
-                    {fileExt(a.fileName, a.mimeType)}
-                  </Text>
-                </View>
+                <FileChip name={a.fileName} mimeType={a.mimeType} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text variant="ui" numberOfLines={1} style={styles.semibold}>
                     {a.fileName}
@@ -613,23 +606,11 @@ function Detail({
       )}
 
       {attaching && (
-        <Sheet title={t.attachDocument} onClose={() => setAttaching(false)} flush>
-          <AttachOption
-            icon={<UploadIcon size={20} color={colors.accent} />}
-            label={m.app.chooseFile}
-            onPress={() => void addDocuments(pickDocuments)}
-          />
-          <AttachOption
-            icon={<CameraIcon size={20} color={colors.accent} />}
-            label={m.app.takePhoto}
-            onPress={() => void addDocuments(takePhoto)}
-          />
-          <AttachOption
-            icon={<ImageIcon size={20} color={colors.accent} />}
-            label={m.app.choosePhotos}
-            onPress={() => void addDocuments(pickPhotos)}
-          />
-        </Sheet>
+        <AttachSheet
+          title={t.attachDocument}
+          onClose={() => setAttaching(false)}
+          onPick={(get) => void addDocuments(get)}
+        />
       )}
       {movingBooking && (
         <MoveBookingSheet
@@ -675,30 +656,6 @@ function Detail({
         />
       )}
     </>
-  );
-}
-
-function AttachOption({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: ReactNode;
-  label: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.attachRow,
-        pressed && { backgroundColor: colors.surfaceMuted },
-      ]}
-    >
-      <View style={styles.attachIcon}>{icon}</View>
-      <Text variant="strong">{label}</Text>
-    </Pressable>
   );
 }
 
@@ -882,29 +839,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.borderInput,
-  },
-  attachRow: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m - 4,
-    paddingHorizontal: space.m,
-  },
-  attachIcon: {
-    width: TOUCH,
-    height: TOUCH,
-    borderRadius: radius.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.accentTint,
-  },
-  docChip: {
-    width: 36,
-    height: TOUCH,
-    borderRadius: radius.chip,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.attention,
   },
   reminder: { paddingVertical: space.s + 2, gap: 2 },
   reminderLink: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },

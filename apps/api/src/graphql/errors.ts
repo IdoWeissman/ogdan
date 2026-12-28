@@ -15,6 +15,9 @@ export const errorWithCode = (message: string, code: string) =>
 export const badInput = (message: string) =>
   new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
 
+export const notFound = (what: string) =>
+  new GraphQLError(`${what} not found`, { extensions: { code: 'NOT_FOUND' } });
+
 export function requireViewer(ctx: Context): string {
   if (!ctx.viewerId) throw unauthenticated();
   return ctx.viewerId;
