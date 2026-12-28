@@ -1,14 +1,22 @@
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+
 /** Builds a tiny valid single-page PDF containing the given lines of text (test fixture). */
-export function makePdf(lines: string[]): Buffer {
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-  const content = [
+export const makePdf = (lines: string[]): Buffer =>
+  pdfWith([
     'BT',
     '/F1 12 Tf',
     '14 TL',
     '50 780 Td',
     ...lines.map((l) => `(${esc(l)}) Tj T*`),
     'ET',
-  ].join('\n');
+  ]);
+
+/** The same with each text at its own place, drawn in the given order: a form's columns. */
+export const makeFormPdf = (texts: [x: number, y: number, text: string][]): Buffer =>
+  pdfWith(texts.map(([x, y, t]) => `BT /F1 8 Tf ${x} ${y} Td (${esc(t)}) Tj ET`));
+
+function pdfWith(commands: string[]): Buffer {
+  const content = commands.join('\n');
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

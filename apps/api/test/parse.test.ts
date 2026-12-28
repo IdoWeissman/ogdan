@@ -10,7 +10,16 @@ import {
   originalDate,
   titleFromLines,
 } from '../src/bookings/parse/text.js';
-import { flightEmail, gearHirePdf, hotelEmail, restaurantEmail } from './fixtures/emails.js';
+import {
+  carBlocksPdf,
+  carFormPdf,
+  carHeadingsPdf,
+  carNoLabelsPdf,
+  flightEmail,
+  gearHirePdf,
+  hotelEmail,
+  restaurantEmail,
+} from './fixtures/emails.js';
 import { makePdf } from './fixtures/makePdf.js';
 
 describe('file sniffing', () => {
@@ -222,6 +231,134 @@ describe('gear hire and forwarded mail', () => {
     for (const blank of [' ', '\n', '\u00a0', ' \n'])
       expect(draftFromText(blank.repeat(10_000) + booking)?.confirmationCode).toBe('AB1234');
     expect(performance.now() - started).toBeLessThan(2_000);
+  });
+});
+
+describe('car rental vouchers', () => {
+  it.each([
+    [
+      'a pick-up and a drop-off block with the same labels, and two-digit years',
+      carBlocksPdf,
+      {
+        title: 'Car rental · Example Cars Austria',
+        provider: 'Example Cars Austria',
+        confirmationCode: '2227770001',
+        startLocal: '2028-02-03T21:30',
+        endLocal: '2028-02-08T10:15',
+        location: 'Sampleville Airport',
+        address: 'Musterweg 18, Sampleville',
+        price: null,
+        carRental: {
+          car: 'Skoda Superb Stw or Similar',
+          gearbox: 'MANUAL',
+          drivers: ['Levi Dana'],
+          dropOffLocation: null,
+          dropOffAddress: null,
+        },
+      },
+    ],
+    [
+      'headings over each place, another drop-off, and the agent’s own address first',
+      carHeadingsPdf,
+      {
+        provider: 'Example Cars Austria',
+        confirmationCode: '3338880002',
+        startLocal: '2028-03-03T10:30',
+        endLocal: '2028-03-08T11:45',
+        location: 'Sampleville Airport',
+        address: 'Musterweg 18, Sampleville, Austria, 6020',
+        price: null,
+        carRental: {
+          car: 'OPEL ASTRA KOMBI or similar',
+          gearbox: 'MANUAL',
+          dropOffLocation: 'Beispieldorf Station',
+          dropOffAddress: 'Bahnhofplatz 2, Beispieldorf, Austria, 6300',
+        },
+      },
+    ],
+    [
+      'a form that stores its labels before its values',
+      carFormPdf,
+      {
+        provider: 'Example Cars',
+        confirmationCode: 'J5556660003',
+        startLocal: '2028-01-10T10:00',
+        endLocal: '2028-01-18T12:30',
+        location: 'GENEVA, Switzerland, GVA',
+        address: 'GENEVA AP',
+        travellers: null,
+        price: null,
+        carRental: {
+          car: 'VOLVO XC60 AWD - GPS',
+          gearbox: 'AUTOMATIC',
+          drivers: ['DANA LEVI'],
+          dropOffLocation: null,
+        },
+      },
+    ],
+    [
+      'two columns of values without labels, with US dates',
+      carNoLabelsPdf,
+      {
+        title: 'Car rental · Hertz',
+        confirmationCode: 'K7300001122',
+        startLocal: '2028-09-08T10:00',
+        endLocal: '2028-09-26T11:15',
+        location: 'BARI AP',
+        price: null,
+        carRental: { car: 'Fiat Tipo OR SIMILAR', gearbox: 'MANUAL' },
+      },
+    ],
+  ])('reads %s', async (_about, file, expected) => {
+    const drafts = await parseFile(file(), 'PDF', 'voucher.pdf');
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ type: 'CAR_RENTAL', ...expected });
+  });
+
+  it('reads a Hebrew voucher', () => {
+    const d = draftFromText(
+      [
+        'שובר השכרת רכב',
+        'מספר הזמנה: CR-55120',
+        'תאריך איסוף: 14/05/2027',
+        'שעת איסוף: 09:30',
+        'סניף איסוף: שדה התעופה לדוגמה',
+        'תאריך החזרה: 18/05/2027',
+        'שעת החזרה: 17:00',
+        'סניף החזרה: מרכז העיר לדוגמה',
+      ].join('\n'),
+    );
+    expect(d).toMatchObject({
+      type: 'CAR_RENTAL',
+      startLocal: '2027-05-14T09:30',
+      endLocal: '2027-05-18T17:00',
+      location: 'שדה התעופה לדוגמה',
+      carRental: { dropOffLocation: 'מרכז העיר לדוגמה' },
+    });
+  });
+
+  it.each([
+    ['day first', '9/8/2028', '12/8/2028', '2028-08-09', '2028-08-12'],
+    ['month first, as the return shows', '9/8/2028', '9/26/2028', '2028-09-08', '2028-09-26'],
+    ['the order that returns the car last', '12/1/2028', '1/2/2029', '2028-01-12', '2029-02-01'],
+    ['the named weekday', 'Fri 9/8/2028', 'Mon 9/11/2028', '2028-09-08', '2028-09-11'],
+  ])('reads numeric dates %s', (_about, from, to, start, end) => {
+    const d = draftFromText(
+      `Car rental voucher\nBooking number: CR55120\nPick-up date: ${from}\nReturn date: ${to}`,
+    );
+    expect(d).toMatchObject({ startLocal: start, endLocal: end });
+  });
+
+  it.each([
+    ['a total beside the excess', 'Total: €310.00\nCDW excess €1,500.00', '310.00'],
+    ['a total that can be cancelled', 'Total price €310.00, free cancellation', '310.00'],
+    ['its only amount', 'Prepaid €310.00\nExcess €1,500.00', '310.00'],
+    ['several fees and no total', 'Baby seat €50.00\nSnow chains €37.00', null],
+  ])('finds the price: %s', (_about, lines, price) => {
+    const d = draftFromText(
+      `Car rental voucher\nBooking number: CR55120\nPick-up date: 14/05/2027\n${lines}`,
+    );
+    expect(d?.price ?? null).toBe(price);
   });
 });
 
