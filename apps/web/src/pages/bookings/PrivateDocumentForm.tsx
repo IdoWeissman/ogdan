@@ -77,9 +77,10 @@ export function PrivateDocumentForm({
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<File[]>([]);
   /** Files just picked that can't be stored, and why. */
+  const [refused, setRefused] = useState<RefusedFile[]>([]);
+  /** The names of those that can, to say so, and how many times files were picked. */
   const [attached, setAttached] = useState<string[]>([]);
   const [picks, setPicks] = useState(0);
-  const [refused, setRefused] = useState<RefusedFile[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
@@ -388,9 +389,10 @@ export function PrivateDocumentForm({
                     ),
                   )}
                   {added.map((x, i) =>
-                    fileRow(`new-${i}`, x, { name: x.name, mimeType: x.type, size: x.size }, () =>
-                      setAdded((prev) => prev.filter((y) => y !== x)),
-                    ),
+                    fileRow(`new-${i}`, x, { name: x.name, mimeType: x.type, size: x.size }, () => {
+                      setAdded((prev) => prev.filter((y) => y !== x));
+                      setAttached([]); // so attaching it again is said again
+                    }),
                   )}
                 </ul>
               )}

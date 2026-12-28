@@ -213,6 +213,7 @@ function Details({
           )}
           {d.notes && (
             <Row label={t.notes}>
+              {/* Each paragraph runs its own way but stays under the label: `text-start` would follow the paragraph. */}
               <span className="text-left font-normal whitespace-pre-line text-ink-secondary [unicode-bidi:plaintext] rtl:text-right">
                 {d.notes}
               </span>

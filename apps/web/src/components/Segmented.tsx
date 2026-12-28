@@ -42,7 +42,6 @@ export function Segmented<T extends string>({
   const isTabs = kind === 'tabs';
   const track = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box | null>(null);
-  const [stacked, setStacked] = useState(false);
   const selectedIndex = options.findIndex((o) => o.value === value);
   useLayoutEffect(() => {
     const el = track.current;
@@ -50,9 +49,17 @@ export function Segmented<T extends string>({
     const measure = () => {
       // With large text the segments don't fit side by side: they stack. Measured side by side.
       el.style.flexDirection = 'row';
-      const overflows = el.scrollWidth > el.clientWidth;
+      // By the segments, not scrollWidth: the highlight may still be on its way from a wider place.
+      const boxes = [...el.querySelectorAll('button')].map((b) => [
+        b.offsetLeft,
+        b.offsetLeft + b.offsetWidth,
+      ]);
+      const taken = Math.max(...boxes.flat()) - Math.min(...boxes.flat());
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const room =
+        el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+      const overflows = el.clientWidth > 0 && taken > room + 1;
       el.style.flexDirection = overflows ? 'column' : '';
-      setStacked(overflows);
       const button = el.querySelectorAll<HTMLButtonElement>('button')[selectedIndex];
       const next =
         button && button.offsetWidth
@@ -103,7 +110,8 @@ export function Segmented<T extends string>({
           style={{
             width: `${box.width}px`,
             transform: `translateX(${box.left}px)`,
-            ...(stacked ? { top: box.top, height: box.height } : { top: 4, bottom: 4 }),
+            top: `${box.top}px`,
+            height: `${box.height}px`,
           }}
         />
       )}

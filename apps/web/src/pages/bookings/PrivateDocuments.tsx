@@ -49,7 +49,7 @@ export function PrivateDocuments() {
   // Closing a document goes back to its row, so the row has to be there.
   if (open && !unfolded) setUnfolded(true);
   const folds = (documents?.length ?? 0) > 1;
-  const short = documents?.filter((d) => validityWarning(d, trip, today)).length ?? 0;
+  const warnings = (documents ?? []).flatMap((d) => validityWarning(d, trip, today) ?? []);
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
   const search = (document: string | null, edit = false) => {
@@ -115,10 +115,10 @@ export function PrivateDocuments() {
                     ))}
                   </span>
                 )}
-                {!unfolded && short > 0 && (
+                {!unfolded && warnings.length > 0 && (
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
                     <AlertIcon size={14} className="shrink-0" />
-                    {t.dontLast(short)}
+                    {warnings.length === 1 ? warnings[0] : t.shortCount(warnings.length)}
                   </span>
                 )}
               </span>

@@ -76,7 +76,7 @@ try {
     await fold.click();
   }
   await section.getByText('Example Travel Cover').waitFor();
-  await section.getByText(/^Ends .*, before the trip does$/).waitFor();
+  await section.getByText(/^Ends .*, before the trip does$/).filter({ visible: true }).waitFor();
   await s.shot('01-section');
 
   await section.getByRole('button', { name: 'Add document' }).click();

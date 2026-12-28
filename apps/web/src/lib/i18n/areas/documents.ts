@@ -92,8 +92,7 @@ const en = {
   noFiles: 'No files yet.',
   /** The list folded into one row on a phone. */
   documentCount: (n: number) => (n === 1 ? '1 document' : `${n} documents`),
-  dontLast: (n: number) =>
-    n === 1 ? '1 doesn’t last the whole trip' : `${n} don’t last the whole trip`,
+  shortCount: (n: number) => `${n} expired or end before the trip does`,
   fileCount: (n: number) => (n === 1 ? '1 file' : `${n} files`),
   whoSees: 'Who can see it',
   audience: { ME: 'Only me', SOME: 'Some people', ALL: 'Everyone' },
@@ -236,7 +235,7 @@ const he: Translation<typeof en> = {
   noCountryCode: 'חסרה קידומת המדינה. מתחילים ב־+ ובקידומת, כדי שיעבוד גם מחו״ל.',
   notAPhone: 'זה לא מספר טלפון. כל דבר אחר אפשר לכתוב בהערות.',
   attach: 'צירוף קובץ',
-  attached: (names) => `צורף: ${names}`,
+  attached: (names) => `קבצים שצורפו: ${names}`,
   peopleHint: 'הם רואים את הפרטים ואת הקבצים.',
   validFrom: 'בתוקף מתאריך',
   validUntil: 'בתוקף עד תאריך',
@@ -249,7 +248,7 @@ const he: Translation<typeof en> = {
   files: 'קבצים',
   noFiles: 'אין עדיין קבצים.',
   documentCount: (n) => (n === 1 ? 'מסמך אחד' : `${n} מסמכים`),
-  dontLast: (n) => (n === 1 ? 'מסמך אחד לא תקף עד סוף הטיול' : `${n} מסמכים לא תקפים עד סוף הטיול`),
+  shortCount: (n) => `${n} מסמכים שתוקפם מסתיים לפני סוף הטיול`,
   fileCount: (n) => (n === 1 ? 'קובץ אחד' : `${n} קבצים`),
   whoSees: 'מי יכול לראות',
   audience: { ME: 'רק אני', SOME: 'חלק מהאנשים', ALL: 'כולם' },

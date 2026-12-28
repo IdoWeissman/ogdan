@@ -27,12 +27,13 @@ function FieldShell({ label, error, hint, children }: FieldShellProps) {
         {label}
       </label>
       {children(id, error || hint ? msgId : undefined)}
+      {/* Its own element, not the hint changed: a new alert is what gets read out. */}
       {error ? (
-        <p id={msgId} role="alert" className="text-[13px] text-negative-ink">
+        <p key="error" id={msgId} role="alert" className="text-[13px] text-negative-ink">
           {error}
         </p>
       ) : hint ? (
-        <p id={msgId} className="text-[13px] text-ink-muted">
+        <p key="hint" id={msgId} className="text-[13px] text-ink-muted">
           {hint}
         </p>
       ) : null}

@@ -43,7 +43,7 @@ export function PrivateDocuments() {
   // One row until asked for: the list would push today's bookings off the screen.
   const [unfolded, setUnfolded] = useState(false);
   const folds = (documents?.length ?? 0) > 1;
-  const short = documents?.filter((d) => validityWarning(d, trip, today)).length ?? 0;
+  const warnings = (documents ?? []).flatMap((d) => validityWarning(d, trip, today) ?? []);
   const add = () => {
     setUnfolded(true); // to show the new one on the way back
     router.push({ pathname: '/trips/[id]/bookings/document/add', params: { id: trip.id } });
@@ -90,7 +90,7 @@ export function PrivateDocuments() {
                     {documents.map((d) => documentName(d)).join(', ')}
                   </Text>
                 )}
-                {!unfolded && short > 0 && (
+                {!unfolded && warnings.length > 0 && (
                   <View style={styles.warning}>
                     <AlertIcon size={14} color={colors.attentionInk} />
                     <Text
@@ -98,7 +98,7 @@ export function PrivateDocuments() {
                       color={colors.attentionInk}
                       style={{ flexShrink: 1, fontFamily: font.semibold }}
                     >
-                      {t.dontLast(short)}
+                      {warnings.length === 1 ? warnings[0] : t.shortCount(warnings.length)}
                     </Text>
                   </View>
                 )}

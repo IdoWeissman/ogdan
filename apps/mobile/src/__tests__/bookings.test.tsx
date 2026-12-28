@@ -115,7 +115,7 @@ describe('Bookings', () => {
     });
     const fold = await screen.findByRole('button', { name: /^2 documents/ });
     expect(fold).toBeCollapsed();
-    expect(screen.getByText('1 doesn’t last the whole trip')).toBeTruthy();
+    expect(screen.getByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
     expect(screen.queryByText('Only you')).toBeNull();
     expect(screen.getByText('Add document')).toBeTruthy();
 
