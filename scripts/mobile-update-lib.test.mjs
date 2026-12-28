@@ -20,6 +20,7 @@ test('app code is what reaches phones', () => {
   assert.equal(isAppCode('apps/mobile/.maestro/smoke.yaml'), false);
   assert.equal(isAppCode('apps/mobile/store/release-notes/0.5.0.txt'), false);
   assert.equal(isAppCode('apps/mobile/README.md'), false);
+  assert.equal(isAppCode('apps/mobile/PRODUCT.md'), false);
   assert.equal(isAppCode('apps/web/src/main.tsx'), false);
 });
 
