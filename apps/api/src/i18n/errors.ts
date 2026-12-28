@@ -83,6 +83,8 @@ const EXACT: Record<string, string> = {
   'Invites can grant Editor or Viewer access.': 'הזמנה יכולה לתת גישת עורך או צופה.',
   'Everyone in the split must be a trip member.': 'כל מי שבחלוקה צריך להיות משתתף בטיול.',
   'Enter the budget as a number, like 1500.': 'מזינים את התקציב כמספר, למשל 1500.',
+  'Too many wrong passwords. Wait 15 minutes, or reset your password.':
+    'יותר מדי סיסמאות שגויות. אפשר לחכות 15 דקות או לאפס את הסיסמה.',
   'Email or password is incorrect.': 'האימייל או הסיסמה לא נכונים.',
   'Each trip has a single owner.': 'לכל טיול יש בעלים אחד.',
   'Drivers must be members of this trip.': 'הנהגים צריכים להיות משתתפים בטיול.',

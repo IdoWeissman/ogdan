@@ -12,6 +12,7 @@ import helmet from 'helmet';
 import { useServer } from 'graphql-ws/use/ws';
 import { WebSocketServer } from 'ws';
 import { googleFromEnv, type GoogleSignIn } from './auth/google.js';
+import { createPasswordLimiter } from './auth/passwordLimiter.js';
 import { createResetLimiter } from './auth/resetLimiter.js';
 import { resolveSession, sessionBearer, sessionFromRequest } from './auth/session.js';
 import { createSmtpMailer, type Mailer } from './mail/mailer.js';
@@ -62,6 +63,7 @@ export async function createApp(
     storage,
     mailer: options.mailer !== undefined ? options.mailer : createSmtpMailer(env),
     resetLimiter: createResetLimiter(),
+    passwordLimiter: createPasswordLimiter(),
     google: options.google !== undefined ? options.google : googleFromEnv(env),
     places: placesFromEnv(env, options.fetch),
     routes: routesFromEnv(env, options.fetch),
