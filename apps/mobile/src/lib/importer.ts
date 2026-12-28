@@ -2,9 +2,15 @@ import { Platform } from 'react-native';
 import { getLocale } from '../../../web/src/lib/i18n/locale';
 import { messagesFor } from '../../../web/src/lib/i18n/messages';
 import { API_URL } from './config';
-import { logRequestError } from './errors';
+import { FileError, logRequestError } from './errors';
 import { loadToken } from './session';
-import { documentFilesPath, MAX_UPLOAD_BYTES, type UploadResult } from './shared';
+import {
+  documentFilesPath,
+  documentReadPath,
+  MAX_UPLOAD_BYTES,
+  type DocumentReading,
+  type UploadResult,
+} from './shared';
 
 /** A file picked on the phone: a document, a photo or a camera shot. */
 export interface PickedFile {
@@ -44,20 +50,29 @@ function post(url: string, body: FormData, token: string | null) {
  * every failure is logged to the Expo terminal as `[ogdan] Upload … failed · API <url>`, like a
  * failed GraphQL request.
  */
-async function sendFile<T>(path: string, f: PickedFile): Promise<T> {
-  if (f.size && f.size > MAX_UPLOAD_BYTES) throw new Error(messagesFor().bookingText.tooBig);
+async function sendFile<T>(
+  path: string,
+  f: PickedFile,
+  fields: Record<string, string> = {},
+): Promise<T> {
+  if (f.size && f.size > MAX_UPLOAD_BYTES) throw new FileError(messagesFor().bookingText.tooBig);
   const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
   // The web preview hands over a File; on a phone React Native sends the file at its uri.
   if (Platform.OS === 'web' && f.file) body.append('file', f.file, f.name);
   else body.append('file', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
-  const token = await loadToken();
   const what = `Upload ${f.name} (${f.mimeType}${f.size ? `, ${f.size} bytes` : ''}, ${f.uri.split(':')[0]}:)`;
+  return sendForm<T>(path, body, what);
+}
+
+async function sendForm<T>(path: string, body: FormData, what: string): Promise<T> {
+  const token = await loadToken();
   let res: { status: number; text: string };
   try {
     res = await post(`${API_URL}${path}`, body, token);
   } catch (err) {
     logRequestError(what, err);
-    throw new Error(messagesFor().common.unreachable, {
+    throw new FileError(messagesFor().common.unreachable, {
       cause: err,
     });
   }
@@ -69,7 +84,7 @@ async function sendFile<T>(path: string, f: PickedFile): Promise<T> {
   }
   if (res.status < 200 || res.status >= 300) {
     logRequestError(what, new Error(`HTTP ${res.status}: ${json.error ?? 'no message'}`));
-    throw new Error(json.error ?? messagesFor().bookingText.uploadFailed);
+    throw new FileError(json.error ?? messagesFor().bookingText.uploadFailed);
   }
   return json as T;
 }
@@ -84,3 +99,21 @@ export const uploadBookingFile = (tripId: string, f: PickedFile) =>
 /** Adds a file to a saved private document, which only stores it; returns the stored file's id. */
 export const uploadDocumentFile = async (documentId: string, f: PickedFile) =>
   (await sendFile<{ id: string }>(documentFilesPath(documentId), f)).id;
+
+/**
+ * Reads the details in a file: one being added, or a saved one by its id. `ai` only after the
+ * person agreed to send that file.
+ */
+export function readDocumentFile(
+  tripId: string,
+  source: PickedFile | { fileId: string },
+  ai: boolean,
+): Promise<DocumentReading> {
+  const path = documentReadPath(tripId);
+  const fields: Record<string, string> = ai ? { ai: 'yes' } : {};
+  if (!('fileId' in source)) return sendFile<DocumentReading>(path, source, fields);
+  const body = new FormData();
+  for (const [name, value] of Object.entries({ ...fields, fileId: source.fileId }))
+    body.append(name, value);
+  return sendForm<DocumentReading>(path, body, 'Read a saved document');
+}

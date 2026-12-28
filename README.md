@@ -118,6 +118,7 @@ price, place, link.
 pnpm --filter @ogdan/api eval:import            # rules only: per-case and per-field accuracy
 pnpm --filter @ogdan/api eval:import --ai       # rules + Claude: accuracy, latency and tokens per file
 pnpm --filter @ogdan/api eval:import --update   # accept improved scores as the new baseline
+pnpm --filter @ogdan/api eval:insurance         # filling in a private document from an insurance policy
 ```
 
 CI runs `eval:import --check` and fails if any case scores below `evals/importer/baseline.json`, so a parser or

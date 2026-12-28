@@ -11,7 +11,7 @@ import { lockDocuments, MAX_FILES } from './service.js';
 /**
  * POST /api/documents/:documentId/files  (multipart, field "file", one file per request)
  * Adds a file to the signed-in person's own private document. Unlike a booking's file it is only
- * stored: no text is read from it, and nothing is sent to the importer or its AI.
+ * stored: nothing is read from it here (`read.ts` reads one, when its owner asks).
  */
 export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
   const router = Router();

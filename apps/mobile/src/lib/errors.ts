@@ -15,6 +15,9 @@ const USER_CODES = new Set([
   'INVALID_RESET_LINK',
 ]);
 
+/** A file that couldn't be sent or read; its message is already in words for the person. */
+export class FileError extends Error {}
+
 /**
  * The server's own message for a user error (wrong password, an email that already has an account,
  * or a Google sign-in it couldn't confirm), otherwise the fallback.
@@ -29,7 +32,7 @@ export function messageFromError(
     if ((USER_CODES.has(code) || code.startsWith('GOOGLE_')) && first?.message)
       return first.message;
   }
-  return fallback;
+  return err instanceof FileError ? err.message : fallback;
 }
 
 /** The API's error code (extensions.code), e.g. 'ACCOUNT_EXISTS', or null. */

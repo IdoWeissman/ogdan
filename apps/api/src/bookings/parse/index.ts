@@ -1,6 +1,7 @@
 import type { ParsedMail } from 'mailparser';
 import { dateKey } from '../../lib/time.js';
-import { extractWithAi, type AiConfig } from './ai.js';
+import type { AiConfig } from '../../lib/claudeJson.js';
+import { extractWithAi } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { pdfLayoutText } from './layout.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
@@ -45,7 +46,7 @@ export function sniff(buf: Buffer): { mime: string; kind: SourceKind } | null {
  * Plain text of a PDF, plus the targets of its clickable links ("To manage your booking please
  * click here" hides the URL in a link, not in the text).
  */
-async function pdfText(buf: Buffer): Promise<string> {
+export async function pdfText(buf: Buffer): Promise<string> {
   const { extractText, getDocumentProxy } = await import('unpdf');
   const doc = await getDocumentProxy(new Uint8Array(buf));
   const { text } = await extractText(doc, { mergePages: true });
@@ -297,7 +298,7 @@ export async function parseFile(
 }
 
 /** Larger PDFs are read by the rules only (the API accepts up to 32 MB per request). */
-const MAX_AI_PDF = 20 * 1024 * 1024;
+export const MAX_AI_PDF = 20 * 1024 * 1024;
 
 /** Bookings from pasted email text (HTML with markup also works). */
 export async function parseText(text: string, opts: ParseOptions = {}): Promise<Draft[]> {

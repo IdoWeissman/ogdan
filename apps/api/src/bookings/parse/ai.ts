@@ -4,30 +4,13 @@
  * guarantees matches a schema (structured outputs), and every value is validated before it
  * reaches a draft.
  */
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
+import { askForJson, type AiConfig } from '../../lib/claudeJson.js';
 import { dateKey } from '../../lib/time.js';
 import { normalize, printsBareTime, statesDate, timesIn } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
 import { fieldsToCheck, type Evidence } from './verify.js';
-
-export interface AiConfig {
-  apiKey: string;
-  model: string;
-  /** Stronger model to retry with when the first result fails verification (optional). */
-  escalationModel?: string | null;
-  /** Override for tests. */
-  fetch?: typeof fetch;
-  /** Called after each API call with token usage and latency (used by the evals). */
-  onUsage?: (usage: AiUsage) => void;
-}
-
-export interface AiUsage {
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  ms: number;
-}
 
 export interface AiInput {
   subject?: string | null;
@@ -461,44 +444,6 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
     text: parts.join('\n\n') || 'Read the booking in the attached file.',
   });
 
-  const started = Date.now();
-  try {
-    const client = new Anthropic({
-      apiKey: cfg.apiKey,
-      fetch: cfg.fetch,
-      timeout: 90_000,
-      maxRetries: 1,
-    });
-    const res = await client.messages.create({
-      model,
-      // Thinking counts too: a lower cap cut long itineraries off, which fails the whole call.
-      max_tokens: 8_192,
-      // The prompt and schema never change: cache them across imports.
-      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-      output_config: { format: { type: 'json_schema', schema: SCHEMA } },
-      messages: [{ role: 'user', content }],
-    });
-    cfg.onUsage?.({
-      model,
-      inputTokens:
-        (res.usage?.input_tokens ?? 0) +
-        (res.usage?.cache_read_input_tokens ?? 0) +
-        (res.usage?.cache_creation_input_tokens ?? 0),
-      outputTokens: res.usage?.output_tokens ?? 0,
-      ms: Date.now() - started,
-    });
-    // A refusal or a cut-off answer may not match the schema: treat it as a failed call.
-    if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') return null;
-    const text = res.content.flatMap((c) => (c.type === 'text' ? [c.text] : [])).join('');
-    return text ? draftsFromAi(JSON.parse(text), input.docText ?? null, input.context) : null;
-  } catch (err) {
-    const why =
-      err instanceof Anthropic.APIError
-        ? `HTTP ${err.status ?? '?'} ${err.message.slice(0, 200)}`
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    console.warn(`AI extraction failed (${model}): ${why}`);
-    return null;
-  }
+  const answer = await askForJson(cfg, model, { system: SYSTEM, schema: SCHEMA, content });
+  return answer === null ? null : draftsFromAi(answer, input.docText ?? null, input.context);
 }

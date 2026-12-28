@@ -20,6 +20,7 @@
     "import:inspect": "node --import tsx scripts/inspect-import.ts",
     "reset:link": "node --import tsx scripts/reset-link.ts",
     "eval:import": "node --import tsx evals/importer/run.ts",
+    "eval:insurance": "node --import tsx evals/insurance/run.ts",
     "eval:assistant": "node --import tsx evals/assistant/run.ts",
     "eval:answers": "node --import tsx evals/assistant/answer-run.ts"
   },

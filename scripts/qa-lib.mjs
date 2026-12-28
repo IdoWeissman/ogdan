@@ -8,6 +8,7 @@
  *   console.log(await scrollGlitches(page)); // [] when fine
  */
 import { chromium } from 'playwright';
+import { policyPdf } from './demo-policy.mjs';
 
 export const BASE = (process.env.QA_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '');
 
@@ -92,6 +93,19 @@ export async function releaseNewVersion(page) {
   await looked;
   await page.waitForTimeout(300);
   await page.unroute(home);
+}
+
+/** In an open Add document form: attaches an invented insurance policy and fills the form in from it. */
+export async function fillFromPolicy(page) {
+  const form = page.getByRole('dialog', { name: 'Add document' });
+  await form.getByRole('radio', { name: 'Travel insurance' }).click();
+  await form.locator('input[type=file]').setInputFiles({
+    name: 'policy.pdf',
+    mimeType: 'application/pdf',
+    buffer: policyPdf(),
+  });
+  await form.getByRole('button', { name: 'Fill in from this file' }).click();
+  await form.getByText(/^Filled in:/).waitFor();
 }
 
 /** First trip id and one booking id, so paths can use :trip and :booking. */

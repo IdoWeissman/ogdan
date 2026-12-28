@@ -49,7 +49,8 @@ export function PrivacyPage() {
             <strong className="text-ink">Private documents you add:</strong> such as travel
             insurance, a passport or ID, a visa, a driving licence or a health document: its name,
             issuer, number, phone, dates, your notes and the files. They are stored so you can open
-            them, and are never sent to an AI service.
+            them. Ogdan reads a travel insurance file only when you ask it to fill in the details,
+            and sends it to an AI service only if you agree to it for that file.
           </li>
           <li>
             <strong className="text-ink">Photos and files you choose:</strong> the app uses the
@@ -86,6 +87,12 @@ export function PrivacyPage() {
             <strong className="text-ink">Reading bookings:</strong> when you import a confirmation,
             its text or file is sent to Anthropic&apos;s AI service to read the booking details.
             Private documents are not read this way.
+          </li>
+          <li>
+            <strong className="text-ink">Reading travel insurance:</strong> when you ask Ogdan to
+            fill in the details from a file, our own server reads it. Only if you then agree is the
+            whole file, with any ID numbers or medical details in it, sent to Anthropic&apos;s AI
+            service to find what is missing.
           </li>
           <li>
             <strong className="text-ink">Trip assistant and AI connections:</strong> questions you

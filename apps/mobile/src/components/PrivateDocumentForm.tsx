@@ -8,18 +8,21 @@ import {
   type PrivateDocumentFull,
 } from '../lib/documentQueries';
 import { messageFromError } from '../lib/errors';
-import { uploadDocumentFile, type PickedFile } from '../lib/importer';
+import { readDocumentFile, uploadDocumentFile, type PickedFile } from '../lib/importer';
 import { useMessages } from '../lib/language';
 import {
+  canFillIn,
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPE_ORDER,
   fileSize,
+  fillFromFile,
   isDemoAccount,
   newDocument,
   saveDocument,
   type Audience,
   type DocumentFormState,
+  type Fill,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
@@ -27,9 +30,10 @@ import { AttachSheet } from './AttachSheet';
 import { Button } from './Button';
 import { DateField } from './DateField';
 import { FileChip } from './FileChip';
-import { AlertIcon, PlusIcon, TrashIcon } from './Icons';
+import { AlertIcon, PlusIcon, SparkleIcon, TrashIcon } from './Icons';
 import { KeyboardScreen } from './KeyboardScreen';
 import { Segmented } from './Segmented';
+import { Sheet } from './Sheet';
 import { Text } from './Text';
 import { TextField } from './TextField';
 import { useToast } from './Toast';
@@ -64,6 +68,8 @@ export function PrivateDocumentForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
+  const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
+  const [askingAi, setAskingAi] = useState(false);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -103,6 +109,30 @@ export function PrivateDocumentForm({
     } catch (err) {
       toast(messageFromError(err, msgs.bookings.app.openFailed), 'error');
     }
+  }
+
+  const reading = fill?.status === 'reading';
+  // What is typed while a file is read counts as typed.
+  const latest = useRef(f);
+  useEffect(() => {
+    latest.current = f;
+  }, [f]);
+  /** The reading still waited for: its file may be removed meanwhile. */
+  const readingRow = useRef<Fill<PickedFile>['row'] | null>(null);
+
+  function fillFrom(row: Fill<PickedFile>['row'], name: string, ai: boolean) {
+    readingRow.current = row;
+    void fillFromFile<PickedFile>({
+      row,
+      name,
+      ai,
+      read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
+      current: () => latest.current,
+      wanted: () => readingRow.current === row,
+      onForm: setForm,
+      onFill: setFill,
+      messageFrom: messageFromError,
+    });
   }
 
   async function submit() {
@@ -148,36 +178,77 @@ export function PrivateDocumentForm({
 
   const fileRow = (
     key: string,
-    name: string,
-    mimeType: string,
-    size: number | null | undefined,
+    row: Fill<PickedFile>['row'],
+    file: { name: string; mimeType: string; size?: number | null },
     drop: () => void,
-  ) => (
-    <View key={key} style={styles.file}>
-      <FileChip name={name} mimeType={mimeType} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text variant="ui" numberOfLines={1} style={{ fontFamily: font.semibold }}>
-          {name}
-        </Text>
-        {!!size && (
-          <Text variant="meta" color={colors.inkMuted}>
-            {fileSize(size)}
-          </Text>
+  ) => {
+    const mine = fill?.row === row ? fill : null;
+    return (
+      <View key={key} style={{ gap: space.s }}>
+        <View style={styles.file}>
+          <FileChip name={file.name} mimeType={file.mimeType} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="ui" numberOfLines={1} style={{ fontFamily: font.semibold }}>
+              {file.name}
+            </Text>
+            {!!file.size && (
+              <Text variant="meta" color={colors.inkMuted}>
+                {fileSize(file.size)}
+              </Text>
+            )}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.removeFile(file.name)}
+            onPress={() => {
+              drop();
+              if (mine) {
+                readingRow.current = null;
+                setFill(null);
+              }
+              setError(null);
+            }}
+            style={styles.iconBtn}
+          >
+            <TrashIcon size={16} color={colors.inkMuted} />
+          </Pressable>
+        </View>
+        {canFillIn(f.type) && (
+          <>
+            <Button
+              variant="secondary"
+              label={mine?.status === 'reading' ? t.fill.reading : t.fill.button}
+              busy={mine?.status === 'reading'}
+              disabled={reading || saving}
+              onPress={() => fillFrom(row, file.name, false)}
+            />
+            {mine && mine.lines.length > 0 && (
+              <View accessibilityLiveRegion="polite" style={styles.filled}>
+                {mine.lines.map((line) => (
+                  <Text
+                    key={line}
+                    variant="ui"
+                    color={mine.status === 'failed' ? colors.negativeInk : colors.ink}
+                  >
+                    {line}
+                  </Text>
+                ))}
+                {mine.offerAi && (
+                  <Button
+                    variant="secondary"
+                    label={t.fill.askAi}
+                    icon={<SparkleIcon size={16} color={colors.ink} />}
+                    disabled={saving}
+                    onPress={() => setAskingAi(true)}
+                  />
+                )}
+              </View>
+            )}
+          </>
         )}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.removeFile(name)}
-        onPress={() => {
-          drop();
-          setError(null);
-        }}
-        style={styles.iconBtn}
-      >
-        <TrashIcon size={16} color={colors.inkMuted} />
-      </Pressable>
-    </View>
-  );
+    );
+  };
 
   return (
     <KeyboardScreen>
@@ -242,6 +313,42 @@ export function PrivateDocumentForm({
                 onChangeText={(v) => set('title', v)}
               />
             )}
+            <View style={{ gap: space.s }}>
+              <Text variant="strong" accessibilityRole="header">
+                {t.files}
+              </Text>
+              {kept.map((x) =>
+                fileRow(
+                  x.id,
+                  x.id,
+                  { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
+                  () => {
+                    setKept((prev) => prev.filter((y) => y.id !== x.id));
+                    setRemoved((prev) => [...prev, x.id]);
+                  },
+                ),
+              )}
+              {added.map((x) =>
+                fileRow(x.uri, x, x, () => setAdded((prev) => prev.filter((y) => y !== x))),
+              )}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAttaching(true)}
+                style={styles.attach}
+              >
+                <PlusIcon size={16} color={colors.inkSecondary} />
+                <Text
+                  variant="ui"
+                  color={colors.inkSecondary}
+                  style={{ fontFamily: font.semibold }}
+                >
+                  {t.attach}
+                </Text>
+              </Pressable>
+              <Text variant="meta" color={colors.inkMuted}>
+                {canFillIn(f.type) ? t.fill.hint : t.notRead}
+              </Text>
+            </View>
             <TextField
               label={words.issuer}
               placeholder={words.issuerPlaceholder}
@@ -288,40 +395,6 @@ export function PrivateDocumentForm({
               style={styles.notes}
               onChangeText={(v) => set('notes', v)}
             />
-
-            <View style={{ gap: space.s }}>
-              <Text variant="strong" accessibilityRole="header">
-                {t.files}
-              </Text>
-              {kept.map((x) =>
-                fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
-                  setKept((prev) => prev.filter((y) => y.id !== x.id));
-                  setRemoved((prev) => [...prev, x.id]);
-                }),
-              )}
-              {added.map((x) =>
-                fileRow(x.uri, x.name, x.mimeType, x.size, () =>
-                  setAdded((prev) => prev.filter((y) => y !== x)),
-                ),
-              )}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setAttaching(true)}
-                style={styles.attach}
-              >
-                <PlusIcon size={16} color={colors.inkSecondary} />
-                <Text
-                  variant="ui"
-                  color={colors.inkSecondary}
-                  style={{ fontFamily: font.semibold }}
-                >
-                  {t.attach}
-                </Text>
-              </Pressable>
-              <Text variant="meta" color={colors.inkMuted}>
-                {t.notRead}
-              </Text>
-            </View>
 
             <View style={{ gap: space.s }}>
               <Text variant="strong">{t.whoSees}</Text>
@@ -388,10 +461,36 @@ export function PrivateDocumentForm({
         <Button
           label={saving ? msgs.common.saving : t.save}
           busy={saving}
-          disabled={!!problem}
+          disabled={!!problem || reading}
           onPress={() => void submit()}
         />
       </View>
+      {askingAi && fill && (
+        <Sheet
+          title={t.fill.aiTitle}
+          onClose={() => setAskingAi(false)}
+          footer={
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+              <Button
+                variant="secondary"
+                label={msgs.common.cancel}
+                onPress={() => setAskingAi(false)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label={t.fill.aiConfirm}
+                onPress={() => {
+                  setAskingAi(false);
+                  fillFrom(fill.row, fill.name, true);
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          }
+        >
+          <Text color={colors.inkSecondary}>{t.fill.aiBody(fill.name)}</Text>
+        </Sheet>
+      )}
       {attaching && (
         <AttachSheet
           title={t.attach}
@@ -425,6 +524,12 @@ const styles = StyleSheet.create({
   },
   notes: { minHeight: 96, textAlignVertical: 'top' },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
+  filled: {
+    gap: space.s,
+    padding: space.m,
+    borderRadius: radius.card,
+    backgroundColor: colors.surfaceMuted,
+  },
   iconBtn: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   attach: {
     minHeight: 48,

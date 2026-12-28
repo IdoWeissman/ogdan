@@ -474,16 +474,59 @@ appId: ${APP_ID}
 
 # Private documents: the demo account's own insurance, with its number and who to call.
 - scrollUntilVisible:
-    element: Travel insurance, Only you.*
+    element: Travel insurance, Only you, Example Travel Cover.*
     direction: DOWN
     timeout: 30000
-- tapOn: Travel insurance, Only you.*
+- tapOn: Travel insurance, Only you, Example Travel Cover.*
 - extendedWaitUntil:
     visible: ETC-2047-7781
     timeout: 30000
 - assertVisible: Call .*
 - assertNotVisible: Try again
 - takeScreenshot: private-document-${FONT}
+- tapOn: All bookings
+- extendedWaitUntil:
+    visible: Add booking
+    timeout: 30000
+
+# Filling in from the file: a policy added with only its file (scripts/demo-policy.mjs). Ogdan reads
+# what it can, and the AI looks for the phone only after agreeing. Cancelled, so it can run again.
+- scrollUntilVisible:
+    element: Travel insurance, Only you, 1 file
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: Travel insurance, Only you, 1 file
+- scrollUntilVisible:
+    element: Edit document
+    direction: DOWN
+    timeout: 30000
+- tapOn: Edit document
+- scrollUntilVisible:
+    element: Fill in from this file
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: Fill in from this file
+- extendedWaitUntil:
+    visible: Filled in.*
+    timeout: 30000
+- scrollUntilVisible:
+    element: Let AI read it
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- takeScreenshot: private-document-fill-${FONT}
+- tapOn: Let AI read it
+- extendedWaitUntil:
+    visible: Send to AI
+    timeout: 10000
+- takeScreenshot: private-document-ai-${FONT}
+- tapOn: Send to AI
+- extendedWaitUntil:
+    visible: 'Filled in: Emergency phone.*'
+    timeout: 30000
+- tapOn: Cancel
 - tapOn: All bookings
 - extendedWaitUntil:
     visible: Add booking

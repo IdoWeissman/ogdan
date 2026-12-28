@@ -64,7 +64,7 @@ const PAGE_SCREENS = [
     /^bookings\/PrivateDocument(s|Dialog)\.tsx$/,
     ['/trips/:trip/bookings', '/trips/:trip/bookings?document=:document'],
   ],
-  [/^bookings\/PrivateDocumentForm\.tsx$/, ['/trips/:trip/bookings?document=new']],
+  [/^bookings\/PrivateDocumentForm\.tsx$/, ['/trips/:trip/bookings?document=new&fill']],
   [/^bookings\/CalendarDialog\.tsx$/, ['/trips/:trip/bookings?calendar']],
 ];
 

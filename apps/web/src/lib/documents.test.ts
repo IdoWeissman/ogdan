@@ -5,11 +5,16 @@ import {
   documentFormFrom,
   documentName,
   documentProblem,
+  fillFromFile,
+  fillIn,
+  fillSummary,
   newDocument,
   saveDocument,
   telHref,
   toDocumentInput,
   validityText,
+  type DocumentReading,
+  type Fill,
 } from './documents';
 
 const form = { ...newDocument(), type: 'INSURANCE' as const };
@@ -150,5 +155,75 @@ describe('saving a private document', () => {
     await expect(save(null)).rejects.toThrow(/b\.pdf.*too big/);
     expect(log).toContain('saved new');
     expect(log).toContain('uploaded new/a.pdf');
+  });
+});
+
+describe('filling in from a file', () => {
+  const read: DocumentReading = {
+    issuer: 'Example Cover',
+    number: 'ETC-1',
+    phone: null,
+    validFrom: '2027-03-01',
+    validUntil: null,
+    toCheck: ['issuer', 'validFrom'],
+    canAskAi: true,
+  };
+
+  it('fills only what is empty and says what to check and what is missing', () => {
+    const r = fillIn({ ...form, issuer: 'My insurer' }, read);
+    expect(r.form).toMatchObject({
+      issuer: 'My insurer',
+      number: 'ETC-1',
+      validFrom: '2027-03-01',
+    });
+    expect(fillSummary(r)).toEqual([
+      'Filled in: Policy number, Valid from. Check it against the file.',
+      'Not sure about: Valid from.',
+      'Couldn’t find: Emergency phone, Valid until.',
+    ]);
+  });
+
+  it('says so when everything was already there', () => {
+    const full = { ...form, issuer: 'a', number: 'b', phone: 'c', validFrom: 'd', validUntil: 'e' };
+    expect(fillSummary(fillIn(full, read))).toEqual([
+      'Nothing to add. What you typed stays as it is.',
+    ]);
+  });
+
+  const run = async (extra: Partial<Parameters<typeof fillFromFile<string>>[0]> = {}) => {
+    const fills: Fill<string>[] = [];
+    const forms: unknown[] = [];
+    await fillFromFile<string>({
+      row: 'file-1',
+      name: 'policy.pdf',
+      ai: false,
+      read: () => Promise.resolve(read),
+      current: () => form,
+      wanted: () => true,
+      onForm: (f) => forms.push(f),
+      onFill: (f) => fills.push(f),
+      messageFrom: (err) => (err as Error).message,
+      ...extra,
+    });
+    return { fills, forms };
+  };
+
+  it('offers the AI only while something is missing and it wasn’t just asked', async () => {
+    expect((await run()).fills.at(-1)).toMatchObject({ status: 'done', offerAi: true });
+    expect((await run({ ai: true })).fills.at(-1)?.offerAi).toBe(false);
+    const off = () => Promise.resolve({ ...read, canAskAi: false });
+    expect((await run({ read: off })).fills.at(-1)?.offerAi).toBe(false);
+  });
+
+  it('drops the answer for a file removed meanwhile', async () => {
+    const { fills, forms } = await run({ wanted: () => false });
+    expect(fills.map((f) => f.status)).toEqual(['reading']);
+    expect(forms).toEqual([]);
+  });
+
+  it('says why it failed and leaves the form alone', async () => {
+    const { fills, forms } = await run({ read: () => Promise.reject(new Error('No connection')) });
+    expect(fills.at(-1)).toMatchObject({ status: 'failed', lines: ['No connection'] });
+    expect(forms).toEqual([]);
   });
 });
