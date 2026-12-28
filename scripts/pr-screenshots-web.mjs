@@ -11,12 +11,21 @@
  * Which screens: a changed page shows its own screen; a change to shared UI (components, styles)
  * shows the main screens; a `Screens: /route, /route` line in the PR description adds any route,
  * query strings included (`?new-version` shows the page after a newer version was released, `?document=new&fill` the form
- * filled in from an insurance policy). Dialogs that only open on a click need a script of their own.
+ * filled in from an insurance policy, `/sign-in?wrong-passwords` the message after too many, and
+ * `/privacy?heading=Security` a long page scrolled to that heading). Dialogs that only open on a click need a script of their own.
  * Needs the app running (`pnpm dev`) with a seeded database; files go to qa-output/pr/.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { BASE, discover, fillFromPolicy, launch, releaseNewVersion, signIn } from './qa-lib.mjs';
+import {
+  BASE,
+  discover,
+  fillFromPolicy,
+  launch,
+  wrongPasswords,
+  releaseNewVersion,
+  signIn,
+} from './qa-lib.mjs';
 import { fillRoute, isPublicScreen, screenName, webScreens } from './pr-screenshots-lib.mjs';
 
 const args = process.argv.slice(2);
@@ -52,6 +61,8 @@ if (screens.length === 0) {
 }
 
 const asksFill = (route) => /[?&]document=new&fill\b/.test(route);
+const asksWrongPasswords = (route) => /[?&]wrong-passwords\b/.test(route);
+const headingAsked = (route) => new URL(route, BASE).searchParams.get('heading');
 const asksNewVersion = (route) => /[?&]new-version\b/.test(route);
 
 mkdirSync(OUT, { recursive: true });
@@ -78,6 +89,12 @@ try {
       await page.waitForTimeout(500);
       if (asksNewVersion(route)) await releaseNewVersion(page);
       if (asksFill(route)) await fillFromPolicy(page);
+      if (asksWrongPasswords(route)) await wrongPasswords(page);
+      const heading = headingAsked(route);
+      if (heading)
+        await page
+          .getByRole('heading', { name: heading })
+          .evaluate((el) => el.scrollIntoView({ block: 'center' }));
       const file = `${OUT}/${screenName(route)}.${view}.png`;
       await page.screenshot({ path: file });
       console.log(`✔ ${route} (${view}) → ${file}`);

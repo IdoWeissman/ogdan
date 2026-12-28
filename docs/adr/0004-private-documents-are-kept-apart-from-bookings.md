@@ -17,4 +17,6 @@ The trip assistant can't answer questions about a policy.
 
 A file is read only for its owner, when they ask to fill in an insurance's details. Rules on our own server read it first (`apps/api/src/documents/insurance.ts`). What they miss, an AI model may look for, only after the owner agrees to send that one file: the API sends nothing without `ai=yes` in the request, and keeps no text and no consent. The other types' files are never read.
 
+What is stored is encrypted, and files open through the API (ADR 0005).
+
 Changes publish no live update, because an event would tell the group that a private document exists.

@@ -18,6 +18,8 @@ import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import type { AiConfig, AiFile } from '../lib/claudeJson.js';
 import type { Storage } from '../storage.js';
+import { getPrivateFile } from './sealed.js';
+import { vaultFor } from './vault.js';
 import {
   INSURANCE_FIELDS,
   readInsurance,
@@ -205,7 +207,7 @@ export function documentReadRouter(
       const file = await db.privateDocumentFile
         .findFirst({ where: { id: fields.fileId, document: { ownerId: userId, tripId } } })
         .catch(() => null);
-      buf = file && (await storage.get(file.storageKey));
+      buf = file && (await getPrivateFile(vaultFor(env), storage, file.storageKey));
       if (!buf) {
         res.status(404).json({ error: 'Document not found' });
         return;

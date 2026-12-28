@@ -6,7 +6,9 @@ import { singleFile, UNSUPPORTED_FILE, uploadedName, uploadError } from '../book
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import { deleteStored, type Storage } from '../storage.js';
+import { putPrivateFile, sealFileName } from './sealed.js';
 import { lockDocuments, MAX_FILES } from './service.js';
+import { vaultFor } from './vault.js';
 
 /**
  * POST /api/documents/:documentId/files  (multipart, field "file", one file per request)
@@ -15,6 +17,7 @@ import { lockDocuments, MAX_FILES } from './service.js';
  */
 export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
   const router = Router();
+  const vault = vaultFor(env);
   router.post('/api/documents/:documentId/files', singleFile(), async (req, res) => {
     const userId = await sessionFromRequest(req, env.JWT_SECRET, db);
     if (!userId) {
@@ -44,7 +47,7 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
     const mimeType = detected.mime;
     const sizeBytes = req.file.size;
     const storageKey = `private-documents/${documentId}/${randomUUID()}`;
-    await storage.put(storageKey, req.file.buffer, mimeType);
+    await putPrivateFile(vault, storage, storageKey, req.file.buffer);
     let saved: { id: string } | 'gone' | 'full';
     try {
       saved = await db.$transaction(async (tx) => {
@@ -52,7 +55,14 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
         if ((await tx.privateDocumentFile.count({ where: { documentId } })) >= MAX_FILES)
           return 'full';
         return tx.privateDocumentFile.create({
-          data: { documentId, fileName, mimeType, sizeBytes, storageKey },
+          data: {
+            documentId,
+            fileName: sealFileName(vault, storageKey, fileName),
+            mimeType,
+            sizeBytes,
+            storageKey,
+            encrypted: true,
+          },
         });
       });
     } catch (err) {

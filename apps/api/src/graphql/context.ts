@@ -3,6 +3,7 @@ import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import type { Storage } from '../storage.js';
 import { createResetLimiter, type ResetLimiter } from '../auth/resetLimiter.js';
+import { createPasswordLimiter, type PasswordLimiter } from '../auth/passwordLimiter.js';
 import type { Mailer } from '../mail/mailer.js';
 import type { GoogleSignIn } from '../auth/google.js';
 import { createLoaders, type Loaders } from './loaders.js';
@@ -25,6 +26,8 @@ export interface Context {
   mailer: Mailer | null;
   /** Reset emails per address per hour — one per app, shared across requests. */
   resetLimiter: ResetLimiter;
+  /** Wrong passwords per account: one per app, shared across requests. */
+  passwordLimiter: PasswordLimiter;
   /** Sign in with Google, or null when GOOGLE_OAUTH_CLIENT_ID isn't set. */
   google: GoogleSignIn | null;
   /** Google Places, or null when GOOGLE_PLACES_API_KEY isn't set. */
@@ -42,6 +45,7 @@ export interface Context {
 
 /** For contexts built without one (AI assistant / MCP runs never send reset emails). */
 const fallbackLimiter = createResetLimiter();
+const fallbackPasswordLimiter = createPasswordLimiter();
 /** One rate cache per process for contexts built without one. */
 const defaultRates = frankfurterRates();
 
@@ -54,6 +58,7 @@ export function buildContext(
     auth?: Context['auth'];
     mailer?: Mailer | null;
     resetLimiter?: ResetLimiter;
+    passwordLimiter?: PasswordLimiter;
     google?: GoogleSignIn | null;
     places?: PlacesClient | null;
     routes?: GoogleRoutes | null;
@@ -66,6 +71,7 @@ export function buildContext(
     auth: 'session',
     mailer: null,
     resetLimiter: fallbackLimiter,
+    passwordLimiter: fallbackPasswordLimiter,
     google: null,
     places: placesFromEnv(base.env),
     routes: routesFromEnv(base.env),

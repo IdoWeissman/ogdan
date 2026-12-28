@@ -42,7 +42,11 @@ export const accountResolvers: Resolvers = {
             ? 'Enter your password to confirm.'
             : 'Continue with Google to confirm.',
         );
-      } else if (!(await verifyPassword(password, user.passwordHash))) {
+      } else if (
+        !(await ctx.passwordLimiter.check({ email: user.email, address: ctx.req?.ip }, () =>
+          verifyPassword(password, user.passwordHash),
+        ))
+      ) {
         throw badInput('That password is not right.');
       }
 

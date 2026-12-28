@@ -427,7 +427,7 @@ model PrivateDocument {
   tripId        String              @db.Uuid
   ownerId       String              @db.Uuid
   type          PrivateDocumentType
-  /// What it is, in its owner's words. Only for OTHER.
+  /// What it is, in its owner's words. Only for OTHER. Encrypted, like every text here (ADR 0005).
   title         String?
   /// Who issued it: the insurer, the country, the clinic.
   issuer        String?
@@ -466,10 +466,13 @@ model PrivateDocumentShare {
 model PrivateDocumentFile {
   id         String   @id @default(uuid()) @db.Uuid
   documentId String   @db.Uuid
+  /// Encrypted, like the file itself.
   fileName   String
   mimeType   String
   sizeBytes  Int
   storageKey String   @unique
+  /// False only for files stored before encryption, until the API encrypts them.
+  encrypted  Boolean  @default(false)
   createdAt  DateTime @default(now())
 
   document PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
