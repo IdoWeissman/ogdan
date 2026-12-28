@@ -1,5 +1,5 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   CreatePrivateDocumentDocument,
@@ -17,7 +17,7 @@ import {
   fileSize,
   isDemoAccount,
   newDocument,
-  toDocumentInput,
+  saveDocument,
   type Audience,
   type DocumentFormState,
 } from '../lib/shared';
@@ -68,13 +68,22 @@ export function PrivateDocumentForm({
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const words = t.types[f.type];
   const fields = DOCUMENT_TYPES[f.type].fields;
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
+  const picked = f.sharedWithIds.filter((id) => others.some((u) => u.id === id));
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
-  const problem = documentProblem(f, kept.length + added.length);
+  const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
   const why =
     problem === 'empty' ? words.needsSomething : problem === 'people' ? t.choosePeople : null;
@@ -93,37 +102,36 @@ export function PrivateDocumentForm({
     setSaving(true);
     setError(null);
     try {
-      const input = toDocumentInput(f);
-      let id = savedId;
-      if (id) await update({ variables: { id, input } });
-      else {
-        const { data } = await create({ variables: { tripId: trip.id, input } });
-        id = data!.createPrivateDocument.id;
-        setSavedId(id);
-      }
-      for (const fileId of removed) {
-        await deleteFile({ variables: { id: fileId } });
-        setRemoved((prev) => prev.filter((x) => x !== fileId));
-      }
-      for (const file of added) {
-        let fileId: string;
-        try {
-          fileId = await uploadDocumentFile(id, file);
-        } catch (err) {
-          setError(t.fileFailed(file.name, messageFromError(err)));
-          return;
-        }
-        setAdded((prev) => prev.filter((x) => x !== file));
+      await saveDocument({
+        id: savedId,
+        // Someone picked may have left the trip while the form was open.
+        form: { ...f, sharedWithIds: picked },
+        removed,
+        added,
+        create: async (input) =>
+          (await create({ variables: { tripId: trip.id, input } })).data!.createPrivateDocument.id,
+        update: (id, input) => update({ variables: { id, input } }),
+        deleteFile: (id) => deleteFile({ variables: { id } }),
+        upload: uploadDocumentFile,
+        onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
+        onSaved: setSavedId,
         // Still listed (and removable) if a later file fails and the form stays open.
-        setKept((prev) => [
-          ...prev,
-          { id: fileId, fileName: file.name, mimeType: file.mimeType, sizeBytes: file.size ?? 0 },
-        ]);
-      }
+        onUploaded: (file, id) => {
+          setAdded((prev) => prev.filter((x) => x !== file));
+          setKept((prev) => [
+            ...prev,
+            { id, fileName: file.name, mimeType: file.mimeType, sizeBytes: file.size ?? 0 },
+          ]);
+        },
+        messageFrom: messageFromError,
+      });
       onDone();
       toast(existing ? t.updated : f.audience === 'ME' ? t.added : t.addedShared);
     } catch (err) {
-      setError(messageFromError(err, t.saveFailed));
+      const message = messageFromError(err, t.saveFailed);
+      setError(message);
+      // Left with the phone's back button while saving: say it where they are now.
+      if (!mounted.current) toast(message, 'error');
     } finally {
       setSaving(false);
       await client.refetchQueries({ include: 'active' }).catch(() => undefined);
@@ -152,7 +160,10 @@ export function PrivateDocumentForm({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.removeFile(name)}
-        onPress={drop}
+        onPress={() => {
+          drop();
+          setError(null);
+        }}
         style={styles.iconBtn}
       >
         <TrashIcon size={16} color={colors.inkMuted} />
@@ -163,7 +174,13 @@ export function PrivateDocumentForm({
   return (
     <KeyboardScreen>
       <View style={styles.head}>
-        <Pressable accessibilityRole="button" onPress={onDone} style={styles.headBtn}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: saving }}
+          disabled={saving}
+          onPress={onDone}
+          style={[styles.headBtn, saving && { opacity: 0.4 }]}
+        >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
             {msgs.common.cancel}
           </Text>

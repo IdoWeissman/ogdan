@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
 import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
-import { audienceText, DOCUMENT_TYPES, validityText } from '../../lib/documents';
+import { audienceOf, audienceText, DOCUMENT_TYPES, validityText } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentDialog } from './PrivateDocumentDialog';
@@ -79,7 +79,7 @@ export function PrivateDocuments() {
               validityText(d),
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter(Boolean);
-            const Who = d.isMine && !d.sharedWithAll && !d.sharedWith.length ? LockIcon : UsersIcon;
+            const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
             return (
               <li key={d.id} className="border-t border-border first:border-t-0">
                 <Link

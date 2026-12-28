@@ -1,6 +1,6 @@
-import type { Db } from '../db.js';
 import type { Prisma, PrivateDocumentType } from '../generated/prisma/client.js';
-import type { Storage } from '../storage.js';
+
+type Tx = Prisma.TransactionClient;
 
 export const MAX_DOCUMENTS = 20;
 export const MAX_FILES = 10;
@@ -25,19 +25,18 @@ export const documentInclude = {
   files: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.PrivateDocumentInclude;
 
-/** The stored files of these documents. Read them before deleting the rows. */
-export const documentFiles = (db: Db, document: Prisma.PrivateDocumentWhereInput) =>
-  db.privateDocumentFile.findMany({ where: { document }, select: { storageKey: true } });
+/**
+ * Holds these documents until the transaction ends, so a file added at the same moment is either
+ * counted here or refused. Returns how many there are.
+ */
+export const lockDocuments = async (tx: Tx, where: Prisma.PrivateDocumentWhereInput) =>
+  (await tx.privateDocument.updateMany({ where, data: { updatedAt: new Date() } })).count;
 
-/** Removes stored files whose rows are gone. One that fails is logged, not thrown. */
-export const deleteStored = (storage: Storage, files: { storageKey: string }[]) =>
-  Promise.all(
-    files.map((f) =>
-      storage
-        .delete(f.storageKey)
-        .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
-    ),
-  );
+/** The stored files of documents about to be deleted, in the transaction that deletes the rows. */
+export async function filesToDelete(tx: Tx, document: Prisma.PrivateDocumentWhereInput) {
+  await lockDocuments(tx, document);
+  return tx.privateDocumentFile.findMany({ where: { document }, select: { storageKey: true } });
+}
 
 export class DocumentInputError extends Error {}
 

@@ -1,9 +1,11 @@
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { describe, expect, it } from 'vitest';
 import {
   audienceText,
   documentFormFrom,
   documentProblem,
   newDocument,
+  saveDocument,
   telHref,
   toDocumentInput,
   validityText,
@@ -72,5 +74,66 @@ describe('private documents', () => {
     expect(telHref('*2407')).toBe('tel:*2407');
     expect(telHref('ask the agent')).toBeNull();
     expect(telHref(null)).toBeNull();
+  });
+});
+
+describe('saving a private document', () => {
+  const setup = (fail: Record<string, Error> = {}) => {
+    const log: string[] = [];
+    const step = async (name: string) => {
+      log.push(name);
+      if (fail[name]) throw fail[name];
+    };
+    const save = (id: string | null) =>
+      saveDocument({
+        id,
+        form: { ...form, audience: 'ALL' },
+        removed: ['old'],
+        added: [{ name: 'a.pdf' }, { name: 'b.pdf' }],
+        create: async () => {
+          await step('create');
+          return 'new';
+        },
+        update: (docId) => step(`update ${docId}`),
+        deleteFile: (fileId) => step(`delete ${fileId}`),
+        upload: async (docId, file) => {
+          await step(`upload ${file.name}`);
+          return `${docId}/${file.name}`;
+        },
+        onRemoved: (fileId) => log.push(`removed ${fileId}`),
+        onSaved: (docId) => log.push(`saved ${docId}`),
+        onUploaded: (_file, fileId) => log.push(`uploaded ${fileId}`),
+        messageFrom: (err) => (err as Error).message,
+      });
+    return { log, save };
+  };
+
+  it('deletes removed files before the document can be shared', async () => {
+    const { log, save } = setup();
+    await save('d');
+    expect(log.slice(0, 4)).toEqual(['delete old', 'removed old', 'update d', 'saved d']);
+  });
+
+  it('never shares when a removed file could not be deleted', async () => {
+    const { log, save } = setup({ 'delete old': new Error('offline') });
+    await expect(save('d')).rejects.toThrow('offline');
+    expect(log).toEqual(['delete old']);
+  });
+
+  it('carries on when the file was already gone', async () => {
+    const gone = new CombinedGraphQLErrors({
+      errors: [{ message: 'Document not found', extensions: { code: 'NOT_FOUND' } }],
+    });
+    const { log, save } = setup({ 'delete old': gone });
+    await save('d');
+    expect(log).toContain('removed old');
+    expect(log).toContain('update d');
+  });
+
+  it('names the file that failed and keeps what was saved', async () => {
+    const { log, save } = setup({ 'upload b.pdf': new Error('too big') });
+    await expect(save(null)).rejects.toThrow(/b\.pdf.*too big/);
+    expect(log).toContain('saved new');
+    expect(log).toContain('uploaded new/a.pdf');
   });
 });

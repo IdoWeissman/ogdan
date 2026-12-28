@@ -18,6 +18,7 @@ import {
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Entry } from '../../itinerary/index.js';
 import { instantToLocal, localTime, wallClock } from '../../lib/time.js';
+import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, forbidden, notFound, requireTripRole } from '../errors.js';
@@ -379,13 +380,7 @@ export const bookingResolvers: Resolvers = {
         ctx.db.attachment.deleteMany({ where: { bookingId: id } }),
         ctx.db.booking.delete({ where: { id } }),
       ]);
-      await Promise.all(
-        files.map((f) =>
-          ctx.storage
-            .delete(f.storageKey)
-            .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
-        ),
-      );
+      await deleteStored(ctx.storage, files);
       ctx.loaders.bookingsByTrip.clear(existing.tripId);
       ctx.loaders.itineraryByTrip.clear(existing.tripId);
       await publishTripEvent(existing.tripId, 'BOOKING_CHANGED', { actorId: ctx.viewerId });
@@ -443,9 +438,7 @@ export const bookingResolvers: Resolvers = {
       if (role !== 'OWNER' && a.uploadedById !== ctx.viewerId)
         throw forbidden('Only the uploader or the owner can delete this document.');
       await ctx.db.attachment.delete({ where: { id } });
-      await ctx.storage
-        .delete(a.storageKey)
-        .catch((err) => console.warn('Could not delete stored file', a.storageKey, err));
+      await deleteStored(ctx.storage, [a]);
       await publishTripEvent(a.tripId, 'BOOKING_CHANGED', { actorId: ctx.viewerId });
       return true;
     },

@@ -102,6 +102,16 @@ export class MemoryStorage implements Storage {
   async ensureReady() {}
 }
 
+/** Removes stored files whose rows are gone. One that fails is logged, not thrown. */
+export const deleteStored = (storage: Storage, files: { storageKey: string }[]) =>
+  Promise.all(
+    files.map((f) =>
+      storage
+        .delete(f.storageKey)
+        .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
+    ),
+  );
+
 export function createStorage(env: Env): Storage {
   return env.STORAGE_DRIVER === 'memory' ? new MemoryStorage() : new S3Storage(env);
 }

@@ -1,5 +1,6 @@
 import type { PrivateDocumentInput, PrivateDocumentType } from '../gql/graphql';
 import { MAX_UPLOAD_BYTES } from './bookings';
+import { codeFromError } from './errors';
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 
@@ -53,6 +54,10 @@ export const newDocument = (type: PrivateDocumentType): DocumentFormState => ({
   sharedWithIds: [],
 });
 
+/** Who the owner shares it with now. */
+export const audienceOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Audience =>
+  d.sharedWithAll ? 'ALL' : d.sharedWith.length ? 'SOME' : 'ME';
+
 export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
   type: d.type,
   issuer: d.issuer ?? '',
@@ -61,7 +66,7 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
   validFrom: d.validFrom ?? '',
   validUntil: d.validUntil ?? '',
   notes: d.notes ?? '',
-  audience: d.sharedWithAll ? 'ALL' : d.sharedWith.length ? 'SOME' : 'ME',
+  audience: audienceOf(d),
   sharedWithIds: d.sharedWith.map((u) => u.id),
 });
 
@@ -110,8 +115,9 @@ export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>):
 export function audienceText(d: DocumentLike): string {
   const t = messagesFor().documents;
   if (!d.isMine) return t.sharedBy(d.owner.name);
-  if (d.sharedWithAll) return t.everyone;
-  return d.sharedWith.length ? t.sharedCount(d.sharedWith.length) : t.onlyYou;
+  const audience = audienceOf(d);
+  if (audience === 'ALL') return t.everyone;
+  return audience === 'SOME' ? t.sharedCount(d.sharedWith.length) : t.onlyYou;
 }
 
 /** A phone number as a dialler takes it, or null when the text holds no number. */
@@ -137,4 +143,55 @@ export async function uploadDocumentFile(documentId: string, file: File): Promis
   const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
   if (!res.ok || !json.id) throw new Error(json.error ?? t.uploadFailed);
   return json.id;
+}
+
+/** Saving the form: what to save, how each client sends it, and what the form hears about it. */
+interface DocumentSave<F extends { name: string }> {
+  /** Null for a document that isn't saved yet. */
+  id: string | null;
+  form: DocumentFormState;
+  /** Files to delete, by id, and files to upload. */
+  removed: string[];
+  added: F[];
+  create: (input: PrivateDocumentInput) => Promise<string>;
+  update: (id: string, input: PrivateDocumentInput) => Promise<unknown>;
+  deleteFile: (id: string) => Promise<unknown>;
+  upload: (id: string, file: F) => Promise<string>;
+  /** Called as each part is done, so trying again after a failure repeats none of them. */
+  onRemoved: (fileId: string) => void;
+  onSaved: (id: string) => void;
+  onUploaded: (file: F, fileId: string) => void;
+  messageFrom: (err: unknown) => string;
+}
+
+/**
+ * Saves the form one step at a time. Removed files go first: a save that also shares the document
+ * must never show them to anyone.
+ */
+export async function saveDocument<F extends { name: string }>(s: DocumentSave<F>): Promise<void> {
+  for (const fileId of s.removed) {
+    try {
+      await s.deleteFile(fileId);
+    } catch (err) {
+      // Already gone: an earlier try deleted it and its answer was lost.
+      if (codeFromError(err) !== 'NOT_FOUND') throw err;
+    }
+    s.onRemoved(fileId);
+  }
+  const input = toDocumentInput(s.form);
+  let id = s.id;
+  if (id) await s.update(id, input);
+  else id = await s.create(input);
+  s.onSaved(id);
+  for (const file of s.added) {
+    let fileId: string;
+    try {
+      fileId = await s.upload(id, file);
+    } catch (err) {
+      throw new Error(messagesFor().documents.fileFailed(file.name, s.messageFrom(err)), {
+        cause: err,
+      });
+    }
+    s.onUploaded(file, fileId);
+  }
 }

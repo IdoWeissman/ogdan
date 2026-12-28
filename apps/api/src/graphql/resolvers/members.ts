@@ -1,5 +1,6 @@
 import { signInvite, verifyInvite } from '../../auth/tokens.js';
-import { deleteStored, documentFiles } from '../../documents/service.js';
+import { filesToDelete } from '../../documents/service.js';
+import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, forbidden, requireTripRole, requireViewer } from '../errors.js';
 import { publishTripEvent } from '../pubsub.js';
@@ -82,15 +83,16 @@ export const memberResolvers: Resolvers = {
       const balance = (await ctx.loaders.ledgerByTrip.load(tripId)).balances.get(userId) ?? 0;
       if (balance !== 0) throw badInput('Settle up this member’s balance before removing them.');
 
-      // Private documents go with the membership too (ON DELETE CASCADE); their files by hand.
-      const privateFiles = await documentFiles(ctx.db, { tripId, ownerId: userId });
-      // Their personal expenses go with the membership: nobody else could ever see them.
-      await ctx.db.$transaction([
-        ctx.db.expense.deleteMany({ where: { tripId, paidById: userId, personal: true } }),
+      const privateFiles = await ctx.db.$transaction(async (tx) => {
+        // Private documents go with the membership too (ON DELETE CASCADE); their files by hand.
+        const stored = await filesToDelete(tx, { tripId, ownerId: userId });
+        // Their personal expenses go with the membership: nobody else could ever see them.
+        await tx.expense.deleteMany({ where: { tripId, paidById: userId, personal: true } });
         // Someone who left isn't joining anything.
-        ctx.db.attendance.deleteMany({ where: { userId, activity: { tripId } } }),
-        ctx.db.tripMember.delete({ where: { tripId_userId: { tripId, userId } } }),
-      ]);
+        await tx.attendance.deleteMany({ where: { userId, activity: { tripId } } });
+        await tx.tripMember.delete({ where: { tripId_userId: { tripId, userId } } });
+        return stored;
+      });
       await deleteStored(ctx.storage, privateFiles);
       await publishTripEvent(tripId, 'MEMBER_CHANGED', { actorId: ctx.viewerId });
       return true;

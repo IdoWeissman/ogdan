@@ -40,9 +40,9 @@ describe.runIf(run)('Private documents', () => {
     owner { id } sharedWith { id } files { id fileName mimeType url }`;
   const INPUT = {
     type: 'INSURANCE',
-    issuer: ' Harel ',
+    issuer: ' Example Cover ',
     number: 'POL-778812',
-    phone: '+972 3 754 7777',
+    phone: '+1 202 555 0143',
     validFrom: '2027-03-01',
     validUntil: '2027-03-09',
     notes: 'Covers skiing',
@@ -130,7 +130,7 @@ describe.runIf(run)('Private documents', () => {
     const doc = await create('viewer');
     expect(doc).toMatchObject({
       isMine: true,
-      issuer: 'Harel',
+      issuer: 'Example Cover',
       number: 'POL-778812',
       validFrom: '2027-03-01',
       validUntil: '2027-03-09',
@@ -199,7 +199,7 @@ describe.runIf(run)('Private documents', () => {
     const doc = await create('editor', { sharedWithAll: true });
     await upload('editor', doc.id).expect(201);
     const chunks = JSON.stringify(await buildChunks(db, tripId));
-    expect(chunks).not.toMatch(/POL-778812|SECRET-DIAGNOSIS|policy\.pdf|Harel/);
+    expect(chunks).not.toMatch(/POL-778812|SECRET-DIAGNOSIS|policy\.pdf|Example Cover/);
     const res = await gql(
       'editor',
       'query($t: ID!) { trip(id: $t) { calendarUrl attachments { fileName } bookings { id } } }',
@@ -208,7 +208,7 @@ describe.runIf(run)('Private documents', () => {
     expect(res.data.trip).toMatchObject({ attachments: [], bookings: [] });
     const feed = await request(server.app).get(new URL(res.data.trip.calendarUrl).pathname);
     expect(feed.status).toBe(200);
-    expect(feed.text).not.toMatch(/POL-778812|Harel/);
+    expect(feed.text).not.toMatch(/POL-778812|Example Cover/);
   });
 
   it('checks the file, and deletes the stored one with its row or its document', async () => {
@@ -228,6 +228,24 @@ describe.runIf(run)('Private documents', () => {
     });
     expect(storage.files.size).toBe(1);
     await gql('editor', 'mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: doc.id });
+    expect(storage.files.size).toBe(0);
+  });
+
+  it('holds up to 10 files, also when they arrive together', async () => {
+    const id = (await create('viewer')).id;
+    const sent = await Promise.all(Array.from({ length: 12 }, () => upload('viewer', id)));
+    expect(sent.filter((r) => r.status === 201)).toHaveLength(10);
+    expect(sent.filter((r) => r.status === 400)).toHaveLength(2);
+    expect(storage.files.size).toBe(10);
+  });
+
+  it('leaves no stored file behind when a file arrives as the document is deleted', async () => {
+    const id = (await create('viewer')).id;
+    await Promise.all([
+      upload('viewer', id),
+      gql('viewer', 'mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id }),
+      upload('viewer', id),
+    ]);
     expect(storage.files.size).toBe(0);
   });
 

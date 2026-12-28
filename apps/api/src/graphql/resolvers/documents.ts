@@ -1,12 +1,12 @@
 import {
-  deleteStored,
-  documentFiles,
   documentInclude,
   DocumentInputError,
+  filesToDelete,
   MAX_DOCUMENTS,
   toDocumentData,
   visibleDocuments,
 } from '../../documents/service.js';
+import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, notFound, requireTripRole, requireViewer } from '../errors.js';
@@ -18,6 +18,7 @@ async function ownDocument(ctx: Context, id: string) {
     .findFirst({ where: { id, ownerId } })
     .catch(() => null);
   if (!document) throw notFound('Document');
+  await requireTripRole(ctx, document.tripId);
   return document;
 }
 
@@ -71,8 +72,11 @@ export const documentResolvers: Resolvers = {
 
     deletePrivateDocument: async (_p, { id }, ctx) => {
       await ownDocument(ctx, id);
-      const files = await documentFiles(ctx.db, { id });
-      await ctx.db.privateDocument.delete({ where: { id } });
+      const files = await ctx.db.$transaction(async (tx) => {
+        const stored = await filesToDelete(tx, { id });
+        await tx.privateDocument.deleteMany({ where: { id } });
+        return stored;
+      });
       await deleteStored(ctx.storage, files);
       return true;
     },
@@ -80,10 +84,11 @@ export const documentResolvers: Resolvers = {
     deletePrivateDocumentFile: async (_p, { id }, ctx) => {
       const ownerId = requireViewer(ctx);
       const file = await ctx.db.privateDocumentFile
-        .findFirst({ where: { id, document: { ownerId } } })
+        .findFirst({ where: { id, document: { ownerId } }, include: { document: true } })
         .catch(() => null);
       if (!file) throw notFound('Document');
-      await ctx.db.privateDocumentFile.delete({ where: { id } });
+      await requireTripRole(ctx, file.document.tripId);
+      await ctx.db.privateDocumentFile.deleteMany({ where: { id } });
       await deleteStored(ctx.storage, [file]);
       return true;
     },

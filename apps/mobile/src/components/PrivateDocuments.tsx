@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { audienceText, DOCUMENT_TYPES, validityText } from '../lib/shared';
+import { audienceOf, audienceText, DOCUMENT_TYPES, validityText } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
 import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
@@ -60,7 +60,7 @@ export function PrivateDocuments() {
               validityText(d),
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter((part): part is string => !!part);
-            const Who = d.isMine && !d.sharedWithAll && !d.sharedWith.length ? LockIcon : UsersIcon;
+            const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
             return (
               <Pressable
                 key={d.id}

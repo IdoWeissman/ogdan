@@ -8,7 +8,7 @@ import { CopyIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
-import { audienceText, telHref, validityText } from '../../lib/documents';
+import { audienceOf, audienceText, telHref, validityText } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
@@ -197,7 +197,7 @@ function Details({
           )}
           <Row label={t.whoSees}>
             {/* By name, so the owner can check who it reached. */}
-            {d.isMine && !d.sharedWithAll && d.sharedWith.length > 0
+            {d.isMine && audienceOf(d) === 'SOME'
               ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
               : audienceText(d)}
           </Row>

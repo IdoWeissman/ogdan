@@ -18,7 +18,13 @@ import {
 } from '../../../../../../src/lib/documentQueries';
 import { messageFromError } from '../../../../../../src/lib/errors';
 import { useMessages } from '../../../../../../src/lib/language';
-import { audienceText, fileSize, telHref, validityText } from '../../../../../../src/lib/shared';
+import {
+  audienceOf,
+  audienceText,
+  fileSize,
+  telHref,
+  validityText,
+} from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
 
@@ -153,7 +159,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
         {d.notes && <Fact label={t.notes}>{d.notes}</Fact>}
         <Fact label={t.whoSees}>
           {/* By name, so the owner can check who it reached. */}
-          {d.isMine && !d.sharedWithAll && d.sharedWith.length > 0
+          {d.isMine && audienceOf(d) === 'SOME'
             ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
             : audienceText(d)}
         </Fact>

@@ -409,7 +409,6 @@ model Attachment {
   @@index([bookingId])
 }
 
-/// Per-person reminder settings for a trip.
 /// What a private document is. A new kind is a value here plus its fields and words in the web's
 /// lib/documents.ts; the columns below are shared by every kind.
 enum PrivateDocumentType {
@@ -471,6 +470,7 @@ model PrivateDocumentFile {
   @@index([documentId])
 }
 
+/// Per-person reminder settings for a trip.
 model ReminderPreference {
   tripId          String  @db.Uuid
   userId          String  @db.Uuid
