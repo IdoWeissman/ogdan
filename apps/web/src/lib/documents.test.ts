@@ -167,6 +167,7 @@ describe('filling in from a file', () => {
     validUntil: null,
     toCheck: ['issuer', 'validFrom'],
     canAskAi: true,
+    tooLargeForAi: false,
   };
 
   it('fills only what is empty and says what to check and what is missing', () => {
@@ -196,6 +197,7 @@ describe('filling in from a file', () => {
     await fillFromFile<string>({
       row: 'file-1',
       name: 'policy.pdf',
+      values: {},
       ai: false,
       read: () => Promise.resolve(read),
       current: () => form,
@@ -213,6 +215,24 @@ describe('filling in from a file', () => {
     expect((await run({ ai: true })).fills.at(-1)?.offerAi).toBe(false);
     const off = () => Promise.resolve({ ...read, canAskAi: false });
     expect((await run({ read: off })).fills.at(-1)?.offerAi).toBe(false);
+  });
+
+  it('lets the AI correct what Ogdan filled in, never what was typed', async () => {
+    const answer = { ...read, issuer: 'Other', number: 'ETC-2' };
+    const { forms } = await run({
+      ai: true,
+      current: () => ({ ...form, issuer: 'Typed', number: 'ETC-1' }),
+      values: { issuer: 'Example Cover', number: 'ETC-1' },
+      read: () => Promise.resolve(answer),
+    });
+    expect(forms[0]).toMatchObject({ issuer: 'Typed', number: 'ETC-2' });
+  });
+
+  it('says when the file is too large for the AI', async () => {
+    const large = () => Promise.resolve({ ...read, canAskAi: false, tooLargeForAi: true });
+    expect((await run({ read: large })).fills.at(-1)?.lines.at(-1)).toBe(
+      'The file is too large for AI to read.',
+    );
   });
 
   it('drops the answer for a file removed meanwhile', async () => {

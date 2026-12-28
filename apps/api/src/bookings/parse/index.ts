@@ -272,7 +272,7 @@ export async function parseFile(
       if (!opts.ai || buf.length > MAX_AI_PDF) return rules;
       // The model gets the PDF itself (page images + text), not our flattened text layer, which
       // loses the layout ("27AUG2026Date:"). Scanned PDFs have no text to check quotes against.
-      const scanned = text.replace(/\s+/g, '').length < 40;
+      const scanned = isScanned(text);
       const links = /\n\nLinks:\n[\s\S]*$/.exec(text)?.[0].trim();
       const ai = await extractWithAi(opts.ai, {
         pdfs: [buf],
@@ -282,7 +282,7 @@ export async function parseFile(
       });
       return ai?.length ? reconcile(ai, rules, []) : rules;
     }
-    if (kind === 'IMAGE' && opts.ai && buf.length <= 5 * 1024 * 1024) {
+    if (kind === 'IMAGE' && opts.ai && buf.length <= MAX_AI_IMAGE) {
       const mediaType = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
       return (
         (await extractWithAi(opts.ai, {
@@ -299,6 +299,10 @@ export async function parseFile(
 
 /** Larger PDFs are read by the rules only (the API accepts up to 32 MB per request). */
 export const MAX_AI_PDF = 20 * 1024 * 1024;
+export const MAX_AI_IMAGE = 5 * 1024 * 1024;
+
+/** A PDF of pictures: too little text to read or to check quotes against. */
+export const isScanned = (text: string) => text.replace(/\s+/g, '').length < 40;
 
 /** Bookings from pasted email text (HTML with markup also works). */
 export async function parseText(text: string, opts: ParseOptions = {}): Promise<Draft[]> {

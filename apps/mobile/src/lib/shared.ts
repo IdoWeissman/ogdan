@@ -186,6 +186,7 @@ export {
   documentFormFrom,
   documentName,
   documentProblem,
+  documentReadFields,
   documentReadPath,
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,

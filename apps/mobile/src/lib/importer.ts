@@ -6,6 +6,7 @@ import { FileError, logRequestError } from './errors';
 import { loadToken } from './session';
 import {
   documentFilesPath,
+  documentReadFields,
   documentReadPath,
   MAX_UPLOAD_BYTES,
   type DocumentReading,
@@ -110,7 +111,7 @@ export function readDocumentFile(
   ai: boolean,
 ): Promise<DocumentReading> {
   const path = documentReadPath(tripId);
-  const fields: Record<string, string> = ai ? { ai: 'yes' } : {};
+  const fields = documentReadFields(ai);
   if (!('fileId' in source)) return sendFile<DocumentReading>(path, source, fields);
   const body = new FormData();
   for (const [name, value] of Object.entries({ ...fields, fileId: source.fileId }))

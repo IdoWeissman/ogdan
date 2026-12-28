@@ -244,10 +244,11 @@ describe.runIf(run)('Private documents', () => {
   });
 
   it('reads a file for whoever sends it, and a saved one only for its owner', async () => {
-    const read = (as: Name) =>
+    const read = (as: Name, type = 'INSURANCE') =>
       request(server.app)
         .post(`/api/trips/${tripId}/documents/read`)
-        .set('Authorization', `Bearer ${tokens[as]}`);
+        .set('Authorization', `Bearer ${tokens[as]}`)
+        .field('type', type);
     const sent = await read('viewer').attach('file', POLICY, 'policy.pdf');
     expect(sent.status).toBe(200);
     expect(sent.body).toMatchObject({ number: 'ETC-2047-7781', phone: '+1 202 555 0143' });
@@ -255,6 +256,8 @@ describe.runIf(run)('Private documents', () => {
     expect((await read('outsider').attach('file', POLICY, 'policy.pdf')).status).toBe(403);
     expect((await read('viewer').attach('file', Buffer.from('text'), 'a.pdf')).status).toBe(415);
     expect((await read('viewer').field('ai', 'yes')).status).toBe(400);
+    const passport = await read('viewer', 'PASSPORT').attach('file', POLICY, 'passport.pdf');
+    expect(passport.status).toBe(400);
 
     const doc = await create('viewer', { sharedWithAll: true });
     const fileId = (await upload('viewer', doc.id, POLICY)).body.id;

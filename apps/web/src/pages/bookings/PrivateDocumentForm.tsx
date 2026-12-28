@@ -93,12 +93,18 @@ export function PrivateDocumentForm({
   /** The reading still waited for: its file may be removed meanwhile. */
   const readingRow = useRef<Fill<File>['row'] | null>(null);
 
+  function stopFill() {
+    readingRow.current = null;
+    setFill(null);
+  }
+
   function fillFrom(row: Fill<File>['row'], name: string, ai: boolean) {
     readingRow.current = row;
     void fillFromFile<File>({
       row,
       name,
       ai,
+      values: fill?.row === row ? fill.values : {},
       read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
       current: () => latest.current,
       wanted: () => readingRow.current === row,
@@ -192,10 +198,7 @@ export function PrivateDocumentForm({
             aria-label={t.removeFile(file.name)}
             onClick={() => {
               drop();
-              if (mine) {
-                readingRow.current = null;
-                setFill(null);
-              }
+              if (mine) stopFill();
               dropped();
             }}
             className="flex size-11 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-surface-muted hover:text-negative-ink"
@@ -288,7 +291,11 @@ export function PrivateDocumentForm({
                 type="button"
                 role="radio"
                 aria-checked={type === f.type}
-                onClick={() => set('type', type)}
+                onClick={() => {
+                  set('type', type);
+                  // Its answer would go into another type's fields.
+                  if (!canFillIn(type)) stopFill();
+                }}
                 className={chipCls(type === f.type)}
               >
                 {t.types[type].name}
@@ -453,6 +460,8 @@ export function PrivateDocumentForm({
           open
           onClose={() => setAskingAi(false)}
           title={t.fill.aiTitle}
+          // Agreeing takes away the button that opened it.
+          returnFocus={() => attachRef.current}
           footer={
             <>
               <Button variant="secondary" onClick={() => setAskingAi(false)}>

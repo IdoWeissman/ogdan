@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { PrivateDocumentForm } from '../components/PrivateDocumentForm';
 import { FileError } from '../lib/errors';
 import { readDocumentFile } from '../lib/importer';
@@ -47,6 +47,7 @@ const reading = {
   validUntil: null,
   toCheck: [],
   canAskAi: true,
+  tooLargeForAi: false,
 };
 
 const open = (document: PrivateDocumentFull) =>
@@ -82,6 +83,16 @@ describe('Filling in a private document from its file', () => {
     await open(policy);
     await fireEvent.press(await screen.findByText('Fill in from this file'));
     expect(await screen.findByText('Files can be up to 15 MB.')).toBeTruthy();
+  });
+
+  test('drops the answer when the type changes meanwhile', async () => {
+    let answer: (r: typeof reading) => void = () => {};
+    read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await open(policy);
+    await fireEvent.press(await screen.findByText('Fill in from this file'));
+    await fireEvent.press(screen.getByText('Passport or ID'));
+    await act(async () => answer(reading));
+    expect(screen.queryByDisplayValue('ETC-1')).toBeNull();
   });
 
   test('is offered for insurance only', async () => {

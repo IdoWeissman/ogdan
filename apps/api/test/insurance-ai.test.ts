@@ -67,8 +67,10 @@ describe('readPolicy', () => {
       phone: '+1 202 555 0143',
       validFrom: '2026-12-26',
       validUntil: '2027-01-02',
-      toCheck: ['validUntil'],
+      // The rules' insurer and number, which the AI left out, need a look too.
+      toCheck: ['validUntil', 'issuer', 'number'],
       canAskAi: true,
+      tooLargeForAi: false,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -92,6 +94,33 @@ describe('readPolicy', () => {
     expect(await readPolicy(policy, 'PDF', { ai, ask: true, trip })).toBeNull();
   });
 
+  it('says when a photo is too large for the AI', async () => {
+    const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(6 * 1024 * 1024)]);
+    const { ai } = aiWith();
+    expect(await readPolicy(photo, 'IMAGE', { ai, ask: false, trip })).toMatchObject({
+      canAskAi: false,
+      tooLargeForAi: true,
+    });
+  });
+
+  it('never logs what the AI answered', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const broken = () =>
+      Response.json({
+        id: 'm',
+        type: 'message',
+        role: 'assistant',
+        model: 'm',
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 1, output_tokens: 1 },
+        content: [{ type: 'text', text: 'Dana Levi' }],
+      });
+    const { ai } = aiWith(broken, broken);
+    await readPolicy(policy, 'PDF', { ai, ask: true, trip });
+    expect(log.mock.calls.flat().join()).not.toContain('Dana');
+    log.mockRestore();
+  });
+
   it('reads nothing, without failing, from a broken PDF', async () => {
     const r = await readPolicy(Buffer.from('%PDF-1.4\n%%EOF'), 'PDF', {
       ai: null,
@@ -113,6 +142,16 @@ describe('detailsFromAi', () => {
       'see page 2',
     );
     expect(r).toMatchObject({ phone: null, validFrom: null, number: null, toCheck: [] });
+  });
+  it('marks a phone or number its own words don’t prove', () => {
+    const text = 'Claims: +44 20 7946 0009. Emergency: +44 20 7946 0000. ID number 012345678';
+    const check = (field: string, value: string, quote: string) =>
+      detailsFromAi(answer({ [field]: { value, quote } }), text)?.toCheck;
+    expect(check('phone', '+44 20 7946 0000', 'Emergency: +44 20 7946 0000')).toEqual([]);
+    expect(check('phone', '+1 20 7946 0000', 'Emergency: +44 20 7946 0000')).toEqual(['phone']);
+    expect(check('phone', '+44 20 7946 0009', 'Claims: +44 20 7946 0009')).toEqual(['phone']);
+    expect(check('phone', '+44 20 7946 0009', 'Emergency: +44 20 7946 0009')).toEqual(['phone']);
+    expect(check('number', '012345678', 'ID number 012345678')).toEqual(['number']);
   });
   it('drops dates that run backwards', () => {
     const r = detailsFromAi(

@@ -6,7 +6,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { askForJson, type AiConfig } from '../../lib/claudeJson.js';
+import { askForJson, fileBlock, type AiConfig } from '../../lib/claudeJson.js';
 import { dateKey } from '../../lib/time.js';
 import { normalize, printsBareTime, statesDate, timesIn } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
@@ -419,20 +419,9 @@ export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draf
 
 async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<Draft[] | null> {
   const content: Anthropic.ContentBlockParam[] = [];
-  if (input.image)
-    content.push({
-      type: 'image',
-      source: {
-        type: 'base64',
-        media_type: input.image.mediaType,
-        data: input.image.data.toString('base64'),
-      },
-    });
-  for (const pdf of input.pdfs ?? [])
-    content.push({
-      type: 'document',
-      source: { type: 'base64', media_type: 'application/pdf', data: pdf.toString('base64') },
-    });
+  if (input.image) content.push(fileBlock(input.image));
+  for (const data of input.pdfs ?? [])
+    content.push(fileBlock({ mediaType: 'application/pdf', data }));
   const parts = [
     contextLines(input.context),
     input.subject ? `Subject: ${input.subject}` : null,

@@ -15,8 +15,8 @@ export interface InsuranceDetails {
   /** Fields read with a doubt: shown as "Check this". */
   toCheck: InsuranceField[];
 }
-export type InsuranceField = 'issuer' | 'number' | 'phone' | 'validFrom' | 'validUntil';
 export const INSURANCE_FIELDS = ['issuer', 'number', 'phone', 'validFrom', 'validUntil'] as const;
+export type InsuranceField = (typeof INSURANCE_FIELDS)[number];
 
 /** The trip the document is added to, "YYYY-MM-DD": it tells 3/4 from 4/3. */
 export interface TripDates {
@@ -52,60 +52,78 @@ const word = (alternatives: string) =>
   new RegExp(String.raw`(?<!\p{L})(?:${alternatives})(?!\p{L})`, 'iu');
 
 const NUMBER_LABEL = word(
-  String.raw`(?:policy|certificate|contract)\s*(?:number|num|no|nr|id|ref(?:erence)?|#)|policy\s?#|(?:מספר|מס['׳]?)\s*(?:ה?פוליסה|ה?תעודה)|פוליסה\s*(?:מספר|מס['׳]?)|(?:num[ée]ro|n[°ºo])\s*(?:de\s*)?(?:la\s*)?(?:police|contrat)|(?:n[úu]mero|n[°ºo]\.?)\s*(?:de\s*)?(?:p[óo]liza|ap[óo]lice)|(?:numero|n[°ºo]\.?)\s*(?:di\s*|della\s*)?polizza|(?:versicherungs|policen?)(?:schein)?-?(?:nummer|nr)`,
+  String.raw`(?:policy|certificate)\s*(?:number|num|no|nr|id|ref(?:erence)?|#)|policy\s?#|(?:מספר|מס['׳]?)\s*(?:ה?פוליסה|ה?תעודה)|פוליסה\s*(?:מספר|מס['׳]?)|(?:num[ée]ro|n[°ºo])\s*(?:de\s*)?(?:la\s*)?police|(?:n[úu]mero|n[°ºo]\.?)\s*(?:de\s*)?(?:p[óo]liza|ap[óo]lice)|(?:numero|n[°ºo]\.?)\s*(?:di\s*|della\s*)?polizza|(?:versicherungs|policen?)(?:schein)?-?(?:nummer|nr)`,
 );
 const ISSUER_LABEL = word(
   String.raw`(?:name of )?(?:the )?insurer|insurance (?:company|provider)|(?:underwritten|insured|issued) by|(?:שם\s*)?(?:ה?מבטח(?:ת)?|חברת ה?ביטוח)|assureur|aseguradora?|assicuratore|versicherer`,
 );
+const COVER = String.raw`(?:cover(?:age)?|insurance|policy)`;
 const PERIOD_LABEL = word(
-  String.raw`(?:period|dates?|term|duration) of (?:the )?(?:insurance|cover(?:age)?|policy|travel|trip)|(?:policy|cover(?:age)?|insurance|travel|trip) (?:period|dates?|term)|(?:valid|cover(?:age|ed)?|insured)(?: (?:is|dates?))? from|valid(?:ity)?|תקופת ה?(?:ביטוח|נסיעה|פוליסה|כיסוי)|תאריכי ה?(?:ביטוח|נסיעה)|בתוקף|תוקף ה?(?:ביטוח|פוליסה)`,
+  String.raw`(?:period|dates?|term|duration) of (?:the )?${COVER}|${COVER} (?:period|dates?|term)|(?:valid|covered|insured|${COVER} is valid) from|valid(?:ity)?|תקופת ה?(?:ביטוח|פוליסה|כיסוי)|תאריכי ה?ביטוח|בתוקף|תוקף ה?(?:ביטוח|פוליסה)`,
+);
+/** Usually the same days as the cover, but a yearly policy's differ. */
+const TRIP_LABEL = word(
+  String.raw`(?:period|dates?|duration) of (?:the )?(?:travel|trip)|(?:travel|trip) (?:period|dates?)|תקופת ה?נסיעה|תאריכי ה?נסיעה`,
 );
 const START_LABEL = word(
-  String.raw`(?:policy |cover(?:age)? |insurance |trip |travel )?(?:start(?:s|ing)?|commence(?:s|ment)?|inception|effective|departure)(?: date)?(?: of (?:cover(?:age)?|insurance|policy|trip))?|valid from|date from|תחילת ה?(?:ביטוח|פוליסה|כיסוי|נסיעה)|תאריך (?:ה?תחלה|ה?התחלה|תחילה|תחילת ה?(?:ביטוח|נסיעה)|ה?יציאה)|מתאריך`,
+  String.raw`(?:${COVER} )?(?:start(?:s|ing)?|commence(?:s|ment)?|inception|effective)(?: date)?(?: of ${COVER})?|valid from|date from|תחילת ה?(?:ביטוח|פוליסה|כיסוי)|תאריך (?:ה?תחלה|ה?התחלה|תחילה|תחילת ה?ביטוח)|מתאריך`,
 );
 const END_LABEL = word(
-  String.raw`(?:policy |cover(?:age)? |insurance |trip |travel )?(?:end(?:s|ing)?|expir(?:y|es|ation)|termination|return)(?: date)?(?: of (?:cover(?:age)?|insurance|policy|trip))?|valid (?:un)?til(?:l)?|valid to|date to|(?:סיום|תום|סוף) ה?(?:ביטוח|פוליסה|כיסוי|נסיעה)|תאריך (?:ה?סיום|תום|סיום ה?(?:ביטוח|נסיעה)|ה?חזרה)|עד תאריך`,
+  String.raw`(?:${COVER} )?(?:end(?:s|ing)?|expir(?:y|es|ation)|termination)(?: date)?(?: of ${COVER})?|valid (?:un)?til(?:l)?|valid to|date to|(?:סיום|תום|סוף) ה?(?:ביטוח|פוליסה|כיסוי)|תאריך (?:ה?סיום|תום|סיום ה?ביטוח)|עד תאריך`,
 );
 /** Labels of other values: what follows one of these belongs to it. */
 const OTHER_LABEL = word(
-  String.raw`passport|id (?:number|no)|date of (?:birth|issue)|issue date|birth|phone|tel(?:ephone)?|e-?mail|fax|premium|name|address|destination|plan|תאריך|ת["״'׳]?\.?ז\.?|ת\.ז|זהות|דרכון|טלפון|פקס|שם|כתובת|יעד|פרמיה|לידה|הנפקה`,
+  String.raw`passport|id (?:number|no)|date of (?:birth|issue)|issue date|birth|phone|tel(?:ephone)?|e-?mail|fax|premium|name|address|destination|plan|policy ?holder|insured (?:person|party)|travell?ers?|adults?|תאריך|ת["״'׳]?\.?ז\.?|ת\.ז|זהות|דרכון|טלפון|פקס|שם|כתובת|יעד|פרמיה|לידה|הנפקה|מבוטח(?:ים)?`,
 );
 const LABELS = [
   NUMBER_LABEL,
   ISSUER_LABEL,
   PERIOD_LABEL,
+  TRIP_LABEL,
   START_LABEL,
   END_LABEL,
   OTHER_LABEL,
 ] as const;
+/** What a label can stand beside that makes its value another paper's or another policy's. */
+const NOT_THIS = word(
+  String.raw`previous|prior|old|expiring|renew(?:s|al)(?: of)?|replac(?:es|ed|ing)|master|reinsurance|passport|visa|card|quot(?:e|ation)|offer|cancel(?:lation)?|licen[cs]e|ה?קודמת|ה?קודם|מחליפה|דרכון|ויזה|כרטיס|ה?הצעה|הצעת מחיר|ביטול|רישיון`,
+);
 
 const isLabel = (cell: string) => LABELS.some((l) => l.test(cell));
+
+interface Value {
+  text: string;
+  /** Set apart from its label by a colon or a cell, not the next words of a sentence. */
+  apart: boolean;
+}
 
 /**
  * Where the value of a label can stand, likeliest first: after it in its own cell, in the next cell,
  * or under it in the next row.
  */
-function valuesOf(rows: Rows, label: RegExp): string[] {
-  const out: string[] = [];
+function valuesOf(rows: Rows, label: RegExp): Value[] {
+  const out: Value[] = [];
   rows.forEach((cells, r) =>
     cells.forEach((cell, c) => {
       const m = label.exec(cell);
-      if (!m) return;
-      const rest = cell.slice(m.index + m[0].length).replace(/^[\s:.#\-–—)]+/, '');
+      if (!m || NOT_THIS.test([...cells.slice(0, c), cell.slice(0, m.index)].join(' '))) return;
+      const after = cell.slice(m.index + m[0].length);
+      const rest = after.replace(/^[\s:.#\-–—)]+/, '');
       if (/[\p{L}\d]/u.test(rest)) {
-        out.push(rest);
+        out.push({ text: rest, apart: /^\s*[:\-–—]/.test(after) });
         return;
       }
       const beside = cells[c + 1];
       if (beside && !isLabel(beside)) {
-        out.push(beside);
+        out.push({ text: beside, apart: true });
         return;
       }
       const under = rows[r + 1];
-      if (!under) return;
       // A table's columns only line up when the row has them all.
-      if (under.length === cells.length) out.push(under[c]!);
-      else if (cells.length === 1) out.push(under[0]!);
+      const value =
+        under?.length === cells.length ? under[c] : cells.length === 1 ? under?.[0] : undefined;
+      // "Policy holder: Noa" is the next label with its own value.
+      if (value && !/^[^:\d]{2,40}:/.test(value)) out.push({ text: value, apart: true });
     }),
   );
   return out;
@@ -116,34 +134,46 @@ const upToLabel = (s: string) =>
   s.slice(
     0,
     Math.min(
-      ...[NUMBER_LABEL, PERIOD_LABEL, START_LABEL, END_LABEL, OTHER_LABEL].map(
+      ...[NUMBER_LABEL, PERIOD_LABEL, TRIP_LABEL, START_LABEL, END_LABEL, OTHER_LABEL].map(
         (l) => l.exec(s)?.index ?? s.length,
       ),
     ),
   );
 
-function policyNumber(rows: Rows): string | null {
-  for (const value of valuesOf(rows, NUMBER_LABEL)) {
-    // Letters, digits and separators, four digits or more; a date isn't one.
-    const m = /^(?:is\s+)?([A-Z0-9][A-Z0-9/.-]*(?: ?[A-Z0-9/.-]*\d[A-Z0-9/.-]*)*)/i.exec(
-      upToLabel(value),
-    );
-    const found = m?.[1]!.replace(/[/.-]+$/, '');
-    if (!found || found.length > 40 || found.replace(/\D/g, '').length < 4) continue;
-    if (/^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/.test(found)) continue;
-    return found;
-  }
-  return null;
+/** A value, and whether the document leaves no doubt about it. */
+type Found = { value: string; sure: boolean } | null;
+const firstOf = (values: string[]): Found =>
+  values.length ? { value: values[0]!, sure: new Set(values).size === 1 } : null;
+
+const A_DATE = /(?<!\d)\d{1,4}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)/;
+
+function policyNumber(rows: Rows): Found {
+  return firstOf(
+    valuesOf(rows, NUMBER_LABEL).flatMap(({ text }) => {
+      if (NOT_THIS.test(text)) return [];
+      const value = upToLabel(text).split(A_DATE)[0]!;
+      // Letters, digits and separators; written in groups, each has three or more.
+      const m = /^(?:is\s+)?([A-Z0-9][A-Z0-9/.-]*(?: (?=[A-Z/.-]*\d)[A-Z0-9/.-]{3,})*)/i.exec(
+        value,
+      );
+      const found = m?.[1]!.replace(/[/.-]+$/, '');
+      return found && found.length <= 40 && found.replace(/\D/g, '').length >= 4 ? [found] : [];
+    }),
+  );
 }
 
 const PHONE =
   /(?<![\d*#/.-])(?:(?:\+|00)\s?\d|\(?\d)[\d\s()./-]{5,20}\d(?!\d|[/.-]\d)|\*\d{3,5}(?!\d)/g;
 const EMERGENCY = word(
-  String.raw`emergenc(?:y|ies)|24\s*(?:hours?|hrs?|\/\s*7|-?\s*hour)|assistance|hotline|SOS|ה?חירום|24\s*שעות|מוקד(?:\s*ה?(?:סיוע|רפואי))?|סיוע|notruf|urgences?|emergenza|emergencias?`,
+  String.raw`emergenc(?:y|ies)|assistance|SOS|24\s*\/\s*7|24[\s-]*hours? (?:a day|line|hotline|helpline)|ה?חירום|24 שעות ביממה|(?:ב?מוקד )?ה?סיוע|מוקד (?:ה?רפואי|24 שעות)|notruf|urgences?|emergenza|emergencias?`,
 );
+/** Whose number it is instead, or what else the words around it speak of. */
 const OTHER_PHONE = word(
-  String.raw`fax|claims?|customer (?:service|care)|sales|non-?emergency|office|פקס|תביעות|שירות (?:ה)?לקוחות|מכירות|סוכן|agent|broker|insured'?s?|policy ?holder|ה?מבוטח|נייד`,
+  String.raw`fax|claims?|customer|sales|non-?emergency|office|complaints?|ombudsman|legal|roadside|breakdown|agent|broker|agency|emergency contacts?(?! (?:us|our|the))|notify|notified|next of kin|relatives?|family|spouse|parents?|within|before|prior|insured'?s?|policy ?holders?|members?|mobile|פקס|תביעות|תביעה|שירות|מכירות|סוכן|סוכנות|תלונות|פניות|משפטי(?:ת)?|דרכים|גרירה|ה?מבוטח|נייד|איש קשר|ל?בן משפחה|ל?בת זוג|ל?בן זוג|משפחה|קרוב|תוך|לפני`,
 );
+/** The label of a number that isn't a phone, right before it. */
+const OTHER_NUMBER =
+  /(?:(?<!\p{L})(?:policy|member(?:ship)?|id|company|registration|reg|ref(?:erence)?|contract|licen[cs]e|passport|vat|case|ת["״'׳]?\.?ז|זהות|דרכון|ח["״]?פ|פוליסה|אסמכתא)(?!\p{L})|(?<!phone |telephone |contact )(?<!\p{L})(?:no|nr|מספר|מס['׳]?))[\s.:#-]*(?:number|num|no|nr|is)?[\s.:#-]*$/iu;
 const PHONE_LABEL = word(
   String.raw`phone|tel(?:ephone)?|call|dial|whatsapp|טלפון|טל['׳]?|חיוג|להתקשר|t[ée]l[ée]phone|telefon[oe]?|מחו["״]?ל|מישראל`,
 );
@@ -153,7 +183,7 @@ const isPhone = (s: string) => {
   if (s.startsWith('*')) return true;
   if (digits.length < 8 || digits.length > 15) return false;
   // Dates, one or two of them ("01/03/2027 - 09").
-  if (/\d{1,4}[/.]\d{1,2}[/.]\d{2,4}|^\d{4}-\d{2}-\d{2}/.test(s)) return false;
+  if (A_DATE.test(s) && !/^(?:\+|0\d{1,2}-)/.test(s)) return false;
   // Dialled as written: from abroad, inside the country, or the American way.
   return (
     /^(?:\+|\(?0)/.test(s) ||
@@ -162,20 +192,41 @@ const isPhone = (s: string) => {
   );
 };
 
-/** The emergency line: a phone that the words right before it, or its heading, call one. */
-function emergencyPhone(rows: Rows): { phone: string; sure: boolean } | null {
+/** Phone numbers in a text, each with the words that say whose it is. */
+export function phonesIn(line: string): { phone: string; before: string; after: string }[] {
+  const found = [...line.matchAll(PHONE)].filter((m) => isPhone(m[0].trim()));
+  let label = '';
+  return found.map((m, i) => {
+    const prev = found[i - 1];
+    const start = prev ? prev.index + prev[0].length : 0;
+    // "(claims)" after a number belongs to that one.
+    const between = line.slice(start, m.index).replace(prev ? /^\s*\([^)]*\)/ : '', '');
+    // "Emergency: 1-800-555-0143 or +1 202 555 0143": one label for both.
+    if (!prev || !/^[\s,/;]*(?:or|and|או)?[\s,/;]*$/iu.test(between))
+      label = between.split(/[.;!?]\s+(?=\p{Lu}|[א-ת])/u).at(-1)!;
+    const end = m.index + m[0].length;
+    const after = line.slice(end, found[i + 1]?.index).split(/[.;]\s|\s{2}/)[0]!;
+    return { phone: m[0].trim().replace(/^\((?=[^)]*$)/, ''), before: label, after };
+  });
+}
+
+/** Do the words around a number say it is someone else's, or no phone at all? */
+export const isOtherPhone = (before: string, after = '') =>
+  OTHER_PHONE.test(before) ||
+  OTHER_NUMBER.test(before) ||
+  // Only a label counts after it: "(claims)", not the sentence's next words.
+  OTHER_PHONE.test(/^\s*[(\-–]\s*([^)]*)/.exec(after)?.[1] ?? '');
+
+/** The emergency line: a phone that the words right beside it, or its heading, call one. */
+function emergencyPhone(rows: Rows): Found {
   const found: { phone: string; score: number }[] = [];
   let heading = '';
   for (const cells of rows) {
     const line = cells.join('  ');
-    const phones = [...line.matchAll(PHONE)].filter((m) => isPhone(m[0].trim()));
-    let from = 0;
-    for (const m of phones) {
-      const before = line.slice(from, m.index);
-      from = m.index + m[0].length;
-      const phone = m[0].trim().replace(/^\((?=[^)]*$)/, '');
-      if (OTHER_PHONE.test(before)) continue;
-      const own = EMERGENCY.test(before);
+    const phones = phonesIn(line);
+    for (const { phone, before, after } of phones) {
+      if (isOtherPhone(before, after)) continue;
+      const own = EMERGENCY.test(before) || EMERGENCY.test(/^\s*\(([^)]*)/.exec(after)?.[1] ?? '');
       const under = EMERGENCY.test(heading) && !OTHER_PHONE.test(heading);
       // Under a heading a number needs to be called a phone, or to stand alone.
       if (!own && !(under && (PHONE_LABEL.test(before) || !/\p{L}{2}/u.test(before)))) continue;
@@ -186,11 +237,10 @@ function emergencyPhone(rows: Rows): { phone: string; sure: boolean } | null {
       });
     }
     // The last line without a phone is what the ones after it are listed under.
-    if (!phones.length || EMERGENCY.test(line.slice(0, phones[0]!.index))) heading = line;
+    if (!phones.length) heading = line;
   }
   const best = Math.max(...found.map((f) => f.score));
-  const top = [...new Set(found.filter((f) => f.score === best).map((f) => f.phone))];
-  return top.length ? { phone: top[0]!, sure: top.length === 1 } : null;
+  return firstOf(found.filter((f) => f.score === best).map((f) => f.phone));
 }
 
 type Order = 'day first' | 'month first';
@@ -228,44 +278,60 @@ function isoDates(text: string, order: Order): string[] | null {
 interface Period {
   from: string | null;
   until: string | null;
+  /** The document says it once, or the same each time. */
+  sure: boolean;
 }
 
+/** Null when a date can't be read in this order. */
 function period(rows: Rows, order: Order): Period | null {
-  const first = (label: RegExp) => {
-    for (const value of valuesOf(rows, label)) {
-      const dates = isoDates(value.slice(0, 60), order);
-      if (dates === null) return null;
-      if (dates[0]) return dates[0];
-    }
-    return undefined;
+  const datesOf = (label: RegExp, length: number) =>
+    valuesOf(rows, label).map(({ text }) => isoDates(text.slice(0, length), order));
+  const ranges = (label: RegExp) => {
+    const all = datesOf(label, 90);
+    if (all.includes(null)) return null;
+    return all.flatMap((d) => (d!.length >= 2 ? [d!.slice(0, 2).sort().join(' ')] : []));
   };
-  for (const value of valuesOf(rows, PERIOD_LABEL)) {
-    const dates = isoDates(value.slice(0, 90), order);
-    if (dates === null) return null;
-    if (dates.length >= 2) {
-      const [from, until] = dates.slice(0, 2).sort();
-      return { from: from!, until: until! };
-    }
-  }
-  const from = first(START_LABEL);
-  const until = first(END_LABEL);
-  if (from === null || until === null) return null;
-  return { from: from ?? null, until: until ?? null };
+  const range = (found: Found, sure = true) => {
+    const [from, until] = found!.value.split(' ');
+    return { from: from!, until: until!, sure: sure && found!.sure };
+  };
+  const cover = ranges(PERIOD_LABEL);
+  if (cover === null) return null;
+  if (cover.length) return range(firstOf(cover));
+  const starts = datesOf(START_LABEL, 60);
+  const ends = datesOf(END_LABEL, 60);
+  if (starts.includes(null) || ends.includes(null)) return null;
+  const from = firstOf(starts.flatMap((d) => d!.slice(0, 1)));
+  const until = firstOf(ends.flatMap((d) => d!.slice(0, 1)));
+  if (from || until)
+    return {
+      from: from?.value ?? null,
+      until: until?.value ?? null,
+      sure: (from?.sure ?? true) && (until?.sure ?? true),
+    };
+  const trip = ranges(TRIP_LABEL);
+  if (trip === null) return null;
+  return trip.length ? range(firstOf(trip), false) : { from: null, until: null, sure: true };
 }
 
-/** When it is valid, and whether the document leaves the order of day and month open. */
-function validity(rows: Rows, trip: TripDates | null): Period & { sure: boolean } {
+const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+/** When it is valid; `sure` is off too when the order of day and month stays open. */
+function validity(rows: Rows, trip: TripDates | null): Period {
   const read = (['day first', 'month first'] as const)
     .map((order) => period(rows, order))
     .filter((p) => p !== null)
     .filter((p) => !p.from || !p.until || p.from <= p.until);
   const [a, b] = read;
   if (!a) return { from: null, until: null, sure: true };
-  if (!b || (a.from === b.from && a.until === b.until)) return { ...a, sure: true };
+  if (!b || (a.from === b.from && a.until === b.until)) return a;
+  if (!trip) return { ...a, sure: false };
   const meets = (p: Period) =>
-    !!trip && (!p.from || p.from <= trip.endDate) && (!p.until || p.until >= trip.startDate);
-  if (meets(a) !== meets(b)) return { ...(meets(a) ? a : b), sure: true };
-  return { ...a, sure: false };
+    (!p.from || p.from <= trip.endDate) && (!p.until || p.until >= trip.startDate);
+  if (meets(a) !== meets(b)) return meets(a) ? a : b;
+  const apart = (p: Period) =>
+    (p.from ? days(p.from, trip.startDate) : 0) + (p.until ? days(p.until, trip.endDate) : 0);
+  return { ...(apart(b) < apart(a) ? b : a), sure: false };
 }
 
 /** Insurers people here travel with, as their papers write them. Words that also mean something else need company. */
@@ -293,54 +359,65 @@ const KNOWN: [RegExp, string][] = [
   [/(?<!\p{L})generali(?!\p{L})/iu, 'Generali'],
 ];
 
+const COMPANY = word(
+  String.raw`insurance|assurance|insurers?|cover|mutual|underwriting|ltd|limited|inc|plc|gmbh|ag|s\.?a|seguros|assurances?|assicurazioni|versicherung(?:en)?|ל?ביטוח|בע["״]מ`,
+);
+
 /** The labelled insurer, else the known one named first; under the name people know it by. */
-function insurer(rows: Rows): { issuer: string; sure: boolean } | null {
+function insurer(rows: Rows): Found {
   const known = (text: string) =>
     KNOWN.map(([re, name]) => ({ name, at: text.search(re) }))
       .filter((k) => k.at >= 0)
-      .sort((a, b) => a.at - b.at);
-  for (const value of valuesOf(rows, ISSUER_LABEL)) {
-    const named = known(value)[0];
-    if (named) return { issuer: named.name, sure: true };
-    const name = upToLabel(value)
+      .sort((a, b) => a.at - b.at)
+      .map((k) => k.name);
+  const named = known(rows.map((r) => r.join(' ')).join('\n'));
+  const labelled = valuesOf(rows, ISSUER_LABEL).flatMap(({ text, apart }) => {
+    const brand = known(text)[0];
+    if (brand) return [{ value: brand, sure: true }];
+    const name = upToLabel(text)
       .split(
         /[,;(]|\.\s|\s-\s| (?:registered|authori[sz]ed|a company|whose|and|on behalf)(?!\p{L})/iu,
       )[0]!
       .replace(/[\s.:]+$/, '');
-    if (
-      name.length >= 2 &&
-      name.length <= 80 &&
-      /^\p{Lu}|^[א-ת]/u.test(name) &&
-      !/\d{3}/.test(name)
-    )
-      return { issuer: name, sure: true };
-  }
+    // "The company named in the Schedule", "כמפורט בדף פרטי הביטוח": it points elsewhere.
+    if (/^(?:the |as |see |your |כ?מפורט|כ?אמור|ראה|לפי)/iu.test(name)) return [];
+    if (name.length < 2 || name.length > 80 || !/^\p{Lu}|^[א-ת]/u.test(name) || /\d{3}/.test(name))
+      return [];
+    const company = COMPANY.test(name);
+    return company || apart ? [{ value: name, sure: company }] : [];
+  });
+  const best = labelled.find((l) => l.sure);
+  if (best) return best;
+  if (named[0]) return firstOf(named);
+  if (labelled[0]) return labelled[0];
   // "כל־דרך חברה לביטוח בע״מ" is a name on its own.
   for (const cell of rows.flat()) {
     const m = /^([\p{L}־ -]{2,30} חברה לביטוח)(?!\p{L})/u.exec(cell);
-    if (m && !known(m[1]!).length) return { issuer: m[1]!, sure: true };
+    if (m) return { value: m[1]!, sure: true };
   }
-  const all = known(rows.map((r) => r.join(' ')).join('\n'));
-  return all[0] ? { issuer: all[0].name, sure: all.length === 1 } : null;
+  return null;
 }
 
 /** What the document says of itself; a field it doesn't clearly state is null. */
 export function readInsurance(document: Rows, trip: TripDates | null = null): InsuranceDetails {
   const rows = document.map((r) => r.map(clean).filter(Boolean)).filter((r) => r.length > 0);
-  const issuer = insurer(rows);
-  const phone = emergencyPhone(rows);
+  const found = {
+    issuer: insurer(rows),
+    number: policyNumber(rows),
+    phone: emergencyPhone(rows),
+  };
   const valid = validity(rows, trip);
-  const toCheck: InsuranceField[] = [];
-  if (issuer && !issuer.sure) toCheck.push('issuer');
-  if (phone && !phone.sure) toCheck.push('phone');
+  const toCheck: InsuranceField[] = (['issuer', 'number', 'phone'] as const).filter(
+    (f) => found[f] && !found[f].sure,
+  );
   if (!valid.sure) {
     if (valid.from) toCheck.push('validFrom');
     if (valid.until) toCheck.push('validUntil');
   }
   return {
-    issuer: issuer?.issuer ?? null,
-    number: policyNumber(rows),
-    phone: phone?.phone ?? null,
+    issuer: found.issuer?.value ?? null,
+    number: found.number?.value ?? null,
+    phone: found.phone?.value ?? null,
     validFrom: valid.from,
     validUntil: valid.until,
     toCheck,

@@ -19,6 +19,19 @@ export interface AiUsage {
   ms: number;
 }
 
+export interface AiFile {
+  mediaType: 'application/pdf' | 'image/png' | 'image/jpeg';
+  data: Buffer;
+}
+
+/** A file as the model sees it: a PDF's pages, or a picture. */
+export function fileBlock({ mediaType, data }: AiFile): Anthropic.ContentBlockParam {
+  const base64 = data.toString('base64');
+  return mediaType === 'application/pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: mediaType, data: base64 } }
+    : { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } };
+}
+
 interface Question {
   /** Never changes between calls, so it is cached. */
   system: string;
@@ -65,9 +78,12 @@ export async function askForJson(
     const why =
       err instanceof Anthropic.APIError
         ? `HTTP ${err.status ?? '?'} ${err.message.slice(0, 200)}`
-        : err instanceof Error
-          ? err.message
-          : String(err);
+        : // A parse error quotes the answer, which can hold what a private file says.
+          err instanceof SyntaxError
+          ? 'the answer was not JSON'
+          : err instanceof Error
+            ? err.message
+            : String(err);
     console.warn(`AI extraction failed (${model}): ${why}`);
     return null;
   }

@@ -120,12 +120,18 @@ export function PrivateDocumentForm({
   /** The reading still waited for: its file may be removed meanwhile. */
   const readingRow = useRef<Fill<PickedFile>['row'] | null>(null);
 
+  function stopFill() {
+    readingRow.current = null;
+    setFill(null);
+  }
+
   function fillFrom(row: Fill<PickedFile>['row'], name: string, ai: boolean) {
     readingRow.current = row;
     void fillFromFile<PickedFile>({
       row,
       name,
       ai,
+      values: fill?.row === row ? fill.values : {},
       read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
       current: () => latest.current,
       wanted: () => readingRow.current === row,
@@ -202,10 +208,7 @@ export function PrivateDocumentForm({
             accessibilityLabel={t.removeFile(file.name)}
             onPress={() => {
               drop();
-              if (mine) {
-                readingRow.current = null;
-                setFill(null);
-              }
+              if (mine) stopFill();
               setError(null);
             }}
             style={styles.iconBtn}
@@ -288,7 +291,11 @@ export function PrivateDocumentForm({
                 key={type}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: type === f.type }}
-                onPress={() => set('type', type)}
+                onPress={() => {
+                  set('type', type);
+                  // Its answer would go into another type's fields.
+                  if (!canFillIn(type)) stopFill();
+                }}
                 style={[styles.pill, type === f.type && styles.pillOn]}
               >
                 <Text

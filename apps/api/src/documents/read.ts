@@ -1,7 +1,10 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { sessionFromRequest } from '../auth/session.js';
 import {
   aiConfig,
+  isScanned,
+  MAX_AI_IMAGE,
   MAX_AI_PDF,
   pdfText,
   sniff,
@@ -13,7 +16,7 @@ import { readMail } from '../bookings/parse/msg.js';
 import { singleFile, UNSUPPORTED_FILE, uploadError } from '../bookings/upload.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
-import type { AiConfig } from '../lib/claudeJson.js';
+import type { AiConfig, AiFile } from '../lib/claudeJson.js';
 import type { Storage } from '../storage.js';
 import {
   INSURANCE_FIELDS,
@@ -27,7 +30,8 @@ import { askInsurance, type AiSource } from './insuranceAi.js';
 
 /** Pages looked at: the details are on the first ones, the rest is terms. */
 const PAGES = 10;
-const MAX_AI_IMAGE = 5 * 1024 * 1024;
+/** Pictures in an email smaller than this are logos and icons. */
+const MIN_IMAGE = 20 * 1024;
 
 interface Contents {
   rows: Rows;
@@ -44,7 +48,6 @@ const pdfContents = async (buf: Buffer) => ({
 async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
   if (kind === 'PDF') {
     const { rows, text } = await pdfContents(buf);
-    const scanned = text.replace(/\s+/g, '').length < 40;
     return {
       rows,
       ai:
@@ -53,7 +56,7 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
           : {
               files: [{ mediaType: 'application/pdf', data: buf }],
               body: null,
-              text: scanned ? null : [text, ...rows.map((r) => r.join(' '))].join('\n'),
+              text: isScanned(text) ? null : [text, ...rows.map((r) => r.join(' '))].join('\n'),
             },
     };
   }
@@ -72,17 +75,25 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
   const body = [mail.subject, mail.text ?? html.replace(/<[^>]+>/g, ' ')]
     .filter(Boolean)
     .join('\n');
-  // The policy is usually attached, and says more than the email about it.
-  const pdfs = mail.attachments
-    .filter((a) => /pdf/i.test(a.contentType) && a.size <= MAX_AI_PDF)
-    .slice(0, 3)
-    .map((a) => a.content);
-  const attached = await Promise.all(pdfs.map(pdfContents));
+  // The policy is usually attached, and says more than the email about it. What an attachment is
+  // comes from its bytes: some senders call a PDF "octet-stream".
+  const files = mail.attachments.flatMap(({ content }): AiFile[] => {
+    const mime = sniff(content)?.mime;
+    if (mime === 'application/pdf' && content.length <= MAX_AI_PDF)
+      return [{ mediaType: mime, data: content }];
+    if (mime !== 'image/png' && mime !== 'image/jpeg') return [];
+    return content.length >= MIN_IMAGE && content.length <= MAX_AI_IMAGE
+      ? [{ mediaType: mime, data: content }]
+      : [];
+  });
+  const sent = files.slice(0, 5);
+  const pdfs = sent.filter((f) => f.mediaType === 'application/pdf');
+  const attached = await Promise.all(pdfs.map((f) => pdfContents(f.data)));
   const rows = [...attached.flatMap((p) => p.rows), ...rowsOfText(body)];
   return {
     rows,
     ai: {
-      files: pdfs.map((data) => ({ mediaType: 'application/pdf', data })),
+      files: sent,
       body,
       text: [body, ...attached.map((p) => p.text), ...rows.map((r) => r.join(' '))].join('\n'),
     },
@@ -92,6 +103,8 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
 export interface ReadResult extends InsuranceDetails {
   /** The AI could read this file, if the person agrees to send it. */
   canAskAi: boolean;
+  /** The AI is on, but this file is over its size limit. */
+  tooLargeForAi: boolean;
 }
 
 /** Reads a policy with rules, or with `ask` by the AI too. Null when the AI gave no answer. */
@@ -100,20 +113,20 @@ export async function readPolicy(
   kind: SourceKind,
   { ai, ask, trip }: { ai: AiConfig | null; ask: boolean; trip: TripDates | null },
 ): Promise<ReadResult | null> {
-  const contents = await contentsOf(buf, kind).catch((): Contents => ({ rows: [], ai: null }));
+  const contents = await contentsOf(buf, kind);
   const rules = readInsurance(contents.rows, trip);
-  const canAskAi = !!ai && !!contents.ai;
-  if (!ask || !ai || !contents.ai) return { ...rules, canAskAi };
+  const can = { canAskAi: !!ai && !!contents.ai, tooLargeForAi: !!ai && !contents.ai };
+  if (!ask || !ai || !contents.ai) return { ...rules, ...can };
   const answer = await askInsurance(ai, contents.ai, trip);
   if (!answer) return null;
-  // The rules only take what is labelled, so they fill what the AI left out.
+  // The rules fill what the AI left out, but it had seen the same words and didn't take them.
   const merged = { ...answer, toCheck: [...answer.toCheck] };
   for (const f of INSURANCE_FIELDS)
     if (merged[f] === null && rules[f] !== null) {
       merged[f] = rules[f];
-      if (rules.toCheck.includes(f)) merged.toCheck.push(f);
+      merged.toCheck.push(f);
     }
-  return { ...merged, canAskAi };
+  return { ...merged, ...can };
 }
 
 /** CI's screenshots have no key: a prepared answer shows what happens after agreeing. */
@@ -144,6 +157,7 @@ const demoAi: AiConfig = {
  * POST /api/trips/:tripId/documents/read  (multipart)
  * Reads the insurance details out of a file, for its owner's form. Nothing is saved or logged.
  *   file | fileId   a file being added (not stored here), or one of their own saved documents'
+ *   type            what the form says it is: only INSURANCE is read
  *   ai=yes          the person agreed to send this file to the AI; without it no file ever is
  */
 export function documentReadRouter(
@@ -159,7 +173,15 @@ export function documentReadRouter(
       ? demoAi
       : configured && { ...configured, ...(fetchOverride ? { fetch: fetchOverride } : {}) };
 
-  router.post('/api/trips/:tripId/documents/read', singleFile(), async (req, res) => {
+  // Reading costs more than storing, and the AI costs money.
+  const limit = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: 'Too many files at once. Try again in a minute.' },
+  });
+  router.post('/api/trips/:tripId/documents/read', limit, singleFile(), async (req, res) => {
     const userId = await sessionFromRequest(req, env.JWT_SECRET, db);
     if (!userId) {
       res.status(401).json({ error: 'You must be signed in.' });
@@ -173,7 +195,11 @@ export function documentReadRouter(
       res.status(403).json({ error: 'You do not have access to this trip.' });
       return;
     }
-    const fields = (req.body ?? {}) as { fileId?: unknown; ai?: unknown };
+    const fields = (req.body ?? {}) as { fileId?: unknown; type?: unknown; ai?: unknown };
+    if (fields.type !== 'INSURANCE') {
+      res.status(400).json({ error: 'Only travel insurance can be filled in from a file.' });
+      return;
+    }
     let buf = req.file?.buffer ?? null;
     if (!buf && typeof fields.fileId === 'string') {
       const file = await db.privateDocumentFile

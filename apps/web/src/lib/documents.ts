@@ -171,28 +171,41 @@ export async function uploadDocumentFile(documentId: string, file: File): Promis
 export interface DocumentReading extends Record<ReadField, string | null> {
   toCheck: ReadField[];
   canAskAi: boolean;
+  tooLargeForAi: boolean;
 }
-export type ReadField = 'issuer' | 'number' | 'phone' | 'validFrom' | 'validUntil';
-const READ_FIELDS: ReadField[] = ['issuer', 'number', 'phone', 'validFrom', 'validUntil'];
+const READ_FIELDS = ['issuer', 'number', 'phone', 'validFrom', 'validUntil'] as const;
+export type ReadField = (typeof READ_FIELDS)[number];
 
 /** Only insurance is read; the other types' files are stored and nothing else. */
 export const canFillIn = (type: PrivateDocumentType | null) => type === 'INSURANCE';
 
-/** Fills the form's empty fields from a file; what the person typed always stays. */
-export function fillIn(form: DocumentFormState, read: DocumentReading) {
-  const filled = READ_FIELDS.filter((f) => !form[f].trim() && read[f]);
+/**
+ * Fills the form's empty fields from a file; what the person typed always stays. `before` is what an
+ * earlier reading put there: the AI may correct it while the person hasn't changed it.
+ */
+export function fillIn(
+  form: DocumentFormState,
+  read: DocumentReading,
+  before: Partial<Record<ReadField, string>> = {},
+) {
+  const filled = READ_FIELDS.filter(
+    (f) => read[f] && read[f] !== form[f] && (!form[f].trim() || form[f] === before[f]),
+  );
   const next = { ...form };
   for (const f of filled) next[f] = read[f]!;
   return {
     form: next,
     filled,
+    values: { ...before, ...Object.fromEntries(filled.map((f) => [f, next[f]])) } as typeof before,
     toCheck: filled.filter((f) => read.toCheck.includes(f)),
     missing: READ_FIELDS.filter((f) => !next[f].trim()),
   };
 }
 
 /** What reading a file did, a sentence to a line. */
-export function fillSummary(r: Omit<ReturnType<typeof fillIn>, 'form'>): string[] {
+export function fillSummary(
+  r: Pick<ReturnType<typeof fillIn>, 'filled' | 'toCheck' | 'missing'>,
+): string[] {
   const t = messagesFor().documents;
   const words = t.types.INSURANCE;
   const names: Record<ReadField, string> = {
@@ -217,11 +230,13 @@ export interface Fill<F> {
   name: string;
   status: 'reading' | 'done' | 'failed';
   lines: string[];
-  /** Some details are missing and the AI could look for them. */
+  /** Some details are missing or in doubt, and the AI could look for them. */
   offerAi: boolean;
+  /** What reading this file put in the form. */
+  values: Partial<Record<ReadField, string>>;
 }
 
-interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name'> {
+interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
   /** The person agreed to send this file to the AI. */
   ai: boolean;
   read: (source: F | { fileId: string }, ai: boolean) => Promise<DocumentReading>;
@@ -237,23 +252,32 @@ interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name'> {
 /** Reads a file and fills the form in from it, telling the form each step. */
 export async function fillFromFile<F>(q: FillRequest<F>): Promise<void> {
   const { row, name, ai } = q;
-  q.onFill({ row, name, status: 'reading', lines: [], offerAi: false });
+  const base = { row, name, values: q.values };
+  q.onFill({ ...base, status: 'reading', lines: [], offerAi: false });
   try {
     const read = await q.read(typeof row === 'string' ? { fileId: row } : row, ai);
     if (!q.wanted()) return;
-    const { form, ...result } = fillIn(q.current(), read);
+    const { form, values, ...result } = fillIn(q.current(), read, ai ? q.values : {});
     q.onForm(form);
-    const offerAi = !ai && read.canAskAi && result.missing.length > 0;
-    q.onFill({ row, name, status: 'done', lines: fillSummary(result), offerAi });
+    const wanting = !ai && result.missing.length + result.toCheck.length > 0;
+    const lines = fillSummary(result);
+    if (wanting && read.tooLargeForAi) lines.push(messagesFor().documents.fill.tooLargeForAi);
+    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values });
   } catch (err) {
     if (!q.wanted()) return;
     const why = q.messageFrom(err, messagesFor().documents.fill.failed);
     // The AI is asked again only after agreeing again.
-    q.onFill({ row, name, status: 'failed', lines: [why], offerAi: ai });
+    q.onFill({ ...base, status: 'failed', lines: [why], offerAi: ai });
   }
 }
 
 export const documentReadPath = (tripId: string) => `/api/trips/${tripId}/documents/read`;
+
+/** What goes with the file: its type, and that the person agreed to the AI. */
+export const documentReadFields = (ai: boolean): Record<string, string> => ({
+  type: 'INSURANCE',
+  ...(ai ? { ai: 'yes' } : {}),
+});
 
 /**
  * Reads the details in a file: one being added, or a saved one by its id. `ai` only after the
@@ -266,7 +290,7 @@ export async function readDocumentFile(
 ): Promise<DocumentReading> {
   const t = messagesFor();
   const body = new FormData();
-  if (ai) body.append('ai', 'yes');
+  for (const [name, value] of Object.entries(documentReadFields(ai))) body.append(name, value);
   if (source instanceof File) {
     if (source.size > MAX_UPLOAD_BYTES) throw new Error(t.bookingText.tooBig);
     body.append('file', source);

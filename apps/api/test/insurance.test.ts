@@ -132,4 +132,100 @@ describe('readInsurance', () => {
       toCheck: [],
     });
   });
+
+  describe('takes no value that is someone else’s', () => {
+    it.each([
+      'Emergency contact: Dana Levi 054-1234567',
+      'Emergency contact: Dana Levi +972 52 123 4567',
+      'טלפון לשעת חירום (בן משפחה): 052-1234567',
+      'In case of emergency notify\tDana Levi\t+972 52 123 4567',
+      'In an emergency quote member no 0123456789',
+      '24 hours before departure call 03-5550100',
+      'Emergency assistance is provided by X. Complaints: +44 20 7946 0009',
+      'Emergency assistance is provided by Acme Assist, company no. 01234567',
+      '24 hour assistance. Quote policy 0123 4567 8901',
+      'ביטוח חירום ת.ז. 012345678',
+      'Notify us within 24 hours on +44 20 7946 0009',
+      'יש להודיע תוך 24 שעות לטלפון 03-1234567',
+      'Roadside assistance +44 20 7946 0009',
+      'מוקד שירות: 03-1234567',
+      'סיוע משפטי: 03-1234567',
+      'Emergency assistance number +44 20 7946 0001 (claims)',
+    ])('phone: %s', (text) => {
+      expect(read(text).phone).toBeNull();
+    });
+
+    it.each([
+      'Previous policy number: 11112222',
+      'Replaces policy number: 11112222',
+      'Master policy number: 11112222',
+    ])('number: %s', (text) => {
+      expect(read(text).number).toBeNull();
+    });
+
+    it.each([
+      'Insurer\nPolicy holder: Noa Israeli',
+      'Insured by Noa Israeli',
+      'המבטח: כמפורט בדף פרטי הביטוח',
+      'חברת הביטוח תשלם למבוטח',
+      'Insurer: The company named in the Schedule',
+    ])('insurer: %s', (text) => {
+      expect(read(text).issuer).toBeNull();
+    });
+
+    it.each([
+      'Passport valid until 01/02/2030',
+      'Visa **** 1234 expiry date 30/11/2029',
+      'הצעה בתוקף מ-01/02/2027 עד 15/02/2027',
+      'Previous policy period: 01/01/2026 - 31/12/2026',
+    ])('dates: %s', (text) => {
+      expect(read(text)).toMatchObject({ validFrom: null, validUntil: null });
+    });
+  });
+
+  it.each([
+    ['Emergency: 1-800-555-0143 or +1 202 555 0143', '+1 202 555 0143'],
+    [
+      'Emergency help: see below. +44 20 7946 0001 (claims) +44 20 7946 0000 (emergency)',
+      '+44 20 7946 0000',
+    ],
+    ['In an emergency contact us on +44 20 7946 0123', '+44 20 7946 0123'],
+    ['מוקד סיוע רפואי 24 שעות ביממה: +972-3-555-0147', '+972-3-555-0147'],
+  ])('finds the phone in "%s"', (text, phone) => {
+    expect(read(text)).toMatchObject({ phone, toCheck: [] });
+  });
+
+  it.each([
+    ['Policy number: 123456 2 adults', '123456'],
+    ['AB123456 2 travellers', null],
+    ['Policy number: AB123456 2 travellers', 'AB123456'],
+    ['Policy number 1234 5678 01/03/2027 to 09/03/2027', '1234 5678'],
+    ['מספר פוליסה: 12345678 01/03/2027', '12345678'],
+  ])('ends the policy number where it ends: %s', (text, number) => {
+    expect(read(text).number).toBe(number);
+  });
+
+  it('marks what the document says in two ways', () => {
+    expect(read('Policy number: 11112222\nPolicy number: 33334444').toCheck).toEqual(['number']);
+    expect(read('Insurer: Dan Travel').toCheck).toEqual(['issuer']);
+  });
+
+  it('takes the cover’s dates before the trip’s', () => {
+    expect(
+      read('Trip dates: 03/03/2027 - 17/03/2027\nPolicy period: 01/01/2027 - 31/12/2027'),
+    ).toMatchObject({ validFrom: '2027-01-01', validUntil: '2027-12-31' });
+    expect(read('Trip dates: 13/03/2027 - 17/03/2027').toCheck).toEqual([
+      'validFrom',
+      'validUntil',
+    ]);
+  });
+
+  it('prefers the reading closest to the trip when both orders meet it', () => {
+    const april = { startDate: '2027-04-02', endDate: '2027-04-09' };
+    expect(read('Policy period: 04/02/2027 - 04/09/2027', april)).toMatchObject({
+      validFrom: '2027-04-02',
+      validUntil: '2027-04-09',
+      toCheck: ['validFrom', 'validUntil'],
+    });
+  });
 });

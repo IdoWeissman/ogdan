@@ -111,10 +111,11 @@ const en = {
     check: (fields: string) => `Not sure about: ${fields}.`,
     missing: (fields: string) => `Couldn’t find: ${fields}.`,
     nothingNew: 'Nothing to add. What you typed stays as it is.',
+    tooLargeForAi: 'The file is too large for AI to read.',
     askAi: 'Let AI read it',
     aiTitle: 'Let AI read this file?',
     aiBody: (name: string) =>
-      `The whole file ${name} is sent to Anthropic’s AI service to find the missing details. It may hold ID numbers and medical details. Sending it doesn’t share it with anyone on the trip.`,
+      `The whole file \u2068${name}\u2069 is sent to Anthropic’s AI service to find the missing details. It may hold ID numbers and medical details. Sending it doesn’t share it with anyone on the trip.`,
     aiConfirm: 'Send to AI',
     failed: "Couldn't read the file. Please try again.",
   },
@@ -240,6 +241,7 @@ const he: Translation<typeof en> = {
     check: (fields) => `לא בטוח לגבי: ${fields}.`,
     missing: (fields) => `לא נמצאו: ${fields}.`,
     nothingNew: 'אין מה להוסיף. מה שכבר מולא נשאר כמו שהוא.',
+    tooLargeForAi: 'הקובץ גדול מדי לקריאה בעזרת AI.',
     askAi: 'קריאה בעזרת AI',
     aiTitle: 'לתת ל-AI לקרוא את הקובץ?',
     aiBody: (name) =>
