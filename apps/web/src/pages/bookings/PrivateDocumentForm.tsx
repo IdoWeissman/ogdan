@@ -18,10 +18,11 @@ import {
   changeType,
   documentFormFrom,
   documentProblem,
+  endsSoonAfter,
   DOCUMENT_TYPE_ORDER,
   fillFromFile,
+  lacksCountryCode,
   newDocument,
-  phoneHint,
   readDocumentFile,
   saveDocument,
   savedText,
@@ -68,6 +69,7 @@ export function PrivateDocumentForm({
   const client = useApolloClient();
   const toast = useToast();
   const formId = useId();
+  const saveRef = useRef<HTMLButtonElement>(null);
   const attachRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const whoSees = useRef<HTMLDivElement>(null);
@@ -109,7 +111,9 @@ export function PrivateDocumentForm({
   // (with a replace, never a pop), and one that fails then asks.
   const back = useBlocker(({ historyAction }) => dirty && historyAction === 'POP');
   const leaving = back.state === 'blocked' && !saving ? back : null;
-  const warning = validityWarning(f, trip, todayIn(trip.timeZone));
+  const today = todayIn(trip.timeZone);
+  const warning = validityWarning(f, trip, today);
+  const soonAfter = f.type && endsSoonAfter({ ...f, type: f.type }, trip, today);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
   function chooseType(type: PrivateDocumentType) {
@@ -160,6 +164,8 @@ export function PrivateDocumentForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (problem || saving || reading || !f.type) return;
+    // Enter in a field: the fields are off while it saves, and would drop the keyboard focus.
+    saveRef.current?.focus();
     setSaving(true);
     setError(null);
     try {
@@ -313,6 +319,7 @@ export function PrivateDocumentForm({
             {msgs.common.cancel}
           </Button>
           <Button
+            ref={saveRef}
             type="submit"
             form={formId}
             disabled={!!problem || reading}
@@ -324,233 +331,251 @@ export function PrivateDocumentForm({
         </>
       }
     >
-      <form id={formId} onSubmit={(e) => void submit(e)} className="flex flex-col gap-5">
-        {isDemoAccount(email) && (
-          <p className="flex gap-3 rounded-card border border-attention bg-tint-orange px-4 py-3 text-sm">
-            <AlertIcon size={20} className="shrink-0 text-attention-ink" />
-            {t.demo}
-          </p>
-        )}
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
-          <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
-            {DOCUMENT_TYPE_ORDER.map((type, i) => (
-              <button
-                key={type}
-                type="button"
-                role="radio"
-                aria-checked={type === f.type}
-                // One tab stop: the chosen one, or the first while nothing is.
-                tabIndex={type === (f.type ?? DOCUMENT_TYPE_ORDER[0]) ? 0 : -1}
-                onKeyDown={(e) => {
-                  const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
-                  const next = optionForKey(e, i, DOCUMENT_TYPE_ORDER.length, rtl);
-                  if (next === null) return;
-                  e.preventDefault();
-                  chooseType(DOCUMENT_TYPE_ORDER[next]!);
-                  (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
-                }}
-                onClick={() => chooseType(type)}
-                className={chipCls(type === f.type)}
-              >
-                {t.types[type].name}
-              </button>
-            ))}
-          </div>
-          <p role="status" className="text-[13px] text-ink-muted empty:hidden">
-            {setAsideLines(f.type, aside).join(' ')}
-          </p>
-        </div>
-        {words && (
-          <>
-            <TextField
-              label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
-              placeholder={
-                f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
-              }
-              value={f.title}
-              maxLength={200}
-              autoComplete="off"
-              onChange={(e) => set('title', e.target.value)}
-            />
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-semibold">{t.files}</h3>
-              {kept.length + added.length > 0 && (
-                <ul className="flex flex-col">
-                  {kept.map((x) =>
-                    fileRow(
-                      x.id,
-                      x.id,
-                      { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
-                      () => {
-                        setKept((prev) => prev.filter((y) => y.id !== x.id));
-                        setRemoved((prev) => [...prev, x.id]);
-                      },
-                    ),
-                  )}
-                  {added.map((x, i) =>
-                    fileRow(`new-${i}`, x, { name: x.name, mimeType: x.type, size: x.size }, () => {
-                      setAdded((prev) => prev.filter((y) => y !== x));
-                      setAttached([]); // so attaching it again is said again
-                    }),
-                  )}
-                </ul>
-              )}
-              <button
-                ref={attachRef}
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
-              >
-                <PlusIcon size={16} />
-                {t.attach}
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                accept={ACCEPT}
-                className="hidden"
-                onChange={(e) => {
-                  // Copy first: clearing the input below empties the live FileList.
-                  const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type);
-                  setAdded((prev) => [...prev, ...files.accepted]);
-                  setRefused(files.refused);
-                  setPicks((n) => n + 1);
-                  setAttached(files.accepted.map((file) => file.name));
-                  e.target.value = '';
-                }}
-              />
-              <p role="status" className="sr-only">
-                {attached.length > 0 && t.attached(attached.join(', '))}
-              </p>
-              {refused.length > 0 && (
-                // A new one per pick, so refusing the same file again is said again.
-                <div
-                  key={picks}
-                  role="alert"
-                  className="text-[13px] text-negative-ink wrap-anywhere"
+      <form
+        id={formId}
+        onSubmit={(e) => void submit(e)}
+        className={`transition-opacity duration-200 ${saving ? 'opacity-60' : ''}`}
+      >
+        {/* Off while it saves: what is typed then would be lost when the form closes. */}
+        <fieldset disabled={saving} className="flex min-w-0 flex-col gap-5">
+          {isDemoAccount(email) && (
+            <p className="flex gap-3 rounded-card border border-attention bg-tint-orange px-4 py-3 text-sm">
+              <AlertIcon size={20} className="shrink-0 text-attention-ink" />
+              {t.demo}
+            </p>
+          )}
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
+            <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
+              {DOCUMENT_TYPE_ORDER.map((type, i) => (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={type === f.type}
+                  // One tab stop: the chosen one, or the first while nothing is.
+                  tabIndex={type === (f.type ?? DOCUMENT_TYPE_ORDER[0]) ? 0 : -1}
+                  onKeyDown={(e) => {
+                    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+                    const next = optionForKey(e, i, DOCUMENT_TYPE_ORDER.length, rtl);
+                    if (next === null) return;
+                    e.preventDefault();
+                    chooseType(DOCUMENT_TYPE_ORDER[next]!);
+                    (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
+                  }}
+                  onClick={() => chooseType(type)}
+                  className={chipCls(type === f.type)}
                 >
-                  {refused.map((file, i) => (
-                    <p key={i}>
-                      <bdi>{file.name}</bdi>: {file.why}
-                    </p>
-                  ))}
-                </div>
-              )}
-              <p className="text-[13px] text-ink-muted">
-                {canFillIn(f.type) ? t.fill.hint : t.notRead}
-              </p>
+                  {t.types[type].name}
+                </button>
+              ))}
             </div>
-            <TextField
-              label={words.issuer}
-              placeholder={words.issuerPlaceholder}
-              value={f.issuer}
-              maxLength={200}
-              autoComplete="off"
-              onChange={(e) => set('issuer', e.target.value)}
-            />
-            <TextField
-              label={words.number}
-              value={f.number}
-              maxLength={200}
-              autoComplete="off"
-              dir="ltr"
-              className="font-mono rtl:text-right"
-              onChange={(e) => set('number', e.target.value)}
-            />
-            <TextField
-              label={words.phone}
-              hint={phoneHint(f.phone)}
-              error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
-              onFocus={() => setTypingPhone(true)}
-              onBlur={() => setTypingPhone(false)}
-              type="tel"
-              value={f.phone}
-              maxLength={200}
-              autoComplete="off"
-              dir="ltr"
-              className="rtl:text-right"
-              onChange={(e) => set('phone', e.target.value)}
-            />
-            <div className="grid gap-5 sm:grid-cols-2">
-              <DateInputField
-                label={t.validFrom}
-                value={f.validFrom}
-                onChange={(v) => set('validFrom', v)}
+            <p role="status" className="text-[13px] text-ink-muted empty:hidden">
+              {setAsideLines(f.type, aside).join(' ')}
+            </p>
+          </div>
+          {words && (
+            <>
+              <TextField
+                label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
+                placeholder={
+                  f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
+                }
+                value={f.title}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(e) => set('title', e.target.value)}
               />
-              <DateInputField
-                label={t.validUntil}
-                value={f.validUntil}
-                min={f.validFrom || undefined}
-                error={problem === 'dates' ? t.datesBackwards : null}
-                onChange={(v) => set('validUntil', v)}
-              />
-              <p
-                role="status"
-                className="-mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink empty:hidden sm:col-span-2"
-              >
-                {warning && problem !== 'dates' && (
-                  <>
-                    <AlertIcon size={14} className="shrink-0" />
-                    {warning}
-                  </>
+              <div className="flex flex-col gap-1.5">
+                <h3 className="text-sm font-semibold">{t.files}</h3>
+                {kept.length + added.length > 0 && (
+                  <ul className="flex flex-col">
+                    {kept.map((x) =>
+                      fileRow(
+                        x.id,
+                        x.id,
+                        { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
+                        () => {
+                          setKept((prev) => prev.filter((y) => y.id !== x.id));
+                          setRemoved((prev) => [...prev, x.id]);
+                        },
+                      ),
+                    )}
+                    {added.map((x, i) =>
+                      fileRow(
+                        `new-${i}`,
+                        x,
+                        { name: x.name, mimeType: x.type, size: x.size },
+                        () => {
+                          setAdded((prev) => prev.filter((y) => y !== x));
+                          setAttached([]); // so attaching it again is said again
+                        },
+                      ),
+                    )}
+                  </ul>
                 )}
-              </p>
-            </div>
-            <TextAreaField
-              label={t.notes}
-              placeholder={words.notesPlaceholder}
-              rows={3}
-              maxLength={2000}
-              value={f.notes}
-              onChange={(e) => set('notes', e.target.value)}
-            />
-
-            <div ref={whoSees} className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">{t.whoSees}</h3>
-              <Segmented
-                kind="radio"
-                label={t.whoSees}
-                value={f.audience}
-                onChange={(v) => {
-                  // The people to choose from would open under the bottom edge.
-                  flushSync(() => set('audience', v));
-                  whoSees.current?.scrollIntoView?.({ block: 'nearest' });
-                }}
-                options={audiences.map((value) => ({ value, label: t.audience[value] }))}
+                <button
+                  ref={attachRef}
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
+                >
+                  <PlusIcon size={16} />
+                  {t.attach}
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  accept={ACCEPT}
+                  className="hidden"
+                  onChange={(e) => {
+                    // Copy first: clearing the input below empties the live FileList.
+                    const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type);
+                    setAdded((prev) => [...prev, ...files.accepted]);
+                    setRefused(files.refused);
+                    setPicks((n) => n + 1);
+                    setAttached(files.accepted.map((file) => file.name));
+                    e.target.value = '';
+                  }}
+                />
+                <p role="status" className="sr-only">
+                  {attached.length > 0 && t.attached(attached.join(', '))}
+                </p>
+                {refused.length > 0 && (
+                  // A new one per pick, so refusing the same file again is said again.
+                  <div
+                    key={picks}
+                    role="alert"
+                    className="text-[13px] text-negative-ink wrap-anywhere"
+                  >
+                    {refused.map((file, i) => (
+                      <p key={i}>
+                        <bdi>{file.name}</bdi>: {file.why}
+                      </p>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[13px] text-ink-muted">
+                  {canFillIn(f.type) ? t.fill.hint : t.notRead}
+                </p>
+              </div>
+              <TextField
+                label={words.issuer}
+                placeholder={words.issuerPlaceholder}
+                value={f.issuer}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(e) => set('issuer', e.target.value)}
               />
-              {f.audience === 'SOME' && (
-                <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
-                  {others.map((u) => {
-                    const on = f.sharedWithIds.includes(u.id);
-                    return (
-                      <button
-                        key={u.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() =>
-                          set(
-                            'sharedWithIds',
-                            on
-                              ? f.sharedWithIds.filter((id) => id !== u.id)
-                              : [...f.sharedWithIds, u.id],
-                          )
-                        }
-                        className={chipCls(on)}
-                      >
-                        <bdi>{u.name}</bdi>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <p className="text-[13px] text-ink-muted">
-                {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
-              </p>
-            </div>
-          </>
-        )}
+              <TextField
+                label={words.number}
+                value={f.number}
+                maxLength={200}
+                autoComplete="off"
+                dir="ltr"
+                className="font-mono rtl:text-right"
+                onChange={(e) => set('number', e.target.value)}
+              />
+              <TextField
+                label={words.phone}
+                hint={t.phoneHint}
+                warning={!typingPhone && lacksCountryCode(f.phone) ? t.noCountryCode : null}
+                error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
+                onFocus={() => setTypingPhone(true)}
+                onBlur={() => setTypingPhone(false)}
+                type="tel"
+                value={f.phone}
+                maxLength={200}
+                autoComplete="off"
+                dir="ltr"
+                className="rtl:text-right"
+                onChange={(e) => set('phone', e.target.value)}
+              />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <DateInputField
+                  label={t.validFrom}
+                  value={f.validFrom}
+                  onChange={(v) => set('validFrom', v)}
+                />
+                <DateInputField
+                  label={t.validUntil}
+                  value={f.validUntil}
+                  min={f.validFrom || undefined}
+                  error={problem === 'dates' ? t.datesBackwards : null}
+                  onChange={(v) => set('validUntil', v)}
+                />
+                <p
+                  role="status"
+                  className="-mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink empty:hidden sm:col-span-2"
+                >
+                  {warning && problem !== 'dates' && (
+                    <>
+                      <AlertIcon size={14} className="shrink-0" />
+                      {warning}
+                    </>
+                  )}
+                </p>
+                {soonAfter && (
+                  <p className="-mt-3 text-[13px] text-ink-secondary sm:col-span-2">
+                    {t.soonAfterNote}
+                  </p>
+                )}
+              </div>
+              <TextAreaField
+                label={t.notes}
+                placeholder={words.notesPlaceholder}
+                rows={3}
+                maxLength={2000}
+                value={f.notes}
+                onChange={(e) => set('notes', e.target.value)}
+              />
+
+              <div ref={whoSees} className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">{t.whoSees}</h3>
+                <Segmented
+                  kind="radio"
+                  label={t.whoSees}
+                  value={f.audience}
+                  onChange={(v) => {
+                    // The people to choose from would open under the bottom edge.
+                    flushSync(() => set('audience', v));
+                    whoSees.current?.scrollIntoView?.({ block: 'nearest' });
+                  }}
+                  options={audiences.map((value) => ({ value, label: t.audience[value] }))}
+                />
+                {f.audience === 'SOME' && (
+                  <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
+                    {others.map((u) => {
+                      const on = f.sharedWithIds.includes(u.id);
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            set(
+                              'sharedWithIds',
+                              on
+                                ? f.sharedWithIds.filter((id) => id !== u.id)
+                                : [...f.sharedWithIds, u.id],
+                            )
+                          }
+                          className={chipCls(on)}
+                        >
+                          <bdi>{u.name}</bdi>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="text-[13px] text-ink-muted">
+                  {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
+                </p>
+              </div>
+            </>
+          )}
+        </fieldset>
       </form>
       {/* Out of the way of the question the form asks when Back is pressed over it. */}
       {askingAi && fill && !leaving && (

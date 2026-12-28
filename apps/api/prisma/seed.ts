@@ -601,6 +601,33 @@ async function main() {
     validUntil: new Date(start.getTime() + 4 * DAY),
     shares: { create: { userId: ido.id, tripId: trip.id } },
   });
+  // Enough of them for the website to start with a few and offer the rest.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'DRIVING_LICENCE',
+    issuer: 'Exampleland',
+    number: 'D0000000',
+    validUntil: new Date(start.getTime() + 900 * DAY),
+  });
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'HEALTH',
+    title: 'Allergy letter',
+    issuer: 'Example Clinic',
+  });
+  // Two months after the trip: long enough for it, but worth checking.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: noa.id,
+    type: 'PASSPORT',
+    title: 'Noa',
+    issuer: 'Exampleland',
+    number: 'X0000001',
+    validUntil: new Date(start.getTime() + 65 * DAY),
+    sharedWithAll: true,
+  });
 
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):
   // the stay anchors the map, and today's Pena Palace and Fado night open their place details.

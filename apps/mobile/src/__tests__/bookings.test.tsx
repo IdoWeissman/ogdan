@@ -116,6 +116,8 @@ describe('Bookings', () => {
     const fold = await screen.findByRole('button', { name: /^2 documents/ });
     expect(fold).toBeCollapsed();
     expect(screen.getByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
+    // Whose it is: the viewer's own covers the trip.
+    expect(screen.getByText('Shared by Maya')).toBeTruthy();
     expect(screen.queryByText('Only you')).toBeNull();
     expect(screen.getByText('Add document')).toBeTruthy();
 

@@ -1,10 +1,11 @@
+import type { MockLink } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import type { TripContext } from '../../lib/trip';
-import type { PrivateDocumentFull } from './documentQueries';
+import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from './documentQueries';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 
 // jsdom lacks these.
@@ -21,6 +22,7 @@ const context = {
   trip: {
     id: 't1',
     timeZone: 'Europe/Lisbon',
+    startDate: '2030-05-01',
     endDate: '2030-05-05',
     members: [{ role: 'OWNER', user: { id: 'u1', name: 'Noa', email: 'noa@example.com' } }],
   },
@@ -40,7 +42,7 @@ const policy = {
 } as unknown as PrivateDocumentFull;
 
 /** The form over the page it was opened from, so Back has somewhere to go. */
-function open() {
+function open(mocks: MockLink.MockedResponse[] = []) {
   const router = createMemoryRouter(
     [
       {
@@ -57,7 +59,7 @@ function open() {
     { initialEntries: ['/', '/form'] },
   );
   const { container } = render(
-    <MockedProvider mocks={[]}>
+    <MockedProvider mocks={mocks}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>
@@ -116,6 +118,36 @@ it("says when the emergency phone isn't a number, once it is typed", () => {
   expect(phone).toHaveAttribute('aria-invalid', 'true');
   expect(phone).toHaveAccessibleDescription(/^This isn’t a phone number/);
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
+it('warns about a missing country code once the number is typed, and still saves', () => {
+  open();
+  const phone = screen.getByLabelText('Emergency phone');
+  fireEvent.focus(phone);
+  fireEvent.change(phone, { target: { value: '03-555-0143' } });
+  expect(phone).toHaveAccessibleDescription(/^With the country code/);
+  fireEvent.blur(phone);
+  expect(phone).toHaveAccessibleDescription(/^No country code/);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('takes nothing more while it saves, gives the fields back when that fails, and keeps the focus', async () => {
+  open([
+    {
+      request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+      error: new Error('offline'),
+      delay: 50,
+    },
+  ]);
+  const insurer = screen.getByLabelText('Insurer');
+  fireEvent.change(insurer, { target: { value: 'Typed' } });
+  insurer.focus();
+  fireEvent.submit(insurer.closest('form')!);
+  expect(insurer).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Saving…' })).toHaveFocus();
+  await screen.findByRole('alert');
+  expect(insurer).toBeEnabled();
+  expect(insurer).toHaveValue('Typed');
 });
 
 it('moves through the types with the arrow keys, as one tab stop', () => {

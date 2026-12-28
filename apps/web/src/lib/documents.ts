@@ -92,7 +92,7 @@ export function documentProblem(
   const d = toDocumentInput({ ...f, type: f.type });
   if (f.type === 'OTHER' && !d.title) return 'title';
   if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
-  if (d.phone && !telHref(d.phone)) return 'phone';
+  if (d.phone && !phoneToCall(d.phone)) return 'phone';
   if (d.validFrom && d.validUntil && d.validUntil < d.validFrom) return 'dates';
   if (f.audience === 'SOME' && f.sharedWithIds.length === 0) return 'people';
   return null;
@@ -207,29 +207,80 @@ export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>):
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
 }
 
+interface TripDates {
+  startDate: string;
+  endDate: string;
+}
+
 /**
- * Why its dates don't cover the trip: "Expired Dec 1, 2026" or "Ends Dec 28, 2026, before the trip
- * does". Null when they do and when it has no end date; once the trip is over, one that lasted it
- * says nothing more.
+ * Why its dates don't cover the trip: "Expired Dec 1, 2026", "Ends Dec 28, 2026, before the trip
+ * does" or "Starts Dec 28, 2026, after the trip does". Null when they do, and for a late start that
+ * has come; once the trip is over, one that lasted it says nothing more.
  */
 export function validityWarning(
-  d: Pick<DocumentLike, 'validUntil'>,
-  trip: { endDate: string },
+  d: Pick<DocumentLike, 'validFrom' | 'validUntil'>,
+  trip: TripDates,
   today: string,
 ): string | null {
   const t = messagesFor().documents;
+  const from = d.validFrom?.slice(0, 10);
   const until = d.validUntil?.slice(0, 10);
   const tripEnd = trip.endDate.slice(0, 10);
-  if (!until || (until >= tripEnd && today > tripEnd)) return null;
-  if (until < today) return t.expired(fullDate(until));
-  return until < tripEnd ? t.endsEarly(fullDate(until)) : null;
+  if (until && until < tripEnd)
+    return until < today ? t.expired(fullDate(until)) : t.endsEarly(fullDate(until));
+  if (today > tripEnd) return null;
+  return from && from > today && from > trip.startDate.slice(0, 10)
+    ? t.startsLate(fullDate(from))
+    : null;
+}
+
+/** Some countries let nobody in whose passport ends within this long of the trip. */
+const PASSPORT_MONTHS = 6;
+
+/** A passport that lasts the trip but not long after it: worth checking, so said more quietly. */
+export function endsSoonAfter(
+  d: Pick<DocumentLike, 'type' | 'validUntil'>,
+  trip: TripDates,
+  today: string,
+): boolean {
+  const until = d.validUntil?.slice(0, 10);
+  const tripEnd = trip.endDate.slice(0, 10);
+  if (d.type !== 'PASSPORT' || !until || until < tripEnd || today > tripEnd) return false;
+  const enough = new Date(tripEnd);
+  enough.setUTCMonth(enough.getUTCMonth() + PASSPORT_MONTHS);
+  return until < enough.toISOString().slice(0, 10);
+}
+
+/** The folded list's warning, in parts: which document and why, or how many when there are more. */
+export function foldedWarning(
+  documents: readonly DocumentLike[],
+  trip: TripDates,
+  today: string,
+): string[] | null {
+  const short = documents.flatMap((d) => {
+    const why = validityWarning(d, trip, today);
+    return why ? [[documentName(d), ...(d.isMine ? [] : [audienceText(d)]), why]] : [];
+  });
+  return short.length > 1 ? [messagesFor().documents.shortCount(short.length)] : (short[0] ?? null);
+}
+
+/** A long list on a wide screen starts with this many, so the bookings stay on the first screen. */
+const FIRST_DOCUMENTS = 4;
+
+/** The ids to start a long list with: those with a warning, then the first ones. Never hides just one. */
+export function firstDocuments<
+  D extends Pick<DocumentLike, 'validFrom' | 'validUntil'> & { id: string },
+>(documents: readonly D[], trip: TripDates, today: string): Set<string> {
+  if (documents.length <= FIRST_DOCUMENTS + 1) return new Set(documents.map((d) => d.id));
+  const short = documents.filter((d) => validityWarning(d, trip, today));
+  return new Set([...new Set([...short, ...documents])].slice(0, FIRST_DOCUMENTS).map((d) => d.id));
 }
 
 /** The insurance to offer during the trip: the viewer's own before a shared one, valid today. */
 export function insuranceToday<
   D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
 >(documents: readonly D[], today: string): D | null {
-  const rank = (d: D) => (d.isMine ? 0 : 2) + (telHref(d.phone) ? 0 : 1);
+  const rank = (d: D) => (d.isMine ? 0 : 2) + (phoneToCall(d.phone) ? 0 : 1);
   return (
     documents
       .filter(
@@ -260,25 +311,31 @@ export function audienceDetails(d: DocumentLike): { label: string; value: string
 }
 
 /**
- * The first phone number in the text, as a dialler takes it, or null when there is none: two numbers
- * are never joined into one, and "+1 800 FLOWERS" isn't cut to a number that calls someone else.
+ * The first phone number in the text, as written and as a dialler takes it, or null when there is
+ * none: two numbers are never joined into one, and "+1 800 FLOWERS" isn't cut to a number that calls
+ * someone else.
  */
-export function telHref(phone: string | null | undefined): string | null {
+export function phoneToCall(
+  phone: string | null | undefined,
+): { number: string; href: string } | null {
   for (const [run, after] of (phone ?? '').matchAll(
     /[+*#(]*\d[\d\s().*#\u2010-\u2015-]*(\p{L})?/gu,
   )) {
-    const number = (after ? run.slice(0, -after.length) : run).replace(/[^\d+*#]/g, '');
+    const written = after ? run.slice(0, -after.length) : run;
+    const number = written.replace(/[^\d+*#]/g, '');
     const digits = number.replace(/\D/g, '').length;
-    if (digits >= (after ? 7 : 3) && digits <= 15) return `tel:${number.replace(/#/g, '%23')}`;
+    if (digits >= (after ? 7 : 3) && digits <= 15)
+      return {
+        number: written.replace(/[\s(.\u2010-\u2015-]+$/, ''),
+        href: `tel:${number.replace(/#/g, '%23')}`,
+      };
   }
   return null;
 }
 
-/** Under the phone field: that a number has no country code, unless it is a short one (112, *2407). */
-export function phoneHint(phone: string): string {
-  const t = messagesFor().documents;
-  return /^tel:(?!00)\d{7,}$/.test(telHref(phone) ?? '') ? t.noCountryCode : t.phoneHint;
-}
+/** A number that may not work from abroad; a short one (112, *2407) never has a country code. */
+export const lacksCountryCode = (phone: string | null | undefined): boolean =>
+  /^tel:(?!00)\d{7,}$/.test(phoneToCall(phone)?.href ?? '');
 
 export interface RefusedFile {
   name: string;

@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router';
 import { PhoneIcon } from '../../components/Icons';
 import { ErrorState } from '../../components/States';
-import { DOCUMENT_CODES, documentName, insuranceToday, telHref } from '../../lib/documents';
+import { DOCUMENT_CODES, documentName, insuranceToday, phoneToCall } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
@@ -23,7 +23,7 @@ export function InsuranceRow({ today }: { today: string }) {
     return <ErrorState message={t.insuranceFailed} onRetry={() => void refetch()} />;
   const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
   if (!d) return null;
-  const tel = telHref(d.phone);
+  const tel = phoneToCall(d.phone);
   const details = [d.issuer, !d.isMine && t.sharedBy(d.owner.name)].filter(Boolean);
   return (
     <section
@@ -55,8 +55,8 @@ export function InsuranceRow({ today }: { today: string }) {
       </Link>
       {tel && (
         <a
-          href={tel}
-          aria-label={t.call(d.phone!)}
+          href={tel.href}
+          aria-label={t.call(tel.number)}
           className="my-2.5 ms-3 inline-flex min-h-11 flex-[1_0_auto] items-center justify-center gap-2 rounded-control border-[1.5px] border-border bg-surface px-4 text-body font-bold text-ink no-underline hover:border-border-input hover:text-ink"
         >
           <PhoneIcon size={16} />

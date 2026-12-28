@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { PrivateDocumentForm } from '../components/PrivateDocumentForm';
 import { FileError } from '../lib/errors';
 import { readDocumentFile } from '../lib/importer';
-import type { PrivateDocumentFull } from '../lib/documentQueries';
+import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from '../lib/documentQueries';
 import { renderScreen, trip } from './render';
 
 jest.mock('../lib/importer', () => ({
@@ -52,10 +52,13 @@ const reading = {
   tooLargeForAi: false,
 };
 
-const open = (document: PrivateDocumentFull) =>
+const open = (
+  document: PrivateDocumentFull,
+  mocks: NonNullable<Parameters<typeof renderScreen>[1]>['mocks'] = [],
+) =>
   renderScreen(<PrivateDocumentForm document={document} onDone={() => {}} />, {
     inTrip: true,
-    mocks: [],
+    mocks,
   });
 
 describe('Leaving the form', () => {
@@ -91,6 +94,28 @@ describe('Leaving the form', () => {
     await fireEvent.press(screen.getByText('Travel insurance'));
     expect(screen.getByDisplayValue('My insurer')).toBeTruthy();
   });
+});
+
+test('takes nothing more while it saves', async () => {
+  await open(policy, [
+    {
+      request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+      delay: Infinity,
+      result: { data: null },
+    },
+  ]);
+  const insurer = await screen.findByDisplayValue('My insurer');
+  await fireEvent.changeText(insurer, 'Another');
+  expect(screen.getByTestId('document-fields').props.pointerEvents).toBe('auto');
+  await fireEvent.press(screen.getByText('Save'));
+  expect(
+    screen.getByTestId('document-fields', { includeHiddenElements: true }).props.pointerEvents,
+  ).toBe('none');
+});
+
+test('warns about a phone without a country code', async () => {
+  await open({ ...policy, phone: '03-555-0143' });
+  expect(await screen.findByText(/^No country code/)).toBeTruthy();
 });
 
 describe('Filling in a private document from its file', () => {

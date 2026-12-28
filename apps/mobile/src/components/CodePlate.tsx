@@ -11,16 +11,22 @@ export function CodePlate({
   code,
   muted = false,
   large = false,
+  label,
 }: {
   code: string;
   muted?: boolean;
   large?: boolean;
+  /** What the number is, when it isn't a confirmation code. */
+  label?: string;
 }) {
+  const spelled = code.split('').join(' ');
   return (
     <View
       style={styles.plate}
       accessible
-      accessibilityLabel={messagesFor().common.confirmationCode(code.split('').join(' '))}
+      accessibilityLabel={
+        label ? `${label} ${spelled}` : messagesFor().common.confirmationCode(spelled)
+      }
     >
       <Text
         selectable

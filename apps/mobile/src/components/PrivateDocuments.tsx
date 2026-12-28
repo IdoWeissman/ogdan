@@ -10,6 +10,8 @@ import {
   audienceText,
   documentName,
   DOCUMENT_CODES,
+  endsSoonAfter,
+  foldedWarning,
   validityText,
   validityWarning,
 } from '../lib/shared';
@@ -25,6 +27,26 @@ import {
 } from './Icons';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
+
+/**
+ * A text of its own per part: an English insurer mustn't reorder a Hebrew date, and Android scrambles
+ * a direction mark's text when it wraps.
+ */
+function Parts({ parts, warning = false }: { parts: string[]; warning?: boolean }) {
+  const look = warning
+    ? { variant: 'meta' as const, color: colors.attentionInk, style: styles.warningPart }
+    : { variant: 'ui' as const, color: colors.inkSecondary, style: { flexShrink: 1 } };
+  return (
+    <View style={[styles.meta, { flexShrink: 1 }]}>
+      {parts.map((part, n) => (
+        <View key={n} style={styles.metaPart}>
+          <Text {...look}>{part}</Text>
+          {n < parts.length - 1 && <Text {...look}>·</Text>}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /**
  * Private documents on Bookings (rules §2 · 08): the viewer's own papers for the trip and the ones
@@ -43,7 +65,7 @@ export function PrivateDocuments() {
   // One row until asked for: the list would push today's bookings off the screen.
   const [unfolded, setUnfolded] = useState(false);
   const folds = (documents?.length ?? 0) > 1;
-  const warnings = (documents ?? []).flatMap((d) => validityWarning(d, trip, today) ?? []);
+  const short = foldedWarning(documents ?? [], trip, today);
   const add = () => {
     setUnfolded(true); // to show the new one on the way back
     router.push({ pathname: '/trips/[id]/bookings/document/add', params: { id: trip.id } });
@@ -90,16 +112,10 @@ export function PrivateDocuments() {
                     {documents.map((d) => documentName(d)).join(', ')}
                   </Text>
                 )}
-                {!unfolded && warnings.length > 0 && (
+                {!unfolded && short && (
                   <View style={styles.warning}>
                     <AlertIcon size={14} color={colors.attentionInk} />
-                    <Text
-                      variant="meta"
-                      color={colors.attentionInk}
-                      style={{ flexShrink: 1, fontFamily: font.semibold }}
-                    >
-                      {warnings.length === 1 ? warnings[0] : t.shortCount(warnings.length)}
-                    </Text>
+                    <Parts parts={short} warning />
                   </View>
                 )}
               </View>
@@ -115,6 +131,7 @@ export function PrivateDocuments() {
             const meta = [
               d.issuer,
               !warning && validityText(d),
+              endsSoonAfter(d, trip, today) && t.soonAfter,
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter((part): part is string => !!part);
             const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
@@ -150,24 +167,7 @@ export function PrivateDocuments() {
                       </Text>
                     </View>
                   </View>
-                  {meta.length > 0 && (
-                    // A text of its own per part: an English insurer mustn't reorder a Hebrew date,
-                    // and Android scrambles a direction mark's text when it wraps.
-                    <View style={styles.meta}>
-                      {meta.map((part, n) => (
-                        <View key={n} style={styles.metaPart}>
-                          <Text variant="ui" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
-                            {part}
-                          </Text>
-                          {n < meta.length - 1 && (
-                            <Text variant="ui" color={colors.inkSecondary}>
-                              ·
-                            </Text>
-                          )}
-                        </View>
-                      ))}
-                    </View>
-                  )}
+                  {meta.length > 0 && <Parts parts={meta} />}
                   {warning && (
                     <View style={styles.warning}>
                       <AlertIcon size={14} color={colors.attentionInk} />
@@ -238,5 +238,6 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
   metaPart: { maxWidth: '100%', flexDirection: 'row', gap: space.xs },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warningPart: { flexShrink: 1, fontFamily: font.semibold },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { DOCUMENT_CODES, documentName, insuranceToday, telHref } from '../lib/shared';
+import { DOCUMENT_CODES, documentName, insuranceToday, phoneToCall } from '../lib/shared';
 import { isLargeText } from '../lib/textScale';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
@@ -28,7 +28,7 @@ export function InsuranceRow({ today }: { today: string }) {
     return <ErrorBlock message={t.insuranceFailed} onRetry={() => void refetch()} />;
   const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
   if (!d) return null;
-  const tel = telHref(d.phone);
+  const tel = phoneToCall(d.phone);
   const name = documentName(d);
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
@@ -63,9 +63,9 @@ export function InsuranceRow({ today }: { today: string }) {
       {tel && (
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={t.call(d.phone!)}
+          accessibilityLabel={t.call(tel.number)}
           onPress={() =>
-            void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
+            void Linking.openURL(tel.href).catch(() => toast(t.callFailed(tel.number), 'error'))
           }
           style={({ pressed }) => [
             styles.call,

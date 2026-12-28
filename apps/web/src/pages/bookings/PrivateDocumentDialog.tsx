@@ -12,7 +12,9 @@ import {
   audienceDetails,
   deleteQuestion,
   documentName,
-  telHref,
+  endsSoonAfter,
+  lacksCountryCode,
+  phoneToCall,
   validityText,
   validityWarning,
 } from '../../lib/documents';
@@ -112,10 +114,11 @@ function Details({
   const [remove, { loading: deleting, error: deleteError, reset }] = useMutation(
     DeletePrivateDocumentDocument,
   );
-  const tel = telHref(d.phone);
+  const tel = phoneToCall(d.phone);
   const who = audienceDetails(d);
   const validity = validityText(d);
-  const warning = validityWarning(d, trip, todayIn(trip.timeZone));
+  const today = todayIn(trip.timeZone);
+  const warning = validityWarning(d, trip, today);
 
   async function copy(number: string) {
     try {
@@ -182,12 +185,24 @@ function Details({
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-ink-muted">{words.phone}</span>
               <a
-                href={tel}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 text-[15px] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
+                href={tel.href}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-[15px] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
               >
-                <PhoneIcon size={18} />
-                {t.call(d.phone)}
+                <PhoneIcon size={18} className="shrink-0" />
+                {t.call(tel.number)}
               </a>
+              {/* A second number or a note beside it, which Call leaves out. */}
+              {tel.number !== d.phone.trim() && (
+                <p className="text-sm text-ink-secondary wrap-anywhere">
+                  <bdi>{d.phone}</bdi>
+                </p>
+              )}
+              {lacksCountryCode(d.phone) && (
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                  <AlertIcon size={14} className="shrink-0" />
+                  {t.mayNotCall}
+                </p>
+              )}
             </div>
           ) : (
             <dl>
@@ -207,6 +222,11 @@ function Details({
                 <span className="flex items-center gap-1.5 text-sm text-attention-ink">
                   <AlertIcon size={16} className="shrink-0" />
                   {warning}
+                </span>
+              )}
+              {endsSoonAfter(d, trip, today) && (
+                <span className="block text-sm font-normal text-ink-secondary">
+                  {t.soonAfterNote}
                 </span>
               )}
             </Row>

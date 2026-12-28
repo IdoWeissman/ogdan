@@ -16,6 +16,9 @@ import {
   audienceText,
   documentName,
   DOCUMENT_CODES,
+  endsSoonAfter,
+  firstDocuments,
+  foldedWarning,
   validityText,
   validityWarning,
 } from '../../lib/documents';
@@ -27,6 +30,16 @@ import { PrivateDocumentsDocument } from './documentQueries';
 
 const LIST_TITLE = 'private-documents';
 const rowId = (documentId: string) => `private-document-${documentId}`;
+
+/** Each part on its own: an English insurer mustn't reorder a Hebrew date. */
+function Parts({ parts }: { parts: string[] }) {
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <bdi>{part}</bdi>
+    </Fragment>
+  ));
+}
 
 /**
  * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
@@ -49,7 +62,11 @@ export function PrivateDocuments() {
   // Closing a document goes back to its row, so the row has to be there.
   if (open && !unfolded) setUnfolded(true);
   const folds = (documents?.length ?? 0) > 1;
-  const warnings = (documents ?? []).flatMap((d) => validityWarning(d, trip, today) ?? []);
+  const short = foldedWarning(documents ?? [], trip, today);
+  // On a wider screen a long list starts with a few of them, for the same reason.
+  const [all, setAll] = useState(false);
+  const first = firstDocuments(documents ?? [], trip, today);
+  const long = first.size < (documents?.length ?? 0);
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
   const search = (document: string | null, edit = false) => {
@@ -65,7 +82,10 @@ export function PrivateDocuments() {
     <Button
       variant="secondary"
       className="shrink-0 whitespace-nowrap max-sm:px-3"
-      onClick={() => setParams(search('new'))}
+      onClick={() => {
+        setAll(true); // to show the new one afterwards
+        setParams(search('new'));
+      }}
     >
       <PlusIcon size={16} />
       {t.add}
@@ -115,10 +135,12 @@ export function PrivateDocuments() {
                     ))}
                   </span>
                 )}
-                {!unfolded && warnings.length > 0 && (
+                {!unfolded && short && (
                   <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
                     <AlertIcon size={14} className="shrink-0" />
-                    {warnings.length === 1 ? warnings[0] : t.shortCount(warnings.length)}
+                    <span className="min-w-0 wrap-anywhere">
+                      <Parts parts={short} />
+                    </span>
                   </span>
                 )}
               </span>
@@ -138,11 +160,15 @@ export function PrivateDocuments() {
               const meta = [
                 d.issuer,
                 !warning && validityText(d),
+                endsSoonAfter(d, trip, today) && t.soonAfter,
                 d.files.length > 0 && t.fileCount(d.files.length),
-              ].filter(Boolean);
+              ].filter((part): part is string => !!part);
               const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
               return (
-                <li key={d.id} className="border-t border-border first:border-t-0">
+                <li
+                  key={d.id}
+                  className={`border-t border-border first:border-t-0 ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
+                >
                   <Link
                     id={rowId(d.id)}
                     to={{ search: search(d.id).toString() }}
@@ -166,13 +192,7 @@ export function PrivateDocuments() {
                       </span>
                       {meta.length > 0 && (
                         <span className="text-[13px] text-ink-secondary wrap-anywhere">
-                          {/* Each part on its own: an English insurer mustn't reorder a Hebrew date. */}
-                          {meta.map((part, i) => (
-                            <Fragment key={i}>
-                              {i > 0 && ' · '}
-                              <bdi>{part}</bdi>
-                            </Fragment>
-                          ))}
+                          <Parts parts={meta} />
                         </span>
                       )}
                       {warning && (
@@ -188,6 +208,16 @@ export function PrivateDocuments() {
               );
             })}
           </ul>
+          {long && (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+              className="flex min-h-12 w-full items-center justify-center border-t border-border px-4 text-sm font-bold text-accent-strong hover:bg-accent-tint/40 focus-visible:-outline-offset-2 max-sm:hidden"
+            >
+              {all ? t.showFewer : t.showAll(documents.length)}
+            </button>
+          )}
         </div>
       )}
       {open && (
@@ -198,9 +228,11 @@ export function PrivateDocuments() {
           onEdit={() => setParams(search(open, true), { replace: true })}
           onView={() => setParams(search(open), { replace: true })}
           onClose={() => setParams(search(null), { replace: true })}
-          returnFocus={() =>
-            document.getElementById(rowId(open)) ?? document.getElementById(LIST_TITLE)
-          }
+          returnFocus={() => {
+            const row = document.getElementById(rowId(open));
+            // One opened by its address may be among those not shown yet.
+            return row?.getClientRects().length ? row : document.getElementById(LIST_TITLE);
+          }}
         />
       )}
     </section>

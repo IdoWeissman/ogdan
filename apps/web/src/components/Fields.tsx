@@ -5,6 +5,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { DateField, type DateFieldProps } from './DateField';
+import { AlertIcon } from './Icons';
 import { Select, type SelectProps } from './Select';
 import { TimeField, type TimeFieldProps } from './TimeField';
 
@@ -15,10 +16,12 @@ interface FieldShellProps {
   label: string;
   error?: string | null;
   hint?: string;
+  /** Worth fixing, but it stops nothing: takes the hint's place. */
+  warning?: string | null;
   children: (id: string, describedBy: string | undefined) => ReactNode;
 }
 
-function FieldShell({ label, error, hint, children }: FieldShellProps) {
+function FieldShell({ label, error, hint, warning, children }: FieldShellProps) {
   const id = useId();
   const msgId = `${id}-msg`;
   return (
@@ -26,11 +29,21 @@ function FieldShell({ label, error, hint, children }: FieldShellProps) {
       <label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">
         {label}
       </label>
-      {children(id, error || hint ? msgId : undefined)}
+      {children(id, error || warning || hint ? msgId : undefined)}
       {/* Its own element, not the hint changed: a new alert is what gets read out. */}
       {error ? (
         <p key="error" id={msgId} role="alert" className="text-[13px] text-negative-ink">
           {error}
+        </p>
+      ) : warning ? (
+        <p
+          key="warning"
+          id={msgId}
+          role="status"
+          className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink"
+        >
+          <AlertIcon size={14} className="shrink-0" />
+          {warning}
         </p>
       ) : hint ? (
         <p key="hint" id={msgId} className="text-[13px] text-ink-muted">
@@ -45,11 +58,19 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
   error?: string | null;
   hint?: string;
+  warning?: string | null;
 };
 
-export function TextField({ label, error, hint, className = '', ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  hint,
+  warning,
+  className = '',
+  ...rest
+}: TextFieldProps) {
   return (
-    <FieldShell label={label} error={error} hint={hint}>
+    <FieldShell label={label} error={error} hint={hint} warning={warning}>
       {(id, describedBy) => (
         <input
           id={id}

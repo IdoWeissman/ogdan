@@ -72,12 +72,22 @@ try {
     check('the list starts folded', await section.getByText('Example Travel Cover').isVisible(), false);
     const day = await page.locator('h2[id^="bk-day-"]').first().boundingBox();
     check('a booking day is on the first screen', day.y < 700, true);
+    check('the warning says whose it is', await fold.getByText('Shared by Maya').count(), 1);
     await s.shot('01-folded');
     await fold.click();
   }
   await section.getByText('Example Travel Cover').waitFor();
   await section.getByText(/^Ends .*, before the trip does$/).filter({ visible: true }).waitFor();
   await s.shot('01-section');
+  if (viewport === 'desktop') {
+    const rows = section.getByRole('listitem');
+    check('a wide screen starts with four', await rows.count(), 4);
+    await section.getByRole('button', { name: 'Show all 6' }).click();
+    check('and shows the rest', await rows.count(), 6);
+    await section.getByText('Soon after the trip').waitFor();
+    await s.shot('01-all');
+    await section.getByRole('button', { name: 'Show fewer' }).click();
+  }
 
   await section.getByRole('button', { name: 'Add document' }).click();
   const form = page.getByRole('dialog', { name: 'Add document' });
@@ -171,6 +181,10 @@ try {
   await phone.scrollIntoViewIfNeeded();
   await s.shot('02-not-a-phone');
   check('words are no phone', await phone.getAttribute('aria-invalid'), 'true');
+  await phone.fill('0501234567');
+  await phone.blur();
+  await form.getByText(/^No country code\. Start with/).waitFor();
+  await s.shot('02-no-country-code');
   await phone.fill('+1 202 555 0100');
   await form.locator('input[type=file]').setInputFiles({
     name: 'policy.txt',
@@ -197,8 +211,16 @@ try {
   await s.shot('03-save-failed');
   check('a failed save keeps the form', await value('Policy number'), number);
   await page.unroute('**/graphql');
+  await page.route('**/graphql', async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue().catch(() => undefined); // let through already, once unrouted
+  });
   await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('button', { name: 'Saving…' }).waitFor();
+  check('the fields are off while it saves', await form.getByLabel('Insurer').isDisabled(), true);
+  await s.shot('03-saving');
   await form.waitFor({ state: 'detached' });
+  await page.unroute('**/graphql');
   check('file saved', (await mine()).files[0].fileName, 'policy.pdf');
   check('Maya sees it while private', await mayaSees(), false);
 
