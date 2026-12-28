@@ -143,7 +143,10 @@ export function PrivacyPage() {
       <Section title="Security">
         <p>
           Connections use HTTPS, passwords are hashed, and uploaded documents are only shared
-          through short-lived links.
+          through short-lived links. What you write in a private document, and its files, are
+          encrypted by our server before they are stored; its type and dates, who can see it, and
+          each file&apos;s kind and size are not. After several wrong passwords, signing in to that
+          account has to wait.
         </p>
       </Section>
 

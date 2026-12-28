@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { privateFileUrl } from '../../documents/fileRoute.js';
+import { openField, openFileName, sealDocument, type TextField } from '../../documents/sealed.js';
 import {
   documentInclude,
   DocumentInputError,
@@ -6,9 +9,11 @@ import {
   toDocumentData,
   visibleDocuments,
 } from '../../documents/service.js';
+import { vaultFor } from '../../documents/vault.js';
 import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
+import type { PrivateDocumentModel } from '../models.js';
 import { badInput, notFound, requireTripRole, requireViewer } from '../errors.js';
 
 /** The viewer's own document. Anyone else's is "not found", shared or not, so nothing leaks. */
@@ -34,6 +39,17 @@ async function checked(ctx: Context, tripId: string, input: Input) {
   }
 }
 
+const typed = (field: TextField) => (d: PrivateDocumentModel, _a: unknown, ctx: Context) =>
+  openField(vaultFor(ctx.env), d, field);
+/** One per encrypted text: a new field without one here doesn't compile. */
+const typedTexts = {
+  title: typed('title'),
+  issuer: typed('issuer'),
+  number: typed('number'),
+  phone: typed('phone'),
+  notes: typed('notes'),
+} satisfies Record<TextField, unknown>;
+
 /** Changes publish no trip event: others would learn that a private document exists. */
 export const documentResolvers: Resolvers = {
   Mutation: {
@@ -43,9 +59,11 @@ export const documentResolvers: Resolvers = {
       const { data, shareIds } = await checked(ctx, tripId, input);
       if ((await ctx.db.privateDocument.count({ where: { tripId, ownerId } })) >= MAX_DOCUMENTS)
         throw badInput(`You can add up to ${MAX_DOCUMENTS} private documents to a trip.`);
+      const id = randomUUID();
       return ctx.db.privateDocument.create({
         data: {
-          ...data,
+          ...sealDocument(vaultFor(ctx.env), id, data),
+          id,
           tripId,
           ownerId,
           shares: { createMany: { data: shareIds.map((userId) => ({ userId, tripId })) } },
@@ -60,7 +78,7 @@ export const documentResolvers: Resolvers = {
       return ctx.db.privateDocument.update({
         where: { id },
         data: {
-          ...data,
+          ...sealDocument(vaultFor(ctx.env), id, data),
           shares: {
             deleteMany: {},
             createMany: { data: shareIds.map((userId) => ({ userId, tripId })) },
@@ -109,6 +127,7 @@ export const documentResolvers: Resolvers = {
   },
 
   PrivateDocument: {
+    ...typedTexts,
     owner: async (d, _a, ctx) => {
       const user = await ctx.loaders.userById.load(d.ownerId);
       if (!user) throw notFound('User');
@@ -123,6 +142,7 @@ export const documentResolvers: Resolvers = {
   },
 
   PrivateDocumentFile: {
-    url: (f, _a, ctx) => ctx.storage.signedUrl(f.storageKey, f.fileName, f.mimeType),
+    fileName: (f, _a, ctx) => openFileName(vaultFor(ctx.env), f),
+    url: (f, _a, ctx) => privateFileUrl(ctx.env, f.id, requireViewer(ctx)),
   },
 };

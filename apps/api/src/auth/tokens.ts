@@ -73,6 +73,40 @@ export function verifyInvite(token: string, secret: string): InvitePayload | nul
   }
 }
 
+// --- Links to private files: they open one file for one person, without a session ---
+
+const FILE_LINK_SECONDS = 5 * 60;
+
+interface FileLinkPayload {
+  typ: 'private-file';
+  sub: string;
+  file: string;
+}
+
+export function signFileLink(
+  { fileId, viewerId }: { fileId: string; viewerId: string },
+  secret: string,
+): string {
+  return jwt.sign(
+    { typ: 'private-file', sub: viewerId, file: fileId } satisfies FileLinkPayload,
+    secret,
+    { expiresIn: FILE_LINK_SECONDS },
+  );
+}
+
+export function verifyFileLink(
+  token: string,
+  secret: string,
+): { fileId: string; viewerId: string } | null {
+  try {
+    const payload = jwt.verify(token, secret) as Partial<FileLinkPayload>;
+    if (payload.typ !== 'private-file' || !payload.sub || !payload.file) return null;
+    return { fileId: payload.file, viewerId: payload.sub };
+  } catch {
+    return null;
+  }
+}
+
 export const sessionCookieOptions = (secure: boolean) => ({
   httpOnly: true,
   sameSite: 'lax' as const,

@@ -109,6 +109,11 @@ try {
     'tel:+12025550100',
   );
 
+  const href = await details.getByRole('link', { name: /policy\.pdf/ }).getAttribute('href');
+  const opened = await fetch(href);
+  check('the file opens', opened.status, 200);
+  check('as it was uploaded', await opened.text(), '%PDF-1.4\n%%EOF');
+
   await details.getByRole('button', { name: 'Edit document' }).click();
   const edit = page.getByRole('dialog', { name: 'Edit document' });
   await edit.getByRole('radio', { name: 'Some people' }).click();

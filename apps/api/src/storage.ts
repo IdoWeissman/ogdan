@@ -29,8 +29,8 @@ export interface Storage {
 
 const DOWNLOAD_TTL = 5 * 60;
 
-const disposition = (fileName: string) =>
-  `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+export const disposition = (fileName: string, how: 'inline' | 'attachment' = 'inline') =>
+  `${how}; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 
 class S3Storage implements Storage {
   private client: S3Client;

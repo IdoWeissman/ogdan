@@ -2,9 +2,14 @@
  * Seeds a demo account so portfolio visitors can explore without signing up.
  *   email: demo@nislope.app   password: nislope-demo
  */
+import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import { hashPassword } from '../src/auth/passwords.js';
+import type { Prisma } from '../src/generated/prisma/client.js';
 import { createDb } from '../src/db.js';
+import { checkDocumentsKey } from '../src/documents/keyCheck.js';
+import { sealDocument } from '../src/documents/sealed.js';
+import { vaultFor } from '../src/documents/vault.js';
 import { toBookingData, type BookingInputLike } from '../src/bookings/service.js';
 import { computeShares, fromCents, toCents } from '../src/lib/money.js';
 import { DEMO_PLACES } from '../src/places/demo.js';
@@ -14,6 +19,8 @@ const db = createDb(process.env.DATABASE_URL!);
 const DAY = 24 * 60 * 60 * 1000;
 
 async function main() {
+  // Before anything changes: the demo's private documents are encrypted too.
+  await checkDocumentsKey(db, process.env);
   const passwordHash = await hashPassword('nislope-demo');
   const people = [
     // Ido also sees amounts in shekels (his home currency), so the demo shows that feature.
@@ -557,40 +564,40 @@ async function main() {
   // Private documents (ADR 0004): Ido's own policy and passport, which nobody else on the trip sees, and Maya's,
   // which she shares with him. Invented names and numbers. Files can't be seeded: they live in
   // the API's storage, which is in memory in CI.
-  await db.privateDocument.create({
-    data: {
-      tripId: trip.id,
-      ownerId: ido.id,
-      type: 'INSURANCE',
-      issuer: 'Example Travel Cover',
-      number: 'ETC-2047-7781',
-      phone: '+1 202 555 0143',
-      validFrom: start,
-      validUntil: new Date(start.getTime() + 6 * DAY),
-      notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
-    },
+  const addDocument = (data: Omit<Prisma.PrivateDocumentUncheckedCreateInput, 'id'>) => {
+    const id = randomUUID();
+    return db.privateDocument.create({
+      data: { ...sealDocument(vaultFor(process.env), id, data), id },
+    });
+  };
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'INSURANCE',
+    issuer: 'Example Travel Cover',
+    number: 'ETC-2047-7781',
+    phone: '+1 202 555 0143',
+    validFrom: start,
+    validUntil: new Date(start.getTime() + 6 * DAY),
+    notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
   });
-  await db.privateDocument.create({
-    data: {
-      tripId: trip.id,
-      ownerId: ido.id,
-      type: 'PASSPORT',
-      issuer: 'Exampleland',
-      number: 'X0000000',
-      validUntil: new Date(start.getTime() + 1200 * DAY),
-    },
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'PASSPORT',
+    issuer: 'Exampleland',
+    number: 'X0000000',
+    validUntil: new Date(start.getTime() + 1200 * DAY),
   });
-  await db.privateDocument.create({
-    data: {
-      tripId: trip.id,
-      ownerId: maya.id,
-      type: 'INSURANCE',
-      issuer: 'Example Mutual',
-      number: 'EM-330918',
-      phone: '+1 202 555 0178',
-      validUntil: new Date(start.getTime() + 5 * DAY),
-      shares: { create: { userId: ido.id, tripId: trip.id } },
-    },
+  await addDocument({
+    tripId: trip.id,
+    ownerId: maya.id,
+    type: 'INSURANCE',
+    issuer: 'Example Mutual',
+    number: 'EM-330918',
+    phone: '+1 202 555 0178',
+    validUntil: new Date(start.getTime() + 5 * DAY),
+    shares: { create: { userId: ido.id, tripId: trip.id } },
   });
 
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):

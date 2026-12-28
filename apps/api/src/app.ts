@@ -24,6 +24,7 @@ import type { Env } from './config.js';
 import type { Db } from './db.js';
 import { calendarRouter } from './bookings/calendar.js';
 import { uploadRouter } from './bookings/upload.js';
+import { privateFileRouter } from './documents/fileRoute.js';
 import { documentReadRouter } from './documents/read.js';
 import { documentUploadRouter } from './documents/upload.js';
 import { createStorage, type Storage } from './storage.js';
@@ -179,6 +180,7 @@ export async function createApp(
   );
   app.use(uploadRouter(env, db, storage));
   app.use(documentUploadRouter(env, db, storage));
+  app.use(privateFileRouter(env, db, storage));
   app.use(documentReadRouter(env, db, storage, options.fetch));
   app.use(assistantRouter({ env, db, storage, apollo, fetch: options.fetch }));
 

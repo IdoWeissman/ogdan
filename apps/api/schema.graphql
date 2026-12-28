@@ -322,7 +322,7 @@ type PrivateDocumentFile {
   fileName: String!
   mimeType: String!
   sizeBytes: Int!
-  "Signed link, valid for 5 minutes."
+  "Opens the file for the viewer. Valid for 5 minutes, and only while they can see the document."
   url: String!
 }
 

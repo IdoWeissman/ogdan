@@ -10,6 +10,9 @@ import { createApp, type App } from '../src/app.js';
 import { buildChunks } from '../src/assistant/chunks.js';
 import { hashPassword } from '../src/auth/passwords.js';
 import { loadEnv } from '../src/config.js';
+import { encryptStored } from '../src/documents/encryptStored.js';
+import { checkDocumentsKey } from '../src/documents/keyCheck.js';
+import { vaultFor } from '../src/documents/vault.js';
 import { createDb, type Db } from '../src/db.js';
 import { MemoryStorage } from '../src/storage.js';
 import { makePdf } from './fixtures/makePdf.js';
@@ -241,6 +244,134 @@ describe.runIf(run)('Private documents', () => {
     expect(storage.files.size).toBe(1);
     await gql('editor', 'mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: doc.id });
     expect(storage.files.size).toBe(0);
+  });
+
+  it('keeps nothing readable in the database or the file store', async () => {
+    const doc = await create('editor', { type: 'OTHER', title: 'Student card' });
+    await upload('editor', doc.id).expect(201);
+    const row = await db.privateDocument.findUniqueOrThrow({
+      where: { id: doc.id },
+      include: { files: true },
+    });
+    expect(JSON.stringify(row)).not.toMatch(
+      /Student card|Example Cover|POL-778812|555 0143|skiing|policy/,
+    );
+    const [stored] = [...storage.files.values()];
+    expect(stored!.body.includes('SECRET-DIAGNOSIS')).toBe(false);
+    expect(stored!.contentType).toBe('application/octet-stream');
+    // An edit keeps it that way, and its owner still reads all of it.
+    await update('editor', doc.id, { number: 'POL-2' });
+    const after = await db.privateDocument.findUniqueOrThrow({ where: { id: doc.id } });
+    expect(after.number).not.toContain('POL-2');
+    expect((await list('editor'))[0]).toMatchObject({ number: 'POL-2', notes: 'Covers skiing' });
+  });
+
+  const open = (url: string) => {
+    const { pathname } = new URL(url);
+    return request(server.app).get(pathname).buffer(true);
+  };
+
+  it('opens a file by its link, for as long as that person may see it', async () => {
+    const doc = await create('editor', { sharedWithIds: [ids.viewer] });
+    await upload('editor', doc.id, PDF, 'פוליסה.pdf').expect(201);
+    const own = await open((await list('editor'))[0].files[0].url);
+    expect(own.status).toBe(200);
+    expect(own.body).toEqual(PDF);
+    expect(own.headers['content-type']).toBe('application/pdf');
+    expect(own.headers['content-disposition']).toBe(
+      `inline; filename*=UTF-8''${encodeURIComponent('פוליסה.pdf')}`,
+    );
+    expect(own.headers['cache-control']).toBe('private, no-store');
+    expect(own.headers['x-content-type-options']).toBe('nosniff');
+
+    const { url } = (await list('viewer'))[0].files[0];
+    expect((await open(url)).status).toBe(200);
+    await update('editor', doc.id);
+    expect((await open(url)).status).toBe(404);
+    await update('editor', doc.id, { sharedWithAll: true });
+    expect((await open(url)).status).toBe(200);
+    await db.tripMember.deleteMany({ where: { tripId, userId: ids.viewer } });
+    expect((await open(url)).status).toBe(404);
+  });
+
+  it('refuses links it did not make, a session among them', async () => {
+    for (const link of ['nonsense', tokens.owner])
+      expect((await open(`http://x/api/private-files/${link}`)).status).toBe(410);
+  });
+
+  it('downloads an email instead of showing it on our own address', async () => {
+    const doc = await create('editor');
+    const mail = Buffer.from('Subject: Policy\nContent-Type: text/html\n\n<script>1</script>');
+    await upload('editor', doc.id, mail, 'policy.eml').expect(201);
+    const res = await open((await list('editor'))[0].files[0].url);
+    expect(res.headers['content-disposition']).toMatch(/^attachment;/);
+  });
+
+  it('encrypts what was stored before, once, and reads it the same way before and after', async () => {
+    const vault = vaultFor(loadEnv({ ...process.env, NODE_ENV: 'test' }));
+    const doc = await db.privateDocument.create({
+      data: { tripId, ownerId: ids.editor, type: 'PASSPORT', number: 'X0000000' },
+    });
+    const storageKey = `private-documents/${doc.id}/old`;
+    await storage.put(storageKey, PDF, 'application/pdf');
+    await db.privateDocumentFile.create({
+      data: {
+        documentId: doc.id,
+        fileName: 'passport.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: PDF.length,
+        storageKey,
+      },
+    });
+    const check = async () => {
+      const [seen] = await list('editor');
+      expect(seen).toMatchObject({ number: 'X0000000', files: [{ fileName: 'passport.pdf' }] });
+      expect((await open(seen.files[0].url)).body).toEqual(PDF);
+    };
+    await check();
+    expect(await encryptStored(db, storage, vault)).toMatchObject({ failed: 0 });
+    await check();
+    const row = await db.privateDocument.findUniqueOrThrow({
+      where: { id: doc.id },
+      include: { files: true },
+    });
+    expect(JSON.stringify(row)).not.toMatch(/X0000000|passport\.pdf/);
+    expect(storage.files.get(storageKey)!.body.includes('SECRET')).toBe(false);
+    expect(await encryptStored(db, storage, vault)).toEqual({
+      documents: 0,
+      files: 0,
+      skipped: 0,
+      failed: 0,
+    });
+    // Stopped after storing the file and before saying so: the next run finishes it.
+    await db.privateDocumentFile.updateMany({ where: { storageKey }, data: { encrypted: false } });
+    expect(await encryptStored(db, storage, vault)).toMatchObject({ files: 1, failed: 0 });
+    await check();
+  });
+
+  it('does not start with a key that opens nothing stored', async () => {
+    const key = (c: string) => ({ NODE_ENV: 'production', DOCUMENTS_KEY: c.repeat(44) });
+    await create('editor');
+    await expect(checkDocumentsKey(db, key('z'))).rejects.toThrow(/not the key/);
+    await expect(checkDocumentsKey(db, { ...process.env })).resolves.toBeUndefined();
+  });
+
+  it('stops password guesses, and counts them for deleting the account too', async () => {
+    const guess = async (password: string) =>
+      (
+        await gql(
+          'owner',
+          'mutation($i: SignInInput!) { createMobileSession(input: $i) { token } }',
+          { i: { email: email('outsider'), password } },
+        )
+      ).errors?.[0]?.message;
+    for (let i = 0; i < 5; i++)
+      expect(await guess(`wrong-${i}`)).toBe('Email or password is incorrect.');
+    expect(await guess(PASSWORD)).toMatch(/Too many wrong passwords/);
+    const own = await gql('outsider', 'mutation($p: String) { deleteAccount(password: $p) }', {
+      p: PASSWORD,
+    });
+    expect(own.errors?.[0]?.message).toMatch(/Too many wrong passwords/);
   });
 
   it('reads a file for whoever sends it, and a saved one only for its owner', async () => {
