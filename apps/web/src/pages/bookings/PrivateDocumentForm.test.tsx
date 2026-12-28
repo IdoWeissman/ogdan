@@ -1,5 +1,5 @@
 import { MockedProvider } from '@apollo/client/testing/react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
@@ -73,5 +73,6 @@ it('brings what a file filled in into view', async () => {
   expect(scrollIntoView).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Fill in from this file' }));
   const result = await screen.findByText(/^Filled in: Insurer/);
-  expect(scrollIntoView.mock.contexts).toContain(result.parentElement);
+  // The scroll follows in an effect, which can run just after the text appears.
+  await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(result.parentElement));
 });
