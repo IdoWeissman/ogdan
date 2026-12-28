@@ -2,7 +2,7 @@
  * Car rental vouchers: when and where the car is collected and returned, from blocks ("Pick Up: …",
  * then "Location:" and "Address:"), forms ("PickUp date:"), or two columns of values without labels.
  */
-import { datesIn, type StatedDate } from './stated.js';
+import { clockTimesIn, datesIn, plain, type StatedDate } from './stated.js';
 
 export interface CarEnd {
   at: string | null;
@@ -32,7 +32,7 @@ const KINDS: [keyof Raw | 'when' | 'skip', RegExp][] = [
   ['address', /address|כתובת/i],
   ['when', /date.*time|תאריך.*שעה/i],
   ['date', /date|day|תאריך/i],
-  ['time', /time|שעה|שעת/i],
+  ['time', /time|hour\b|שעה|שעת/i],
   ['place', /location|station|branch|city|office|place|desk|point|תחנת|סניף|מקום/i],
 ];
 const HEADING = /^(?:location|details|information|פרטים)?$/i;
@@ -42,14 +42,12 @@ const IN_BLOCK =
 /** How far under its heading a block's labels can be. */
 const BLOCK_LINES = 9;
 
-const TIME = /(?<![\d:.])([01]?\d|2[0-3])[:.h]([0-5]\d)(?::[0-5]\d)?(?![\d:]|\.\d)\s*([ap]m\b)?/i;
-function timeOf(text: string): string | undefined {
-  const m = TIME.exec(text);
-  if (!m) return undefined;
-  const pm = m[3]?.toLowerCase();
-  const h = (Number(m[1]) % (pm ? 12 : 24)) + (pm === 'pm' ? 12 : 0);
-  return `${String(h).padStart(2, '0')}:${m[2]}`;
-}
+/** What else stands in a block; any other label ends it. */
+const BESIDE = /^(?:tel|phone|telephone|flight|rental days|(?:operating|opening) hours|טלפון)\b/i;
+const ENDS_BLOCK = /\?|\b(?:customer|contact|help|support|supplier|price|total)\b|שירות לקוחות/i;
+
+const timeOf = (text: string): string | undefined => clockTimesIn(plain(text))[0]?.time;
+const CLOCK = /(?<![\d:.])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g;
 
 const iso = (d: StatedDate) =>
   `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
@@ -69,9 +67,14 @@ const dayFirst = (text: string) => (d: StatedDate) => Number(NUMERIC.exec(text)?
 
 /**
  * The two dates, written the same way: "9/8/2028" beside "9/26/2028" is 8 September. When both ways
- * are possible the day comes first, unless only the other order puts the return after the pick-up.
+ * are possible the day comes first (in the US, which writes AM and PM, the month), unless only the
+ * other order puts the return after the pick-up.
  */
-function readDates(from: string | undefined, to: string | undefined): [string?, string?] {
+function readDates(
+  from: string | undefined,
+  to: string | undefined,
+  us: boolean,
+): [string?, string?] {
   const [a, b] = [readings(from ?? ''), readings(to ?? '')];
   const pick = (options: StatedDate[], text: string, first: boolean) =>
     options.length > 1 ? options.find((d) => dayFirst(text)(d) === first) : options[0];
@@ -84,11 +87,14 @@ function readDates(from: string | undefined, to: string | undefined): [string?, 
     ];
   const known = only(a, from ?? '') ?? only(b, to ?? '');
   if (known !== undefined) return pair(known);
-  const usual = pair(true);
-  const other = pair(false);
+  const usual = pair(!us);
+  const other = pair(us);
   const inOrder = ([x, y]: [string?, string?]) => !x || !y || x <= y;
   return !inOrder(usual) && inOrder(other) ? other : usual;
 }
+
+/** Where the date starts once the weekday before it is passed: "Thursday, 05/03/28" → 10. */
+const dayStart = (value: string) => /^(?:\p{L}+[.,]*\s+)?/u.exec(value)![0].length;
 
 const isLabel = (line: string) => /^[^:]{0,60}:(?!\d)|:$/.test(line);
 
@@ -109,9 +115,13 @@ function labelledEnds(lines: string[]): Record<Side, Raw> {
       rest = label.replace(words, ' ').trim();
       // "Pick-up instructions", "Return your car clean" and the like are no heading.
       if (!m && !HEADING.test(rest)) return;
-      if (HEADING.test(rest) || !m) block = { side, until: i + BLOCK_LINES };
+      // "Drop-off: Rome Airport, 18 May" says it all: what follows is something else.
+      const opens = HEADING.test(rest) && (!m?.[2] || datesIn(m[2])[0]?.index === dayStart(m[2]));
+      block = opens ? { side, until: i + BLOCK_LINES } : null;
       if (!m) return;
     } else {
+      if (ENDS_BLOCK.test(label) || (m && !IN_BLOCK.test(label) && !BESIDE.test(label)))
+        block = null;
       if (!m || !block || i > block.until || !IN_BLOCK.test(label)) return;
       to = block.side;
     }
@@ -123,6 +133,10 @@ function labelledEnds(lines: string[]): Record<Side, Raw> {
     if (kind === 'when' || kind === 'date') {
       if (datesIn(value).some((d) => d.year)) raw.date ??= value;
       if (raw.date === value || kind === 'when') raw.time ??= timeOf(value);
+      // "Pick-up date: Fri, 14 May 2027", and the hour alone on the next line.
+      const below = lines[m![2] ? i + 1 : i + 2] ?? '';
+      if (raw.date === value && /^\d{1,2}(?:[:.]\d{2})?(?:\s?[ap]\.?m\.?)?$/i.test(below))
+        raw.time ??= timeOf(below);
     } else if (kind === 'time') raw.time ??= timeOf(value);
     else if (kind === 'place') {
       if (/\p{L}{2}/u.test(value) && !datesIn(value).length) raw.place ??= value;
@@ -154,7 +168,7 @@ function doubled(line: string): string | null {
 function columnEnds(lines: string[]): Record<Side, Raw> | null {
   for (const [i, line] of lines.entries()) {
     const dates = /^(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})$/.exec(line);
-    const times = lines[i + 1]?.match(new RegExp(TIME.source, 'gi'));
+    const times = lines[i + 1]?.match(CLOCK);
     if (!dates || times?.length !== 2) continue;
     const places = lines
       .slice(Math.max(0, i - 6), i)
@@ -179,7 +193,7 @@ export function readCarVoucher(text: string): CarVoucher {
   const labelled = labelledEnds(lines);
   const raw =
     labelled.pickUp.date || labelled.dropOff.date ? labelled : (columnEnds(lines) ?? labelled);
-  const [from, to] = readDates(raw.pickUp.date, raw.dropOff.date);
+  const [from, to] = readDates(raw.pickUp.date, raw.dropOff.date, /\d\s?[ap]\.?m\b/i.test(text));
   const end = (r: Raw, date: string | undefined): CarEnd => ({
     at: date ? `${date}${r.time ? `T${r.time}` : ''}` : null,
     place: r.place?.slice(0, 80) ?? null,
@@ -188,24 +202,31 @@ export function readCarVoucher(text: string): CarVoucher {
   return { pickUp: end(raw.pickUp, from), dropOff: end(raw.dropOff, to) };
 }
 
-/** Rental companies whose names are no everyday words, for vouchers that name them only in a link. */
-const COMPANIES =
-  /\b(Hertz|Avis|Europcar|Sixt|Thrifty|Alamo|Eldan|Goldcar|Keddy|Enterprise Rent-A-Car|Budget Rent a Car)\b/i;
+const COMPANIES = /\b(Hertz|Avis|Europcar|Sixt|Thrifty|Goldcar)\b/gi;
 
-/** The company that hands over the car: the labelled supplier, not the agency that sold it. */
-export function findCarCompany(text: string): string | null {
+/**
+ * The company that hands over the car: the labelled supplier, not the agency that sold it, then the
+ * sender. A company only mentioned counts when no other is ("we compare Hertz, Avis and Sixt").
+ */
+export function findCarCompany(text: string, sender: string | null): string | null {
   const labelled =
-    /^[ \t]*(?:(?:local )?(?:car )?(?:rental )?(?:supplier|company)|(?:prepaid )?(?:tour )?voucher to|ספק(?: הרכב)?|חברת ההשכרה)[ \t]*:[ \t]*([^\n:]{2,60})$/im
+    /^[ \t]*(?:(?:local )?(?:car )?(?:rental )?supplier|(?:car )?rental company|(?:prepaid )?(?:tour )?voucher to|ספק הרכב|חברת ההשכרה)[ \t]*:[ \t]*([^\n:]{2,60})$/im
       .exec(text)?.[1]
       // "ZT- Thrifty": the agency's code for it.
       ?.replace(/^[A-Z]{2}\s?-\s+/, '')
       .trim();
-  const name = labelled || COMPANIES.exec(text)?.[1];
-  if (!name) return null;
-  return /\p{Ll}/u.test(name) && name !== name.toLowerCase()
+  if (labelled && /\p{L}{3}/u.test(labelled) && !/^(?:see|as)\b/i.test(labelled))
+    return capitalised(labelled);
+  if (sender) return sender;
+  const mentioned = new Set((text.match(COMPANIES) ?? []).map((c) => c.toLowerCase()));
+  return mentioned.size === 1 ? capitalised([...mentioned][0]!) : null;
+}
+
+/** "EUROPCAR AUSTRIA" → "Europcar Austria". */
+const capitalised = (name: string) =>
+  /\p{Ll}/u.test(name) && name !== name.toLowerCase()
     ? name
     : name.toLowerCase().replace(/(?<!\p{L})\p{L}/gu, (c) => c.toUpperCase());
-}
 
 /** The trade's four-letter class ("IWMR": intermediate, estate, manual, with air conditioning), not SEAT or FORD. */
 const CLASS_CODE =
@@ -229,10 +250,15 @@ export function carName(candidates: string[]): string | null {
   );
 }
 
-/** "Levi Dana/Mrs" → "Levi Dana", "MR LEVI/DANA" → "LEVI DANA". */
-export const driverName = (v: string) =>
+const TITLE = '(?:mr|mrs|ms|miss|dr)\\.?';
+/** "Levi Dana/Mrs" → "Levi Dana", "MR LEVI/DANA" → "LEVI DANA", "Dana Levi / Ron Levi" → both. */
+export const driverNames = (v: string): string[] =>
   v
     .replace(/\s*\(.*\)$/, '')
-    .replace(/^(?:mr|mrs|ms|miss|dr)\.?\s+|\/\s*(?:mr|mrs|ms|miss|dr)\.?$/gi, '')
-    .replace('/', ' ')
-    .trim();
+    .split(/\s+\/\s+/)
+    .map((n) =>
+      n
+        .replace(new RegExp(`^${TITLE}\\s+|/\\s*${TITLE}$`, 'gi'), '')
+        .replace(/^([\p{L}'’-]+)\/([\p{L}'’-]+)$/u, '$1 $2')
+        .trim(),
+    );

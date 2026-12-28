@@ -362,6 +362,94 @@ describe('car rental vouchers', () => {
   });
 });
 
+describe('car rental emails', () => {
+  const ends =
+    'Pick-up: Rome Airport, Fri 14 May 2027 09:30\nDrop-off: Rome Airport, Tue 18 May 2027 17:00';
+  const read = (lines: string, sender?: string) =>
+    draftFromText(`Your car rental is confirmed\nBooking number: CR55120\n${lines}`, {
+      sender: sender ? { name: sender, address: 'hello@example.test' } : null,
+    });
+
+  it.each([
+    ['a comparison site', 'Rentals Example', 'We compare Hertz, Avis and Europcar for you'],
+    ['a partner’s advert', 'Drive Example', 'Partner discount: Hertz members save'],
+    ['a supplier it does not name', 'Drive Example', 'Supplier: See voucher'],
+    ['a billing company', 'Drive Example', 'Company: Acme Widgets Ltd'],
+  ])('keeps the sender as the provider beside %s', (_about, sender, line) => {
+    expect(read(`${ends}\n${line}`, sender)?.provider).toBe(sender);
+  });
+
+  it.each([
+    ['Car: Fiat 500\nYou will get the car shown or similar.', 'Fiat 500'],
+    ['Car: Kia Picanto\nVehicle type: Small car', 'Kia Picanto'],
+    ['The rental company will give you the car shown or similar.', null],
+  ])('reads the car: %s', (lines, car) => {
+    expect(read(`${ends}\nFuel policy: Full to full\n${lines}`)?.carRental?.car).toBe(car);
+  });
+
+  it.each([
+    'Supplier: Example Cars\nAddress: Example Cars HQ, 1 Sample Road, London',
+    'Price: €300\nCustomer service\nAddress: 1 Sample Road, London',
+  ])('does not take another address as the drop-off: %s', (lines) => {
+    expect(read(`${ends}\nCar: Fiat 500\n${lines}`)?.carRental?.dropOffAddress).toBeNull();
+  });
+
+  it('ends a drop-off block at the next section', () => {
+    const d = read(
+      'Pick Up\nDate and Time: 14 May 2027 09:30\nDrop Off\nDate and Time: 18 May 2027 17:00\nCar: Fiat 500\nNeed help?\nAddress: 1 Sample Road, London',
+    );
+    expect(d).toMatchObject({ startLocal: '2027-05-14T09:30', endLocal: '2027-05-18T17:00' });
+    expect(d?.carRental?.dropOffAddress).toBeNull();
+  });
+
+  it.each([
+    ['Driver: Dana Levi / Ron Levi', ['Dana Levi', 'Ron Levi']],
+    ['Customer name: Dana Levi\nDriver: Ron Levi', ['Ron Levi']],
+    ['Customer name: MR LEVI/RON', ['LEVI RON']],
+  ])('reads the drivers: %s', (lines, drivers) => {
+    expect(read(`${ends}\n${lines}`)?.carRental?.drivers).toEqual(drivers);
+  });
+
+  it.each([
+    ['Price: €310.00 (incl. VAT)', '310.00'],
+    ['Price: €310.00, free cancellation', '310.00'],
+    ['Free cancellation. Price: €310.00', '310.00'],
+    ['סה"כ לתשלום: 1,200 ₪ ביטול חינם', '1200.00'],
+    ['מחיר: 1,200 ₪, ביטול חינם\nהשתתפות עצמית: 5,000 ₪', '1200.00'],
+    ['Prepaid: €310.00\nPay at desk: €45.00', '310.00'],
+    ['Rental €310.00\nYou pay now €62.00', '310.00'],
+    ['Excess amount: €1,500.00', null],
+    ['מסירת הרכב לבית הלקוח באישור מראש ובעלות של €20.00\nשרשראות שלג: €37.00', null],
+  ])('reads the price: %s', (lines, price) => {
+    expect(read(`${ends}\n${lines}`)?.price ?? null).toBe(price);
+  });
+
+  it.each([
+    ['Pick-up date: Fri, 14 May 2027\n09:30', '2027-05-14T09:30', null],
+    ['Pick-up:\nFri, 14 May 2027\n09:30\nRome Airport', '2027-05-14T09:30', null],
+    ['Pick-up date: 14 May 2027\nPick-up hour: 09:30', '2027-05-14T09:30', null],
+    [
+      'Pick-up date: 14 May 2027\nPick-up time: 9 AM\nDrop-off date: 18 May 2027\nDrop-off time: 5:00 p.m.',
+      '2027-05-14T09:00',
+      '2027-05-18T17:00',
+    ],
+    [
+      'Pick-up date: 05/08/2027\nPick-up time: 10:00 AM\nReturn date: 05/12/2027\nReturn time: 10:00 AM',
+      '2027-05-08T10:00',
+      '2027-05-12T10:00',
+    ],
+  ])('reads the hours: %s', (lines, startLocal, endLocal) => {
+    expect(read(lines)).toMatchObject({ startLocal, endLocal });
+  });
+
+  it.each([
+    ['Flight XQ 381\nPassengers: 2\nBags: 1 x 23kg', 2],
+    ['Bus ticket\n3 passengers\nDoors close 5 minutes before departure', 3],
+  ])('still counts the passengers of other bookings: %s', (lines, travellers) => {
+    expect(draftFromText(`${lines}\nBooking number: AB1234`)?.travellers).toBe(travellers);
+  });
+});
+
 describe('gear hire voucher', () => {
   it('reads the hire period and the shop, not the deadline and the opening hours', async () => {
     const [d, ...rest] = await parseFile(gearHirePdf(), 'PDF', 'gear.pdf');

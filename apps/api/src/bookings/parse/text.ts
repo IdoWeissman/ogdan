@@ -3,7 +3,7 @@
  * Conservative on purpose: it only fills fields it is fairly sure about; the user reviews everything.
  */
 import { AIRPORTS } from './airports.js';
-import { carName, driverName, findCarCompany, readCarVoucher } from './car.js';
+import { carName, driverNames, findCarCompany, readCarVoucher } from './car.js';
 import { eticketLegs } from './eticket.js';
 import { datesIn } from './stated.js';
 import { flightTitle } from './title.js';
@@ -205,9 +205,18 @@ const PRICE_LABELS: [RegExp, number][] = [
   [/\b(price|amount|cost)\b/i, 1],
 ];
 
-/** What a rental car may cost on top, or what its insurance leaves to pay: never its price. */
-const CAR_EXTRAS =
-  /\b(excess|deductible|waiver|maximum|cancel\w*|no.show|surcharge|extra|optional|locally|abroad|tax|vat)\b|השתתפות עצמית|ביטול/i;
+/** Words before an amount that is what a rental's insurance or its cancelling costs, not its price. */
+const CAR_FEES = /\b(excess|deductible|waiver|cancel\w*|no.show)\b|השתתפות עצמית|ביטול/i;
+/** Extras and taxes, unless the amount is labelled as the price. */
+const CAR_EXTRAS = /\b(maximum|surcharge|extra|optional|locally|abroad|tax|vat)\b/i;
+/** Said beside a price: these make no fee of it. */
+const NOT_FEES = /\bfree cancell?ation\b|\bincl\w*\.?\s+(?:\w+\s+)?(?:vat|tax\w*)\b|ביטול חינם/gi;
+const CAR_PRICE_LABELS: [RegExp, number][] = [
+  ...PRICE_LABELS,
+  [/סה["״]כ|לתשלום[ \t]*:/, 3],
+  // With its colon: "בעלות של €15" in the terms is a fee.
+  [/\bprepaid\b|\brental[ \t:]*$|(?:מחיר|עלות)[^:\n]{0,20}:/i, 1],
+];
 
 export function findPrice(
   text: string,
@@ -237,8 +246,13 @@ export function findPrice(
     const lines = text.slice(Math.max(0, m.index! - 80), m.index!).split('\n');
     const ownLine = lines.at(-1) ?? '';
     const before = /\p{L}/u.test(ownLine) ? ownLine : lines.slice(-2).join(' ');
-    const label = PRICE_LABELS.find(([l]) => l.test(before))?.[1] ?? 0;
-    if (car && label < 3 && CAR_EXTRAS.test(line)) continue;
+    const labels = car ? CAR_PRICE_LABELS : PRICE_LABELS;
+    const label = labels.find(([l]) => l.test(before))?.[1] ?? 0;
+    const said = before.replace(NOT_FEES, ' ');
+    if (car && label < 3 && CAR_FEES.test(said)) continue;
+    const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 12);
+    if (car && !label && (CAR_EXTRAS.test(said) || /^\s*\+\s*(?:local )?(?:tax|vat)/i.test(after)))
+      continue;
     // Optional extras are not the price: "Pet Fee: USD 100.00 Per Stay", "Parking USD 66 Per Day".
     const context = text.slice(Math.max(0, m.index! - 40), m.index! + m[0].length + 20);
     if (
@@ -257,12 +271,11 @@ export function findPrice(
 }
 
 /** How many people the booking is for. */
-export function findTravellers(source: string): number | null {
+export function findTravellers(source: string, { car = false } = {}): number | null {
   // "Number of passengers: 5 / Number of suitcases: 2" is what the car holds.
-  const text = source.replace(
-    /^.*passengers.*\n(?=(?:.*\n){0,2}.*(?:suitcases|bags|doors))/gim,
-    '',
-  );
+  const text = car
+    ? source.replace(/^.*passengers.*\n(?=(?:.*\n){0,2}.*(?:suitcases|bags|doors))/gim, '')
+    : source;
   const counted =
     /(?<![\d.,])\b([1-9]\d?)[ \t]*(?:x[ \t]*)?(?:adults?|passengers?|travell?ers?|guests?|people|persons|tickets?)\b/i.exec(
       text,
@@ -905,14 +918,19 @@ const PERSON = /^[\p{L}][\p{L}'’-]*(?:[ \t]+[\p{L}][\p{L}'’-]*){0,3}$/u;
 export function carRentalDetails(text: string): CarRentalDraft {
   const first = (label: RegExp, max: number) => labelled(text, label)[0]?.slice(0, max) ?? null;
   const cars = [
-    ...labelled(text, /(?:lead|car|vehicle)[ \t]+model|vehicle[ \t]+(?:class|type)/),
+    ...labelled(text, /(?:lead|car|vehicle)[ \t]+model/),
     ...labelled(
       text,
-      /car(?:[ \t]+(?:type|class|group|details|category|description))?(?![ \t]*(?:rental|hire|pick|return|drop|park|group[ \t]+description))|vehicle(?![ \t]*licen[cs]e)/,
+      /car(?:[ \t]+details)?(?![ \t]*(?:rental|hire|pick|return|drop|park|type|class|group|category|model))|vehicle(?![ \t]*(?:licen[cs]e|type|class|model))/,
     ),
+    ...labelled(text, /(?:car|vehicle)[ \t]+(?:type|class|group|category)(?![ \t]+description)/),
   ];
-  const similar = /([^\n():]{3,60}\bor similar\b)([^\n]*)/i.exec(text);
-  const car = carName([...cars, ...(similar ? [similar[1]!] : [])])?.slice(0, 120) ?? null;
+  // Without a label, a name: "( Fiat Tipo OR SIMILAR )", not "the car shown or similar".
+  const similar =
+    /((?:(?<!\p{L})[\p{Lu}\d][\p{L}\d.-]*[ \t]+){1,6}[oO][rR] [sS][iI][mM][iI][lL][aA][rR])\b([^\n]*)/u.exec(
+      text,
+    );
+  const car = carName(cars.length ? cars : similar ? [similar[1]!] : [])?.slice(0, 120) ?? null;
   const box = [
     first(/gearbox|transmission/, 40),
     /\b(?:manual|automatic) transmission\b/i.exec(text)?.[0],
@@ -924,15 +942,16 @@ export function carRentalDetails(text: string): CarRentalDraft {
     : /\bmanual\b/i.test(box)
       ? 'MANUAL'
       : null;
+  const people = (label: RegExp) =>
+    labelled(text, label)
+      .flatMap(driverNames)
+      .filter((v) => PERSON.test(v));
+  const stated = people(
+    /(?:main|lead|primary|additional|second|extra)[ \t]+driver|driver(?:'s)?[ \t]+name|driver/,
+  );
+  // The customer drives when nobody else is named.
   const drivers = [
-    ...new Set(
-      labelled(
-        text,
-        /(?:main|lead|primary|additional|second|extra)[ \t]+driver|driver(?:'s)?[ \t]+name|driver|(?:pax|customer|renter(?:'s)?)[ \t]+name/,
-      )
-        .map(driverName)
-        .filter((v) => PERSON.test(v)),
-    ),
+    ...new Set(stated.length ? stated : people(/(?:pax|customer|renter(?:'s)?)[ \t]+name/)),
   ].slice(0, 8);
   const voucher = readCarVoucher(text);
   const pickUp = voucher.pickUp.place ?? pickUpPlace(text);
@@ -1119,12 +1138,14 @@ export function draftFromText(
     if (type === 'TRANSPORT') title ??= routeFromLines(text);
     if (type === 'CAR_RENTAL') {
       const { pickUp, dropOff } = readCarVoucher(text);
-      start = pickUp.at ?? findPickUpLabelled(text) ?? start;
+      const before = findPickUpLabelled(text) ?? start;
+      // The day alone gives way to the same day with its hour, read elsewhere.
+      start = pickUp.at && !before?.startsWith(`${pickUp.at}T`) ? pickUp.at : before;
       end = dropOff.at ?? end;
       if (end && start && end <= start) end = null;
       address = pickUp.address ?? labelValue(text, /(?:pick-?up|collection) address/) ?? address;
       location = pickUp.place ?? location ?? pickUpPlace(text);
-      provider = findCarCompany(text) ?? provider;
+      provider = findCarCompany(text, provider);
       carRental = carRentalDetails(text);
       // Same title as the structured path: "Car rental · <company>".
       title ??= provider ? `Car rental · ${provider}` : 'Car rental';
@@ -1158,7 +1179,7 @@ export function draftFromText(
     location,
     address,
     bookingUrl: findManageUrl(text),
-    travellers: findTravellers(haystack) ?? listedNames(text),
+    travellers: findTravellers(haystack, { car: type === 'CAR_RENTAL' }) ?? listedNames(text),
     price: money?.price ?? null,
     currency: money?.currency ?? null,
     notes,
