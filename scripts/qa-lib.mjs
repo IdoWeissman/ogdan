@@ -142,3 +142,15 @@ export async function discover(page) {
     return { trip, booking, expense, activity, day, document };
   });
 }
+
+/** Types wrong passwords on the sign-in page until Ogdan asks to wait. An invented email each time. */
+export async function wrongPasswords(page) {
+  await page.locator('input[type=email]').fill(`guess-${Date.now()}@example.com`);
+  for (let i = 0; i < 6; i++) {
+    await page.locator('input[type=password]').fill(`wrong-password-${i}`);
+    const answered = page.waitForResponse((r) => r.url().includes('/graphql'));
+    await page.keyboard.press('Enter');
+    await answered;
+    await page.waitForTimeout(200);
+  }
+}
