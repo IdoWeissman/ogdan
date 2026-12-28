@@ -24,7 +24,7 @@ export function InsuranceRow({ today }: { today: string }) {
   return (
     <section
       aria-label={t.insuranceTitle}
-      className="flex items-center gap-3 rounded-card border border-border bg-surface pe-3"
+      className="flex min-w-0 items-center gap-3 rounded-card border border-border bg-surface pe-3"
     >
       <Link
         to={`../bookings?document=${d.id}`}

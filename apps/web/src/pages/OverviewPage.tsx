@@ -454,7 +454,7 @@ export function OverviewPage() {
           // tablets: the side panels sit two-up under the day; desktop: a column beside it
           <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:flex lg:flex-col">
             {phase === 'during' && (
-              <div className="empty:hidden md:col-span-2">
+              <div className="min-w-0 empty:hidden md:col-span-2">
                 <InsuranceRow today={today} />
               </div>
             )}
