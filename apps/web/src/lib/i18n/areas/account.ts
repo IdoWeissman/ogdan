@@ -28,7 +28,6 @@ const en = {
   deleteMine: 'Delete my account',
   confirmTitle: 'Delete your account?',
   confirmBody: "Your account is erased and you are signed out everywhere. This can't be undone.",
-  deleting: 'Deleting…',
   deleteAccount: 'Delete account',
   /** Phone app only (keep the English as the app shows it). */
   app: {
@@ -84,7 +83,6 @@ const he: Translation<typeof en> = {
   deleteMine: 'מחיקת החשבון שלי',
   confirmTitle: 'למחוק את החשבון?',
   confirmBody: 'החשבון נמחק ומתנתק בכל המכשירים. אי אפשר לבטל.',
-  deleting: 'מוחקים…',
   deleteAccount: 'מחיקת החשבון',
   app: {
     whatHappens: [

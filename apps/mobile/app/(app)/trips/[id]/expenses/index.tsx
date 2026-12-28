@@ -777,7 +777,7 @@ export default function ExpensesScreen() {
           confirmLabel={m.deleteConfirm}
           busy={removing}
           error={deleteFailed}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={() => confirmDelete()}
           onClose={() => {
             setDeleting(null);
             setDeleteFailed(null);

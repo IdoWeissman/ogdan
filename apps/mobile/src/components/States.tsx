@@ -51,8 +51,10 @@ export function EmptyBlock({
   );
 }
 
-/** Error: said where it happened, with a way to try again. */
-/** `onRetry` gives its promise back, so the button can say that it is trying. */
+/**
+ * Error: said where it happened, with a way to try again. `onRetry` gives its promise back, so the
+ * button can say that it is trying.
+ */
 export function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => unknown }) {
   const t = useMessages();
   const [trying, setTrying] = useState(false);

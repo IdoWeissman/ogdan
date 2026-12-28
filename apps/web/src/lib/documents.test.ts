@@ -10,6 +10,7 @@ import {
   documentProblem,
   endsSoonAfter,
   firstDocuments,
+  formState,
   foldedWarning,
   fillFromFile,
   fillIn,
@@ -150,21 +151,37 @@ describe('private documents', () => {
   });
 
   it('says on the Overview when the insurance does not cover the viewer', () => {
-    const own = { ...doc, validFrom: '2027-02-20', validUntil: '2027-03-05' };
-    const mayas = { ...doc, isMine: false, validUntil: '2027-03-30', owner: { name: 'Maya' } };
+    const own = {
+      ...doc,
+      phone: '+1 202 555 0143',
+      validFrom: '2027-02-20',
+      validUntil: '2027-03-05',
+    };
+    const mayas = {
+      ...doc,
+      phone: null,
+      isMine: false,
+      validUntil: '2027-03-30',
+      owner: { name: 'Maya' },
+    };
     const on = (list: (typeof own | typeof mayas)[], today: string) =>
       insuranceForOverview(list, dates, today);
     const ends = 'Ends Mar 5, 2027, before the trip does';
-    // Before the trip: only a gap, unless another policy covers it all.
-    expect(on([own], '2027-02-01')).toEqual({ document: own, warning: ends, callable: false });
-    expect(on([own, mayas], '2027-02-01')).toBeNull();
+    // Before the trip: only a gap, unless another of the viewer's own covers it all.
+    expect(on([own], '2027-02-01')).toEqual({ document: own, warnings: [ends], tel: null });
+    expect(on([own, mayas], '2027-02-01')?.document).toBe(own);
+    expect(on([own, { ...mayas, isMine: true }], '2027-02-01')).toBeNull();
     expect(on([{ ...own, validUntil: '2027-03-09' }], '2027-02-01')).toBeNull();
     // During it: the one to call today, then the viewer's own that ended.
-    expect(on([own], '2027-03-05')).toEqual({ document: own, warning: ends, callable: true });
+    expect(on([own], '2027-03-05')).toEqual({
+      document: own,
+      warnings: [ends],
+      tel: phoneToCall(own.phone),
+    });
     expect(on([own], '2027-03-06')).toEqual({
       document: own,
-      warning: 'Expired Mar 5, 2027',
-      callable: false,
+      warnings: ['Expired Mar 5, 2027'],
+      tel: null,
     });
     expect(on([own, mayas], '2027-03-06')?.document).toBe(mayas);
     expect(on([{ ...mayas, validUntil: '2027-03-05' }], '2027-03-06')).toBeNull();
@@ -347,9 +364,10 @@ describe('saving a private document', () => {
       log.push(name);
       if (fail[name]) throw fail[name];
     };
-    const save = (id: string | null) =>
+    const save = (id: string | null, stored = false) =>
       saveDocument({
         id,
+        stored,
         form: { ...form, audience: 'ALL' },
         removed: ['old'],
         added: [{ name: 'a.pdf' }, { name: 'b.pdf' }],
@@ -398,6 +416,24 @@ describe('saving a private document', () => {
     await expect(save(null)).rejects.toThrow(/b\.pdf.*too big/);
     expect(log).toContain('saved new');
     expect(log).toContain('uploaded new/a.pdf');
+  });
+
+  it('sends only the files when the details are stored, and still says who sees them', async () => {
+    const { log, save } = setup({ 'upload a.pdf': new Error('offline') });
+    await expect(save('d', true)).rejects.toThrow(
+      'offline Everyone on the trip can already see the details.',
+    );
+    expect(log).not.toContain('update d');
+  });
+
+  it('closes without asking once only a failed file is left', () => {
+    const left = { stored: true, typed: false, removed: 0, added: 1, failed: true };
+    expect(formState(left)).toEqual({ closes: true, retry: true, dirty: false });
+    // A file picked since, or a file to delete, isn't stored.
+    expect(formState({ ...left, failed: false })).toMatchObject({ retry: false, dirty: true });
+    expect(formState({ ...left, removed: 1 })).toMatchObject({ closes: false, dirty: true });
+    expect(formState({ ...left, typed: true })).toMatchObject({ closes: false, dirty: true });
+    expect(formState({ ...left, stored: false })).toMatchObject({ closes: false, dirty: true });
   });
 });
 

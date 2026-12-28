@@ -269,20 +269,22 @@ function Details({
               </span>
             </Row>
           )}
-          <div className="flex items-center justify-between gap-3">
-            <Row label={who.label}>{who.value}</Row>
-            {d.isMine && (
-              <Button
-                variant="secondary"
-                className="shrink-0"
-                aria-label={t.changeWhoSees}
-                autoFocus={editedFrom === 'sharing'}
-                onClick={() => onEdit('sharing')}
-              >
-                {t.change}
-              </Button>
-            )}
-          </div>
+          <Row label={who.label}>
+            <span className="flex items-center justify-between gap-3">
+              <span>{who.value}</span>
+              {d.isMine && (
+                <Button
+                  variant="secondary"
+                  className="shrink-0"
+                  aria-label={t.changeWhoSees}
+                  autoFocus={editedFrom === 'sharing'}
+                  onClick={() => onEdit('sharing')}
+                >
+                  {t.change}
+                </Button>
+              )}
+            </span>
+          </Row>
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">
@@ -322,7 +324,7 @@ function Details({
             setConfirming(false);
             reset();
           }}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={() => confirmDelete()}
         />
       )}
     </Dialog>

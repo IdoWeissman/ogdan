@@ -522,7 +522,7 @@ export function AddExpenseDialog({
           confirmLabel={t.makePersonal}
           busy={loading}
           busyLabel={all.common.saving}
-          onConfirm={() => void save()}
+          onConfirm={() => save()}
           onClose={() => setConfirming(false)}
         />
       )}

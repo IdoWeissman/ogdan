@@ -25,6 +25,7 @@ import {
   lacksCountryCode,
   isDemoAccount,
   newDocument,
+  formState,
   saveDocument,
   savedText,
   setAsideLines,
@@ -105,8 +106,13 @@ export function PrivateDocumentForm({
     };
   }, []);
 
-  // Only files are left to send.
-  const filesLeft = !!error && detailsSaved && f === from && added.length > 0;
+  const { closes, retry, dirty } = formState({
+    stored: detailsSaved,
+    typed: f !== from,
+    removed: removed.length,
+    added: added.length,
+    failed: !!error,
+  });
   const words = f.type && t.types[f.type];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -117,7 +123,6 @@ export function PrivateDocumentForm({
   const today = todayIn(trip.timeZone);
   const warning = validityWarning(f, trip, today);
   const soonAfter = endsSoonAfter(f, trip, today);
-  const dirty = f !== from || added.length > 0 || removed.length > 0;
   const [discarded, setDiscarded] = useState(false);
   /** Cancel or the phone's Back, waiting for an answer: goes on with it. */
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
@@ -204,6 +209,7 @@ export function PrivateDocumentForm({
     try {
       await saveDocument({
         id: savedId,
+        stored: detailsSaved && f === from,
         // Someone picked may have left the trip while the form was open.
         form: { ...f, type: f.type, sharedWithIds: picked },
         removed,
@@ -333,7 +339,7 @@ export function PrivateDocumentForm({
           style={[styles.headBtn, saving && { opacity: 0.4 }]}
         >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-            {detailsSaved && f === from ? msgs.common.close : msgs.common.cancel}
+            {closes ? msgs.common.close : msgs.common.cancel}
           </Text>
         </Pressable>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
@@ -627,7 +633,7 @@ export function PrivateDocumentForm({
           </Text>
         ) : null}
         <Button
-          label={saving ? msgs.common.saving : filesLeft ? msgs.common.tryAgain : t.save}
+          label={saving ? msgs.common.saving : retry ? msgs.common.tryAgain : t.save}
           busy={saving}
           disabled={!!problem || reading}
           onPress={() => void submit()}

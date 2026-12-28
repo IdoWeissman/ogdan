@@ -4,13 +4,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import {
-  DOCUMENT_CODES,
-  documentName,
-  insuranceForOverview,
-  lacksCountryCode,
-  phoneToCall,
-} from '../lib/shared';
+import { DOCUMENT_CODES, documentName, insuranceForOverview } from '../lib/shared';
 import { isLargeText } from '../lib/textScale';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
@@ -32,17 +26,13 @@ export function InsuranceRow({ today }: { today: string }) {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
   });
-  // Nothing at all would look like having no insurance.
   if (error && !data && today < trip.startDate.slice(0, 10)) return null;
+  // Nothing at all would look like having no insurance.
   if (error && !data) return <ErrorBlock message={t.insuranceFailed} onRetry={() => refetch()} />;
   const shown = insuranceForOverview(data?.trip?.privateDocuments ?? [], trip, today);
   if (!shown) return null;
-  const { document: d, warning, callable } = shown;
-  const tel = callable ? phoneToCall(d.phone) : null;
+  const { document: d, warnings, tel } = shown;
   const name = documentName(d);
-  const warnings = [warning, tel && lacksCountryCode(d.phone) && t.mayNotCall].filter(
-    (line): line is string => !!line,
-  );
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
   );

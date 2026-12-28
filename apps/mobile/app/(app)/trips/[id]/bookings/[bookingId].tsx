@@ -285,7 +285,7 @@ function Detail({
       await removeBooking({ variables: { id: b.id } });
       client.cache.evict({ id: client.cache.identify({ __typename: 'Booking', id: b.id }) });
       client.cache.gc();
-      await client.refetchQueries({ include: 'active' });
+      await client.refetchQueries({ include: 'active' }).catch(() => undefined);
       toast(t.deleted);
       setConfirmDelete(false);
       router.dismissTo({ pathname: '/trips/[id]/bookings', params: { id: trip.id } });
@@ -298,7 +298,7 @@ function Detail({
     setDeleteFailed(null);
     try {
       await removeAttachment({ variables: { id } });
-      await client.refetchQueries({ include: 'active' });
+      await client.refetchQueries({ include: 'active' }).catch(() => undefined);
       setRemovingDoc(null);
       toast(t.fileDeleted);
     } catch (err) {
@@ -634,7 +634,7 @@ function Detail({
           confirmLabel={t.delete}
           busy={deleting}
           error={deleteFailed}
-          onConfirm={() => void deleteBooking()}
+          onConfirm={() => deleteBooking()}
           onClose={() => {
             setConfirmDelete(false);
             setDeleteFailed(null);
@@ -648,7 +648,7 @@ function Detail({
           confirmLabel={t.deleteFileConfirm}
           busy={deletingDoc}
           error={deleteFailed}
-          onConfirm={() => void deleteDocument(removingDoc.id)}
+          onConfirm={() => deleteDocument(removingDoc.id)}
           onClose={() => {
             setRemovingDoc(null);
             setDeleteFailed(null);

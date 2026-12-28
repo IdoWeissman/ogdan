@@ -366,7 +366,7 @@ export function ConfirmSheet({
   children,
   error,
   confirmLabel,
-  busy = false,
+  busy: saving = false,
   busyLabel,
   onConfirm,
   onClose,
@@ -380,10 +380,21 @@ export function ConfirmSheet({
   confirmLabel: string;
   busy?: boolean;
   busyLabel?: string;
-  onConfirm: () => void;
+  /** Its promise keeps the dialog working until it settles: the refresh after a delete, too. */
+  onConfirm: () => unknown;
   onClose: () => void;
 }) {
   const t = useMessages();
+  const [working, setWorking] = useState(false);
+  const busy = saving || working;
+  async function confirm() {
+    setWorking(true);
+    try {
+      await onConfirm();
+    } finally {
+      setWorking(false);
+    }
+  }
   // Too late to cancel: closing would look as if nothing happened, and hide a failure.
   const close = () => {
     if (!busy) onClose();
@@ -406,7 +417,7 @@ export function ConfirmSheet({
             variant="confirmDelete"
             label={busy ? (busyLabel ?? t.shell.deleting) : confirmLabel}
             busy={busy}
-            onPress={onConfirm}
+            onPress={() => void confirm()}
             style={{ flex: 1 }}
           />
         </View>

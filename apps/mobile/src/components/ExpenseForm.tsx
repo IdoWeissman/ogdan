@@ -582,7 +582,7 @@ export function ExpenseForm({
           confirmLabel={t.makePersonal}
           busy={loading}
           busyLabel={all.common.saving}
-          onConfirm={() => void save()}
+          onConfirm={() => save()}
           onClose={() => setConfirming(false)}
         />
       )}

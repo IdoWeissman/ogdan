@@ -107,7 +107,15 @@ function OpenDialog({
     <dialog
       ref={ref}
       // React passes a nested dialog's close up here too; closing that one mustn't close this one.
-      onClose={(e) => e.target === ref.current && onClose()}
+      onClose={(e) => {
+        const el = ref.current;
+        if (!el || e.target !== el) return;
+        onClose();
+        // Android's second Back closes it without asking: back up when it may not close now.
+        setTimeout(() => {
+          if (el.isConnected && !el.open) el.showModal();
+        });
+      }}
       // Esc: a list open inside the dialog takes it first (and marks it handled).
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;

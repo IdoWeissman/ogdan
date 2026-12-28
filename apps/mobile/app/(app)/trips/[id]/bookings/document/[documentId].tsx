@@ -283,7 +283,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           confirmLabel={t.delete}
           busy={deleting}
           error={failed}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={() => confirmDelete()}
           onClose={() => {
             setConfirming(false);
             setFailed(null);

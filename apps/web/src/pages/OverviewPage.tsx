@@ -1,7 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Button } from '../components/Button';
 import {
   BellIcon,
   CalendarIcon,
@@ -10,7 +9,7 @@ import {
   PinIcon,
   PlusIcon,
 } from '../components/Icons';
-import { ErrorState, Skeleton } from '../components/States';
+import { ErrorState, RetryButton, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { OutsideTripBookings } from '../components/TripDates';
 import { graphql } from '../gql';
@@ -139,7 +138,8 @@ const utcDay = (date: string) => new Date(`${date}T00:00:00Z`);
 export function OverviewPage() {
   const { trip, viewerId, canEdit, isOwner } = useTrip();
   const o = useMessages().overview;
-  const tryAgain = useMessages().common.tryAgain;
+  /** A failed try says the message again. */
+  const [tries, setTries] = useState(0);
   const me = trip.members.find((m) => m.user.id === viewerId)?.user.name.split(' ')[0] ?? '';
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
@@ -409,13 +409,11 @@ export function OverviewPage() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card bg-surface-muted px-4 py-2 md:px-5"
         >
-          <p className="py-2 text-sm text-ink-secondary">
+          <p key={tries} className="py-2 text-sm text-ink-secondary">
             <strong className="text-ink">{o.offline}</strong>{' '}
             {o.offlineBody(savedAt(snapshot!.at, trip.timeZone, today))}
           </p>
-          <Button variant="secondary" onClick={() => void refetch()}>
-            {tryAgain}
-          </Button>
+          <RetryButton onRetry={() => refetch()} onTried={() => setTries((n) => n + 1)} />
         </div>
       )}
       <div
@@ -1118,7 +1116,7 @@ function Timetable({
   heading: string;
   loading: boolean;
   error: boolean;
-  onRetry: () => void;
+  onRetry: () => unknown;
   /** Today, with every plan behind us. */
   dayDone: boolean;
   openIdeas: number;
@@ -1126,7 +1124,8 @@ function Timetable({
 }) {
   const o = useMessages().overview;
   const { youreOut } = useMessages().itinerary.joining;
-  const tryAgain = useMessages().common.tryAgain;
+  /** A failed try says the message again. */
+  const [tries, setTries] = useState(0);
   // A free day (or the rest of one) points at the group's open ideas, or at the itinerary.
   const freeAction =
     openIdeas > 0 ? (
@@ -1167,11 +1166,14 @@ function Timetable({
         <TimetableSkeleton />
       ) : error ? (
         // Never let a failed load pass for an empty day.
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 md:px-6">
-          <p className="text-sm text-negative-ink">{o.dayLoadFailed}</p>
-          <Button variant="secondary" onClick={onRetry}>
-            {tryAgain}
-          </Button>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-4 md:px-6"
+        >
+          <p key={tries} className="text-sm text-negative-ink">
+            {o.dayLoadFailed}
+          </p>
+          <RetryButton onRetry={onRetry} onTried={() => setTries((n) => n + 1)} />
         </div>
       ) : agenda.length === 0 ? (
         <div className="mx-5 mt-1 mb-4 flex flex-wrap items-center justify-between gap-x-4 rounded-card border-[1.5px] border-dashed border-border-input px-4 py-2 md:mx-6">

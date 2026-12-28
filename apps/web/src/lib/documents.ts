@@ -202,6 +202,7 @@ const fullDate = (iso: string) =>
 /** "Mar 1, 2027 – Mar 9, 2027", "Until Mar 9, 2027", "From Mar 1, 2027", or null without dates. */
 export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>): string | null {
   const t = messagesFor().documents;
+  if (d.validFrom && d.validFrom === d.validUntil) return fullDate(d.validFrom);
   if (d.validFrom && d.validUntil) return `${fullDate(d.validFrom)} – ${fullDate(d.validUntil)}`;
   if (d.validUntil) return t.until(fullDate(d.validUntil));
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
@@ -307,7 +308,8 @@ export function insuranceToday<
  * The insurance the Overview shows until the trip is over, and what is wrong with it. During the trip
  * that is the one to call today, else the viewer's own that doesn't cover today: no row at all would
  * look like never having added one. Before it, only the viewer's own with a gap, unless another
- * covers the whole trip.
+ * of their own covers the whole trip (someone else's may not cover them). `tel` is null when there is
+ * nobody to call.
  */
 export function insuranceForOverview<
   D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
@@ -315,20 +317,21 @@ export function insuranceForOverview<
   documents: readonly D[],
   trip: TripDates,
   today: string,
-): { document: D; warning: string | null; callable: boolean } | null {
+): { document: D; warnings: string[]; tel: ReturnType<typeof phoneToCall> } | null {
   if (today > trip.endDate.slice(0, 10)) return null;
   const during = today >= trip.startDate.slice(0, 10);
   const valid = during ? insuranceToday(documents, today) : null;
-  if (valid)
-    return { document: valid, warning: validityWarning(valid, trip, today), callable: true };
-  const policies = documents.filter((d) => d.type === 'INSURANCE');
-  if (policies.some((d) => !validityWarning(d, trip, today))) return null;
-  const document = policies
-    .filter((d) => d.isMine)
-    .sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
-  return document
-    ? { document, warning: validityWarning(document, trip, today), callable: false }
-    : null;
+  const mine = documents.filter((d) => d.type === 'INSURANCE' && d.isMine);
+  if (!valid && mine.some((d) => !validityWarning(d, trip, today))) return null;
+  const document =
+    valid ?? mine.sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
+  if (!document) return null;
+  const tel = valid ? phoneToCall(valid.phone) : null;
+  const warnings = [
+    validityWarning(document, trip, today),
+    tel && lacksCountryCode(document.phone) ? messagesFor().documents.mayNotCall : null,
+  ].filter((line) => line !== null);
+  return { document, warnings, tel };
 }
 
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */
@@ -580,6 +583,8 @@ interface DocumentSave<F extends { name: string }> {
   /** Null for a document that isn't saved yet. */
   id: string | null;
   form: TypedForm;
+  /** An earlier try stored the form as it is, so only files are left. */
+  stored: boolean;
   /** Files to delete, by id, and files to upload. */
   removed: string[];
   added: F[];
@@ -592,6 +597,23 @@ interface DocumentSave<F extends { name: string }> {
   onSaved: (id: string) => void;
   onUploaded: (file: F, fileId: string) => void;
   messageFrom: (err: unknown) => string;
+}
+
+/**
+ * What the form's buttons mean once an earlier try stored its details (`stored`): with nothing typed
+ * since, there is nothing to cancel, so it `closes`; `retry` when only a file that failed is left,
+ * which closing needn't ask about. `dirty` when closing would lose something.
+ */
+export function formState(s: {
+  stored: boolean;
+  typed: boolean;
+  removed: number;
+  added: number;
+  failed: boolean;
+}): { closes: boolean; retry: boolean; dirty: boolean } {
+  const closes = s.stored && !s.typed && s.removed === 0;
+  const retry = closes && s.failed && s.added > 0;
+  return { closes, retry, dirty: !retry && (s.typed || s.removed > 0 || s.added > 0) };
 }
 
 /**
@@ -610,9 +632,11 @@ export async function saveDocument<F extends { name: string }>(s: DocumentSave<F
   }
   const input = toDocumentInput(s.form);
   let id = s.id;
-  if (id) await s.update(id, input);
-  else id = await s.create(input);
-  s.onSaved(id);
+  if (!id || !s.stored) {
+    if (id) await s.update(id, input);
+    else id = await s.create(input);
+    s.onSaved(id);
+  }
   for (const file of s.added) {
     let fileId: string;
     try {

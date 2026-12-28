@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { useMessages } from '../lib/language';
@@ -12,7 +12,8 @@ interface Props {
   busy?: boolean;
   /** What the button says while it works, when that isn't deleting. */
   busyLabel?: string;
-  onConfirm: () => void;
+  /** Its promise keeps the dialog working until it settles: the refresh after a delete, too. */
+  onConfirm: () => unknown;
   onClose: () => void;
   /** See Dialog: what to focus when the thing that opened it is gone. */
   returnFocus?: () => HTMLElement | null | undefined;
@@ -24,13 +25,23 @@ export function ConfirmDialog({
   body,
   error,
   confirmLabel,
-  busy = false,
+  busy: saving = false,
   busyLabel,
   onConfirm,
   onClose,
   returnFocus,
 }: Props) {
   const t = useMessages();
+  const [working, setWorking] = useState(false);
+  const busy = saving || working;
+  async function confirm() {
+    setWorking(true);
+    try {
+      await onConfirm();
+    } finally {
+      setWorking(false);
+    }
+  }
   // Too late to cancel: closing would look as if nothing happened, and hide a failure.
   const close = () => {
     if (!busy) onClose();
@@ -47,7 +58,11 @@ export function ConfirmDialog({
             {t.common.cancel}
           </Button>
           {/* Not disabled while it works: that would drop the keyboard focus from the page. */}
-          <Button variant="danger" onClick={busy ? undefined : onConfirm} aria-busy={busy}>
+          <Button
+            variant="danger"
+            onClick={busy ? undefined : () => void confirm()}
+            aria-busy={busy}
+          >
             {busy ? (busyLabel ?? t.shell.deleting) : confirmLabel}
           </Button>
         </>

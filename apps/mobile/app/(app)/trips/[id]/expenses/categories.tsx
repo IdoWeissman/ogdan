@@ -229,7 +229,7 @@ function DeleteCategory({
       error={error && messageFromError(error)}
       confirmLabel={t.deleteConfirm}
       busy={loading || refreshing}
-      onConfirm={() => void confirm()}
+      onConfirm={() => confirm()}
       onClose={onClose}
     >
       {count > 0 && (

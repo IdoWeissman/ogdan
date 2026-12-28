@@ -203,7 +203,7 @@ export function DeleteAccountPage() {
             setConfirming(false);
             setGoogleCode(null);
           }}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
         />
       )}
     </PlainLayout>

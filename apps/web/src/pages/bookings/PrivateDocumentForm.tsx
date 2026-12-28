@@ -24,6 +24,7 @@ import {
   lacksCountryCode,
   newDocument,
   readDocumentFile,
+  formState,
   saveDocument,
   savedText,
   setAsideLines,
@@ -104,8 +105,13 @@ export function PrivateDocumentForm({
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
 
-  // Only files are left to send.
-  const filesLeft = !!error && detailsSaved && f === from && added.length > 0;
+  const { closes, retry, dirty } = formState({
+    stored: detailsSaved,
+    typed: f !== from,
+    removed: removed.length,
+    added: added.length,
+    failed: !!error,
+  });
   const words = f.type && t.types[f.type];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -113,7 +119,6 @@ export function PrivateDocumentForm({
   const picked = f.sharedWithIds.filter((id) => others.some((u) => u.id === id));
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
-  const dirty = f !== from || added.length > 0 || removed.length > 0;
   // The browser's Back asks like Esc does. While saving it waits: a save that works closes the form
   // (with a replace, never a pop), and one that fails then asks.
   const back = useBlocker(({ historyAction }) => dirty && historyAction === 'POP');
@@ -191,6 +196,7 @@ export function PrivateDocumentForm({
     try {
       await saveDocument({
         id: savedId,
+        stored: detailsSaved && f === from,
         // Someone picked may have left the trip while the form was open.
         form: { ...f, type: f.type, sharedWithIds: picked },
         removed,
@@ -337,7 +343,7 @@ export function PrivateDocumentForm({
             {why}
           </p>
           <Button variant="secondary" onClick={close} disabled={saving}>
-            {detailsSaved && f === from ? msgs.common.close : msgs.common.cancel}
+            {closes ? msgs.common.close : msgs.common.cancel}
           </Button>
           <Button
             ref={saveRef}
@@ -347,7 +353,7 @@ export function PrivateDocumentForm({
             aria-busy={saving}
             aria-describedby={`${formId}-why`}
           >
-            {saving ? msgs.common.saving : filesLeft ? msgs.common.tryAgain : t.save}
+            {saving ? msgs.common.saving : retry ? msgs.common.tryAgain : t.save}
           </Button>
         </>
       }

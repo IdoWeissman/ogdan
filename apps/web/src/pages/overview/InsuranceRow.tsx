@@ -2,13 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router';
 import { AlertIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState } from '../../components/States';
-import {
-  DOCUMENT_CODES,
-  documentName,
-  insuranceForOverview,
-  lacksCountryCode,
-  phoneToCall,
-} from '../../lib/documents';
+import { DOCUMENT_CODES, documentName, insuranceForOverview } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
@@ -30,11 +24,7 @@ export function InsuranceRow({ today }: { today: string }) {
   if (error && !data) return <ErrorState message={t.insuranceFailed} onRetry={() => refetch()} />;
   const shown = insuranceForOverview(data?.trip?.privateDocuments ?? [], trip, today);
   if (!shown) return null;
-  const { document: d, warning, callable } = shown;
-  const tel = callable ? phoneToCall(d.phone) : null;
-  const warnings = [warning, tel && lacksCountryCode(d.phone) && t.mayNotCall].filter(
-    (line): line is string => !!line,
-  );
+  const { document: d, warnings, tel } = shown;
   const details = [d.issuer, !d.isMine && t.sharedBy(d.owner.name)].filter(Boolean);
   return (
     <section

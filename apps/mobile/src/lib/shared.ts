@@ -195,6 +195,7 @@ export {
   fillFromFile,
   insuranceForOverview,
   newDocument,
+  formState,
   saveDocument,
   setAsideLines,
   savedText,

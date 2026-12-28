@@ -230,9 +230,9 @@ export function CalendarDialog({ open, onClose }: { open: boolean; onClose: () =
               busyLabel={t.resetting}
               onClose={() => setConfirmReset(false)}
               onConfirm={() =>
-                void reset({ variables: { tripId: trip.id } })
+                reset({ variables: { tripId: trip.id } })
                   .then(async () => {
-                    await refetch();
+                    await refetch().catch(() => undefined);
                     setConfirmReset(false);
                     toast(t.resetDone);
                   })
