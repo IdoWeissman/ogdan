@@ -12,6 +12,7 @@
  * booking and a place it uses, looked up from the API (API_URL, default http://localhost:4000). Screenshots are named for the
  * screen (`expenses-add.png`), the same names the web ones get, so both land in one table row.
  * A route with `?lang=he` is taken with the app switched to Hebrew (`members-lang-he.png`).
+ * A route with `?scroll=overview-insurance` is taken scrolled to the part with that testID.
  * Writes no flow when the change shows no app screen.
  */
 import { execFileSync } from 'node:child_process';
@@ -195,6 +196,19 @@ lines.push(
   '    visible: Your trips',
   '    timeout: 30000',
 );
+/** `?scroll=overview-insurance`: down to the part with that testID, for what a tall screen hides. */
+const scrollTo = (route) => {
+  const id = /[?&]scroll=([\w-]+)/.exec(route)?.[1];
+  if (!id) return [];
+  return [
+    '- scrollUntilVisible:',
+    '    element:',
+    `      id: ${id}`,
+    '    direction: DOWN',
+    '    timeout: 30000',
+    '    centerElement: true',
+  ];
+};
 for (const route of signedIn) {
   const path = fillRoute(route, ids);
   if (path === null) {
@@ -202,7 +216,12 @@ for (const route of signedIn) {
     continue;
   }
   // Opening a screen by link can fail (a route that doesn't exist); the others still run.
-  lines.push(`- openLink: ogdan:/${path}`, ...settle, `- takeScreenshot: ${screenName(route)}`);
+  lines.push(
+    `- openLink: ogdan:/${path}`,
+    ...settle,
+    ...scrollTo(route),
+    `- takeScreenshot: ${screenName(route)}`,
+  );
 }
 // Settings → Language, pick one, save; the app restarts in it and opens on Your trips.
 const switchLanguage = (field, option, save, home) => [

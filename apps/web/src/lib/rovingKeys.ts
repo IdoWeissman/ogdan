@@ -4,11 +4,14 @@
  * is the one on the left.
  */
 export function optionForKey(
-  key: string,
+  e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey'>,
   index: number,
   count: number,
   rtl: boolean,
 ): number | null {
+  // Alt+Left is the browser's Back.
+  if (e.altKey || e.ctrlKey || e.metaKey) return null;
+  const { key } = e;
   const last = count - 1;
   if (key === (rtl ? 'ArrowLeft' : 'ArrowRight') || key === 'ArrowDown')
     return index === last ? 0 : index + 1;

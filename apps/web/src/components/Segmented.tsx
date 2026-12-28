@@ -56,7 +56,7 @@ export function Segmented<T extends string>({
   }, [selectedIndex, options.length]);
   const onKeyDown = (e: KeyboardEvent, index: number) => {
     const rtl = track.current ? getComputedStyle(track.current).direction === 'rtl' : false;
-    const next = optionForKey(e.key, index, options.length, rtl);
+    const next = optionForKey(e, index, options.length, rtl);
     if (next === null) return;
     e.preventDefault();
     onChange(options[next]!.value);

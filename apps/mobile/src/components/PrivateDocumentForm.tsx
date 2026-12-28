@@ -118,7 +118,7 @@ export function PrivateDocumentForm({
       type: t.chooseType,
       title: t.needsTitle,
       empty: words?.needsSomething,
-      phone: t.notAPhone,
+      phone: typingPhone ? null : t.notAPhone,
       people: t.choosePeople,
     }[problem];
 
@@ -442,7 +442,7 @@ export function PrivateDocumentForm({
             />
             <TextField
               label={words.phone}
-              hint={typingPhone ? t.phoneHint : phoneHint(f.phone)}
+              hint={phoneHint(f.phone)}
               error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
               onFocus={() => setTypingPhone(true)}
               onBlur={() => setTypingPhone(false)}

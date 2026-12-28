@@ -9,8 +9,16 @@ import { TripLayout } from './TripLayout';
 
 const TRIP_ID = '00000000-0000-0000-0000-000000000000';
 
-function renderWith(code: string) {
+function renderWith(code: string, loadedFirst = false) {
   const mocks = [
+    ...(loadedFirst
+      ? [
+          {
+            request: { query: TripShellDocument, variables: { id: TRIP_ID } },
+            result: { data: SHELL },
+          },
+        ]
+      : []),
     {
       request: { query: TripShellDocument, variables: { id: TRIP_ID } },
       result: { errors: [new GraphQLError('nope', { extensions: { code } })] },
@@ -21,7 +29,7 @@ function renderWith(code: string) {
       <MemoryRouter initialEntries={[`/trips/${TRIP_ID}/expenses`]}>
         <Routes>
           <Route path="/trips/:tripId" element={<TripLayout />}>
-            <Route path="expenses" element={<p>expenses</p>} />
+            <Route path="expenses" element={<Typing />} />
           </Route>
           <Route path="/sign-in" element={<h1>Welcome back</h1>} />
         </Routes>
@@ -98,6 +106,15 @@ it('keeps the trip, and what is typed over it, when a refresh fails', async () =
 });
 
 describe('TripLayout access errors', () => {
+  it.each([
+    ['FORBIDDEN', 'Trip not found'],
+    ['UNAUTHENTICATED', 'Welcome back'],
+  ])('leaves a trip that is on screen once a refresh says %s', async (code, text) => {
+    renderWith(code, true);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('shows "Trip not found" (not sign-in) when the viewer has no access', async () => {
     renderWith('FORBIDDEN');
     expect(await screen.findByText('Trip not found')).toBeInTheDocument();

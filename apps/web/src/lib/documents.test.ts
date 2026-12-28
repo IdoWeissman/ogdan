@@ -172,6 +172,11 @@ describe('private documents', () => {
     expect(telHref('+1 (202) 555-0143')).toBe('tel:+12025550143');
     expect(telHref('*2407')).toBe('tel:*2407');
     expect(telHref('ask the agent')).toBeNull();
+    expect(telHref('+1 202 555 0143 / +1 202 555 0144')).toBe('tel:+12025550143');
+    expect(telHref('+1 202 555 0143 ext. 5')).toBe('tel:+12025550143');
+    expect(telHref('24/7: 03-555-0143')).toBe('tel:035550143');
+    expect(telHref('call 112')).toBe('tel:112');
+    expect(telHref('+1 800 FLOWERS')).toBeNull();
     expect(telHref(null)).toBeNull();
   });
 

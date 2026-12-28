@@ -241,17 +241,25 @@ export function audienceDetails(d: DocumentLike): { label: string; value: string
   return { label: t.whoSees, value: audienceOf(d) === 'SOME' ? names : audienceText(d) };
 }
 
-/** A phone number as a dialler takes it, or null when the text holds no number. */
+/**
+ * The first phone number in the text, as a dialler takes it, or null when there is none: two numbers
+ * are never joined into one, and "+1 800 FLOWERS" isn't cut to a number that calls someone else.
+ */
 export function telHref(phone: string | null | undefined): string | null {
-  const digits = (phone ?? '').replace(/[^\d+*#]/g, '');
-  return /\d{3}/.test(digits) ? `tel:${digits.replace(/#/g, '%23')}` : null;
+  for (const [run, after] of (phone ?? '').matchAll(
+    /[+*#(]*\d[\d\s().*#\u2010-\u2015-]*(\p{L})?/gu,
+  )) {
+    const number = (after ? run.slice(0, -after.length) : run).replace(/[^\d+*#]/g, '');
+    const digits = number.replace(/\D/g, '').length;
+    if (digits >= (after ? 7 : 3) && digits <= 15) return `tel:${number.replace(/#/g, '%23')}`;
+  }
+  return null;
 }
 
 /** Under the phone field: that a number has no country code, unless it is a short one (112, *2407). */
 export function phoneHint(phone: string): string {
   const t = messagesFor().documents;
-  const digits = phone.replace(/[^\d+*#]/g, '');
-  return /^\d{7,}$/.test(digits) && !digits.startsWith('00') ? t.noCountryCode : t.phoneHint;
+  return /^tel:(?!00)\d{7,}$/.test(telHref(phone) ?? '') ? t.noCountryCode : t.phoneHint;
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;

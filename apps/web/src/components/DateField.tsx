@@ -77,7 +77,10 @@ function keepFocusInView(box: HTMLDivElement | null) {
  * No scroll bar: it would take a day's width, and the row it cuts says there is more. */
 function ScrollingGrid(props: MonthGridProps) {
   return (
-    <div ref={keepFocusInView} className="min-h-0 overflow-y-auto [scrollbar-width:none]">
+    <div
+      ref={keepFocusInView}
+      className="min-h-0 scroll-pt-11 overflow-y-auto [scrollbar-width:none]"
+    >
       <table {...props} />
     </div>
   );
@@ -178,7 +181,7 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
               chevron: '',
               month_grid: 'border-collapse',
               weekdays: '',
-              weekday: 'h-11 text-xs font-semibold text-ink-muted',
+              weekday: 'sticky top-0 z-10 h-11 bg-surface text-xs font-semibold text-ink-muted',
               week: '',
               day: `${DAY} p-0 text-center`,
               day_button:
