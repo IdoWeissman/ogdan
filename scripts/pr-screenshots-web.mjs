@@ -10,12 +10,12 @@
  *
  * Which screens: a changed page shows its own screen; a change to shared UI (components, styles)
  * shows the main screens; a `Screens: /route, /route` line in the PR description adds any route,
- * query strings included. Dialogs that only open on a click need a script of their own.
+ * query strings included (`?new-version` shows the page after a newer version was released). Dialogs that only open on a click need a script of their own.
  * Needs the app running (`pnpm dev`) with a seeded database; files go to qa-output/pr/.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { BASE, discover, launch, signIn } from './qa-lib.mjs';
+import { BASE, discover, launch, releaseNewVersion, signIn } from './qa-lib.mjs';
 import { fillRoute, isPublicScreen, screenName, webScreens } from './pr-screenshots-lib.mjs';
 
 const args = process.argv.slice(2);
@@ -50,6 +50,8 @@ if (screens.length === 0) {
   process.exit(0);
 }
 
+const asksNewVersion = (route) => /[?&]new-version\b/.test(route);
+
 mkdirSync(OUT, { recursive: true });
 const browser = await launch();
 let taken = 0;
@@ -58,6 +60,9 @@ try {
     const signedIn = await (await browser.newContext({ viewport })).newPage();
     const signedOut = await (await browser.newContext({ viewport })).newPage();
     await signIn(signedIn);
+    // Only for `?new-version`: time still runs, but can be moved forward.
+    if (screens.some(asksNewVersion))
+      await Promise.all([signedIn, signedOut].map((p) => p.clock.install()));
     const ids = await discover(signedIn);
     for (const route of screens) {
       const path = fillRoute(route, ids);
@@ -69,6 +74,7 @@ try {
       await page.goto(BASE + path);
       await page.waitForLoadState('networkidle').catch(() => undefined);
       await page.waitForTimeout(500);
+      if (asksNewVersion(route)) await releaseNewVersion(page);
       const file = `${OUT}/${screenName(route)}.${view}.png`;
       await page.screenshot({ path: file });
       console.log(`✔ ${route} (${view}) → ${file}`);

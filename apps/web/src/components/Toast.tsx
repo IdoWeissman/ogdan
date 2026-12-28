@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useMessages } from '../lib/language';
 import { useOpenDialogs } from './dialogStack';
+import { CloseIcon } from './Icons';
 
 type Tone = 'info' | 'error';
 /** "Undo" and the like: one thing the toast can do. */
@@ -13,13 +15,20 @@ interface Toast {
   message: string;
   tone: Tone;
   action?: ToastAction;
+  /** Stays until its action or its close button is pressed; called for the close button. */
+  onDismiss?: () => void;
 }
 /** Shows a toast; the returned function closes it early, once what it says is no longer true. */
-type Push = (message: string, how?: Tone | { action: ToastAction }) => () => void;
+type Push = (
+  message: string,
+  how?: Tone | { action: ToastAction; onDismiss?: () => void },
+) => () => void;
 
 const SHOW_FOR = 4000;
 /** Undo needs longer to read, reach and press. */
 const SHOW_ACTION_FOR = 8000;
+
+const timed = (t: Toast) => !!t.action && !t.onDismiss;
 
 const ToastContext = createContext<Push>(() => () => {});
 
@@ -45,14 +54,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback<Push>(
     (message, how = 'info') => {
       const id = Date.now() + Math.random();
-      const { tone, action } =
+      const toast: Toast =
         typeof how === 'string'
-          ? { tone: how, action: undefined }
-          : { tone: 'info' as const, ...how };
+          ? { id, message, tone: how }
+          : { id, message, tone: 'info', ...how };
       // One at a time, so they never pile up over the page: the newest is what just happened, and
-      // its Undo the one that can still be meant. An error stays until it has been read.
-      setToasts((t) => [...t.filter((x) => x.tone === 'error'), { id, message, tone, action }]);
-      dropLater(id, action ? SHOW_ACTION_FOR : SHOW_FOR);
+      // its Undo the one that can still be meant. An error stays until it has been read, and one
+      // with a close button until it is answered.
+      setToasts((t) => [...t.filter((x) => x.tone === 'error' || x.onDismiss), toast]);
+      if (!toast.onDismiss) dropLater(id, toast.action ? SHOW_ACTION_FOR : SHOW_FOR);
       return () => drop(id);
     },
     [drop, dropLater],
@@ -63,6 +73,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // under a dialog they'd be dimmed, covered and not announced.
   const dialogs = useOpenDialogs();
   const top = dialogs[dialogs.length - 1];
+  const words = useMessages();
   const region = (shown: Toast[]) => (
     <div
       aria-live="polite"
@@ -72,10 +83,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         <div
           key={t.id}
           // Reading or reaching for Undo stops the clock.
-          onPointerEnter={() => t.action && hold(t.id)}
-          onPointerLeave={() => t.action && dropLater(t.id, SHOW_FOR)}
-          onFocus={() => t.action && hold(t.id)}
-          onBlur={() => t.action && dropLater(t.id, SHOW_FOR)}
+          onPointerEnter={() => timed(t) && hold(t.id)}
+          onPointerLeave={() => timed(t) && dropLater(t.id, SHOW_FOR)}
+          onFocus={() => timed(t) && hold(t.id)}
+          onBlur={() => timed(t) && dropLater(t.id, SHOW_FOR)}
           className={`pointer-events-auto flex items-center gap-2 rounded-control ps-4 text-sm font-medium shadow-popover ${
             t.action ? 'pe-1' : 'pe-4'
           } ${t.tone === 'error' ? 'bg-negative-ink text-white' : 'bg-sign text-white'}`}
@@ -95,15 +106,31 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               {t.action.label}
             </button>
           )}
+          {t.onDismiss && (
+            <button
+              type="button"
+              aria-label={words.common.close}
+              onClick={() => {
+                drop(t.id);
+                t.onDismiss?.();
+              }}
+              className="-ms-2 flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-sign-raised focus-visible:outline-white"
+            >
+              <CloseIcon size={16} />
+            </button>
+          )}
         </div>
       ))}
     </div>
   );
+  // One that stays waits on the page under the dialog: it would cover the dialog's buttons.
+  const staying = toasts.filter((t) => t.onDismiss);
+  const passing = toasts.filter((t) => !t.onDismiss);
   return (
     <ToastContext.Provider value={push}>
       {children}
-      {region(top ? [] : toasts)}
-      {dialogs.map((d) => createPortal(region(d === top ? toasts : []), d, keyOf(d)))}
+      {region(top ? staying : toasts)}
+      {dialogs.map((d) => createPortal(region(d === top ? passing : []), d, keyOf(d)))}
     </ToastContext.Provider>
   );
 }

@@ -67,6 +67,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Bookings and Itinerary in Hebrew (one page view, nothing saved) | `node .claude/skills/verify-ogdan/journeys/bookings-itinerary-hebrew.mjs mobile` |
 | Proposals, Members, AI assistants and API messages in Hebrew (nothing saved) | `node .claude/skills/verify-ogdan/journeys/proposals-members-hebrew.mjs mobile` |
 | Ask the trip assistant, confirm an expense it suggests, open a source | `node .claude/skills/verify-ogdan/journeys/trip-assistant.mjs mobile` |
+| A new version of the site is released while a tab is open: the message, its Refresh, and the broken page's Refresh (nothing saved) | `node .claude/skills/verify-ogdan/journeys/new-version.mjs mobile` |
 
 Each takes `mobile` (390×844) or `desktop` (1440×900), prints PASS or FAIL with the evidence folder, and exits 1 on a failure or any page or console error.
 

@@ -12,6 +12,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { MembersPage } from './pages/MembersPage';
 import { DeleteAccountPage } from './pages/DeleteAccountPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PageErrorPage } from './pages/PageErrorPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { ProposalsPage } from './pages/ProposalsPage';
@@ -21,43 +22,48 @@ import { TripsPage } from './pages/TripsPage';
 import { WelcomePage } from './pages/WelcomePage';
 
 const router = createBrowserRouter([
-  { path: '/sign-in', element: <SignInPage /> },
-  { path: '/sign-up', element: <SignInPage mode="signUp" /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password/:token', element: <ResetPasswordPage /> },
-  { path: '/join/:token', element: <JoinPage /> },
-  { path: '/privacy', element: <PrivacyPage /> },
-  { path: '/delete-account', element: <DeleteAccountPage /> },
   {
-    element: <RequireAuth />,
+    errorElement: <PageErrorPage />,
     children: [
-      // first run after sign-up — full page, outside the dashboard shell
-      { path: '/welcome', element: <WelcomePage /> },
+      { path: '/sign-in', element: <SignInPage /> },
+      { path: '/sign-up', element: <SignInPage mode="signUp" /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password/:token', element: <ResetPasswordPage /> },
+      { path: '/join/:token', element: <JoinPage /> },
+      { path: '/privacy', element: <PrivacyPage /> },
+      { path: '/delete-account', element: <DeleteAccountPage /> },
       {
-        element: <AppLayout />,
+        element: <RequireAuth />,
         children: [
-          { index: true, element: <TripsPage /> },
-          { path: '/settings', element: <SettingsPage /> },
-          { path: '/settings/ai', element: <AiAssistantsPage /> },
+          // first run after sign-up — full page, outside the dashboard shell
+          { path: '/welcome', element: <WelcomePage /> },
+          {
+            element: <AppLayout />,
+            children: [
+              { index: true, element: <TripsPage /> },
+              { path: '/settings', element: <SettingsPage /> },
+              { path: '/settings/ai', element: <AiAssistantsPage /> },
+            ],
+          },
+          {
+            path: '/trips/:tripId',
+            element: <TripLayout />,
+            children: [
+              { index: true, element: <Navigate to="overview" replace /> },
+              { path: 'overview', element: <OverviewPage /> },
+              { path: 'itinerary', element: <ItineraryPage /> },
+              { path: 'bookings', element: <BookingsPage /> },
+              { path: 'bookings/:bookingId', element: <BookingDetailPage /> },
+              { path: 'proposals', element: <ProposalsPage /> },
+              { path: 'expenses', element: <ExpensesPage /> },
+              { path: 'members', element: <MembersPage /> },
+            ],
+          },
         ],
       },
-      {
-        path: '/trips/:tripId',
-        element: <TripLayout />,
-        children: [
-          { index: true, element: <Navigate to="overview" replace /> },
-          { path: 'overview', element: <OverviewPage /> },
-          { path: 'itinerary', element: <ItineraryPage /> },
-          { path: 'bookings', element: <BookingsPage /> },
-          { path: 'bookings/:bookingId', element: <BookingDetailPage /> },
-          { path: 'proposals', element: <ProposalsPage /> },
-          { path: 'expenses', element: <ExpensesPage /> },
-          { path: 'members', element: <MembersPage /> },
-        ],
-      },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ]);
 
 export function App() {
