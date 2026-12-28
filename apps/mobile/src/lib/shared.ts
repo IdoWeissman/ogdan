@@ -185,7 +185,7 @@ export {
   documentFormFrom,
   documentName,
   documentProblem,
-  DOCUMENT_TYPES,
+  DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
   newDocument,
   saveDocument,

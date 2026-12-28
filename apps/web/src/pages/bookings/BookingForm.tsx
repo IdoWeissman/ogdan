@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { chipCls } from '../../components/chip';
 import { DateField } from '../../components/DateField';
 import { CloseIcon, PlusIcon } from '../../components/Icons';
 import { Select } from '../../components/Select';
@@ -73,9 +74,6 @@ interface Props {
   /** Trip members, the people who can be drivers. */
   people?: TripPerson[];
 }
-
-const chipCls = (on: boolean) =>
-  `min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${on ? 'border-sign bg-sign text-white' : 'border-border-input bg-surface text-ink hover:bg-surface-muted'}`;
 
 export function BookingForm({
   value: f,

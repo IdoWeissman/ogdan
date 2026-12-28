@@ -8,7 +8,7 @@ import {
   audienceOf,
   audienceText,
   documentName,
-  DOCUMENT_TYPES,
+  DOCUMENT_CODES,
   validityText,
 } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
@@ -96,7 +96,7 @@ export function PrivateDocuments() {
                     aria-hidden="true"
                     className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
                   >
-                    {DOCUMENT_TYPES[d.type].code}
+                    {DOCUMENT_CODES[d.type]}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">

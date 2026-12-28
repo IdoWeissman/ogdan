@@ -143,14 +143,19 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
         </View>
       )}
       {tel && (
-        <Button
-          label={t.call(d.phone!)}
-          icon={<PhoneIcon size={18} color={colors.surface} />}
-          accessibilityRole="link"
-          onPress={() =>
-            void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
-          }
-        />
+        <View style={{ gap: space.xs }}>
+          <Text variant="meta" color={colors.inkMuted}>
+            {words.phone}
+          </Text>
+          <Button
+            label={t.call(d.phone!)}
+            icon={<PhoneIcon size={18} color={colors.surface} />}
+            accessibilityRole="link"
+            onPress={() =>
+              void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
+            }
+          />
+        </View>
       )}
 
       <View style={[styles.card, { gap: space.m - 4 }]}>

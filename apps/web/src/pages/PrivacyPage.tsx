@@ -47,9 +47,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong className="text-ink">Private documents you add:</strong> such as travel
-            insurance, a passport or ID, a visa, a driving licence or a health document: the issuer,
-            number, phone, dates, your notes and the files. They are stored so you can open them,
-            and are never sent to an AI service.
+            insurance, a passport or ID, a visa, a driving licence or a health document: its name,
+            issuer, number, phone, dates, your notes and the files. They are stored so you can open
+            them, and are never sent to an AI service.
           </li>
           <li>
             <strong className="text-ink">Photos and files you choose:</strong> the app uses the

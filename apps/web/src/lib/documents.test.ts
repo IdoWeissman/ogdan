@@ -66,11 +66,9 @@ describe('private documents', () => {
     expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
   });
 
-  it('leaves out what was typed before the type changed', () => {
+  it('keeps everything but the name when the type changes', () => {
     const visa = { ...form, type: 'VISA' as const, title: 'Old', phone: '+1 202 555 0143' };
-    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: null });
-    // The hidden phone alone is nothing to save.
-    expect(documentProblem(visa, 0)).toBe('empty');
+    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: '+1 202 555 0143' });
   });
 
   it('words the dates and who sees it', () => {

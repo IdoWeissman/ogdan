@@ -409,7 +409,7 @@ model Attachment {
   @@index([bookingId])
 }
 
-/// What a private document is. A new kind is a value here plus its fields and words in the web's
+/// What a private document is. A new kind is a value here plus its code and words in the web's
 /// lib/documents.ts; the columns below are shared by every kind.
 enum PrivateDocumentType {
   INSURANCE

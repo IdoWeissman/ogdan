@@ -4,7 +4,7 @@ A travel insurance policy is one person's paper, not the group's: it can hold ID
 
 A document belongs to a trip membership. Only its owner sees it until they share it with members they choose or with everyone on the trip; the trip's owner gets no special access. Leaving the trip deletes it, and a member who leaves loses what was shared with them.
 
-The types are insurance, passport or ID, visa, driving licence, health document, and other, which its owner names. They share the same columns (issuer, number, phone, validity dates, notes, files) and differ in the fields shown and the words. A new type is a value in `PrivateDocumentType` plus its fields in `apps/web/src/lib/documents.ts` and its words in the `documents` i18n area. Phone apps already installed must know a type before the API can return it, so ship it in the app first.
+The types are insurance, passport or ID, visa, driving licence, health document, and other, which its owner names. They share the same columns (issuer, number, phone, validity dates, notes, files) and differ in their words (only other has a name). A new type is a value in `PrivateDocumentType` plus its code in `apps/web/src/lib/documents.ts` and its words in the `documents` i18n area. Phone apps already installed must know a type before the API can return it, so ship it in the app first.
 
 ## Considered Options
 

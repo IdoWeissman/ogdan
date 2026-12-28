@@ -7,7 +7,7 @@ import {
   audienceOf,
   audienceText,
   documentName,
-  DOCUMENT_TYPES,
+  DOCUMENT_CODES,
   validityText,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
@@ -86,7 +86,7 @@ export function PrivateDocuments() {
               >
                 <View style={styles.chip}>
                   <Text variant="label" color={colors.accentStrong} style={styles.chipText}>
-                    {DOCUMENT_TYPES[d.type].code}
+                    {DOCUMENT_CODES[d.type]}
                   </Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

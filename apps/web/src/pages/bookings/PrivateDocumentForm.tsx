@@ -2,6 +2,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
+import { chipCls } from '../../components/chip';
 import { Dialog } from '../../components/Dialog';
 import { DateInputField, TextAreaField, TextField } from '../../components/Fields';
 import { AlertIcon, PlusIcon, TrashIcon } from '../../components/Icons';
@@ -12,7 +13,6 @@ import { isDemoAccount } from '../../lib/demo';
 import {
   documentFormFrom,
   documentProblem,
-  DOCUMENT_TYPES,
   DOCUMENT_TYPE_ORDER,
   newDocument,
   saveDocument,
@@ -34,9 +34,6 @@ type KeptFile = Pick<
   PrivateDocumentFull['files'][number],
   'id' | 'fileName' | 'mimeType' | 'sizeBytes'
 >;
-
-const pill = (on: boolean) =>
-  `min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${on ? 'border-sign bg-sign text-white' : 'border-border-input bg-surface text-ink hover:bg-surface-muted'}`;
 
 /** Add or edit a private document — rules §2 · 08. Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
@@ -70,7 +67,6 @@ export function PrivateDocumentForm({
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
 
   const words = f.type && t.types[f.type];
-  const fields = f.type ? DOCUMENT_TYPES[f.type].fields : [];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
@@ -216,7 +212,7 @@ export function PrivateDocumentForm({
                 role="radio"
                 aria-checked={type === f.type}
                 onClick={() => set('type', type)}
-                className={pill(type === f.type)}
+                className={chipCls(type === f.type)}
               >
                 {t.types[type].name}
               </button>
@@ -225,7 +221,7 @@ export function PrivateDocumentForm({
         </div>
         {words && (
           <>
-            {fields.includes('title') && (
+            {f.type === 'OTHER' && (
               <TextField
                 label={t.documentTitle}
                 placeholder={t.documentTitlePlaceholder}
@@ -235,66 +231,56 @@ export function PrivateDocumentForm({
                 onChange={(e) => set('title', e.target.value)}
               />
             )}
-            {fields.includes('issuer') && (
-              <TextField
-                label={words.issuer}
-                placeholder={words.issuerPlaceholder}
-                value={f.issuer}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(e) => set('issuer', e.target.value)}
+            <TextField
+              label={words.issuer}
+              placeholder={words.issuerPlaceholder}
+              value={f.issuer}
+              maxLength={200}
+              autoComplete="off"
+              onChange={(e) => set('issuer', e.target.value)}
+            />
+            <TextField
+              label={words.number}
+              value={f.number}
+              maxLength={200}
+              autoComplete="off"
+              dir="ltr"
+              className="font-mono rtl:text-right"
+              onChange={(e) => set('number', e.target.value)}
+            />
+            <TextField
+              label={words.phone}
+              hint={t.phoneHint}
+              type="tel"
+              value={f.phone}
+              maxLength={200}
+              autoComplete="off"
+              dir="ltr"
+              className="rtl:text-right"
+              onChange={(e) => set('phone', e.target.value)}
+            />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <DateInputField
+                label={t.validFrom}
+                value={f.validFrom}
+                onChange={(v) => set('validFrom', v)}
               />
-            )}
-            {fields.includes('number') && (
-              <TextField
-                label={words.number}
-                value={f.number}
-                maxLength={200}
-                autoComplete="off"
-                dir="ltr"
-                className="font-mono rtl:text-right"
-                onChange={(e) => set('number', e.target.value)}
+              <DateInputField
+                label={t.validUntil}
+                value={f.validUntil}
+                min={f.validFrom || undefined}
+                error={problem === 'dates' ? t.datesBackwards : null}
+                onChange={(v) => set('validUntil', v)}
               />
-            )}
-            {fields.includes('phone') && (
-              <TextField
-                label={words.phone}
-                hint={t.phoneHint}
-                type="tel"
-                value={f.phone}
-                maxLength={200}
-                autoComplete="off"
-                dir="ltr"
-                className="rtl:text-right"
-                onChange={(e) => set('phone', e.target.value)}
-              />
-            )}
-            {fields.includes('validity') && (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <DateInputField
-                  label={t.validFrom}
-                  value={f.validFrom}
-                  onChange={(v) => set('validFrom', v)}
-                />
-                <DateInputField
-                  label={t.validUntil}
-                  value={f.validUntil}
-                  min={f.validFrom || undefined}
-                  error={problem === 'dates' ? t.datesBackwards : null}
-                  onChange={(v) => set('validUntil', v)}
-                />
-              </div>
-            )}
-            {fields.includes('notes') && (
-              <TextAreaField
-                label={t.notes}
-                placeholder={words.notesPlaceholder}
-                rows={3}
-                maxLength={2000}
-                value={f.notes}
-                onChange={(e) => set('notes', e.target.value)}
-              />
-            )}
+            </div>
+            <TextAreaField
+              label={t.notes}
+              placeholder={words.notesPlaceholder}
+              rows={3}
+              maxLength={2000}
+              value={f.notes}
+              onChange={(e) => set('notes', e.target.value)}
+            />
 
             <div className="flex flex-col gap-1.5">
               <h3 className="text-sm font-semibold">{t.files}</h3>
@@ -364,7 +350,7 @@ export function PrivateDocumentForm({
                               : [...f.sharedWithIds, u.id],
                           )
                         }
-                        className={pill(on)}
+                        className={chipCls(on)}
                       >
                         <bdi>{u.name}</bdi>
                       </button>

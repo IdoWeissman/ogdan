@@ -8,19 +8,16 @@ import { messagesFor } from './i18n/messages';
  * Private documents (rules §2 · 08, ADR 0004), shared by the web and phone app. A new type is a
  * value in the API's PrivateDocumentType, an entry here and its words in the `documents` area.
  */
-type DetailField = 'title' | 'issuer' | 'number' | 'phone' | 'validity' | 'notes';
-export const DOCUMENT_TYPES: Record<PrivateDocumentType, { code: string; fields: DetailField[] }> =
-  {
-    INSURANCE: { code: 'INS', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
-    // The embassy's phone: who to call when it's lost abroad.
-    PASSPORT: { code: 'ID', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
-    VISA: { code: 'VISA', fields: ['issuer', 'number', 'validity', 'notes'] },
-    DRIVING_LICENCE: { code: 'LIC', fields: ['issuer', 'number', 'validity', 'notes'] },
-    HEALTH: { code: 'MED', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
-    OTHER: { code: 'DOC', fields: ['title', 'issuer', 'number', 'phone', 'validity', 'notes'] },
-  };
+export const DOCUMENT_CODES: Record<PrivateDocumentType, string> = {
+  INSURANCE: 'INS',
+  PASSPORT: 'ID',
+  VISA: 'VISA',
+  DRIVING_LICENCE: 'LIC',
+  HEALTH: 'MED',
+  OTHER: 'DOC',
+};
 /** The order the form offers them in. */
-export const DOCUMENT_TYPE_ORDER = Object.keys(DOCUMENT_TYPES) as PrivateDocumentType[];
+export const DOCUMENT_TYPE_ORDER = Object.keys(DOCUMENT_CODES) as PrivateDocumentType[];
 
 interface DocumentLike {
   type: PrivateDocumentType;
@@ -100,25 +97,20 @@ export function documentProblem(
   return null;
 }
 
-/** Only the fields its type shows: one typed before the type was changed isn't saved unseen. */
-export function toDocumentInput(f: TypedForm): PrivateDocumentInput {
-  const { fields } = DOCUMENT_TYPES[f.type];
-  const text = (field: 'title' | 'issuer' | 'number' | 'phone' | 'notes') =>
-    (fields.includes(field) && f[field].trim()) || null;
-  return {
-    type: f.type,
-    title: text('title'),
-    issuer: text('issuer'),
-    number: text('number'),
-    phone: text('phone'),
-    validFrom: f.validFrom || null,
-    validUntil: f.validUntil || null,
-    notes: text('notes'),
-    sharedWithAll: f.audience === 'ALL',
-    // People picked before switching back to "Only me" must not be shared with.
-    sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
-  };
-}
+export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
+  type: f.type,
+  // One typed before the type was changed isn't saved unseen.
+  title: (f.type === 'OTHER' && f.title.trim()) || null,
+  issuer: f.issuer.trim() || null,
+  number: f.number.trim() || null,
+  phone: f.phone.trim() || null,
+  validFrom: f.validFrom || null,
+  validUntil: f.validUntil || null,
+  notes: f.notes.trim() || null,
+  sharedWithAll: f.audience === 'ALL',
+  // People picked before switching back to "Only me" must not be shared with.
+  sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
+});
 
 /** What it is: "Travel insurance", or the name its owner gave it. */
 export const documentName = (d: Pick<DocumentLike, 'type' | 'title'>) =>

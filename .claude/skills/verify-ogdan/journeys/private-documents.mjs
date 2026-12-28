@@ -57,7 +57,7 @@ try {
   check('fields wait for a type', await form.getByLabel('Insurer').count(), 0);
   await s.shot('02-choose-type');
   await form.getByRole('radio', { name: 'Visa or entry permit' }).click();
-  check('a visa has no phone', await form.getByLabel(/phone/i).count(), 0);
+  check('a visa asks for the embassy', await form.getByLabel('Embassy phone').count(), 1);
   await form.getByRole('radio', { name: 'Travel insurance' }).click();
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);

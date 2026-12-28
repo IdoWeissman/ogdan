@@ -13,7 +13,6 @@ import { useMessages } from '../lib/language';
 import {
   documentFormFrom,
   documentProblem,
-  DOCUMENT_TYPES,
   DOCUMENT_TYPE_ORDER,
   fileSize,
   isDemoAccount,
@@ -78,7 +77,6 @@ export function PrivateDocumentForm({
   }, []);
 
   const words = f.type && t.types[f.type];
-  const fields = f.type ? DOCUMENT_TYPES[f.type].fields : [];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
@@ -235,7 +233,7 @@ export function PrivateDocumentForm({
         </View>
         {words && (
           <>
-            {fields.includes('title') && (
+            {f.type === 'OTHER' && (
               <TextField
                 label={t.documentTitle}
                 placeholder={t.documentTitlePlaceholder}
@@ -244,62 +242,52 @@ export function PrivateDocumentForm({
                 onChangeText={(v) => set('title', v)}
               />
             )}
-            {fields.includes('issuer') && (
-              <TextField
-                label={words.issuer}
-                placeholder={words.issuerPlaceholder}
-                value={f.issuer}
-                maxLength={200}
-                onChangeText={(v) => set('issuer', v)}
+            <TextField
+              label={words.issuer}
+              placeholder={words.issuerPlaceholder}
+              value={f.issuer}
+              maxLength={200}
+              onChangeText={(v) => set('issuer', v)}
+            />
+            <TextField
+              label={words.number}
+              value={f.number}
+              maxLength={200}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              onChangeText={(v) => set('number', v)}
+            />
+            <TextField
+              label={words.phone}
+              hint={t.phoneHint}
+              value={f.phone}
+              maxLength={200}
+              keyboardType="phone-pad"
+              onChangeText={(v) => set('phone', v)}
+            />
+            <>
+              <DateField
+                label={t.validFrom}
+                value={f.validFrom}
+                onChange={(v) => set('validFrom', v)}
               />
-            )}
-            {fields.includes('number') && (
-              <TextField
-                label={words.number}
-                value={f.number}
-                maxLength={200}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                onChangeText={(v) => set('number', v)}
+              <DateField
+                label={t.validUntil}
+                value={f.validUntil}
+                min={f.validFrom || undefined}
+                error={problem === 'dates' ? t.datesBackwards : null}
+                onChange={(v) => set('validUntil', v)}
               />
-            )}
-            {fields.includes('phone') && (
-              <TextField
-                label={words.phone}
-                hint={t.phoneHint}
-                value={f.phone}
-                maxLength={200}
-                keyboardType="phone-pad"
-                onChangeText={(v) => set('phone', v)}
-              />
-            )}
-            {fields.includes('validity') && (
-              <>
-                <DateField
-                  label={t.validFrom}
-                  value={f.validFrom}
-                  onChange={(v) => set('validFrom', v)}
-                />
-                <DateField
-                  label={t.validUntil}
-                  value={f.validUntil}
-                  min={f.validFrom || undefined}
-                  error={problem === 'dates' ? t.datesBackwards : null}
-                  onChange={(v) => set('validUntil', v)}
-                />
-              </>
-            )}
-            {fields.includes('notes') && (
-              <TextField
-                label={t.notes}
-                placeholder={words.notesPlaceholder}
-                value={f.notes}
-                maxLength={2000}
-                multiline
-                style={styles.notes}
-                onChangeText={(v) => set('notes', v)}
-              />
-            )}
+            </>
+            <TextField
+              label={t.notes}
+              placeholder={words.notesPlaceholder}
+              value={f.notes}
+              maxLength={2000}
+              multiline
+              style={styles.notes}
+              onChangeText={(v) => set('notes', v)}
+            />
 
             <View style={{ gap: space.s }}>
               <Text variant="strong" accessibilityRole="header">
