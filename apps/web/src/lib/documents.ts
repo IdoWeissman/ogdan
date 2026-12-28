@@ -1,5 +1,5 @@
 import type { PrivateDocumentInput, PrivateDocumentType } from '../gql/graphql';
-import { MAX_UPLOAD_BYTES } from './bookings';
+import { fileProblem, MAX_UPLOAD_BYTES } from './bookings';
 import { codeFromError } from './errors';
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
@@ -100,8 +100,7 @@ export function documentProblem(
 
 export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   type: f.type,
-  // One typed before the type was changed isn't saved unseen.
-  title: (f.type === 'OTHER' && f.title.trim()) || null,
+  title: f.title.trim() || null,
   issuer: f.issuer.trim() || null,
   number: f.number.trim() || null,
   phone: f.phone.trim() || null,
@@ -168,9 +167,27 @@ export function savedText(
   return words.SOME(names.join(', '));
 }
 
-/** What it is: "Travel insurance", or the name its owner gave it. */
-export const documentName = (d: Pick<DocumentLike, 'type' | 'title'>) =>
-  d.title ?? messagesFor().documents.types[d.type].name;
+/** What it is: "Travel insurance", "Passport or ID · Maya", or for an other document just its name. */
+export function documentName(d: Pick<DocumentLike, 'type' | 'title'>): string {
+  const type = messagesFor().documents.types[d.type].name;
+  if (!d.title) return type;
+  return d.type === 'OTHER' ? d.title : `${type} · ${d.title}`;
+}
+
+/** What the delete question says: which document, and how much goes with it. */
+export function deleteQuestion(
+  d: Pick<DocumentLike, 'type' | 'title' | 'issuer' | 'sharedWithAll' | 'sharedWith'> & {
+    files: readonly unknown[];
+  },
+): { title: string; body: string } {
+  const t = messagesFor().documents;
+  const which = [documentName(d), d.issuer].filter(Boolean).join(', ');
+  const gone = d.files.length ? t.deleteWithFiles(t.fileCount(d.files.length)) : t.deleteDetails;
+  return {
+    title: t.deleteTitle(which),
+    body: audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`,
+  };
+}
 
 /** With its year: a policy can run for one. */
 const fullDate = (iso: string) =>
@@ -260,6 +277,21 @@ export function telHref(phone: string | null | undefined): string | null {
 export function phoneHint(phone: string): string {
   const t = messagesFor().documents;
   return /^tel:(?!00)\d{7,}$/.test(telHref(phone) ?? '') ? t.noCountryCode : t.phoneHint;
+}
+
+/** Splits files as they are picked: the ones to add, and a line for each that can't be stored. */
+export function acceptFiles<F extends { name: string; size?: number | null }>(
+  files: readonly F[],
+  mimeOf: (file: F) => string,
+): { accepted: F[]; refused: string[] } {
+  const accepted: F[] = [];
+  const refused: string[] = [];
+  for (const file of files) {
+    const why = fileProblem(file.name, mimeOf(file), file.size);
+    if (why) refused.push(`${file.name}: ${why}`);
+    else accepted.push(file);
+  }
+  return { accepted, refused };
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;

@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
 import {
   audienceDetails,
+  deleteQuestion,
   documentName,
   telHref,
   validityText,
@@ -247,8 +248,7 @@ function Details({
       </div>
       {confirming && (
         <ConfirmDialog
-          title={t.deleteTitle}
-          body={t.deleteBody}
+          {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
           error={deleteError ? messageFromError(deleteError) : null}

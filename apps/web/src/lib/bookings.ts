@@ -355,6 +355,19 @@ export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const ACCEPT =
   '.pdf,.eml,.msg,.png,.jpg,.jpeg,application/pdf,message/rfc822,application/vnd.ms-outlook,image/png,image/jpeg';
 
+/**
+ * Why the API would refuse a file, or null. The API looks inside it; here only a name and a type
+ * that both say it is something else count, as phones hand some over without either.
+ */
+export function fileProblem(name: string, mimeType: string, size?: number | null): string | null {
+  if (size && size > MAX_UPLOAD_BYTES) return bt().tooBig;
+  const accepted = ACCEPT.split(',');
+  const ext = /\.[a-z0-9]+$/i.exec(name)?.[0].toLowerCase();
+  const vague = !mimeType || mimeType === 'application/octet-stream';
+  if (accepted.includes(mimeType) || (ext && accepted.includes(ext))) return null;
+  return vague && !ext ? null : bt().unsupported;
+}
+
 export async function uploadBookingFile(tripId: string, file: File): Promise<UploadResult> {
   if (file.size > MAX_UPLOAD_BYTES) throw new Error(bt().tooBig);
   const body = new FormData();

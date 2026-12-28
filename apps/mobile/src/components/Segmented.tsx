@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, I18nManager, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Animated,
+  Easing,
+  I18nManager,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { isLargeText } from '../lib/textScale';
 import { useReduceMotion } from '../lib/useReduceMotion';
 import { colors, font, motion, radius } from '../theme/tokens';
 import { Text } from './Text';
@@ -32,6 +41,9 @@ export function Segmented<T extends string>({
   disabled?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
+  // Three choices don't fit a narrow phone, or large text, with the full padding.
+  const { width, fontScale } = useWindowDimensions();
+  const tight = width < 360 || isLargeText(fontScale);
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
   const [anim] = useState(() => ({ x: new Animated.Value(0), width: new Animated.Value(0) }));
   const shown = useRef<Box | null>(null);
@@ -96,7 +108,7 @@ export function Segmented<T extends string>({
                   : { ...b, [o.value]: { x, width } },
               );
             }}
-            style={[styles.segment, on && !target && styles.on]}
+            style={[styles.segment, tight && styles.tight, on && !target && styles.on]}
           >
             <Text
               variant="ui"
@@ -116,18 +128,21 @@ const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.control,
     padding: 4,
     gap: 4,
   },
   segment: {
+    flexShrink: 1,
     minHeight: 44,
     paddingHorizontal: 18,
     borderRadius: radius.control - 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tight: { paddingHorizontal: 6 },
   // the one shadow a segment may have (shadow-segment: 0 1px 2px ink/8%)
   on: {
     backgroundColor: colors.surface,

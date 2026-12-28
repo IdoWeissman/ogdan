@@ -1,6 +1,8 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { describe, expect, it } from 'vitest';
 import {
+  acceptFiles,
+  deleteQuestion,
   audienceText,
   changeType,
   documentFormFrom,
@@ -74,11 +76,12 @@ describe('private documents', () => {
     expect(documentProblem(other, 0)).toBe('title');
     expect(documentProblem({ ...other, title: 'Student card' }, 0)).toBeNull();
     expect(documentName({ type: 'OTHER', title: 'Student card' })).toBe('Student card');
+    expect(documentName({ type: 'PASSPORT', title: 'Maya' })).toBe('Passport or ID · Maya');
     expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
   });
 
   it('drops the name of an other document when it is one of the types', () => {
-    expect(toDocumentInput({ ...form, type: 'VISA', title: 'Old' }).title).toBeNull();
+    expect(toDocumentInput({ ...form, type: 'VISA', title: ' Maya ' }).title).toBe('Maya');
   });
 
   it('never files an insurer as a country, and gives it back with its type', () => {
@@ -188,6 +191,42 @@ describe('private documents', () => {
     for (const fine of ['', '+1 202 555 0143', '00351 21 555 0143', '*2407', '112'])
       expect(phoneHint(fine)).toBe('With the country code, so it works from abroad.');
   });
+});
+
+it('refuses files Ogdan cannot store as they are picked', () => {
+  const file = (name: string, type = '', size = 10) => ({ name, type, size });
+  const good = [
+    file('a.PDF'),
+    file('mail.msg', 'application/octet-stream'),
+    file('scan'),
+    file('p.jfif', 'image/jpeg'),
+  ];
+  const { accepted, refused } = acceptFiles(
+    [
+      ...good,
+      file('note.txt', 'text/plain'),
+      file('run.exe'),
+      file('big.pdf', '', 16 * 1024 * 1024),
+    ],
+    (f) => f.type,
+  );
+  expect(accepted).toEqual(good);
+  expect(refused).toEqual([
+    expect.stringMatching(/^note\.txt: Only PDF/),
+    expect.stringMatching(/^run\.exe: Only PDF/),
+    'big.pdf: Files can be up to 15 MB.',
+  ]);
+});
+
+it('says which document is deleted, and how much goes with it', () => {
+  const passport = { ...doc, type: 'PASSPORT' as const, title: 'Maya', issuer: 'Portugal' };
+  expect(deleteQuestion({ ...passport, files: [] })).toEqual({
+    title: 'Delete Passport or ID · Maya, Portugal?',
+    body: 'Its details are deleted. This can’t be undone.',
+  });
+  expect(deleteQuestion({ ...passport, sharedWithAll: true, files: [1, 2] }).body).toBe(
+    'Its details and 2 files are deleted. This can’t be undone. The people you shared it with lose it too.',
+  );
 });
 
 describe('saving a private document', () => {

@@ -585,6 +585,7 @@ async function main() {
     tripId: trip.id,
     ownerId: ido.id,
     type: 'PASSPORT',
+    title: 'Ido',
     issuer: 'Exampleland',
     number: 'X0000000',
     validUntil: new Date(start.getTime() + 1200 * DAY),

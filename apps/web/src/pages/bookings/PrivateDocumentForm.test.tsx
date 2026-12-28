@@ -56,14 +56,14 @@ function open() {
     ],
     { initialEntries: ['/', '/form'] },
   );
-  render(
+  const { container } = render(
     <MockedProvider mocks={[]}>
       <ToastProvider>
         <RouterProvider router={router} />
       </ToastProvider>
     </MockedProvider>,
   );
-  return { back: () => act(() => router.navigate(-1)) };
+  return { container, back: () => act(() => router.navigate(-1)) };
 }
 
 it('asks before Back throws away what was typed', async () => {
@@ -130,4 +130,23 @@ it('moves through the types with the arrow keys, as one tab stop', () => {
       .getAllByRole('radio')
       .filter((r) => r.closest('[aria-label="What is it?"]') && r.tabIndex === 0),
   ).toEqual([passport]);
+});
+
+it('says at once that a file cannot be stored, and leaves it out', () => {
+  const { container } = open();
+  const input = container.querySelector('input[type=file]')!;
+  fireEvent.change(input, {
+    target: { files: [new File(['x'], 'note.txt', { type: 'text/plain' })] },
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(/^note\.txt: Only PDF/);
+  expect(screen.queryByRole('button', { name: 'Remove note.txt' })).toBeNull();
+});
+
+it('keeps the keyboard focus on the button while a file is read', () => {
+  vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
+  open();
+  const button = screen.getByRole('button', { name: 'Fill in from this file' });
+  button.focus();
+  fireEvent.click(button);
+  expect(screen.getByRole('button', { name: 'Reading the file…' })).toHaveFocus();
 });

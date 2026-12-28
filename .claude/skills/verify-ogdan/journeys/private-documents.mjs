@@ -146,6 +146,15 @@ try {
   check('words are no phone', await phone.getAttribute('aria-invalid'), 'true');
   await phone.fill('+1 202 555 0100');
   await form.locator('input[type=file]').setInputFiles({
+    name: 'policy.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a policy'),
+  });
+  await form.getByText(/^policy\.txt: Only PDF/).waitFor();
+  check('a file it cannot store is left out', await form.getByRole('button', { name: 'Remove policy.txt' }).count(), 0);
+  await s.shot('02-file-refused');
+  await form.getByLabel('Name (optional)').fill('Family');
+  await form.locator('input[type=file]').setInputFiles({
     name: 'policy.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4\n%%EOF'),
@@ -166,7 +175,7 @@ try {
   check('Maya sees it while private', await mayaSees(), false);
 
   await section.getByRole('link', { name: new RegExp(number) }).click();
-  const details = page.getByRole('dialog', { name: 'Travel insurance' });
+  const details = page.getByRole('dialog', { name: 'Travel insurance · Family' });
   await details.getByText('policy.pdf').waitFor();
   check('says it expired', await details.getByText(/^Expired Apr 9/).count(), 1);
   await s.shot('04-details');
@@ -185,7 +194,11 @@ try {
   const edit = page.getByRole('dialog', { name: 'Edit document' });
   await edit.getByRole('radio', { name: 'Some people' }).click();
   check('Save waits for a person', await edit.getByRole('button', { name: 'Save' }).isDisabled(), true);
-  await edit.getByRole('button', { name: 'Maya' }).click();
+  const maya = edit.getByRole('button', { name: 'Maya' });
+  const footer = await edit.getByRole('button', { name: 'Save' }).boundingBox();
+  const names = await maya.boundingBox();
+  check('the names are in view', names.y + names.height <= footer.y, true);
+  await maya.click();
   await s.shot('05-share-with-some');
   await edit.getByRole('button', { name: 'Save' }).click();
   await details.getByText('You, Maya').waitFor();
@@ -200,8 +213,18 @@ try {
   check('Maya sees it after switching back', await mayaSees(), false);
 
   await details.getByRole('button', { name: 'Delete document' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete this document?' });
+  const confirm = page.getByRole('dialog', { name: `Delete Travel insurance · Family, Cover ${number}?` });
+  check('says what goes', await confirm.getByText(/details and 1 file are deleted/).count(), 1);
   await s.shot('06-delete');
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
+  await confirm.getByRole('button', { name: 'Delete document' }).click();
+  await confirm.getByRole('alert').waitFor();
+  check(
+    'a failed delete keeps the focus',
+    await page.evaluate(() => document.activeElement?.textContent),
+    'Delete document',
+  );
+  await page.unroute('**/graphql');
   await confirm.getByRole('button', { name: 'Delete document' }).click();
   await details.waitFor({ state: 'detached' });
   check('deleted', (await mine()) === undefined, true);

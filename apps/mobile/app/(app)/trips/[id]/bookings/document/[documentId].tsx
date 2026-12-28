@@ -21,6 +21,7 @@ import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
   audienceDetails,
+  deleteQuestion,
   documentName,
   fileSize,
   telHref,
@@ -239,8 +240,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
       )}
       {confirming && (
         <ConfirmSheet
-          title={t.deleteTitle}
-          body={t.deleteBody}
+          {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
           error={failed}

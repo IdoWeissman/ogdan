@@ -198,6 +198,8 @@ export {
   saveDocument,
   setAsideLines,
   savedText,
+  acceptFiles,
+  deleteQuestion,
   phoneHint,
   telHref,
   validityText,

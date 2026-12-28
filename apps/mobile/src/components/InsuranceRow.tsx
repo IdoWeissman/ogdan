@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { DOCUMENT_CODES, insuranceToday, telHref } from '../lib/shared';
+import { DOCUMENT_CODES, documentName, insuranceToday, telHref } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { PhoneIcon } from './Icons';
@@ -27,7 +27,7 @@ export function InsuranceRow({ today }: { today: string }) {
   const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
   if (!d) return null;
   const tel = telHref(d.phone);
-  const name = t.types.INSURANCE.name;
+  const name = documentName(d);
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
   );

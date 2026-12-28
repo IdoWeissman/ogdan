@@ -1,5 +1,6 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useBlocker } from 'react-router';
 import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
@@ -12,6 +13,7 @@ import { useToast } from '../../components/Toast';
 import { ACCEPT, fileSize } from '../../lib/bookings';
 import { isDemoAccount } from '../../lib/demo';
 import {
+  acceptFiles,
   canFillIn,
   changeType,
   documentFormFrom,
@@ -67,11 +69,14 @@ export function PrivateDocumentForm({
   const formId = useId();
   const attachRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const whoSees = useRef<HTMLDivElement>(null);
   const [from, setFrom] = useState(() => (existing ? documentFormFrom(existing) : newDocument()));
   const [f, setForm] = useState<DocumentFormState>(from);
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<File[]>([]);
+  /** Files just picked that can't be stored, and why. */
+  const [refused, setRefused] = useState<string[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
@@ -246,9 +251,10 @@ export function PrivateDocumentForm({
             <Button
               variant="secondary"
               className="self-start"
-              disabled={reading || saving}
+              // The one that reads keeps the keyboard focus, so it isn't disabled.
+              disabled={(reading && !mine) || saving}
               aria-busy={mine?.status === 'reading'}
-              onClick={() => fillFrom(row, file.name, false)}
+              onClick={() => !reading && fillFrom(row, file.name, false)}
             >
               {mine?.status === 'reading' ? t.fill.reading : t.fill.button}
             </Button>
@@ -353,16 +359,16 @@ export function PrivateDocumentForm({
         </div>
         {words && (
           <>
-            {f.type === 'OTHER' && (
-              <TextField
-                label={t.documentTitle}
-                placeholder={t.documentTitlePlaceholder}
-                value={f.title}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(e) => set('title', e.target.value)}
-              />
-            )}
+            <TextField
+              label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
+              placeholder={
+                f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
+              }
+              value={f.title}
+              maxLength={200}
+              autoComplete="off"
+              onChange={(e) => set('title', e.target.value)}
+            />
             <div className="flex flex-col gap-1.5">
               <h3 className="text-sm font-semibold">{t.files}</h3>
               {kept.length + added.length > 0 && (
@@ -402,11 +408,19 @@ export function PrivateDocumentForm({
                 className="hidden"
                 onChange={(e) => {
                   // Copy first: clearing the input below empties the live FileList.
-                  const picked = [...(e.target.files ?? [])];
-                  setAdded((prev) => [...prev, ...picked]);
+                  const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type);
+                  setAdded((prev) => [...prev, ...files.accepted]);
+                  setRefused(files.refused);
                   e.target.value = '';
                 }}
               />
+              {refused.length > 0 && (
+                <div role="alert" className="text-[13px] text-negative-ink wrap-anywhere">
+                  {refused.map((line, i) => (
+                    <p key={i}>{line}</p>
+                  ))}
+                </div>
+              )}
               <p className="text-[13px] text-ink-muted">
                 {canFillIn(f.type) ? t.fill.hint : t.notRead}
               </p>
@@ -476,13 +490,17 @@ export function PrivateDocumentForm({
               onChange={(e) => set('notes', e.target.value)}
             />
 
-            <div className="flex flex-col gap-2">
+            <div ref={whoSees} className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">{t.whoSees}</h3>
               <Segmented
                 kind="radio"
                 label={t.whoSees}
                 value={f.audience}
-                onChange={(v) => set('audience', v)}
+                onChange={(v) => {
+                  // The people to choose from would open under the bottom edge.
+                  flushSync(() => set('audience', v));
+                  whoSees.current?.scrollIntoView?.({ block: 'nearest' });
+                }}
                 options={audiences.map((value) => ({ value, label: t.audience[value] }))}
               />
               {f.audience === 'SOME' && (

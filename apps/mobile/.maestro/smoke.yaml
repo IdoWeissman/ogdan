@@ -548,6 +548,17 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - takeScreenshot: private-document-years-${FONT}
 - tapOn: Close
+# Choosing people brings their names into view, above Save.
+- scrollUntilVisible:
+    element: Some people
+    direction: DOWN
+    timeout: 30000
+- tapOn: Some people
+- extendedWaitUntil:
+    visible: Maya
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: private-document-people-${FONT}
 # What was filled in isn't saved, so leaving asks first.
 - tapOn: Cancel
 - extendedWaitUntil:

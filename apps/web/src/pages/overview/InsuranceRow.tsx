@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router';
 import { PhoneIcon } from '../../components/Icons';
 import { ErrorState } from '../../components/States';
-import { DOCUMENT_CODES, insuranceToday, telHref } from '../../lib/documents';
+import { DOCUMENT_CODES, documentName, insuranceToday, telHref } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
@@ -42,7 +42,9 @@ export function InsuranceRow({ today }: { today: string }) {
           {DOCUMENT_CODES.INSURANCE}
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="text-body font-bold">{t.types.INSURANCE.name}</span>
+          <span className="text-body font-bold wrap-anywhere">
+            <bdi>{documentName(d)}</bdi>
+          </span>
           {details.map((line) => (
             <span key={String(line)} className="truncate text-meta text-ink-muted">
               <bdi>{line}</bdi>

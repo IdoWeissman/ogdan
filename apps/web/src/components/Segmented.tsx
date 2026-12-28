@@ -91,7 +91,7 @@ export function Segmented<T extends string>({
             disabled={disabled}
             onKeyDown={(e) => onKeyDown(e, i)}
             onClick={() => onChange(o.value)}
-            className={`min-h-11 flex-1 rounded-control px-3.5 text-sm whitespace-nowrap disabled:cursor-not-allowed ${
+            className={`min-h-11 flex-1 rounded-control px-3.5 text-sm max-[359px]:px-1.5 whitespace-nowrap disabled:cursor-not-allowed ${
               selected
                 ? `font-semibold text-ink ${box ? '' : 'bg-surface shadow-segment'}`
                 : `font-medium ${disabled ? 'text-ink-muted' : 'text-ink-secondary'}`

@@ -202,12 +202,15 @@ describe.runIf(run)('Private documents', () => {
   });
 
   it('keeps other kinds, and a name only for the ones that need it', async () => {
-    const visa = await create('viewer', { type: 'VISA', title: 'ignored' });
-    expect(visa).toMatchObject({ type: 'VISA', title: null });
+    const visa = await create('viewer', { type: 'VISA', title: ' Maya ' });
+    expect(visa).toMatchObject({ type: 'VISA', title: 'Maya' });
     const other = await create('viewer', { type: 'OTHER', title: ' Student card ' });
     expect(other).toMatchObject({ type: 'OTHER', title: 'Student card' });
     const now = await update('viewer', other.id, { type: 'PASSPORT', title: 'Student card' });
-    expect(now.data.updatePrivateDocument).toMatchObject({ type: 'PASSPORT', title: null });
+    expect(now.data.updatePrivateDocument).toMatchObject({
+      type: 'PASSPORT',
+      title: 'Student card',
+    });
   });
 
   it('keeps it out of the assistant, the attachments and the calendar feed', async () => {

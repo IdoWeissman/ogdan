@@ -13,6 +13,7 @@ import { readDocumentFile, uploadDocumentFile, type PickedFile } from '../lib/im
 import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
 import {
+  acceptFiles,
   canFillIn,
   changeType,
   documentFormFrom,
@@ -70,6 +71,8 @@ export function PrivateDocumentForm({
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<PickedFile[]>([]);
+  /** Files just picked that can't be stored, and why. */
+  const [refused, setRefused] = useState<string[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
   const [saving, setSaving] = useState(false);
@@ -125,8 +128,9 @@ export function PrivateDocumentForm({
   async function pick(get: () => Promise<PickedFile[]>) {
     setAttaching(false);
     try {
-      const picked = await get();
-      setAdded((prev) => [...prev, ...picked]);
+      const files = acceptFiles(await get(), (file) => file.mimeType);
+      setAdded((prev) => [...prev, ...files.accepted]);
+      setRefused(files.refused);
     } catch (err) {
       toast(messageFromError(err, msgs.bookings.app.openFailed), 'error');
     }
@@ -143,6 +147,8 @@ export function PrivateDocumentForm({
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrolled = useRef(0);
+  /** "Some people" was just chosen: bring them into view. */
+  const showPeople = useRef(false);
   const result = useRef<ComponentRef<typeof View>>(null);
   /** What was filled in may land above the screen (the AI is asked from further down) or below it. */
   function showResult() {
@@ -380,15 +386,15 @@ export function PrivateDocumentForm({
         </View>
         {words && (
           <>
-            {f.type === 'OTHER' && (
-              <TextField
-                label={t.documentTitle}
-                placeholder={t.documentTitlePlaceholder}
-                value={f.title}
-                maxLength={200}
-                onChangeText={(v) => set('title', v)}
-              />
-            )}
+            <TextField
+              label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
+              placeholder={
+                f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
+              }
+              value={f.title}
+              maxLength={200}
+              onChangeText={(v) => set('title', v)}
+            />
             <View style={{ gap: space.s }}>
               <Text variant="strong" accessibilityRole="header">
                 {t.files}
@@ -421,6 +427,17 @@ export function PrivateDocumentForm({
                   {t.attach}
                 </Text>
               </Pressable>
+              {refused.map((line, i) => (
+                <Text
+                  key={i}
+                  variant="meta"
+                  color={colors.negativeInk}
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                >
+                  {line}
+                </Text>
+              ))}
               <Text variant="meta" color={colors.inkMuted}>
                 {canFillIn(f.type) ? t.fill.hint : t.notRead}
               </Text>
@@ -493,11 +510,22 @@ export function PrivateDocumentForm({
                 kind="radio"
                 label={t.whoSees}
                 value={f.audience}
-                onChange={(v) => set('audience', v)}
+                onChange={(v) => {
+                  set('audience', v);
+                  showPeople.current = v === 'SOME';
+                }}
                 options={audiences.map((value) => ({ value, label: t.audience[value] }))}
               />
               {f.audience === 'SOME' && (
-                <View accessibilityLabel={t.choosePeople} style={styles.pills}>
+                <View
+                  accessibilityLabel={t.choosePeople}
+                  // They end the form, and would open under the bottom edge.
+                  onLayout={() => {
+                    if (showPeople.current) scroll.current?.scrollToEnd({ animated: false });
+                    showPeople.current = false;
+                  }}
+                  style={styles.pills}
+                >
                   {others.map((u) => {
                     const on = f.sharedWithIds.includes(u.id);
                     return (
