@@ -10,6 +10,7 @@ import { graphql } from '../gql';
 import { messageFromError } from '../lib/errors';
 import { GoogleCancelled, useGoogleSignIn } from '../lib/google';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 import { clearSnapshots } from '../lib/overviewSnapshot';
 import { MeDocument } from '../lib/session';
 
@@ -29,6 +30,7 @@ export function DeleteAccountPage() {
   const client = useApolloClient();
   const { data, loading: meLoading } = useQuery(MeDocument);
   const [password, setPassword] = useState('');
+  useHoldNotice(!!password);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
   const [remove, { loading, error, reset }] = useMutation(DeleteAccountDocument);

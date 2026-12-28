@@ -23,8 +23,9 @@ import {
   type SuggestionCard as Card,
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { Button } from './Button';
-import { panelOpened } from './dialogStack';
 import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
 import { EmptyState, ErrorState, Skeleton } from './States';
 
@@ -59,7 +60,10 @@ export function AssistantPanel({
   const abort = useRef<AbortController | null>(null);
   const busy = messages.some((m) => m.pending);
 
-  useEffect(panelOpened, []);
+  // A refresh would lose the conversation, and where they don't both fit the message would cover
+  // the panel's buttons.
+  const roomBeside = useMediaQuery('(min-width: 1280px)');
+  useHoldNotice(!roomBeside || !!input.trim() || messages.length > 0);
 
   const loadStatus = useCallback(() => {
     fetchStatus(tripId)

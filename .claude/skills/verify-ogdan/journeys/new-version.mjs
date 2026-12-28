@@ -39,7 +39,42 @@ try {
   await releaseNewVersion(page);
   expected((await message.count()) === 0, 'came back after it was closed');
 
-  await page.reload();
+  // The last button of a page scrolls clear of it, and closing it by keyboard keeps your place.
+  await page.goto(`${trip}/members`);
+  const last = page.getByRole('button', { name: 'Delete trip' });
+  await last.waitFor();
+  await releaseNewVersion(page);
+  await message.waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(200);
+  const [end, plate] = [
+    await last.boundingBox(),
+    await page.getByRole('button', { name: 'Refresh' }).boundingBox(),
+  ];
+  expected(end.y + end.height <= plate.y, 'covers the last button of the page');
+  await s.shot('02-end-of-page');
+  await last.focus();
+  await page.getByRole('button', { name: 'Refresh' }).focus();
+  await page.keyboard.press('Escape');
+  expected(
+    await last.evaluate((el) => el === document.activeElement),
+    'Escape lost the focus',
+  );
+
+  // Typing in a form on the page sends it away until that's saved or cleared.
+  await page.goto(`${trip}/proposals`);
+  // Phones open the form with a button; on a desktop it's always there.
+  if (viewport === 'mobile')
+  await page.getByRole('button', { name: /propose/i }).filter({ visible: true }).first().click();
+  await releaseNewVersion(page);
+  await message.waitFor();
+  const what = page.locator('main form input').first();
+  await what.fill('Tram 28');
+  await message.waitFor({ state: 'detached' });
+  await what.fill('');
+  await message.waitFor();
+
+  await page.goto(`${trip}/overview`);
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   await releaseNewVersion(page);
   await page.evaluate(() => (window.sameTab = true));
@@ -52,7 +87,7 @@ try {
   await page.getByRole('dialog').waitFor();
   await page.getByLabel(/^Amount/).fill('12.50');
   await releaseNewVersion(page);
-  await s.shot('02-form-open');
+  await s.shot('03-form-open');
   expected((await message.count()) === 0, 'covers an open form');
   expected((await page.getByLabel(/^Amount/).inputValue()) === '12.50', 'the form lost its text');
 
@@ -68,7 +103,7 @@ try {
     const [m, a] = [await message.boundingBox(), await assistant.boundingBox()];
     const close = await page.getByRole('button', { name: 'Close', exact: true }).boundingBox();
     expected(m.x < a.x && close.x + close.width <= a.x, 'covers the assistant');
-    await s.shot('03-beside-the-assistant');
+    await s.shot('04-beside-the-assistant');
   }
   await assistant.getByRole('button', { name: /close/i }).click();
   await message.waitFor();
@@ -77,7 +112,7 @@ try {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   await releaseNewVersion(page);
   await page.getByText('יש גרסה חדשה של אוגדן').waitFor();
-  await s.shot('04-message-hebrew');
+  await s.shot('05-message-hebrew');
 
   // What an old tab can meet on a newer server: an answer its screen doesn't expect.
   broke = true;
@@ -89,10 +124,10 @@ try {
   });
   await page.goto(`${trip}/expenses`);
   await page.getByRole('heading', { name: "This page didn't load" }).waitFor();
-  await s.shot('05-broken-page');
+  await s.shot('06-broken-page');
   await page.goto(`${trip}/expenses?lang=he`);
   await page.getByRole('heading', { name: 'הדף לא נטען' }).waitFor();
-  await s.shot('06-broken-page-hebrew');
+  await s.shot('07-broken-page-hebrew');
   await page.unroute('**/graphql');
   await page.getByRole('button', { name: 'רענון' }).click();
   await page.getByRole('heading', { name: 'הוצאות', level: 1 }).waitFor();

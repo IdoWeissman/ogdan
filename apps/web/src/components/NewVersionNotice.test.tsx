@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { setLocale } from '../lib/i18n/locale';
 import { pageVersion, refreshPage } from '../lib/newVersion';
+import { useHoldNotice } from '../lib/noticeHold';
 import { Dialog } from './Dialog';
-import { panelOpened } from './dialogStack';
 import { NewVersionNotice } from './NewVersionNotice';
 import { ToastProvider, useToast } from './Toast';
 
@@ -22,7 +23,6 @@ const page = (js: string, css = 'a') =>
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const MESSAGE = 'A new version of Ogdan is available';
 
-let wide = false;
 let served: () => Promise<unknown>;
 const serve = (html: string) => {
   served = async () => ({ ok: true, redirected: false, text: async () => html });
@@ -33,13 +33,19 @@ function Other() {
   const toast = useToast();
   return <button onClick={() => toast('Saved')}>save</button>;
 }
-const show = (open = false) => (
-  <ToastProvider>
-    <Other />
+function Form({ typed }: { typed: boolean }) {
+  useHoldNotice(typed);
+  return <input aria-label="Name" />;
+}
+const show = ({ open = false, typed = false } = {}) => (
+  <ToastProvider notice={<NewVersionNotice />}>
+    <main id="main" tabIndex={-1}>
+      <Other />
+      <Form typed={typed} />
+    </main>
     <Dialog open={open} onClose={() => {}} title="Add expense">
       form
     </Dialog>
-    <NewVersionNotice />
   </ToastProvider>
 );
 const comeBack = async (after = 2 * 60_000) => {
@@ -52,12 +58,6 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetched);
   fetched.mockClear();
   vi.mocked(refreshPage).mockClear();
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide && query.includes('1280px'),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  wide = false;
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true;
   };
@@ -130,7 +130,7 @@ test('says nothing for the same version, offline, or a page that is not Ogdan', 
 
 test('waits until an open dialog closes instead of covering its buttons', async () => {
   serve(page('new'));
-  const { rerender } = render(show(true));
+  const { rerender } = render(show({ open: true }));
   await comeBack();
   expect(screen.queryByText(MESSAGE)).toBeNull();
   rerender(show());
@@ -145,22 +145,46 @@ test('also looks when the window gets the focus back', async () => {
   expect(screen.getByText(MESSAGE)).toBeVisible();
 });
 
-test('shows beside the trip assistant on a wide screen', async () => {
-  wide = true;
+test('waits while something typed is not saved', async () => {
   serve(page('new'));
-  const close = panelOpened();
-  render(show());
+  const { rerender } = render(show());
   await comeBack();
   expect(screen.getByText(MESSAGE)).toBeVisible();
-  act(close);
+  rerender(show({ typed: true }));
+  expect(screen.queryByText(MESSAGE)).toBeNull();
+  rerender(show());
+  expect(screen.getByText(MESSAGE)).toBeVisible();
 });
 
-test('waits until the trip assistant closes where both do not fit', async () => {
+test('stays under the toasts, so its Refresh never moves', async () => {
   serve(page('new'));
-  const close = panelOpened();
   render(show());
   await comeBack();
+  fireEvent.click(screen.getByText('save'));
+  const saved = screen.getByText('Saved');
+  expect(saved.compareDocumentPosition(screen.getByText(MESSAGE))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+});
+
+test('Escape closes it and gives the focus back', async () => {
+  serve(page('new'));
+  render(show());
+  await comeBack();
+  screen.getByLabelText('Name').focus();
+  screen.getByRole('button', { name: 'Refresh' }).focus();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Refresh' }), { key: 'Escape' });
   expect(screen.queryByText(MESSAGE)).toBeNull();
-  act(close);
-  expect(screen.getByText(MESSAGE)).toBeVisible();
+  expect(screen.getByLabelText('Name')).toHaveFocus();
+});
+
+test('a language change keeps the toast that says so', async () => {
+  serve(page('new'));
+  render(show());
+  await comeBack();
+  fireEvent.click(screen.getByText('save'));
+  act(() => setLocale('he'));
+  expect(screen.getByText('יש גרסה חדשה של אוגדן')).toBeVisible();
+  expect(screen.getByText('Saved')).toBeVisible();
+  act(() => setLocale('en'));
 });

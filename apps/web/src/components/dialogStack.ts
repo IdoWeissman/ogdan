@@ -6,10 +6,9 @@ import { useSyncExternalStore } from 'react';
  */
 let stack: readonly HTMLDialogElement[] = [];
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((l) => l());
 const change = (next: readonly HTMLDialogElement[]) => {
   stack = next;
-  notify();
+  listeners.forEach((l) => l());
 };
 
 export function dialogOpened(el: HTMLDialogElement) {
@@ -22,15 +21,3 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 export const useOpenDialogs = () => useSyncExternalStore(subscribe, () => stack);
-
-/** The trip assistant: not modal, so it isn't in the stack, but it has buttons near the bottom too. */
-let panels = 0;
-export function panelOpened() {
-  panels++;
-  notify();
-  return () => {
-    panels--;
-    notify();
-  };
-}
-export const usePanelOpen = () => useSyncExternalStore(subscribe, () => panels > 0);

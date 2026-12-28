@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { Button } from '../components/Button';
 import { useMessages } from '../lib/language';
 import { refreshPage } from '../lib/newVersion';
+import { useHoldNotice } from '../lib/noticeHold';
 
 /**
  * In place of a screen that couldn't be shown: its files were replaced by a newer version, or it
@@ -9,6 +10,7 @@ import { refreshPage } from '../lib/newVersion';
  */
 export function PageErrorPage() {
   const t = useMessages();
+  useHoldNotice(true); // one Refresh is enough
   return (
     <main className="mx-auto max-w-xl px-4 py-24">
       <div

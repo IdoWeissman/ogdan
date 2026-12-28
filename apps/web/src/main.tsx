@@ -14,9 +14,8 @@ initLanguage();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ApolloProvider client={apolloClient}>
-      <ToastProvider>
+      <ToastProvider notice={<NewVersionNotice />}>
         <App />
-        <NewVersionNotice />
       </ToastProvider>
     </ApolloProvider>
   </StrictMode>,

@@ -6,6 +6,7 @@ import { Button } from '../components/Button';
 import { graphql } from '../gql';
 import { codeFromError, messageFromError } from '../lib/errors';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 
 const RequestPasswordResetDocument = graphql(`
   mutation RequestPasswordReset($email: String!, $next: String) {
@@ -22,6 +23,7 @@ export function ForgotPasswordPage() {
   const [params] = useSearchParams();
   const [email, setEmail] = useState(params.get('email') ?? '');
   const [sentTo, setSentTo] = useState<string | null>(null);
+  useHoldNotice(!!email && !sentTo);
   const [request, { loading, error }] = useMutation(RequestPasswordResetDocument);
   const back = `/sign-in${params.get('next') ? `?${new URLSearchParams({ next: params.get('next')! })}` : ''}`;
 
