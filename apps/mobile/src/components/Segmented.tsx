@@ -15,6 +15,10 @@ import { Text } from './Text';
 
 type Box = { x: number; width: number };
 
+const TIGHT_PADDING = 6;
+const longestWord = (label: string) =>
+  label.split(' ').reduce((longest, word) => (word.length > longest.length ? word : longest));
+
 const SLIDE_EASING = Easing.bezier(...motion.slide.easing);
 
 /**
@@ -44,8 +48,10 @@ export function Segmented<T extends string>({
   // Three choices don't fit a narrow phone, or large text, with the full padding.
   const { width, fontScale } = useWindowDimensions();
   const tight = width < 360 || isLargeText(fontScale);
-  // Labels of several words give way first, onto a second line: "Everyone" must not break mid-word.
+  // Labels of several words give way first, onto a second line, and never below their longest word:
+  // neither "Everyone" nor the "Only" of "Only me" may break mid-word.
   const someWrap = options.some((o) => o.label.includes(' '));
+  const [wordWidths, setWordWidths] = useState<Record<string, number>>({});
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
   const [anim] = useState(() => ({ x: new Animated.Value(0), width: new Animated.Value(0) }));
   const shown = useRef<Box | null>(null);
@@ -91,8 +97,35 @@ export function Segmented<T extends string>({
           ]}
         />
       )}
+      {tight && (
+        <View
+          style={styles.ruler}
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {options
+            .filter((o) => o.label.includes(' '))
+            .map((o) => (
+              <Text
+                key={o.value}
+                testID="segmented-ruler"
+                variant="ui"
+                numberOfLines={1}
+                style={{ fontFamily: font.bold }}
+                onLayout={(e) => {
+                  const { width } = e.nativeEvent.layout;
+                  setWordWidths((w) => ({ ...w, [o.value]: width }));
+                }}
+              >
+                {longestWord(o.label)}
+              </Text>
+            ))}
+        </View>
+      )}
       {options.map((o) => {
         const on = o.value === value;
+        const wraps = tight && o.label.includes(' ');
         return (
           <Pressable
             key={o.value}
@@ -114,6 +147,9 @@ export function Segmented<T extends string>({
               styles.segment,
               tight && styles.tight,
               someWrap && !o.label.includes(' ') && styles.whole,
+              wraps && {
+                minWidth: Math.ceil(wordWidths[o.value] ?? 0) + 2 * TIGHT_PADDING,
+              },
               on && !target && styles.on,
             ]}
           >
@@ -149,8 +185,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tight: { paddingHorizontal: 6 },
+  tight: { paddingHorizontal: TIGHT_PADDING },
   whole: { flexShrink: 0 },
+  // Unseen and out of the flow, wide enough for any word: it only measures the longest one.
+  ruler: { position: 'absolute', opacity: 0, width: 1000, start: 0, alignItems: 'flex-start' },
   // the one shadow a segment may have (shadow-segment: 0 1px 2px ink/8%)
   on: {
     backgroundColor: colors.surface,

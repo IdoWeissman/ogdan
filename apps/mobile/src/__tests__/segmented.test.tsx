@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
+import * as ReactNative from 'react-native';
 import { AccessibilityInfo, I18nManager } from 'react-native';
 import { Segmented } from '../components/Segmented';
 
@@ -66,6 +67,25 @@ describe('Segmented', () => {
     );
     expect(screen.getByRole('radio', { name: 'Everyone' })).toHaveStyle({ flexShrink: 0 });
     expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ flexShrink: 1 });
+  });
+
+  it('keeps a wrapping label as wide as its longest word on a narrow phone', async () => {
+    jest
+      .spyOn(ReactNative, 'useWindowDimensions')
+      .mockReturnValue({ width: 320, height: 640, scale: 2, fontScale: 1.6 });
+    const options = [
+      { value: 'me', label: 'Only me' },
+      { value: 'all', label: 'Everyone' },
+    ];
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    const ruler = screen.getByTestId('segmented-ruler', { includeHiddenElements: true });
+    expect(ruler).toHaveTextContent('Only');
+    await fireEvent(ruler, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 48.4, height: 28 } },
+    });
+    expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ minWidth: 61 });
   });
 
   it('switches instantly when the phone asks for reduced motion', async () => {
