@@ -126,6 +126,13 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
               setOpen(false);
             }}
             weekStartsOn={0}
+            labels={{
+              // The Hebrew ones it brings address a man (rules §1.9).
+              labelPrevious: () => t.shell.previousMonth,
+              labelNext: () => t.shell.nextMonth,
+              labelMonthDropdown: () => t.shell.month,
+              labelYearDropdown: () => t.shell.year,
+            }}
             components={{ Chevron: NavChevron, Dropdown: CaptionSelect }}
             classNames={{
               root: 'relative',

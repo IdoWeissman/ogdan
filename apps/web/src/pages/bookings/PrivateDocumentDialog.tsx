@@ -9,8 +9,7 @@ import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
 import {
-  audienceOf,
-  audienceText,
+  audienceDetails,
   documentName,
   telHref,
   validityText,
@@ -113,6 +112,7 @@ function Details({
     DeletePrivateDocumentDocument,
   );
   const tel = telHref(d.phone);
+  const who = audienceDetails(d);
   const validity = validityText(d);
   const warning = validityWarning(d, trip, todayIn(trip.timeZone));
 
@@ -215,14 +215,7 @@ function Details({
               <span className="font-normal whitespace-pre-line text-ink-secondary">{d.notes}</span>
             </Row>
           )}
-          <Row label={d.isMine ? t.whoSees : t.sharedByLabel}>
-            {/* By name, so the owner can check who it reached. */}
-            {d.isMine && audienceOf(d) === 'SOME'
-              ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-              : d.isMine
-                ? audienceText(d)
-                : d.owner.name}
-          </Row>
+          <Row label={who.label}>{who.value}</Row>
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">

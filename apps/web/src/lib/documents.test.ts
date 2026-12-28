@@ -13,6 +13,7 @@ import {
   newDocument,
   saveDocument,
   savedText,
+  setAsideLines,
   telHref,
   toDocumentInput,
   validityText,
@@ -88,22 +89,25 @@ describe('private documents', () => {
       number: '',
       notes: 'Keep',
     });
-    // The phone was empty, so there is nothing to say about it.
-    expect(passport.removed).toEqual(['Insurer', 'Policy number']);
-    const back = changeType(
-      { ...passport.form, issuer: 'Exampleland' },
-      'INSURANCE',
-      passport.aside,
-    );
+    const line = 'Removed: Insurer, Policy number. To undo, choose Travel insurance again.';
+    expect(setAsideLines('PASSPORT', passport.aside)).toEqual([line]);
+    // Still said after another change: Save leaves them out all the same.
+    const visa = changeType(passport.form, 'VISA', passport.aside);
+    expect(setAsideLines('VISA', visa.aside)).toEqual([line]);
+    const back = changeType(visa.form, 'INSURANCE', visa.aside);
     expect(back.form).toMatchObject({ issuer: 'Example Cover', number: 'P-1' });
-    expect(back.removed).toEqual(['Issuing country']);
+    expect(setAsideLines('INSURANCE', back.aside)).toEqual([]);
   });
 
-  it('keeps what both types call the same', () => {
+  it('keeps the issuing country between a passport and a licence, and nothing else', () => {
     const passport = { ...form, type: 'PASSPORT' as const, issuer: 'Exampleland', number: 'X1' };
-    const licence = changeType(passport, 'DRIVING_LICENCE', {});
-    expect(licence.form).toMatchObject({ issuer: 'Exampleland', number: '' });
-    expect(changeType(newDocument(), 'PASSPORT', {})).toMatchObject({ removed: [], aside: {} });
+    expect(changeType(passport, 'DRIVING_LICENCE', {}).form).toMatchObject({
+      issuer: 'Exampleland',
+      number: '',
+    });
+    // Both say "Document number", but it isn't the same document.
+    expect(changeType(passport, 'HEALTH', {}).form.number).toBe('');
+    expect(changeType(newDocument(), 'PASSPORT', {}).aside).toEqual({});
   });
 
   it('warns when its dates end before the trip does', () => {
@@ -116,7 +120,9 @@ describe('private documents', () => {
     expect(on('2027-03-09')).toBeNull();
     expect(on(null)).toBeNull();
     expect(on('')).toBeNull();
-    expect(on('2027-03-04', '2027-03-10')).toBeNull();
+    // Over: only what didn't last the trip still says so.
+    expect(on('2027-03-09', '2027-04-01')).toBeNull();
+    expect(on('2027-03-04', '2027-04-01')).toBe('Expired Mar 4, 2027');
   });
 
   it('offers the insurance that is valid today, your own first', () => {
@@ -140,7 +146,7 @@ describe('private documents', () => {
     expect(savedText(undefined, all, people)).toBe('Added. Everyone on the trip can see it.');
     expect(savedText(doc, me, people)).toBe('Saved');
     expect(savedText(doc, all, people)).toBe('Saved. Everyone on the trip can see it now.');
-    expect(savedText(doc, some, people)).toBe('Saved. It’s now shared with \u2068Maya, Noa\u2069.');
+    expect(savedText(doc, some, people)).toBe('Saved. It’s now shared with Maya, Noa.');
     expect(savedText({ ...doc, sharedWith: [maya] }, some, people)).toContain('Maya, Noa');
     expect(savedText({ ...doc, sharedWith: people }, some, people)).toBe('Saved');
     expect(savedText({ ...doc, sharedWithAll: true }, me, people)).toBe(

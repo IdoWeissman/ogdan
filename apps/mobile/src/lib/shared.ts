@@ -179,6 +179,7 @@ export { dayRouteText } from '../../../web/src/lib/dayRouteText';
 
 /** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
 export {
+  audienceDetails,
   audienceOf,
   audienceText,
   documentFilesPath,
@@ -195,6 +196,7 @@ export {
   insuranceToday,
   newDocument,
   saveDocument,
+  setAsideLines,
   savedText,
   telHref,
   validityText,

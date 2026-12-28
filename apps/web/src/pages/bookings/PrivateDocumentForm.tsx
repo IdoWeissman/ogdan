@@ -22,6 +22,7 @@ import {
   readDocumentFile,
   saveDocument,
   savedText,
+  setAsideLines,
   uploadDocumentFile,
   validityWarning,
   type Audience,
@@ -74,11 +75,10 @@ export function PrivateDocumentForm({
   const [error, setError] = useState<string | null>(null);
   const [fill, setFill] = useState<Fill<File> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
-  /** Details typed under another type, and which of them the last change of type took away. */
+  /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
-  const [removedDetails, setRemovedDetails] = useState<{ fields: string; type: string } | null>(
-    null,
-  );
+  /** As it was when the form opened: a save that fails halfway already changes `existing`. */
+  const [before] = useState(existing);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -91,8 +91,10 @@ export function PrivateDocumentForm({
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   const dirty = f !== from || added.length > 0 || removed.length > 0;
-  // The browser's Back asks like Esc does. Saving closes the form with a replace, never a pop.
-  const back = useBlocker(({ historyAction }) => dirty && !saving && historyAction === 'POP');
+  // The browser's Back asks like Esc does. While saving it waits: a save that works closes the form
+  // (with a replace, never a pop), and one that fails then asks.
+  const back = useBlocker(({ historyAction }) => dirty && historyAction === 'POP');
+  const leaving = back.state === 'blocked' && !saving ? back : null;
   const warning = validityWarning(f, trip, todayIn(trip.timeZone));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
@@ -165,7 +167,7 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       onSaved();
-      toast(savedText(existing, { ...f, sharedWithIds: picked }, others));
+      toast(savedText(before, { ...f, sharedWithIds: picked }, others));
     } catch (err) {
       setError(messageFromError(err, t.saveFailed));
     } finally {
@@ -271,7 +273,7 @@ export function PrivateDocumentForm({
       title={existing ? t.edit : t.add}
       wide
       dirty={dirty && !saving}
-      leaving={back.state === 'blocked' ? back : null}
+      leaving={leaving}
       footer={
         <>
           {error && (
@@ -318,11 +320,6 @@ export function PrivateDocumentForm({
                   const next = changeType(f, type, aside);
                   setForm(next.form);
                   setAside(next.aside);
-                  setRemovedDetails(
-                    f.type && next.removed.length
-                      ? { fields: next.removed.join(', '), type: t.types[f.type].name }
-                      : null,
-                  );
                   // Its answer would go into another type's fields.
                   if (!canFillIn(type)) stopFill();
                 }}
@@ -333,7 +330,7 @@ export function PrivateDocumentForm({
             ))}
           </div>
           <p role="status" className="text-[13px] text-ink-muted empty:hidden">
-            {removedDetails && t.setAside(removedDetails.fields, removedDetails.type)}
+            {setAsideLines(f.type, aside).join(' ')}
           </p>
         </div>
         {words && (
@@ -499,7 +496,8 @@ export function PrivateDocumentForm({
           </>
         )}
       </form>
-      {askingAi && fill && (
+      {/* Out of the way of the question the form asks when Back is pressed over it. */}
+      {askingAi && fill && !leaving && (
         <Dialog
           open
           onClose={() => setAskingAi(false)}

@@ -114,7 +114,7 @@ function CalendarSheet({
   const [step, back, forward] = {
     day: [1, sh.previousMonth, sh.nextMonth] as const,
     month: [12, sh.previousYear, sh.nextYear] as const,
-    year: [144, sh.earlierYears, sh.laterYears] as const,
+    year: [12 * 12, sh.earlierYears, sh.laterYears] as const,
   }[choosing];
   // The last month an arrow back could still reach.
   const before = {

@@ -188,8 +188,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: space.m - 4,
   },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5 },
-  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: 5 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
+  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: space.xs },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

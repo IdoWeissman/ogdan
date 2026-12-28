@@ -20,7 +20,7 @@ jest.mock('expo-router', () => ({
   useGlobalSearchParams: jest.fn(() => ({})),
   usePathname: jest.fn(() => '/trips/trip-1/overview'),
   useFocusEffect: jest.fn(),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => jest.fn()),
   Link: ({ children }: { children: unknown }) => children,
 }));
 

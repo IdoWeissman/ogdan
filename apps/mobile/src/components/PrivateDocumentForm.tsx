@@ -24,6 +24,7 @@ import {
   newDocument,
   saveDocument,
   savedText,
+  setAsideLines,
   validityWarning,
   type Audience,
   type DocumentFormState,
@@ -75,11 +76,10 @@ export function PrivateDocumentForm({
   const [attaching, setAttaching] = useState(false);
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
-  /** Details typed under another type, and which of them the last change of type took away. */
+  /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
-  const [removedDetails, setRemovedDetails] = useState<{ fields: string; type: string } | null>(
-    null,
-  );
+  /** As it was when the form opened: a save that fails halfway already changes `existing`. */
+  const [before] = useState(existing);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -104,7 +104,8 @@ export function PrivateDocumentForm({
   const [discarded, setDiscarded] = useState(false);
   /** Cancel or the phone's Back, waiting for an answer: goes on with it. */
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
-  usePreventRemove(dirty && !saving && !discarded, ({ repeat }) => setLeave({ go: repeat }));
+  // While saving it waits: a save that works closes the form, and one that fails then asks.
+  const letGo = usePreventRemove(dirty && !discarded, ({ repeat }) => setLeave({ go: repeat }));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
   // Backwards dates are said on the date itself.
   const why =
@@ -204,8 +205,11 @@ export function PrivateDocumentForm({
         },
         messageFrom: messageFromError,
       });
-      onDone();
-      toast(savedText(existing, { ...f, sharedWithIds: picked }, others));
+      if (mounted.current) {
+        letGo();
+        onDone();
+      }
+      toast(savedText(before, { ...f, sharedWithIds: picked }, others));
     } catch (err) {
       const message = messageFromError(err, t.saveFailed);
       setError(message);
@@ -344,11 +348,6 @@ export function PrivateDocumentForm({
                   const next = changeType(f, type, aside);
                   setForm(next.form);
                   setAside(next.aside);
-                  setRemovedDetails(
-                    f.type && next.removed.length
-                      ? { fields: next.removed.join(', '), type: t.types[f.type].name }
-                      : null,
-                  );
                   // Its answer would go into another type's fields.
                   if (!canFillIn(type)) stopFill();
                 }}
@@ -364,11 +363,16 @@ export function PrivateDocumentForm({
               </Pressable>
             ))}
           </View>
-          {removedDetails && (
-            <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
-              {t.setAside(removedDetails.fields, removedDetails.type)}
+          {setAsideLines(f.type, aside).map((line) => (
+            <Text
+              key={line}
+              variant="meta"
+              color={colors.inkMuted}
+              accessibilityLiveRegion="polite"
+            >
+              {line}
             </Text>
-          )}
+          ))}
         </View>
         {words && (
           <>
@@ -571,7 +575,7 @@ export function PrivateDocumentForm({
           <Text color={colors.inkSecondary}>{t.fill.aiBody(fill.name)}</Text>
         </Sheet>
       )}
-      {leave && (
+      {leave && !saving && (
         <Sheet
           title={msgs.common.discardAsk}
           onClose={() => setLeave(null)}

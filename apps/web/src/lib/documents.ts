@@ -114,27 +114,37 @@ export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
 
 /** The details whose meaning goes with the type: an insurer is not an issuing country. */
 const TYPED_FIELDS = ['issuer', 'number', 'phone'] as const;
-type TypedDetails = Pick<DocumentFormState, (typeof TYPED_FIELDS)[number]>;
+type TypedField = (typeof TYPED_FIELDS)[number];
 /** What was typed under each type chosen before, to put back when it is chosen again. */
-export type SetAside = Partial<Record<PrivateDocumentType, TypedDetails>>;
+export type SetAside = Partial<Record<PrivateDocumentType, Pick<DocumentFormState, TypedField>>>;
 
-/**
- * Chooses another type. A detail stays when both types call it the same ("Issuing country" on a
- * passport and a licence); the rest is set aside, and comes back with its type.
- */
+/** A passport and a licence come from the same kind of issuer; nothing else means the same. */
+const ISSUED_BY_COUNTRY: PrivateDocumentType[] = ['PASSPORT', 'DRIVING_LICENCE'];
+const meansTheSame = (field: TypedField, a: PrivateDocumentType, b: PrivateDocumentType) =>
+  field === 'issuer' && ISSUED_BY_COUNTRY.includes(a) && ISSUED_BY_COUNTRY.includes(b);
+
+/** Chooses another type: details that would mean something else are set aside, and come back with theirs. */
 export function changeType(f: DocumentFormState, type: PrivateDocumentType, aside: SetAside) {
-  if (!f.type || f.type === type) return { form: { ...f, type }, aside, removed: [] as string[] };
-  const words = messagesFor().documents.types;
-  const [from, to] = [words[f.type], words[type]];
+  const from = f.type;
+  if (!from || from === type) return { form: { ...f, type }, aside };
   const form = { ...f, type };
-  const removed: string[] = [];
+  const left = { issuer: '', number: '', phone: '' };
   for (const field of TYPED_FIELDS) {
-    if (from[field] === to[field]) continue;
-    if (f[field].trim()) removed.push(from[field]);
+    if (meansTheSame(field, from, type)) continue;
+    left[field] = f[field];
     form[field] = aside[type]?.[field] ?? '';
   }
-  const { issuer, number, phone } = f;
-  return { form, aside: { ...aside, [f.type]: { issuer, number, phone } }, removed };
+  return { form, aside: { ...aside, [from]: left } };
+}
+
+/** What Save would leave out, a line per type it was typed under. */
+export function setAsideLines(type: PrivateDocumentType | null, aside: SetAside): string[] {
+  const t = messagesFor().documents;
+  return DOCUMENT_TYPE_ORDER.filter((other) => other !== type).flatMap((other) => {
+    const words = t.types[other];
+    const fields = TYPED_FIELDS.filter((x) => aside[other]?.[x].trim()).map((x) => words[x]);
+    return fields.length ? [t.setAside(fields.join(', '), words.name)] : [];
+  });
 }
 
 /** What to say once it is saved: who sees it now, when that is new. */
@@ -180,7 +190,8 @@ export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>):
 
 /**
  * Why its dates don't cover the trip: "Expired Dec 1, 2026" or "Ends Dec 28, 2026, before the trip
- * does". Null when they do, when it has no end date, and once the trip is over.
+ * does". Null when they do and when it has no end date; once the trip is over, one that lasted it
+ * says nothing more.
  */
 export function validityWarning(
   d: Pick<DocumentLike, 'validUntil'>,
@@ -190,7 +201,7 @@ export function validityWarning(
   const t = messagesFor().documents;
   const until = d.validUntil?.slice(0, 10);
   const tripEnd = trip.endDate.slice(0, 10);
-  if (!until || today > tripEnd) return null;
+  if (!until || (until >= tripEnd && today > tripEnd)) return null;
   if (until < today) return t.expired(fullDate(until));
   return until < tripEnd ? t.endsEarly(fullDate(until)) : null;
 }
@@ -219,6 +230,14 @@ export function audienceText(d: DocumentLike): string {
   const audience = audienceOf(d);
   if (audience === 'ALL') return t.everyone;
   return audience === 'SOME' ? t.sharedCount(d.sharedWith.length) : t.onlyYou;
+}
+
+/** Who sees it on its details: by name, so the owner can check who it reached. */
+export function audienceDetails(d: DocumentLike): { label: string; value: string } {
+  const t = messagesFor().documents;
+  if (!d.isMine) return { label: t.sharedByLabel, value: d.owner.name };
+  const names = [t.you, ...d.sharedWith.map((u) => u.name)].join(', ');
+  return { label: t.whoSees, value: audienceOf(d) === 'SOME' ? names : audienceText(d) };
 }
 
 /** A phone number as a dialler takes it, or null when the text holds no number. */

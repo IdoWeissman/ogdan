@@ -20,8 +20,7 @@ import { messageFromError } from '../../../../../../src/lib/errors';
 import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
-  audienceOf,
-  audienceText,
+  audienceDetails,
   documentName,
   fileSize,
   telHref,
@@ -95,6 +94,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   const [failed, setFailed] = useState<string | null>(null);
   const [remove, { loading: deleting }] = useMutation(DeletePrivateDocumentDocument);
   const tel = telHref(d.phone);
+  const who = audienceDetails(d);
   const validity = validityText(d);
   const warning = validityWarning(d, trip, todayIn(trip.timeZone));
 
@@ -182,14 +182,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           </View>
         )}
         {d.notes && <Fact label={t.notes}>{d.notes}</Fact>}
-        <Fact label={d.isMine ? t.whoSees : t.sharedByLabel}>
-          {/* By name, so the owner can check who it reached. */}
-          {d.isMine && audienceOf(d) === 'SOME'
-            ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-            : d.isMine
-              ? audienceText(d)
-              : d.owner.name}
-        </Fact>
+        <Fact label={who.label}>{who.value}</Fact>
       </View>
 
       {(d.files.length > 0 || d.isMine) && (

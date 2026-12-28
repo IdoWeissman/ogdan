@@ -1,7 +1,7 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { graphql } from '../gql';
-import { codeFromError } from '../lib/errors';
+import { codeFromError, messageFromError } from '../lib/errors';
 import { MeDocument } from '../lib/session';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
@@ -29,7 +29,10 @@ export function RequireAuth() {
   if (!data && error && codeFromError(error) !== 'UNAUTHENTICATED')
     return (
       <main className="mx-auto max-w-3xl p-4 sm:p-8">
-        <ErrorState message={t.common.unreachable} onRetry={() => void refetch()} />
+        <ErrorState
+          message={messageFromError(error, t.common.unreachable)}
+          onRetry={() => void refetch()}
+        />
       </main>
     );
   if (!data?.me)

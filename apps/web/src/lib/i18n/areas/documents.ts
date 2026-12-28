@@ -129,14 +129,14 @@ const en = {
   save: 'Save',
   addedFor: {
     ME: 'Added. Only you can see it.',
-    SOME: (names: string) => `Added and shared with \u2068${names}\u2069.`,
+    SOME: (names: string) => `Added and shared with ${names}.`,
     ALL: 'Added. Everyone on the trip can see it.',
   },
   updated: 'Saved',
   discardBody: 'What you typed or attached here isn’t saved yet.',
   savedFor: {
     ME: 'Saved. Only you can see it now.',
-    SOME: (names: string) => `Saved. It’s now shared with \u2068${names}\u2069.`,
+    SOME: (names: string) => `Saved. It’s now shared with ${names}.`,
     ALL: 'Saved. Everyone on the trip can see it now.',
   },
   saveFailed: "Couldn't save. Please try again.",
@@ -274,14 +274,14 @@ const he: Translation<typeof en> = {
   save: 'שמירה',
   addedFor: {
     ME: 'נוסף. אף אחד אחר לא רואה את זה.',
-    SOME: (names) => `נוסף ושותף עם \u2068${names}\u2069.`,
+    SOME: (names) => `נוסף ושותף עם ${names}.`,
     ALL: 'נוסף. כל מי שבטיול רואה את זה.',
   },
   updated: 'נשמר',
   discardBody: 'מה שהוקלד או צורף כאן עוד לא נשמר.',
   savedFor: {
     ME: 'נשמר. עכשיו אף אחד אחר לא רואה את זה.',
-    SOME: (names) => `נשמר. עכשיו זה משותף עם \u2068${names}\u2069.`,
+    SOME: (names) => `נשמר. עכשיו זה משותף עם ${names}.`,
     ALL: 'נשמר. עכשיו כל מי שבטיול רואה את זה.',
   },
   saveFailed: 'השמירה לא הצליחה. אפשר לנסות שוב.',

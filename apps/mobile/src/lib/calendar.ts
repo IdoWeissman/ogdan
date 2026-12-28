@@ -53,9 +53,9 @@ export const monthNames = () =>
     ),
   );
 
-/** The page of twelve years that holds `year`, counted from the first year offered. */
-export function yearPage(year: number, first = 2000) {
-  const start = first + Math.floor((year - first) / 12) * 12;
+/** The page of twelve years that holds `year`; the pages meet at 2000, so they never shift. */
+export function yearPage(year: number) {
+  const start = 2000 + Math.floor((year - 2000) / 12) * 12;
   return Array.from({ length: 12 }, (_, i) => start + i);
 }
 
