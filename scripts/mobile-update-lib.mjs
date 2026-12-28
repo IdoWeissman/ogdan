@@ -5,7 +5,7 @@ const NOT_APP_CODE = [
   /^apps\/mobile\/store\//,
   /^apps\/mobile\/src\/__tests__\//,
   /\.test\.tsx?$/,
-  /(^|\/)README\.md$/,
+  /\.md$/,
 ];
 
 export function isAppCode(path) {
