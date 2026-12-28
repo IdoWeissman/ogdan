@@ -93,6 +93,12 @@ export function PrivateDocumentForm({
   /** The reading still waited for: its file may be removed meanwhile. */
   const readingRow = useRef<Fill<File>['row'] | null>(null);
 
+  const result = useRef<HTMLDivElement>(null);
+  // What was filled in may be out of sight, once the AI was asked from further down.
+  useEffect(() => {
+    if (fill && fill.status !== 'reading') result.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [fill]);
+
   function stopFill() {
     readingRow.current = null;
     setFill(null);
@@ -219,7 +225,10 @@ export function PrivateDocumentForm({
             </Button>
             <div role="status">
               {mine && mine.lines.length > 0 && (
-                <div className="flex flex-col items-start gap-2 rounded-card bg-surface-muted px-4 py-3 text-sm">
+                <div
+                  ref={result}
+                  className="flex flex-col items-start gap-2 rounded-card bg-surface-muted px-4 py-3 text-sm"
+                >
                   {mine.lines.map((line) => (
                     <p
                       key={line}

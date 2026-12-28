@@ -1,5 +1,5 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   CreatePrivateDocumentDocument,
@@ -120,6 +120,22 @@ export function PrivateDocumentForm({
   /** The reading still waited for: its file may be removed meanwhile. */
   const readingRow = useRef<Fill<PickedFile>['row'] | null>(null);
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrolled = useRef(0);
+  const result = useRef<ComponentRef<typeof View>>(null);
+  /** What was filled in may land above the screen (the AI is asked from further down) or below it. */
+  function showResult() {
+    scroll.current?.getNativeScrollRef()?.measureInWindow((_x, top, _w, height) => {
+      result.current?.measureInWindow((_left, y, _width, tall) => {
+        const above = y - top - space.l;
+        const below = y + tall + space.l - (top + height);
+        const by = y < top ? above : y + tall > top + height ? Math.min(below, above) : 0;
+        if (by)
+          scroll.current?.scrollTo({ y: Math.max(0, scrolled.current + by), animated: false });
+      });
+    });
+  }
+
   function stopFill() {
     readingRow.current = null;
     setFill(null);
@@ -226,7 +242,13 @@ export function PrivateDocumentForm({
               onPress={() => fillFrom(row, file.name, false)}
             />
             {mine && mine.lines.length > 0 && (
-              <View accessibilityLiveRegion="polite" style={styles.filled}>
+              <View
+                ref={result}
+                testID="document-fill"
+                onLayout={showResult}
+                accessibilityLiveRegion="polite"
+                style={styles.filled}
+              >
                 {mine.lines.map((line) => (
                   <Text
                     key={line}
@@ -272,7 +294,14 @@ export function PrivateDocumentForm({
         </Text>
         <View style={styles.headBtn} />
       </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={scroll}
+        testID="document-form"
+        onScroll={(e) => (scrolled.current = e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         {isDemoAccount(email) && (
           <View style={styles.notice}>
             <AlertIcon size={20} color={colors.attentionInk} />
