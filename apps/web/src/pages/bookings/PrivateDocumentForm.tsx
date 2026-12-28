@@ -13,6 +13,7 @@ import {
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPES,
+  DOCUMENT_TYPE_ORDER,
   newDocument,
   saveDocument,
   uploadDocumentFile,
@@ -34,6 +35,9 @@ type KeptFile = Pick<
   'id' | 'fileName' | 'mimeType' | 'sizeBytes'
 >;
 
+const pill = (on: boolean) =>
+  `min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${on ? 'border-sign bg-sign text-white' : 'border-border-input bg-surface text-ink hover:bg-surface-muted'}`;
+
 /** Add or edit a private document — rules §2 · 08. Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
   document: existing,
@@ -52,9 +56,7 @@ export function PrivateDocumentForm({
   const formId = useId();
   const attachRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [from, setFrom] = useState(() =>
-    existing ? documentFormFrom(existing) : newDocument('INSURANCE'),
-  );
+  const [from, setFrom] = useState(() => (existing ? documentFormFrom(existing) : newDocument()));
   const [f, setForm] = useState<DocumentFormState>(from);
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
@@ -67,8 +69,8 @@ export function PrivateDocumentForm({
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
 
-  const words = t.types[f.type];
-  const fields = DOCUMENT_TYPES[f.type].fields;
+  const words = f.type && t.types[f.type];
+  const fields = f.type ? DOCUMENT_TYPES[f.type].fields : [];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
@@ -82,14 +84,14 @@ export function PrivateDocumentForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (problem || saving) return;
+    if (problem || saving || !f.type) return;
     setSaving(true);
     setError(null);
     try {
       await saveDocument({
         id: savedId,
         // Someone picked may have left the trip while the form was open.
-        form: { ...f, sharedWithIds: picked },
+        form: { ...f, type: f.type, sharedWithIds: picked },
         removed,
         added,
         create: async (input) =>
@@ -121,6 +123,16 @@ export function PrivateDocumentForm({
       await client.refetchQueries({ include: 'active' }).catch(() => undefined);
     }
   }
+
+  const why =
+    problem &&
+    {
+      type: t.chooseType,
+      title: t.needsTitle,
+      empty: words?.needsSomething,
+      people: t.choosePeople,
+      dates: t.datesBackwards,
+    }[problem];
 
   // A file that fails while saving must be seen, so the form stays until it is done.
   const close = () => {
@@ -159,7 +171,7 @@ export function PrivateDocumentForm({
     <Dialog
       open
       onClose={close}
-      title={existing ? words.edit : words.add}
+      title={existing ? t.edit : t.add}
       wide
       dirty={dirty && !saving}
       footer={
@@ -170,13 +182,7 @@ export function PrivateDocumentForm({
             </p>
           )}
           <p id={`${formId}-why`} className="me-auto text-[13px] text-ink-muted max-sm:w-full">
-            {problem === 'empty'
-              ? words.needsSomething
-              : problem === 'people'
-                ? t.choosePeople
-                : problem === 'dates'
-                  ? t.datesBackwards
-                  : null}
+            {why}
           </p>
           <Button variant="secondary" onClick={close} disabled={saving}>
             {msgs.common.cancel}
@@ -200,147 +206,178 @@ export function PrivateDocumentForm({
             {t.demo}
           </p>
         )}
-        {fields.includes('issuer') && (
-          <TextField
-            label={words.issuer}
-            placeholder={words.issuerPlaceholder}
-            value={f.issuer}
-            maxLength={200}
-            autoComplete="off"
-            onChange={(e) => set('issuer', e.target.value)}
-          />
-        )}
-        {fields.includes('number') && (
-          <TextField
-            label={words.number}
-            value={f.number}
-            maxLength={200}
-            autoComplete="off"
-            dir="ltr"
-            className="font-mono rtl:text-right"
-            onChange={(e) => set('number', e.target.value)}
-          />
-        )}
-        {fields.includes('phone') && (
-          <TextField
-            label={words.phone}
-            hint={words.phoneHint}
-            type="tel"
-            value={f.phone}
-            maxLength={200}
-            autoComplete="off"
-            dir="ltr"
-            className="rtl:text-right"
-            onChange={(e) => set('phone', e.target.value)}
-          />
-        )}
-        {fields.includes('validity') && (
-          <div className="grid gap-5 sm:grid-cols-2">
-            <DateInputField
-              label={t.validFrom}
-              value={f.validFrom}
-              onChange={(v) => set('validFrom', v)}
-            />
-            <DateInputField
-              label={t.validUntil}
-              value={f.validUntil}
-              min={f.validFrom || undefined}
-              error={problem === 'dates' ? t.datesBackwards : null}
-              onChange={(v) => set('validUntil', v)}
-            />
-          </div>
-        )}
-        {fields.includes('notes') && (
-          <TextAreaField
-            label={t.notes}
-            placeholder={words.notesPlaceholder}
-            rows={3}
-            maxLength={2000}
-            value={f.notes}
-            onChange={(e) => set('notes', e.target.value)}
-          />
-        )}
-
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-sm font-semibold">{t.files}</h3>
-          {kept.length + added.length > 0 && (
-            <ul className="flex flex-col">
-              {kept.map((x) =>
-                fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
-                  setKept((prev) => prev.filter((y) => y.id !== x.id));
-                  setRemoved((prev) => [...prev, x.id]);
-                }),
-              )}
-              {added.map((x, i) =>
-                fileRow(`new-${i}`, x.name, x.type, x.size, () =>
-                  setAdded((prev) => prev.filter((y) => y !== x)),
-                ),
-              )}
-            </ul>
-          )}
-          <button
-            ref={attachRef}
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
-          >
-            <PlusIcon size={16} />
-            {words.attach}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            accept={ACCEPT}
-            className="hidden"
-            onChange={(e) => {
-              // Copy first: clearing the input below empties the live FileList.
-              const picked = [...(e.target.files ?? [])];
-              setAdded((prev) => [...prev, ...picked]);
-              e.target.value = '';
-            }}
-          />
-          <p className="text-[13px] text-ink-muted">{t.notRead}</p>
-        </div>
-
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold">{t.whoSees}</h3>
-          <Segmented
-            kind="radio"
-            label={t.whoSees}
-            value={f.audience}
-            onChange={(v) => set('audience', v)}
-            options={audiences.map((value) => ({ value, label: t.audience[value] }))}
-          />
-          {f.audience === 'SOME' && (
-            <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
-              {others.map((u) => {
-                const on = f.sharedWithIds.includes(u.id);
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() =>
-                      set(
-                        'sharedWithIds',
-                        on
-                          ? f.sharedWithIds.filter((id) => id !== u.id)
-                          : [...f.sharedWithIds, u.id],
-                      )
-                    }
-                    className={`min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${on ? 'border-sign bg-sign text-white' : 'border-border-input bg-surface text-ink hover:bg-surface-muted'}`}
-                  >
-                    <bdi>{u.name}</bdi>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <p className="text-[13px] text-ink-muted">
-            {f.audience === 'SOME' ? words.peopleHint : t.audienceHint[f.audience]}
-          </p>
+          <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
+          <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
+            {DOCUMENT_TYPE_ORDER.map((type) => (
+              <button
+                key={type}
+                type="button"
+                role="radio"
+                aria-checked={type === f.type}
+                onClick={() => set('type', type)}
+                className={pill(type === f.type)}
+              >
+                {t.types[type].name}
+              </button>
+            ))}
+          </div>
         </div>
+        {words && (
+          <>
+            {fields.includes('title') && (
+              <TextField
+                label={t.documentTitle}
+                placeholder={t.documentTitlePlaceholder}
+                value={f.title}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(e) => set('title', e.target.value)}
+              />
+            )}
+            {fields.includes('issuer') && (
+              <TextField
+                label={words.issuer}
+                placeholder={words.issuerPlaceholder}
+                value={f.issuer}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(e) => set('issuer', e.target.value)}
+              />
+            )}
+            {fields.includes('number') && (
+              <TextField
+                label={words.number}
+                value={f.number}
+                maxLength={200}
+                autoComplete="off"
+                dir="ltr"
+                className="font-mono rtl:text-right"
+                onChange={(e) => set('number', e.target.value)}
+              />
+            )}
+            {fields.includes('phone') && (
+              <TextField
+                label={words.phone}
+                hint={t.phoneHint}
+                type="tel"
+                value={f.phone}
+                maxLength={200}
+                autoComplete="off"
+                dir="ltr"
+                className="rtl:text-right"
+                onChange={(e) => set('phone', e.target.value)}
+              />
+            )}
+            {fields.includes('validity') && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <DateInputField
+                  label={t.validFrom}
+                  value={f.validFrom}
+                  onChange={(v) => set('validFrom', v)}
+                />
+                <DateInputField
+                  label={t.validUntil}
+                  value={f.validUntil}
+                  min={f.validFrom || undefined}
+                  error={problem === 'dates' ? t.datesBackwards : null}
+                  onChange={(v) => set('validUntil', v)}
+                />
+              </div>
+            )}
+            {fields.includes('notes') && (
+              <TextAreaField
+                label={t.notes}
+                placeholder={words.notesPlaceholder}
+                rows={3}
+                maxLength={2000}
+                value={f.notes}
+                onChange={(e) => set('notes', e.target.value)}
+              />
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-sm font-semibold">{t.files}</h3>
+              {kept.length + added.length > 0 && (
+                <ul className="flex flex-col">
+                  {kept.map((x) =>
+                    fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
+                      setKept((prev) => prev.filter((y) => y.id !== x.id));
+                      setRemoved((prev) => [...prev, x.id]);
+                    }),
+                  )}
+                  {added.map((x, i) =>
+                    fileRow(`new-${i}`, x.name, x.type, x.size, () =>
+                      setAdded((prev) => prev.filter((y) => y !== x)),
+                    ),
+                  )}
+                </ul>
+              )}
+              <button
+                ref={attachRef}
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
+              >
+                <PlusIcon size={16} />
+                {t.attach}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                accept={ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  // Copy first: clearing the input below empties the live FileList.
+                  const picked = [...(e.target.files ?? [])];
+                  setAdded((prev) => [...prev, ...picked]);
+                  e.target.value = '';
+                }}
+              />
+              <p className="text-[13px] text-ink-muted">{t.notRead}</p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">{t.whoSees}</h3>
+              <Segmented
+                kind="radio"
+                label={t.whoSees}
+                value={f.audience}
+                onChange={(v) => set('audience', v)}
+                options={audiences.map((value) => ({ value, label: t.audience[value] }))}
+              />
+              {f.audience === 'SOME' && (
+                <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
+                  {others.map((u) => {
+                    const on = f.sharedWithIds.includes(u.id);
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          set(
+                            'sharedWithIds',
+                            on
+                              ? f.sharedWithIds.filter((id) => id !== u.id)
+                              : [...f.sharedWithIds, u.id],
+                          )
+                        }
+                        className={pill(on)}
+                      >
+                        <bdi>{u.name}</bdi>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-[13px] text-ink-muted">
+                {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
+              </p>
+            </div>
+          </>
+        )}
       </form>
     </Dialog>
   );

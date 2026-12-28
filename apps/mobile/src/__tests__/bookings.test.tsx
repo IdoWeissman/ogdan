@@ -50,6 +50,7 @@ const insurance: PrivateDocument = {
   __typename: 'PrivateDocument',
   id: 'document-1',
   type: 'INSURANCE',
+  title: null,
   isMine: true,
   issuer: 'Example Travel Cover',
   number: 'ETC-1',
@@ -113,7 +114,7 @@ describe('Bookings', () => {
     });
     expect(await screen.findByText('Only you')).toBeTruthy();
     expect(screen.getByText('Shared by Maya')).toBeTruthy();
-    expect(screen.getByText('Add insurance')).toBeTruthy();
+    expect(screen.getByText('Add document')).toBeTruthy();
   });
 
   test('private documents: a failure leaves the bookings on screen', async () => {

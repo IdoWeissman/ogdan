@@ -108,6 +108,7 @@ const EXACT: Record<string, string> = {
   'You can’t add documents to this trip.': 'אי אפשר להוסיף מסמכים לטיול הזה.',
   'The end date must be on or after the start date.':
     'תאריך הסיום צריך להיות ביום ההתחלה או אחריו.',
+  'Give the document a name.': 'צריך לתת למסמך שם.',
   'Documents can only be shared with members of this trip.':
     'אפשר לשתף מסמכים רק עם משתתפים בטיול.',
   'Choose a file to upload.': 'בוחרים קובץ להעלאה.',

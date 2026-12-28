@@ -8,7 +8,7 @@ import { CopyIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
-import { audienceOf, audienceText, telHref, validityText } from '../../lib/documents';
+import { audienceOf, audienceText, documentName, telHref, validityText } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
@@ -132,16 +132,16 @@ function Details({
     <Dialog
       open
       onClose={onClose}
-      title={words.name}
+      title={documentName(d)}
       returnFocus={returnFocus}
       footer={
         d.isMine && (
           <>
             <Button variant="destructive" className="me-auto" onClick={() => setConfirming(true)}>
-              {words.delete}
+              {t.delete}
             </Button>
             <Button variant="secondary" onClick={onEdit}>
-              {words.edit}
+              {t.edit}
             </Button>
           </>
         )
@@ -232,9 +232,9 @@ function Details({
       </div>
       {confirming && (
         <ConfirmDialog
-          title={words.deleteTitle}
+          title={t.deleteTitle}
           body={t.deleteBody}
-          confirmLabel={words.delete}
+          confirmLabel={t.delete}
           busy={deleting}
           error={deleteError ? messageFromError(deleteError) : null}
           onClose={() => setConfirming(false)}

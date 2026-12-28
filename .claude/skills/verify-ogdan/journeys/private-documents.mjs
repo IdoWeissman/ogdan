@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Private documents: add an insurance policy with a file, check that nobody else on the trip can
+// Private documents: choose a type, add an insurance policy with a file, check that nobody else on the trip can
 // see it (the API as Maya), share it with her, switch back to private, then delete it. Ends with
 // the section and the form in Hebrew.
 // Usage: node .claude/skills/verify-ogdan/journeys/private-documents.mjs [mobile|desktop]
@@ -51,9 +51,14 @@ try {
   await section.getByText('Example Travel Cover').waitFor();
   await s.shot('01-section');
 
-  await section.getByRole('button', { name: 'Add insurance' }).click();
-  const form = page.getByRole('dialog', { name: 'Add insurance' });
+  await section.getByRole('button', { name: 'Add document' }).click();
+  const form = page.getByRole('dialog', { name: 'Add document' });
   check('Save waits for something', await form.getByRole('button', { name: 'Save' }).isDisabled(), true);
+  check('fields wait for a type', await form.getByLabel('Insurer').count(), 0);
+  await s.shot('02-choose-type');
+  await form.getByRole('radio', { name: 'Visa or entry permit' }).click();
+  check('a visa has no phone', await form.getByLabel(/phone/i).count(), 0);
+  await form.getByRole('radio', { name: 'Travel insurance' }).click();
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
   await form.getByLabel('Emergency phone').fill('+1 202 555 0100');
@@ -80,8 +85,8 @@ try {
     'tel:+12025550100',
   );
 
-  await details.getByRole('button', { name: 'Edit insurance' }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit insurance' });
+  await details.getByRole('button', { name: 'Edit document' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit document' });
   await edit.getByRole('radio', { name: 'Some people' }).click();
   check('Save waits for a person', await edit.getByRole('button', { name: 'Save' }).isDisabled(), true);
   await edit.getByRole('button', { name: 'Maya' }).click();
@@ -90,16 +95,16 @@ try {
   await details.getByText('You, Maya').waitFor();
   check('Maya sees it once shared', await mayaSees(), true);
 
-  await details.getByRole('button', { name: 'Edit insurance' }).click();
+  await details.getByRole('button', { name: 'Edit document' }).click();
   await edit.getByRole('radio', { name: 'Only me' }).click();
   await edit.getByRole('button', { name: 'Save' }).click();
   await details.getByText('Only you', { exact: true }).waitFor();
   check('Maya sees it after switching back', await mayaSees(), false);
 
-  await details.getByRole('button', { name: 'Delete insurance' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete this insurance?' });
+  await details.getByRole('button', { name: 'Delete document' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete this document?' });
   await s.shot('06-delete');
-  await confirm.getByRole('button', { name: 'Delete insurance' }).click();
+  await confirm.getByRole('button', { name: 'Delete document' }).click();
   await details.waitFor({ state: 'detached' });
   check('deleted', (await mine()) === undefined, true);
 
@@ -110,8 +115,8 @@ try {
   await page.getByRole('link', { name: /Example Travel Cover/ }).click();
   await page.getByRole('dialog', { name: 'ביטוח נסיעות' }).getByText('ETC-2047-7781').waitFor();
   await s.shot('08-hebrew-details');
-  await page.getByRole('button', { name: 'עריכת הביטוח' }).click();
-  await page.getByRole('dialog', { name: 'עריכת הביטוח' }).waitFor();
+  await page.getByRole('button', { name: 'עריכת המסמך' }).click();
+  await page.getByRole('dialog', { name: 'עריכת המסמך' }).waitFor();
   await s.shot('09-hebrew-form');
   verdict = 'pass';
 } catch (err) {

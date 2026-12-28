@@ -53,7 +53,7 @@ _Avoid_: Orphan booking
 ## Private documents
 
 **Private document**:
-One member's own paper for the trip, like travel insurance: its details and files. Only its owner sees it until they share it. It isn't a booking, and nothing in Ogdan reads its files. It goes when its owner leaves the trip.
+One member's own paper for the trip (travel insurance, a passport or ID, a visa, a driving licence, a health document, or another one they name): its details and files. Only its owner sees it until they share it. It isn't a booking, and nothing in Ogdan reads its files. It goes when its owner leaves the trip.
 _Avoid_: Attachment (that is a booking's file, which the whole trip sees), personal document, insurance booking
 
 **Document owner**:

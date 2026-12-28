@@ -276,10 +276,19 @@ type Trip {
 
 enum PrivateDocumentType {
   INSURANCE
+  "A passport or an ID card."
+  PASSPORT
+  "A visa or an entry permit."
+  VISA
+  DRIVING_LICENCE
+  "A vaccination certificate, a prescription, a health card."
+  HEALTH
+  "Anything else; its title says what it is."
+  OTHER
 }
 
 """
-A member's own papers for the trip, such as a travel insurance policy. Only its owner sees it until
+A member's own papers for the trip, such as travel insurance or a visa. Only its owner sees it until
 they share it; the trip's owner gets no special access. Never read by the importer, the trip
 assistant, AI connections or the calendar feed.
 """
@@ -289,11 +298,13 @@ type PrivateDocument {
   owner: User!
   "The viewer owns it, so they can change, share and delete it."
   isMine: Boolean!
-  "Who issued it: the insurer."
+  "What it is, in its owner's words. Only OTHER has one."
+  title: String
+  "Who issued it: the insurer, the country, the clinic."
   issuer: String
-  "Its number: the policy number."
+  "Its number: a policy, passport or visa number."
   number: String
-  "Who to call about it: the insurer's emergency line."
+  "Who to call about it: the insurer's emergency line, the embassy."
   phone: String
   validFrom: Date
   validUntil: Date
@@ -317,6 +328,8 @@ type PrivateDocumentFile {
 "Every field is replaced: one left out is cleared."
 input PrivateDocumentInput {
   type: PrivateDocumentType!
+  "Required for OTHER, ignored for the rest."
+  title: String
   issuer: String
   number: String
   phone: String

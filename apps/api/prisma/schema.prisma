@@ -413,6 +413,11 @@ model Attachment {
 /// lib/documents.ts; the columns below are shared by every kind.
 enum PrivateDocumentType {
   INSURANCE
+  PASSPORT
+  VISA
+  DRIVING_LICENCE
+  HEALTH
+  OTHER
 }
 
 /// A member's own papers for a trip (ADR 0004). Kept apart from Booking and Attachment, which
@@ -422,11 +427,13 @@ model PrivateDocument {
   tripId        String              @db.Uuid
   ownerId       String              @db.Uuid
   type          PrivateDocumentType
-  /// Who issued it: the insurer.
+  /// What it is, in its owner's words. Only for OTHER.
+  title         String?
+  /// Who issued it: the insurer, the country, the clinic.
   issuer        String?
-  /// Its number: the policy number.
+  /// Its number: a policy, passport or visa number.
   number        String?
-  /// Who to call about it: the insurer's emergency line.
+  /// Who to call about it: the insurer's emergency line, the embassy.
   phone         String?
   validFrom     DateTime?           @db.Date
   validUntil    DateTime?           @db.Date

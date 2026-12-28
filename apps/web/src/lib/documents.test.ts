@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   audienceText,
   documentFormFrom,
+  documentName,
   documentProblem,
   newDocument,
   saveDocument,
@@ -11,7 +12,7 @@ import {
   validityText,
 } from './documents';
 
-const form = newDocument('INSURANCE');
+const form = { ...newDocument(), type: 'INSURANCE' as const };
 const doc = {
   type: 'INSURANCE' as const,
   isMine: true,
@@ -54,6 +55,22 @@ describe('private documents', () => {
       documentProblem({ ...named, validFrom: '2027-03-09', validUntil: '2027-03-01' }, 0),
     ).toBe('dates');
     expect(documentProblem({ ...named, audience: 'SOME' }, 0)).toBe('people');
+  });
+
+  it('asks what it is first, and for a name when it is none of the types', () => {
+    expect(documentProblem({ ...newDocument(), issuer: 'Example' }, 1)).toBe('type');
+    const other = { ...form, type: 'OTHER' as const, number: '1' };
+    expect(documentProblem(other, 0)).toBe('title');
+    expect(documentProblem({ ...other, title: 'Student card' }, 0)).toBeNull();
+    expect(documentName({ type: 'OTHER', title: 'Student card' })).toBe('Student card');
+    expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
+  });
+
+  it('leaves out what was typed before the type changed', () => {
+    const visa = { ...form, type: 'VISA' as const, title: 'Old', phone: '+1 202 555 0143' };
+    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: null });
+    // The hidden phone alone is nothing to save.
+    expect(documentProblem(visa, 0)).toBe('empty');
   });
 
   it('words the dates and who sees it', () => {

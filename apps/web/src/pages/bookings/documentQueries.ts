@@ -18,6 +18,7 @@ export const PrivateDocumentsDocument = graphql(`
   fragment PrivateDocumentFields on PrivateDocument {
     id
     type
+    title
     isMine
     issuer
     number

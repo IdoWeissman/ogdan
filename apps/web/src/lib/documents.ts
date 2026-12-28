@@ -8,15 +8,24 @@ import { messagesFor } from './i18n/messages';
  * Private documents (rules §2 · 08, ADR 0004), shared by the web and phone app. A new type is a
  * value in the API's PrivateDocumentType, an entry here and its words in the `documents` area.
  */
-type DetailField = 'issuer' | 'number' | 'phone' | 'validity' | 'notes';
+type DetailField = 'title' | 'issuer' | 'number' | 'phone' | 'validity' | 'notes';
 export const DOCUMENT_TYPES: Record<PrivateDocumentType, { code: string; fields: DetailField[] }> =
   {
     INSURANCE: { code: 'INS', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
+    // The embassy's phone: who to call when it's lost abroad.
+    PASSPORT: { code: 'ID', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
+    VISA: { code: 'VISA', fields: ['issuer', 'number', 'validity', 'notes'] },
+    DRIVING_LICENCE: { code: 'LIC', fields: ['issuer', 'number', 'validity', 'notes'] },
+    HEALTH: { code: 'MED', fields: ['issuer', 'number', 'phone', 'validity', 'notes'] },
+    OTHER: { code: 'DOC', fields: ['title', 'issuer', 'number', 'phone', 'validity', 'notes'] },
   };
+/** The order the form offers them in. */
+export const DOCUMENT_TYPE_ORDER = Object.keys(DOCUMENT_TYPES) as PrivateDocumentType[];
 
 interface DocumentLike {
   type: PrivateDocumentType;
   isMine: boolean;
+  title?: string | null;
   issuer?: string | null;
   number?: string | null;
   phone?: string | null;
@@ -31,7 +40,9 @@ interface DocumentLike {
 export type Audience = 'ME' | 'SOME' | 'ALL';
 
 export interface DocumentFormState {
-  type: PrivateDocumentType;
+  /** Null until the person says what it is. */
+  type: PrivateDocumentType | null;
+  title: string;
   issuer: string;
   number: string;
   phone: string;
@@ -42,8 +53,12 @@ export interface DocumentFormState {
   sharedWithIds: string[];
 }
 
-export const newDocument = (type: PrivateDocumentType): DocumentFormState => ({
-  type,
+/** The form once it is known what the document is. */
+type TypedForm = DocumentFormState & { type: PrivateDocumentType };
+
+export const newDocument = (): DocumentFormState => ({
+  type: null,
+  title: '',
   issuer: '',
   number: '',
   phone: '',
@@ -60,6 +75,7 @@ export const audienceOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>
 
 export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
   type: d.type,
+  title: d.title ?? '',
   issuer: d.issuer ?? '',
   number: d.number ?? '',
   phone: d.phone ?? '',
@@ -74,25 +90,39 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
 export function documentProblem(
   f: DocumentFormState,
   fileCount: number,
-): 'empty' | 'dates' | 'people' | null {
-  if (!f.issuer.trim() && !f.number.trim() && !f.phone.trim() && fileCount === 0) return 'empty';
-  if (f.validFrom && f.validUntil && f.validUntil < f.validFrom) return 'dates';
+): 'type' | 'title' | 'empty' | 'dates' | 'people' | null {
+  if (!f.type) return 'type';
+  const d = toDocumentInput({ ...f, type: f.type });
+  if (f.type === 'OTHER' && !d.title) return 'title';
+  if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
+  if (d.validFrom && d.validUntil && d.validUntil < d.validFrom) return 'dates';
   if (f.audience === 'SOME' && f.sharedWithIds.length === 0) return 'people';
   return null;
 }
 
-export const toDocumentInput = (f: DocumentFormState): PrivateDocumentInput => ({
-  type: f.type,
-  issuer: f.issuer.trim() || null,
-  number: f.number.trim() || null,
-  phone: f.phone.trim() || null,
-  validFrom: f.validFrom || null,
-  validUntil: f.validUntil || null,
-  notes: f.notes.trim() || null,
-  sharedWithAll: f.audience === 'ALL',
-  // People picked before switching back to "Only me" must not be shared with.
-  sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
-});
+/** Only the fields its type shows: one typed before the type was changed isn't saved unseen. */
+export function toDocumentInput(f: TypedForm): PrivateDocumentInput {
+  const { fields } = DOCUMENT_TYPES[f.type];
+  const text = (field: 'title' | 'issuer' | 'number' | 'phone' | 'notes') =>
+    (fields.includes(field) && f[field].trim()) || null;
+  return {
+    type: f.type,
+    title: text('title'),
+    issuer: text('issuer'),
+    number: text('number'),
+    phone: text('phone'),
+    validFrom: f.validFrom || null,
+    validUntil: f.validUntil || null,
+    notes: text('notes'),
+    sharedWithAll: f.audience === 'ALL',
+    // People picked before switching back to "Only me" must not be shared with.
+    sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
+  };
+}
+
+/** What it is: "Travel insurance", or the name its owner gave it. */
+export const documentName = (d: Pick<DocumentLike, 'type' | 'title'>) =>
+  d.title ?? messagesFor().documents.types[d.type].name;
 
 /** With its year: a policy can run for one. */
 const fullDate = (iso: string) =>
@@ -149,7 +179,7 @@ export async function uploadDocumentFile(documentId: string, file: File): Promis
 interface DocumentSave<F extends { name: string }> {
   /** Null for a document that isn't saved yet. */
   id: string | null;
-  form: DocumentFormState;
+  form: TypedForm;
   /** Files to delete, by id, and files to upload. */
   removed: string[];
   added: F[];

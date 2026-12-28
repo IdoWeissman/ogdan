@@ -36,7 +36,7 @@ describe.runIf(run)('Private documents', () => {
         .send({ query, variables })
     ).body as { data?: any; errors?: { message: string }[] };
 
-  const FIELDS = `id type isMine issuer number phone validFrom validUntil notes sharedWithAll
+  const FIELDS = `id type title isMine issuer number phone validFrom validUntil notes sharedWithAll
     owner { id } sharedWith { id } files { id fileName mimeType url }`;
   const INPUT = {
     type: 'INSURANCE',
@@ -191,8 +191,18 @@ describe.runIf(run)('Private documents', () => {
       ).errors?.[0]?.message;
     expect(await attempt({ sharedWithIds: [ids.outsider] })).toMatch(/members of this trip/);
     expect(await attempt({ validUntil: '2027-02-01' })).toMatch(/end date/);
+    expect(await attempt({ type: 'OTHER', title: ' ' })).toMatch(/name/);
     expect(await attempt({ issuer: 'x'.repeat(201) })).toMatch(/under 200/);
     expect(await list('editor')).toEqual([]);
+  });
+
+  it('keeps other kinds, and a name only for the ones that need it', async () => {
+    const visa = await create('viewer', { type: 'VISA', title: 'ignored' });
+    expect(visa).toMatchObject({ type: 'VISA', title: null });
+    const other = await create('viewer', { type: 'OTHER', title: ' Student card ' });
+    expect(other).toMatchObject({ type: 'OTHER', title: 'Student card' });
+    const now = await update('viewer', other.id, { type: 'PASSPORT', title: 'Student card' });
+    expect(now.data.updatePrivateDocument).toMatchObject({ type: 'PASSPORT', title: null });
   });
 
   it('keeps it out of the assistant, the attachments and the calendar feed', async () => {

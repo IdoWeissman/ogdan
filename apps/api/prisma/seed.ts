@@ -554,8 +554,8 @@ async function main() {
     noa,
   );
 
-  // Private documents (ADR 0004): Ido's own policy, which nobody else on the trip sees, and Maya's,
-  // which she shares with him. Invented insurers and numbers. Files can't be seeded: they live in
+  // Private documents (ADR 0004): Ido's own policy and passport, which nobody else on the trip sees, and Maya's,
+  // which she shares with him. Invented names and numbers. Files can't be seeded: they live in
   // the API's storage, which is in memory in CI.
   await db.privateDocument.create({
     data: {
@@ -568,6 +568,16 @@ async function main() {
       validFrom: start,
       validUntil: new Date(start.getTime() + 6 * DAY),
       notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
+    },
+  });
+  await db.privateDocument.create({
+    data: {
+      tripId: trip.id,
+      ownerId: ido.id,
+      type: 'PASSPORT',
+      issuer: 'Exampleland',
+      number: 'X0000000',
+      validUntil: new Date(start.getTime() + 1200 * DAY),
     },
   });
   await db.privateDocument.create({

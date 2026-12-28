@@ -14,6 +14,7 @@ import {
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPES,
+  DOCUMENT_TYPE_ORDER,
   fileSize,
   isDemoAccount,
   newDocument,
@@ -54,7 +55,7 @@ export function PrivateDocumentForm({
   const client = useApolloClient();
   const toast = useToast();
   const [f, setForm] = useState<DocumentFormState>(() =>
-    existing ? documentFormFrom(existing) : newDocument('INSURANCE'),
+    existing ? documentFormFrom(existing) : newDocument(),
   );
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
@@ -76,8 +77,8 @@ export function PrivateDocumentForm({
     };
   }, []);
 
-  const words = t.types[f.type];
-  const fields = DOCUMENT_TYPES[f.type].fields;
+  const words = f.type && t.types[f.type];
+  const fields = f.type ? DOCUMENT_TYPES[f.type].fields : [];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
@@ -85,8 +86,16 @@ export function PrivateDocumentForm({
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
+  // Backwards dates are said on the date itself.
   const why =
-    problem === 'empty' ? words.needsSomething : problem === 'people' ? t.choosePeople : null;
+    problem &&
+    problem !== 'dates' &&
+    {
+      type: t.chooseType,
+      title: t.needsTitle,
+      empty: words?.needsSomething,
+      people: t.choosePeople,
+    }[problem];
 
   async function pick(get: () => Promise<PickedFile[]>) {
     setAttaching(false);
@@ -99,13 +108,14 @@ export function PrivateDocumentForm({
   }
 
   async function submit() {
+    if (!f.type) return;
     setSaving(true);
     setError(null);
     try {
       await saveDocument({
         id: savedId,
         // Someone picked may have left the trip while the form was open.
-        form: { ...f, sharedWithIds: picked },
+        form: { ...f, type: f.type, sharedWithIds: picked },
         removed,
         added,
         create: async (input) =>
@@ -186,7 +196,7 @@ export function PrivateDocumentForm({
           </Text>
         </Pressable>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
-          {existing ? words.edit : words.add}
+          {existing ? t.edit : t.add}
         </Text>
         <View style={styles.headBtn} />
       </View>
@@ -199,137 +209,178 @@ export function PrivateDocumentForm({
             </Text>
           </View>
         )}
-        {fields.includes('issuer') && (
-          <TextField
-            label={words.issuer}
-            placeholder={words.issuerPlaceholder}
-            value={f.issuer}
-            maxLength={200}
-            onChangeText={(v) => set('issuer', v)}
-          />
-        )}
-        {fields.includes('number') && (
-          <TextField
-            label={words.number}
-            value={f.number}
-            maxLength={200}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            onChangeText={(v) => set('number', v)}
-          />
-        )}
-        {fields.includes('phone') && (
-          <TextField
-            label={words.phone}
-            hint={words.phoneHint}
-            value={f.phone}
-            maxLength={200}
-            keyboardType="phone-pad"
-            onChangeText={(v) => set('phone', v)}
-          />
-        )}
-        {fields.includes('validity') && (
+        <View style={{ gap: space.s }}>
+          <Text variant="strong" nativeID="document-type">
+            {t.whatIsIt}
+          </Text>
+          <View accessibilityRole="radiogroup" aria-labelledby="document-type" style={styles.pills}>
+            {DOCUMENT_TYPE_ORDER.map((type) => (
+              <Pressable
+                key={type}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: type === f.type }}
+                onPress={() => set('type', type)}
+                style={[styles.pill, type === f.type && styles.pillOn]}
+              >
+                <Text
+                  variant="ui"
+                  color={type === f.type ? colors.surface : colors.ink}
+                  style={{ fontFamily: font.semibold }}
+                >
+                  {t.types[type].name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {words && (
           <>
-            <DateField
-              label={t.validFrom}
-              value={f.validFrom}
-              onChange={(v) => set('validFrom', v)}
-            />
-            <DateField
-              label={t.validUntil}
-              value={f.validUntil}
-              min={f.validFrom || undefined}
-              error={problem === 'dates' ? t.datesBackwards : null}
-              onChange={(v) => set('validUntil', v)}
-            />
+            {fields.includes('title') && (
+              <TextField
+                label={t.documentTitle}
+                placeholder={t.documentTitlePlaceholder}
+                value={f.title}
+                maxLength={200}
+                onChangeText={(v) => set('title', v)}
+              />
+            )}
+            {fields.includes('issuer') && (
+              <TextField
+                label={words.issuer}
+                placeholder={words.issuerPlaceholder}
+                value={f.issuer}
+                maxLength={200}
+                onChangeText={(v) => set('issuer', v)}
+              />
+            )}
+            {fields.includes('number') && (
+              <TextField
+                label={words.number}
+                value={f.number}
+                maxLength={200}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                onChangeText={(v) => set('number', v)}
+              />
+            )}
+            {fields.includes('phone') && (
+              <TextField
+                label={words.phone}
+                hint={t.phoneHint}
+                value={f.phone}
+                maxLength={200}
+                keyboardType="phone-pad"
+                onChangeText={(v) => set('phone', v)}
+              />
+            )}
+            {fields.includes('validity') && (
+              <>
+                <DateField
+                  label={t.validFrom}
+                  value={f.validFrom}
+                  onChange={(v) => set('validFrom', v)}
+                />
+                <DateField
+                  label={t.validUntil}
+                  value={f.validUntil}
+                  min={f.validFrom || undefined}
+                  error={problem === 'dates' ? t.datesBackwards : null}
+                  onChange={(v) => set('validUntil', v)}
+                />
+              </>
+            )}
+            {fields.includes('notes') && (
+              <TextField
+                label={t.notes}
+                placeholder={words.notesPlaceholder}
+                value={f.notes}
+                maxLength={2000}
+                multiline
+                style={styles.notes}
+                onChangeText={(v) => set('notes', v)}
+              />
+            )}
+
+            <View style={{ gap: space.s }}>
+              <Text variant="strong" accessibilityRole="header">
+                {t.files}
+              </Text>
+              {kept.map((x) =>
+                fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
+                  setKept((prev) => prev.filter((y) => y.id !== x.id));
+                  setRemoved((prev) => [...prev, x.id]);
+                }),
+              )}
+              {added.map((x) =>
+                fileRow(x.uri, x.name, x.mimeType, x.size, () =>
+                  setAdded((prev) => prev.filter((y) => y !== x)),
+                ),
+              )}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setAttaching(true)}
+                style={styles.attach}
+              >
+                <PlusIcon size={16} color={colors.inkSecondary} />
+                <Text
+                  variant="ui"
+                  color={colors.inkSecondary}
+                  style={{ fontFamily: font.semibold }}
+                >
+                  {t.attach}
+                </Text>
+              </Pressable>
+              <Text variant="meta" color={colors.inkMuted}>
+                {t.notRead}
+              </Text>
+            </View>
+
+            <View style={{ gap: space.s }}>
+              <Text variant="strong">{t.whoSees}</Text>
+              <Segmented
+                kind="radio"
+                label={t.whoSees}
+                value={f.audience}
+                onChange={(v) => set('audience', v)}
+                options={audiences.map((value) => ({ value, label: t.audience[value] }))}
+              />
+              {f.audience === 'SOME' && (
+                <View accessibilityLabel={t.choosePeople} style={styles.pills}>
+                  {others.map((u) => {
+                    const on = f.sharedWithIds.includes(u.id);
+                    return (
+                      <Pressable
+                        key={u.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on }}
+                        onPress={() =>
+                          set(
+                            'sharedWithIds',
+                            on
+                              ? f.sharedWithIds.filter((id) => id !== u.id)
+                              : [...f.sharedWithIds, u.id],
+                          )
+                        }
+                        style={[styles.pill, on && styles.pillOn]}
+                      >
+                        <Text
+                          variant="ui"
+                          color={on ? colors.surface : colors.ink}
+                          style={{ fontFamily: font.semibold }}
+                        >
+                          {u.name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+              <Text variant="meta" color={colors.inkMuted}>
+                {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
+              </Text>
+            </View>
           </>
         )}
-        {fields.includes('notes') && (
-          <TextField
-            label={t.notes}
-            placeholder={words.notesPlaceholder}
-            value={f.notes}
-            maxLength={2000}
-            multiline
-            style={styles.notes}
-            onChangeText={(v) => set('notes', v)}
-          />
-        )}
-
-        <View style={{ gap: space.s }}>
-          <Text variant="strong" accessibilityRole="header">
-            {t.files}
-          </Text>
-          {kept.map((x) =>
-            fileRow(x.id, x.fileName, x.mimeType, x.sizeBytes, () => {
-              setKept((prev) => prev.filter((y) => y.id !== x.id));
-              setRemoved((prev) => [...prev, x.id]);
-            }),
-          )}
-          {added.map((x) =>
-            fileRow(x.uri, x.name, x.mimeType, x.size, () =>
-              setAdded((prev) => prev.filter((y) => y !== x)),
-            ),
-          )}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setAttaching(true)}
-            style={styles.attach}
-          >
-            <PlusIcon size={16} color={colors.inkSecondary} />
-            <Text variant="ui" color={colors.inkSecondary} style={{ fontFamily: font.semibold }}>
-              {words.attach}
-            </Text>
-          </Pressable>
-          <Text variant="meta" color={colors.inkMuted}>
-            {t.notRead}
-          </Text>
-        </View>
-
-        <View style={{ gap: space.s }}>
-          <Text variant="strong">{t.whoSees}</Text>
-          <Segmented
-            kind="radio"
-            label={t.whoSees}
-            value={f.audience}
-            onChange={(v) => set('audience', v)}
-            options={audiences.map((value) => ({ value, label: t.audience[value] }))}
-          />
-          {f.audience === 'SOME' && (
-            <View accessibilityLabel={t.choosePeople} style={styles.people}>
-              {others.map((u) => {
-                const on = f.sharedWithIds.includes(u.id);
-                return (
-                  <Pressable
-                    key={u.id}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    onPress={() =>
-                      set(
-                        'sharedWithIds',
-                        on
-                          ? f.sharedWithIds.filter((id) => id !== u.id)
-                          : [...f.sharedWithIds, u.id],
-                      )
-                    }
-                    style={[styles.person, on && styles.personOn]}
-                  >
-                    <Text
-                      variant="ui"
-                      color={on ? colors.surface : colors.ink}
-                      style={{ fontFamily: font.semibold }}
-                    >
-                      {u.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-          <Text variant="meta" color={colors.inkMuted}>
-            {f.audience === 'SOME' ? words.peopleHint : t.audienceHint[f.audience]}
-          </Text>
-        </View>
       </ScrollView>
       <View style={styles.footer}>
         {error ? (
@@ -355,7 +406,7 @@ export function PrivateDocumentForm({
       </View>
       {attaching && (
         <AttachSheet
-          title={words.attach}
+          title={t.attach}
           onClose={() => setAttaching(false)}
           onPick={(get) => void pick(get)}
         />
@@ -398,8 +449,8 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: colors.borderInput,
   },
-  people: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
-  person: {
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s },
+  pill: {
     minHeight: TOUCH,
     justifyContent: 'center',
     paddingHorizontal: space.m,
@@ -408,7 +459,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderInput,
     backgroundColor: colors.surface,
   },
-  personOn: { backgroundColor: colors.sign, borderColor: colors.sign },
+  pillOn: { backgroundColor: colors.sign, borderColor: colors.sign },
   footer: {
     gap: space.s,
     padding: space.m,

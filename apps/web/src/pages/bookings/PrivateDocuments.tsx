@@ -4,7 +4,13 @@ import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
 import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
-import { audienceOf, audienceText, DOCUMENT_TYPES, validityText } from '../../lib/documents';
+import {
+  audienceOf,
+  audienceText,
+  documentName,
+  DOCUMENT_TYPES,
+  validityText,
+} from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentDialog } from './PrivateDocumentDialog';
@@ -45,7 +51,7 @@ export function PrivateDocuments() {
       onClick={() => setParams(search('new'))}
     >
       <PlusIcon size={16} />
-      {t.types.INSURANCE.add}
+      {t.add}
     </Button>
   );
 
@@ -94,7 +100,9 @@ export function PrivateDocuments() {
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <span className="text-[15px] font-bold">{t.types[d.type].name}</span>
+                      <span className="text-[15px] font-bold wrap-anywhere">
+                        <bdi>{documentName(d)}</bdi>
+                      </span>
                       <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
                         <Who size={14} className="shrink-0" />
                         <bdi>{audienceText(d)}</bdi>

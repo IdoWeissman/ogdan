@@ -4,7 +4,7 @@
 - Bookings list (`/trips/:tripId/bookings`) with **Filter by type**, and booking details (`/trips/:tripId/bookings/:bookingId`) with Edit, Move to another trip and Delete booking.
 - Add booking, in two steps. Collect: drop or choose files, **Paste email text**, or **Enter manually**. Review: each found booking as a form, then **Save N booking(s)**.
 - **Calendar & reminders**: the calendar feed link, reminder switches and resetting the link.
-- **Private documents**, above the filters: a member's own travel insurance (`?document=new`, `?document=:id`), seen only by its owner until they share it with chosen people or everyone.
+- **Private documents**, above the filters: a member's own papers: travel insurance, passport or ID, visa, driving licence, health document, other (`?document=new`, `?document=:id`), seen only by its owner until they share it with chosen people or everyone.
 
 ## How to get to it (user POV)
 Open a trip, then **Bookings**, then **Add booking** in the header (a second one shows when the list is empty).

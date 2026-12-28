@@ -3,7 +3,13 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { audienceOf, audienceText, DOCUMENT_TYPES, validityText } from '../lib/shared';
+import {
+  audienceOf,
+  audienceText,
+  documentName,
+  DOCUMENT_TYPES,
+  validityText,
+} from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
 import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
@@ -39,7 +45,7 @@ export function PrivateDocuments() {
           <Pressable accessibilityRole="button" onPress={add} style={styles.add}>
             <PlusIcon size={16} color={colors.accentStrong} />
             <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-              {t.types.INSURANCE.add}
+              {t.add}
             </Text>
           </Pressable>
         )}
@@ -49,11 +55,11 @@ export function PrivateDocuments() {
       ) : !documents ? (
         <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
       ) : documents.length === 0 ? (
-        <EmptyBlock message={t.empty} action={{ label: t.types.INSURANCE.add, onPress: add }} />
+        <EmptyBlock message={t.empty} action={{ label: t.add, onPress: add }} />
       ) : (
         <View style={styles.panel}>
           {documents.map((d, i) => {
-            const name = t.types[d.type].name;
+            const name = documentName(d);
             const who = audienceText(d);
             const meta = [
               d.issuer,
@@ -139,6 +145,9 @@ const styles = StyleSheet.create({
   },
   rule: { borderTopWidth: 1, borderTopColor: colors.border },
   chip: {
+    // One width, so the names line up.
+    minWidth: TOUCH,
+    alignItems: 'center',
     borderRadius: radius.chip,
     paddingHorizontal: 6,
     paddingVertical: 2,

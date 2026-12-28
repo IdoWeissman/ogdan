@@ -21,6 +21,7 @@ import { useMessages } from '../../../../../../src/lib/language';
 import {
   audienceOf,
   audienceText,
+  documentName,
   fileSize,
   telHref,
   validityText,
@@ -130,7 +131,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   return (
     <>
       <Text variant="headline" accessibilityRole="header">
-        {words.name}
+        {documentName(d)}
       </Text>
 
       {d.number && (
@@ -201,7 +202,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
         <>
           <Button
             variant="secondary"
-            label={words.edit}
+            label={t.edit}
             onPress={() =>
               router.push({
                 pathname: '/trips/[id]/bookings/document/edit/[documentId]',
@@ -211,7 +212,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           />
           <Button
             variant="destructive"
-            label={words.delete}
+            label={t.delete}
             onPress={() => setConfirming(true)}
             style={{ alignSelf: 'flex-start' }}
           />
@@ -219,9 +220,9 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
       )}
       {confirming && (
         <ConfirmSheet
-          title={words.deleteTitle}
+          title={t.deleteTitle}
           body={t.deleteBody}
-          confirmLabel={words.delete}
+          confirmLabel={t.delete}
           busy={deleting}
           error={failed}
           onConfirm={() => void confirmDelete()}
