@@ -113,6 +113,24 @@ describe('Overview', () => {
     expect(screen.queryByText('Example Mutual')).toBeNull();
   });
 
+  test("insurance that can't load says so, never that there is none", async () => {
+    await renderScreen(<OverviewScreen />, {
+      inTrip: true,
+      context: { ...tripContext, trip: { ...trip, startDate: '2020-05-01' } },
+      mocks: [
+        overview,
+        emptyAgenda,
+        tripDatesFit,
+        {
+          request: { query: PrivateDocumentListDocument, variables: { id: trip.id } },
+          error: new Error('offline'),
+        },
+      ],
+    });
+    expect(await screen.findByText("We couldn't load your insurance.")).toBeTruthy();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
   test("budget: today's share sits in the balance panel", async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,

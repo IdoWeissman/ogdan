@@ -198,6 +198,7 @@ export {
   saveDocument,
   setAsideLines,
   savedText,
+  phoneHint,
   telHref,
   validityText,
   validityWarning,

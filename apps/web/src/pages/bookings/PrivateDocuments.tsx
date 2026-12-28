@@ -19,6 +19,7 @@ import { PrivateDocumentDialog } from './PrivateDocumentDialog';
 import { PrivateDocumentsDocument } from './documentQueries';
 
 const LIST_TITLE = 'private-documents';
+const rowId = (documentId: string) => `private-document-${documentId}`;
 
 /**
  * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
@@ -93,6 +94,7 @@ export function PrivateDocuments() {
             return (
               <li key={d.id} className="border-t border-border first:border-t-0">
                 <Link
+                  id={rowId(d.id)}
                   to={{ search: search(d.id).toString() }}
                   className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
                 >
@@ -145,7 +147,9 @@ export function PrivateDocuments() {
           onEdit={() => setParams(search(open, true), { replace: true })}
           onView={() => setParams(search(open), { replace: true })}
           onClose={() => setParams(search(null), { replace: true })}
-          returnFocus={() => document.getElementById(LIST_TITLE)}
+          returnFocus={() =>
+            document.getElementById(rowId(open)) ?? document.getElementById(LIST_TITLE)
+          }
         />
       )}
     </section>

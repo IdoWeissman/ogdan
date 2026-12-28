@@ -8,6 +8,7 @@ import { DOCUMENT_CODES, insuranceToday, telHref } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { PhoneIcon } from './Icons';
+import { ErrorBlock } from './States';
 import { Text } from './Text';
 import { useToast } from './Toast';
 
@@ -16,10 +17,13 @@ export function InsuranceRow({ today }: { today: string }) {
   const { trip } = useTrip();
   const t = useMessages().documents;
   const toast = useToast();
-  const { data } = useQuery(PrivateDocumentListDocument, {
+  const { data, error, refetch } = useQuery(PrivateDocumentListDocument, {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
   });
+  // Nothing at all would look like having no insurance.
+  if (error && !data)
+    return <ErrorBlock message={t.insuranceFailed} onRetry={() => void refetch()} />;
   const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
   if (!d) return null;
   const tel = telHref(d.phone);

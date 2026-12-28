@@ -19,6 +19,7 @@ import {
   DOCUMENT_TYPE_ORDER,
   fillFromFile,
   newDocument,
+  phoneHint,
   readDocumentFile,
   saveDocument,
   savedText,
@@ -33,7 +34,9 @@ import {
 import { messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
+import { optionForKey } from '../../lib/rovingKeys';
 import { useTrip } from '../../lib/trip';
+import type { PrivateDocumentType } from '../../gql/graphql';
 import {
   CreatePrivateDocumentDocument,
   DeletePrivateDocumentFileDocument,
@@ -75,6 +78,8 @@ export function PrivateDocumentForm({
   const [error, setError] = useState<string | null>(null);
   const [fill, setFill] = useState<Fill<File> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
+  /** A number half typed isn't a mistake yet. */
+  const [typingPhone, setTypingPhone] = useState(false);
   /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
   /** As it was when the form opened: a save that fails halfway already changes `existing`. */
@@ -97,6 +102,15 @@ export function PrivateDocumentForm({
   const leaving = back.state === 'blocked' && !saving ? back : null;
   const warning = validityWarning(f, trip, todayIn(trip.timeZone));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
+
+  function chooseType(type: PrivateDocumentType) {
+    if (type === f.type) return;
+    const next = changeType(f, type, aside);
+    setForm(next.form);
+    setAside(next.aside);
+    // Its answer would go into another type's fields.
+    if (!canFillIn(type)) stopFill();
+  }
 
   const reading = fill?.status === 'reading';
   // What is typed while a file is read counts as typed.
@@ -182,6 +196,7 @@ export function PrivateDocumentForm({
       type: t.chooseType,
       title: t.needsTitle,
       empty: words?.needsSomething,
+      phone: t.notAPhone,
       people: t.choosePeople,
       dates: t.datesBackwards,
     }[problem];
@@ -309,20 +324,23 @@ export function PrivateDocumentForm({
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
           <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
-            {DOCUMENT_TYPE_ORDER.map((type) => (
+            {DOCUMENT_TYPE_ORDER.map((type, i) => (
               <button
                 key={type}
                 type="button"
                 role="radio"
                 aria-checked={type === f.type}
-                onClick={() => {
-                  if (type === f.type) return;
-                  const next = changeType(f, type, aside);
-                  setForm(next.form);
-                  setAside(next.aside);
-                  // Its answer would go into another type's fields.
-                  if (!canFillIn(type)) stopFill();
+                // One tab stop: the chosen one, or the first while nothing is.
+                tabIndex={type === (f.type ?? DOCUMENT_TYPE_ORDER[0]) ? 0 : -1}
+                onKeyDown={(e) => {
+                  const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+                  const next = optionForKey(e.key, i, DOCUMENT_TYPE_ORDER.length, rtl);
+                  if (next === null) return;
+                  e.preventDefault();
+                  chooseType(DOCUMENT_TYPE_ORDER[next]!);
+                  (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
                 }}
+                onClick={() => chooseType(type)}
                 className={chipCls(type === f.type)}
               >
                 {t.types[type].name}
@@ -412,7 +430,10 @@ export function PrivateDocumentForm({
             />
             <TextField
               label={words.phone}
-              hint={t.phoneHint}
+              hint={typingPhone ? t.phoneHint : phoneHint(f.phone)}
+              error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
+              onFocus={() => setTypingPhone(true)}
+              onBlur={() => setTypingPhone(false)}
               type="tel"
               value={f.phone}
               maxLength={200}

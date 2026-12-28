@@ -1,6 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router';
 import { PhoneIcon } from '../../components/Icons';
+import { ErrorState } from '../../components/States';
 import { DOCUMENT_CODES, insuranceToday, telHref } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
@@ -8,15 +9,18 @@ import { PrivateDocumentsDocument } from '../bookings/documentQueries';
 
 /**
  * During the trip: whose insurance to call, one tap from the Overview (rules §2 · 10). Asked for on
- * its own, so it is never part of the overview kept on this device; absent until it has loaded.
+ * its own, so it is never part of the overview kept on this device; absent until it has loaded, and
+ * it says so when it can't, or it would look like having no insurance.
  */
 export function InsuranceRow({ today }: { today: string }) {
   const { trip } = useTrip();
   const t = useMessages().documents;
-  const { data } = useQuery(PrivateDocumentsDocument, {
+  const { data, error, refetch } = useQuery(PrivateDocumentsDocument, {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
   });
+  if (error && !data)
+    return <ErrorState message={t.insuranceFailed} onRetry={() => void refetch()} />;
   const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
   if (!d) return null;
   const tel = telHref(d.phone);

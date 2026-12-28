@@ -105,3 +105,29 @@ it('brings what a file filled in into view', async () => {
   // The scroll follows in an effect, which can run just after the text appears.
   await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(result.parentElement));
 });
+
+it("says when the emergency phone isn't a number, once it is typed", () => {
+  open();
+  const phone = screen.getByLabelText('Emergency phone');
+  fireEvent.focus(phone);
+  fireEvent.change(phone, { target: { value: 'call my agent' } });
+  expect(phone).not.toHaveAttribute('aria-invalid');
+  fireEvent.blur(phone);
+  expect(phone).toHaveAttribute('aria-invalid', 'true');
+  expect(phone).toHaveAccessibleDescription(/^This isn’t a phone number/);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
+it('moves through the types with the arrow keys, as one tab stop', () => {
+  open();
+  const insurance = screen.getByRole('radio', { name: 'Travel insurance' });
+  fireEvent.keyDown(insurance, { key: 'ArrowRight' });
+  const passport = screen.getByRole('radio', { name: 'Passport or ID' });
+  expect(passport).toBeChecked();
+  expect(passport).toHaveFocus();
+  expect(
+    screen
+      .getAllByRole('radio')
+      .filter((r) => r.closest('[aria-label="What is it?"]') && r.tabIndex === 0),
+  ).toEqual([passport]);
+});

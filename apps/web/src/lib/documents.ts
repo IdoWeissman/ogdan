@@ -87,11 +87,12 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
 export function documentProblem(
   f: DocumentFormState,
   fileCount: number,
-): 'type' | 'title' | 'empty' | 'dates' | 'people' | null {
+): 'type' | 'title' | 'empty' | 'phone' | 'dates' | 'people' | null {
   if (!f.type) return 'type';
   const d = toDocumentInput({ ...f, type: f.type });
   if (f.type === 'OTHER' && !d.title) return 'title';
   if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
+  if (d.phone && !telHref(d.phone)) return 'phone';
   if (d.validFrom && d.validUntil && d.validUntil < d.validFrom) return 'dates';
   if (f.audience === 'SOME' && f.sharedWithIds.length === 0) return 'people';
   return null;
@@ -244,6 +245,13 @@ export function audienceDetails(d: DocumentLike): { label: string; value: string
 export function telHref(phone: string | null | undefined): string | null {
   const digits = (phone ?? '').replace(/[^\d+*#]/g, '');
   return /\d{3}/.test(digits) ? `tel:${digits.replace(/#/g, '%23')}` : null;
+}
+
+/** Under the phone field: that a number has no country code, unless it is a short one (112, *2407). */
+export function phoneHint(phone: string): string {
+  const t = messagesFor().documents;
+  const digits = phone.replace(/[^\d+*#]/g, '');
+  return /^\d{7,}$/.test(digits) && !digits.startsWith('00') ? t.noCountryCode : t.phoneHint;
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;

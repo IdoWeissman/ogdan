@@ -22,6 +22,7 @@ import {
   fillFromFile,
   isDemoAccount,
   newDocument,
+  phoneHint,
   saveDocument,
   savedText,
   setAsideLines,
@@ -76,6 +77,8 @@ export function PrivateDocumentForm({
   const [attaching, setAttaching] = useState(false);
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
+  /** A number half typed isn't a mistake yet. */
+  const [typingPhone, setTypingPhone] = useState(false);
   /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
   /** As it was when the form opened: a save that fails halfway already changes `existing`. */
@@ -115,6 +118,7 @@ export function PrivateDocumentForm({
       type: t.chooseType,
       title: t.needsTitle,
       empty: words?.needsSomething,
+      phone: t.notAPhone,
       people: t.choosePeople,
     }[problem];
 
@@ -438,7 +442,10 @@ export function PrivateDocumentForm({
             />
             <TextField
               label={words.phone}
-              hint={t.phoneHint}
+              hint={typingPhone ? t.phoneHint : phoneHint(f.phone)}
+              error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
+              onFocus={() => setTypingPhone(true)}
+              onBlur={() => setTypingPhone(false)}
               value={f.phone}
               maxLength={200}
               keyboardType="phone-pad"

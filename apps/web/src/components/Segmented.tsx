@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { optionForKey } from '../lib/rovingKeys';
 
 interface Option<T extends string> {
   value: T;
@@ -54,23 +55,8 @@ export function Segmented<T extends string>({
     return () => observer.disconnect();
   }, [selectedIndex, options.length]);
   const onKeyDown = (e: KeyboardEvent, index: number) => {
-    const last = options.length - 1;
-    // Right to left (Hebrew), the next option is the one on the left.
     const rtl = track.current ? getComputedStyle(track.current).direction === 'rtl' : false;
-    const next =
-      e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || e.key === 'ArrowDown'
-        ? index === last
-          ? 0
-          : index + 1
-        : e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') || e.key === 'ArrowUp'
-          ? index === 0
-            ? last
-            : index - 1
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? last
-              : null;
+    const next = optionForKey(e.key, index, options.length, rtl);
     if (next === null) return;
     e.preventDefault();
     onChange(options[next]!.value);

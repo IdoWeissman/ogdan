@@ -64,7 +64,7 @@ export function BookingsPage() {
       /* private mode: the fold is simply not remembered */
     }
   };
-  const { data, loading, error, refetch } = useQuery(BookingsDocument, {
+  const { data, loading, refetch } = useQuery(BookingsDocument, {
     variables: { id: trip.id },
   });
 
@@ -131,7 +131,8 @@ export function BookingsPage() {
       </div>
     );
   }
-  if (error || !data?.trip) {
+  // Only with nothing to show: a failed refresh keeps the page, and a form open over it.
+  if (!data?.trip) {
     return (
       <div className="flex flex-col gap-6">
         {header}

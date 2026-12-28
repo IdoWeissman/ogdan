@@ -14,6 +14,7 @@ import {
   saveDocument,
   savedText,
   setAsideLines,
+  phoneHint,
   telHref,
   toDocumentInput,
   validityText,
@@ -172,6 +173,15 @@ describe('private documents', () => {
     expect(telHref('*2407')).toBe('tel:*2407');
     expect(telHref('ask the agent')).toBeNull();
     expect(telHref(null)).toBeNull();
+  });
+
+  it("doesn't take words for a phone, and asks for a missing country code", () => {
+    const withPhone = (phone: string) => documentProblem({ ...form, phone }, 0);
+    expect(withPhone('call my agent Dana')).toBe('phone');
+    expect(withPhone('+1 202 555 0143')).toBeNull();
+    expect(phoneHint('03-555-0143')).toMatch(/^No country code/);
+    for (const fine of ['', '+1 202 555 0143', '00351 21 555 0143', '*2407', '112'])
+      expect(phoneHint(fine)).toBe('With the country code, so it works from abroad.');
   });
 });
 

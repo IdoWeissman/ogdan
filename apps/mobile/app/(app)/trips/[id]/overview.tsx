@@ -372,6 +372,8 @@ export default function OverviewScreen() {
           </View>
         )}
         {later ? during && <DuringBoard during={during} /> : board}
+        {/* whom to call comes before the day, which can be a long scroll */}
+        {phase === 'during' && <InsuranceRow today={today} />}
         <Timetable
           heading={
             isToday
@@ -393,7 +395,6 @@ export default function OverviewScreen() {
           tripId={trip.id}
         />
         {later && board}
-        {phase === 'during' && <InsuranceRow today={today} />}
         {phase !== 'ended' && (
           <>
             <BalancePanel

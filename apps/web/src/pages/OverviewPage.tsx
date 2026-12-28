@@ -429,7 +429,10 @@ export function OverviewPage() {
           {/* a booking on another day waits under today's plan */}
           {/* ...but what's on now leads the page */}
           {later && during && <DuringBoard during={during} />}
-          {later ? timetable : departureBoard}
+          {!later && departureBoard}
+          {/* whom to call comes before the day, which can be a long scroll on a phone */}
+          {phase === 'during' && <InsuranceRow today={today} />}
+          {later && timetable}
           {stripReminder && !ended && (
             <Link
               to={`../bookings/${stripReminder.booking.id}`}
@@ -453,11 +456,6 @@ export function OverviewPage() {
         {!ended && (
           // tablets: the side panels sit two-up under the day; desktop: a column beside it
           <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:flex lg:flex-col">
-            {phase === 'during' && (
-              <div className="min-w-0 empty:hidden md:col-span-2">
-                <InsuranceRow today={today} />
-              </div>
-            )}
             <Link
               to="../expenses"
               relative="path"

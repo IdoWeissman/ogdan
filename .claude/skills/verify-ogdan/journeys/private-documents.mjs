@@ -57,6 +57,11 @@ try {
     'tel:+12025550143',
   );
   await s.shot('00-overview');
+  const callAt = await onOverview.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const dayAt = await page
+    .getByRole('heading', { name: 'Today', exact: true })
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  check('the insurance comes before the day', callAt < dayAt, true);
 
   await page.goto(`${s.base}/trips/${tripId}/bookings`);
   const section = page.getByRole('region', { name: 'Private documents' });
@@ -69,7 +74,14 @@ try {
   check('Save waits for something', await form.getByRole('button', { name: 'Save' }).isDisabled(), true);
   check('fields wait for a type', await form.getByLabel('Insurer').count(), 0);
   await s.shot('02-choose-type');
-  await form.getByRole('radio', { name: 'Visa or entry permit' }).click();
+  await form.getByRole('radio', { name: 'Travel insurance' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  check(
+    'arrow keys choose a type',
+    await form.getByRole('radio', { name: 'Visa or entry permit' }).isChecked(),
+    true,
+  );
   check('a visa asks for the embassy', await form.getByLabel('Embassy phone').count(), 1);
 
   // The policy names its insurer, number and dates; its phone has no label Ogdan trusts.
@@ -126,7 +138,13 @@ try {
 
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
-  await form.getByLabel('Emergency phone').fill('+1 202 555 0100');
+  const phone = form.getByLabel('Emergency phone');
+  await phone.fill('call my agent Dana');
+  await phone.blur();
+  await phone.scrollIntoViewIfNeeded();
+  await s.shot('02-not-a-phone');
+  check('words are no phone', await phone.getAttribute('aria-invalid'), 'true');
+  await phone.fill('+1 202 555 0100');
   await form.locator('input[type=file]').setInputFiles({
     name: 'policy.pdf',
     mimeType: 'application/pdf',
@@ -135,6 +153,13 @@ try {
   await s.shot('02-form');
   await form.getByRole('radio', { name: 'Only me' }).scrollIntoViewIfNeeded();
   await s.shot('03-form-who-sees');
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('alert').waitFor();
+  await page.waitForTimeout(1000); // the refresh that follows fails too
+  await s.shot('03-save-failed');
+  check('a failed save keeps the form', await value('Policy number'), number);
+  await page.unroute('**/graphql');
   await form.getByRole('button', { name: 'Save' }).click();
   await form.waitFor({ state: 'detached' });
   check('file saved', (await mine()).files[0].fileName, 'policy.pdf');
