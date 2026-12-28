@@ -21,9 +21,10 @@ const RequestPasswordResetDocument = graphql(`
 export function ForgotPasswordPage() {
   const a = useMessages().auth;
   const [params] = useSearchParams();
-  const [email, setEmail] = useState(params.get('email') ?? '');
+  const given = params.get('email') ?? '';
+  const [email, setEmail] = useState(given);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  useHoldNotice(!!email && !sentTo);
+  useHoldNotice(!!email && email !== given && !sentTo);
   const [request, { loading, error }] = useMutation(RequestPasswordResetDocument);
   const back = `/sign-in${params.get('next') ? `?${new URLSearchParams({ next: params.get('next')! })}` : ''}`;
 

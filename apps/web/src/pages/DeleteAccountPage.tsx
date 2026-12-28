@@ -30,9 +30,9 @@ export function DeleteAccountPage() {
   const client = useApolloClient();
   const { data, loading: meLoading } = useQuery(MeDocument);
   const [password, setPassword] = useState('');
-  useHoldNotice(!!password);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
+  useHoldNotice(!!password && !done);
   const [remove, { loading, error, reset }] = useMutation(DeleteAccountDocument);
   const me = data?.me;
   // Accounts made with Google have no password: they confirm with Google instead.

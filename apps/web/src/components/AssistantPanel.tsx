@@ -24,7 +24,7 @@ import {
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
 import { useHoldNotice } from '../lib/noticeHold';
-import { useMediaQuery } from '../lib/useMediaQuery';
+import { useFitsBesideAssistant } from '../lib/useMediaQuery';
 import { Button } from './Button';
 import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
 import { EmptyState, ErrorState, Skeleton } from './States';
@@ -62,7 +62,7 @@ export function AssistantPanel({
 
   // A refresh would lose the conversation, and where they don't both fit the message would cover
   // the panel's buttons.
-  const roomBeside = useMediaQuery('(min-width: 1280px)');
+  const roomBeside = useFitsBesideAssistant();
   useHoldNotice(!roomBeside || !!input.trim() || messages.length > 0);
 
   const loadStatus = useCallback(() => {

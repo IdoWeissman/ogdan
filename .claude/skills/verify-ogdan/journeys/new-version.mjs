@@ -64,8 +64,10 @@ try {
   // Typing in a form on the page sends it away until that's saved or cleared.
   await page.goto(`${trip}/proposals`);
   // Phones open the form with a button; on a desktop it's always there.
-  if (viewport === 'mobile')
-  await page.getByRole('button', { name: /propose/i }).filter({ visible: true }).first().click();
+  if (viewport === 'mobile') {
+    const open = page.getByRole('button', { name: /propose/i }).filter({ visible: true });
+    await open.first().click();
+  }
   await releaseNewVersion(page);
   await message.waitFor();
   const what = page.locator('main form input').first();

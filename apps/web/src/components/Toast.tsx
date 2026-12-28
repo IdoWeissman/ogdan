@@ -65,6 +65,7 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
   // under a dialog they'd be dimmed, covered and not announced.
   const dialogs = useOpenDialogs();
   const top = dialogs[dialogs.length - 1];
+  /** In a dialog they sit above its buttons, on every page. */
   const region = (shown: Toast[], place: string, last?: ReactNode) => (
     <div
       aria-live="polite"
