@@ -15,5 +15,6 @@ One file per user-facing feature: how a person reaches it, how to drive it with 
 | Segmented controls: the highlight slides (200ms ease-out), instant under reduced motion; keyboard unchanged (Proposals status tabs) | (this row) | `journeys/segmented-slide.mjs` |
 | Switches: the knob slides 18px and the track fades to accent (200ms ease-out), instant under reduced motion (Leave out of budget in Add expense, Starting soon in Calendar & reminders, which it turns back) | (this row) | `journeys/switch-slide.mjs` |
 | Trip assistant (Ask): an answer with sources, a suggested expense confirmed, a source opened (prepared answers, `ASSISTANT_DRIVER=demo`; 20 questions a day per account) | (this row) | `journeys/trip-assistant.mjs` |
+| New version message: a tab with an old version offers Refresh, closing keeps it quiet (Escape gives the focus back), a page's last button scrolls clear of it, it waits for dialogs and unsaved text, and a page that breaks offers the same refresh (simulated: the release by `releaseNewVersion` in `scripts/qa-lib.mjs`, the broken page by an API answer without its expenses) | (this row) | `journeys/new-version.mjs` |
 
 Other screens without a file yet: Overview, Proposals, Members, AI assistants (`/settings/ai`), invite links (`/join/:token`), forgot and reset password.

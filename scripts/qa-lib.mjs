@@ -70,6 +70,30 @@ export function scrollGlitches(page, maxPx = 6) {
   }, maxPx);
 }
 
+/**
+ * Makes the open page believe a newer version of the site was released, then comes back to the
+ * tab, so it shows its "new version" message. Call `page.clock.install()` before opening the page.
+ */
+export async function releaseNewVersion(page) {
+  const home = `${BASE}/`;
+  await page.route(home, async (route) => {
+    if (route.request().resourceType() !== 'fetch') return route.fallback();
+    const response = await route.fetch();
+    const newer = '<script type="module" src="/assets/index-newer.js"></script></head>';
+    await route.fulfill({
+      response,
+      body: (await response.text()).replace('</head>', newer),
+    });
+  });
+  // The page looks at most once a minute.
+  await page.clock.fastForward('02:00');
+  const looked = page.waitForResponse(home);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await looked;
+  await page.waitForTimeout(300);
+  await page.unroute(home);
+}
+
 /** First trip id and one booking id, so paths can use :trip and :booking. */
 export async function discover(page) {
   return page.evaluate(async () => {

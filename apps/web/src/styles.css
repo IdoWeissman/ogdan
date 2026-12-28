@@ -169,6 +169,32 @@
       background-clip: padding-box;
     }
   }
+  /* How far up toasts sit: above the phone's tab bar on trip pages, else near the edge. */
+  :root {
+    --toast-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  :root:has([data-rail]) {
+    --toast-bottom: 96px;
+  }
+  @media (width >= 64rem) {
+    :root,
+    :root:has([data-rail]) {
+      --toast-bottom: 24px;
+    }
+  }
+  /* While the new version message shows, the page is that much longer (and focus scrolls clear of
+     it), so nothing at its end stays covered. Trip pages grow inside, beside their sticky rail. */
+  :root[style*='--notice-height'] {
+    scroll-padding-bottom: calc(var(--toast-bottom) + var(--notice-height) + 16px);
+    body:not(:has([data-rail])) {
+      padding-bottom: calc(var(--notice-height) + 32px);
+    }
+    [data-rail] main::after {
+      content: '';
+      display: block;
+      height: calc(var(--notice-height) + 16px);
+    }
+  }
   ::selection {
     background-color: var(--color-signal);
     color: var(--color-sign);
