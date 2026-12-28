@@ -50,6 +50,7 @@ import { useTrip } from '../lib/trip';
 import { loadSnapshot, saveSnapshot } from '../lib/overviewSnapshot';
 import { useNow } from '../lib/useNow';
 import { TripOverviewDocument } from './overview/queries';
+import { InsuranceRow } from './overview/InsuranceRow';
 import { SetupChecklist } from './overview/SetupChecklist';
 
 const DayAgendaDocument = graphql(`
@@ -452,6 +453,11 @@ export function OverviewPage() {
         {!ended && (
           // tablets: the side panels sit two-up under the day; desktop: a column beside it
           <div className="grid min-w-0 gap-4 md:grid-cols-2 lg:flex lg:flex-col">
+            {phase === 'during' && (
+              <div className="empty:hidden md:col-span-2">
+                <InsuranceRow today={today} />
+              </div>
+            )}
             <Link
               to="../expenses"
               relative="path"

@@ -596,7 +596,8 @@ async function main() {
     issuer: 'Example Mutual',
     number: 'EM-330918',
     phone: '+1 202 555 0178',
-    validUntil: new Date(start.getTime() + 5 * DAY),
+    // A day short of the trip, so the list and the details warn about it.
+    validUntil: new Date(start.getTime() + 4 * DAY),
     shares: { create: { userId: ido.id, tripId: trip.id } },
   });
 

@@ -183,6 +183,7 @@ export {
   audienceText,
   documentFilesPath,
   canFillIn,
+  changeType,
   documentFormFrom,
   documentName,
   documentProblem,
@@ -191,14 +192,18 @@ export {
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
   fillFromFile,
+  insuranceToday,
   newDocument,
   saveDocument,
+  savedText,
   telHref,
   validityText,
+  validityWarning,
   type Audience,
   type DocumentFormState,
   type DocumentReading,
   type Fill,
+  type SetAside,
 } from '../../../web/src/lib/documents';
 
 /** The account anyone can try Ogdan with. */

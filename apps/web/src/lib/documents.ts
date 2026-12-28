@@ -112,6 +112,51 @@ export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
 
+/** The details whose meaning goes with the type: an insurer is not an issuing country. */
+const TYPED_FIELDS = ['issuer', 'number', 'phone'] as const;
+type TypedDetails = Pick<DocumentFormState, (typeof TYPED_FIELDS)[number]>;
+/** What was typed under each type chosen before, to put back when it is chosen again. */
+export type SetAside = Partial<Record<PrivateDocumentType, TypedDetails>>;
+
+/**
+ * Chooses another type. A detail stays when both types call it the same ("Issuing country" on a
+ * passport and a licence); the rest is set aside, and comes back with its type.
+ */
+export function changeType(f: DocumentFormState, type: PrivateDocumentType, aside: SetAside) {
+  if (!f.type || f.type === type) return { form: { ...f, type }, aside, removed: [] as string[] };
+  const words = messagesFor().documents.types;
+  const [from, to] = [words[f.type], words[type]];
+  const form = { ...f, type };
+  const removed: string[] = [];
+  for (const field of TYPED_FIELDS) {
+    if (from[field] === to[field]) continue;
+    if (f[field].trim()) removed.push(from[field]);
+    form[field] = aside[type]?.[field] ?? '';
+  }
+  const { issuer, number, phone } = f;
+  return { form, aside: { ...aside, [f.type]: { issuer, number, phone } }, removed };
+}
+
+/** What to say once it is saved: who sees it now, when that is new. */
+export function savedText(
+  before: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> | undefined,
+  f: Pick<DocumentFormState, 'audience' | 'sharedWithIds'>,
+  people: { id: string; name: string }[],
+): string {
+  const t = messagesFor().documents;
+  const ids = f.audience === 'SOME' ? f.sharedWithIds : [];
+  const same =
+    before &&
+    audienceOf(before) === f.audience &&
+    before.sharedWith.length === ids.length &&
+    before.sharedWith.every((u) => ids.includes(u.id));
+  if (same) return t.updated;
+  const words = before ? t.savedFor : t.addedFor;
+  if (f.audience !== 'SOME') return words[f.audience];
+  const names = people.filter((u) => ids.includes(u.id)).map((u) => u.name);
+  return words.SOME(names.join(', '));
+}
+
 /** What it is: "Travel insurance", or the name its owner gave it. */
 export const documentName = (d: Pick<DocumentLike, 'type' | 'title'>) =>
   d.title ?? messagesFor().documents.types[d.type].name;
@@ -131,6 +176,40 @@ export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>):
   if (d.validFrom && d.validUntil) return `${fullDate(d.validFrom)} – ${fullDate(d.validUntil)}`;
   if (d.validUntil) return t.until(fullDate(d.validUntil));
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
+}
+
+/**
+ * Why its dates don't cover the trip: "Expired Dec 1, 2026" or "Ends Dec 28, 2026, before the trip
+ * does". Null when they do, when it has no end date, and once the trip is over.
+ */
+export function validityWarning(
+  d: Pick<DocumentLike, 'validUntil'>,
+  trip: { endDate: string },
+  today: string,
+): string | null {
+  const t = messagesFor().documents;
+  const until = d.validUntil?.slice(0, 10);
+  const tripEnd = trip.endDate.slice(0, 10);
+  if (!until || today > tripEnd) return null;
+  if (until < today) return t.expired(fullDate(until));
+  return until < tripEnd ? t.endsEarly(fullDate(until)) : null;
+}
+
+/** The insurance to offer during the trip: the viewer's own before a shared one, valid today. */
+export function insuranceToday<
+  D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
+>(documents: readonly D[], today: string): D | null {
+  const rank = (d: D) => (d.isMine ? 0 : 2) + (telHref(d.phone) ? 0 : 1);
+  return (
+    documents
+      .filter(
+        (d) =>
+          d.type === 'INSURANCE' &&
+          (!d.validFrom || d.validFrom.slice(0, 10) <= today) &&
+          (!d.validUntil || d.validUntil.slice(0, 10) >= today),
+      )
+      .sort((a, b) => rank(a) - rank(b))[0] ?? null
+  );
 }
 
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */

@@ -1,0 +1,113 @@
+import { useQuery } from '@apollo/client/react';
+import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { PrivateDocumentListDocument } from '../lib/documentQueries';
+import { useMessages } from '../lib/language';
+import { DOCUMENT_CODES, insuranceToday, telHref } from '../lib/shared';
+import { useTrip } from '../lib/trip';
+import { colors, font, radius, space, TOUCH } from '../theme/tokens';
+import { PhoneIcon } from './Icons';
+import { Text } from './Text';
+import { useToast } from './Toast';
+
+/** During the trip: whose insurance to call, one tap from the Overview (rules §2 · 10). */
+export function InsuranceRow({ today }: { today: string }) {
+  const { trip } = useTrip();
+  const t = useMessages().documents;
+  const toast = useToast();
+  const { data } = useQuery(PrivateDocumentListDocument, {
+    variables: { id: trip.id },
+    fetchPolicy: 'cache-and-network',
+  });
+  const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
+  if (!d) return null;
+  const tel = telHref(d.phone);
+  const name = t.types.INSURANCE.name;
+  const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
+    (line): line is string => !!line,
+  );
+  return (
+    <View style={styles.row} testID="overview-insurance">
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={[name, ...details].join(', ')}
+        onPress={() =>
+          router.navigate({
+            pathname: '/trips/[id]/bookings/document/[documentId]',
+            params: { id: trip.id, documentId: d.id },
+          })
+        }
+        style={styles.open}
+      >
+        <View style={styles.chip}>
+          <Text variant="label" color={colors.accentStrong} style={{ fontFamily: font.extrabold }}>
+            {DOCUMENT_CODES.INSURANCE}
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="strong">{name}</Text>
+          {details.map((line) => (
+            <Text key={line} variant="meta" color={colors.inkMuted} numberOfLines={1}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      </Pressable>
+      {tel && (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t.call(d.phone!)}
+          onPress={() =>
+            void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
+          }
+          style={({ pressed }) => [styles.call, pressed && { borderColor: colors.borderInput }]}
+        >
+          <PhoneIcon size={16} color={colors.ink} />
+          <Text variant="strong">{t.callShort}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    paddingRight: space.m - 4,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  open: {
+    flex: 1,
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m - 4,
+    paddingLeft: space.m,
+    paddingVertical: space.m - 4,
+  },
+  chip: {
+    minWidth: TOUCH,
+    alignItems: 'center',
+    borderRadius: radius.chip,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: colors.accentTint,
+  },
+  call: {
+    minHeight: TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.m - 4,
+    borderRadius: radius.control,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+});

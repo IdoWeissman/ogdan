@@ -2,7 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { Fragment } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
-import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
+import { AlertIcon, ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import {
   audienceOf,
@@ -10,7 +10,9 @@ import {
   documentName,
   DOCUMENT_CODES,
   validityText,
+  validityWarning,
 } from '../../lib/documents';
+import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentDialog } from './PrivateDocumentDialog';
@@ -33,6 +35,7 @@ export function PrivateDocuments() {
   });
   const documents = data?.trip?.privateDocuments;
   const open = params.get('document');
+  const today = todayIn(trip.timeZone);
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
   const search = (document: string | null, edit = false) => {
@@ -80,9 +83,10 @@ export function PrivateDocuments() {
       ) : (
         <ul className="overflow-hidden rounded-card border border-border bg-surface">
           {documents.map((d) => {
+            const warning = validityWarning(d, trip, today);
             const meta = [
               d.issuer,
-              validityText(d),
+              !warning && validityText(d),
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter(Boolean);
             const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
@@ -117,6 +121,12 @@ export function PrivateDocuments() {
                             <bdi>{part}</bdi>
                           </Fragment>
                         ))}
+                      </span>
+                    )}
+                    {warning && (
+                      <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                        <AlertIcon size={14} className="shrink-0" />
+                        {warning}
                       </span>
                     )}
                   </span>

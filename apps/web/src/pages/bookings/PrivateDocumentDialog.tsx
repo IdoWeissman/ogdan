@@ -4,12 +4,20 @@ import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
-import { CopyIcon, PhoneIcon } from '../../components/Icons';
+import { AlertIcon, CopyIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
-import { audienceOf, audienceText, documentName, telHref, validityText } from '../../lib/documents';
+import {
+  audienceOf,
+  audienceText,
+  documentName,
+  telHref,
+  validityText,
+  validityWarning,
+} from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
+import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
@@ -93,6 +101,7 @@ function Details({
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
+  const { trip } = useTrip();
   const msgs = useMessages();
   const t = msgs.documents;
   const words = t.types[d.type];
@@ -105,6 +114,7 @@ function Details({
   );
   const tel = telHref(d.phone);
   const validity = validityText(d);
+  const warning = validityWarning(d, trip, todayIn(trip.timeZone));
 
   async function copy(number: string) {
     try {
@@ -189,17 +199,29 @@ function Details({
               <bdi>{d.issuer}</bdi>
             </Row>
           )}
-          {validity && <Row label={t.valid}>{validity}</Row>}
+          {validity && (
+            <Row label={t.valid}>
+              {validity}
+              {warning && (
+                <span className="flex items-center gap-1.5 text-sm text-attention-ink">
+                  <AlertIcon size={16} className="shrink-0" />
+                  {warning}
+                </span>
+              )}
+            </Row>
+          )}
           {d.notes && (
             <Row label={t.notes}>
               <span className="font-normal whitespace-pre-line text-ink-secondary">{d.notes}</span>
             </Row>
           )}
-          <Row label={t.whoSees}>
+          <Row label={d.isMine ? t.whoSees : t.sharedByLabel}>
             {/* By name, so the owner can check who it reached. */}
             {d.isMine && audienceOf(d) === 'SOME'
               ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-              : audienceText(d)}
+              : d.isMine
+                ? audienceText(d)
+                : d.owner.name}
           </Row>
         </dl>
         {(d.files.length > 0 || d.isMine) && (

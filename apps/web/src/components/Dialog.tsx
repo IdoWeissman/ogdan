@@ -18,6 +18,8 @@ interface DialogProps {
   footer?: ReactNode;
   /** Something was typed: Esc, the backdrop and Close ask before throwing it away. */
   dirty?: boolean;
+  /** Set while the browser's Back waits for the same question (react-router's blocked `useBlocker`). */
+  leaving?: { proceed: () => void; reset: () => void } | null;
   /** Where focus goes on closing when what opened it is gone (its row was deleted, a menu item). */
   returnFocus?: () => HTMLElement | null | undefined;
 }
@@ -41,13 +43,15 @@ function OpenDialog({
   extraWide = false,
   footer,
   dirty = false,
+  leaving = null,
   returnFocus,
 }: DialogProps) {
   const t = useMessages();
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [container, setContainer] = useState<HTMLDialogElement | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const asking = closing || !!leaving;
   const keepRef = useRef<HTMLButtonElement>(null);
   const askedFrom = useRef<HTMLElement | null>(null);
   const opener = useRef<Element | null>(null);
@@ -84,16 +88,18 @@ function OpenDialog({
   }, [container]);
 
   useEffect(() => {
-    if (asking) keepRef.current?.focus();
+    if (!asking) return;
+    askedFrom.current = document.activeElement as HTMLElement | null;
+    keepRef.current?.focus();
   }, [asking]);
 
   const close = useCallback(() => {
     if (!dirty) return onClose();
-    askedFrom.current = document.activeElement as HTMLElement | null;
-    setAsking(true);
+    setClosing(true);
   }, [dirty, onClose]);
   const keepEditing = () => {
-    setAsking(false);
+    setClosing(false);
+    leaving?.reset();
     askedFrom.current?.focus();
   };
 
@@ -150,7 +156,7 @@ function OpenDialog({
                   <Button ref={keepRef} variant="secondary" onClick={keepEditing}>
                     {t.common.keepEditing}
                   </Button>
-                  <Button variant="danger" onClick={onClose}>
+                  <Button variant="danger" onClick={leaving ? leaving.proceed : onClose}>
                     {t.common.discard}
                   </Button>
                 </div>

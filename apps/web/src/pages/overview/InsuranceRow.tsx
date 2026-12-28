@@ -1,0 +1,61 @@
+import { useQuery } from '@apollo/client/react';
+import { Link } from 'react-router';
+import { PhoneIcon } from '../../components/Icons';
+import { DOCUMENT_CODES, insuranceToday, telHref } from '../../lib/documents';
+import { useMessages } from '../../lib/language';
+import { useTrip } from '../../lib/trip';
+import { PrivateDocumentsDocument } from '../bookings/documentQueries';
+
+/**
+ * During the trip: whose insurance to call, one tap from the Overview (rules §2 · 10). Asked for on
+ * its own, so it is never part of the overview kept on this device; absent until it has loaded.
+ */
+export function InsuranceRow({ today }: { today: string }) {
+  const { trip } = useTrip();
+  const t = useMessages().documents;
+  const { data } = useQuery(PrivateDocumentsDocument, {
+    variables: { id: trip.id },
+    fetchPolicy: 'cache-and-network',
+  });
+  const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
+  if (!d) return null;
+  const tel = telHref(d.phone);
+  const details = [d.issuer, !d.isMine && t.sharedBy(d.owner.name)].filter(Boolean);
+  return (
+    <section
+      aria-label={t.insuranceTitle}
+      className="flex items-center gap-3 rounded-card border border-border bg-surface pe-3"
+    >
+      <Link
+        to={`../bookings?document=${d.id}`}
+        relative="path"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-card py-3 ps-5 text-ink no-underline hover:text-accent-strong focus-visible:-outline-offset-2"
+      >
+        <span
+          aria-hidden="true"
+          className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+        >
+          {DOCUMENT_CODES.INSURANCE}
+        </span>
+        <span className="flex min-w-0 flex-col">
+          <span className="text-body font-bold">{t.types.INSURANCE.name}</span>
+          {details.map((line) => (
+            <span key={String(line)} className="truncate text-meta text-ink-muted">
+              <bdi>{line}</bdi>
+            </span>
+          ))}
+        </span>
+      </Link>
+      {tel && (
+        <a
+          href={tel}
+          aria-label={t.call(d.phone!)}
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control border-[1.5px] border-border bg-surface px-4 text-body font-bold text-ink no-underline hover:border-border-input hover:text-ink"
+        >
+          <PhoneIcon size={16} />
+          {t.callShort}
+        </a>
+      )}
+    </section>
+  );
+}

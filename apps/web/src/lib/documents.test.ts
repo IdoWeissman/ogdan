@@ -2,17 +2,21 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { describe, expect, it } from 'vitest';
 import {
   audienceText,
+  changeType,
   documentFormFrom,
   documentName,
   documentProblem,
   fillFromFile,
   fillIn,
   fillSummary,
+  insuranceToday,
   newDocument,
   saveDocument,
+  savedText,
   telHref,
   toDocumentInput,
   validityText,
+  validityWarning,
   type DocumentReading,
   type Fill,
 } from './documents';
@@ -71,9 +75,77 @@ describe('private documents', () => {
     expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
   });
 
-  it('keeps everything but the name when the type changes', () => {
-    const visa = { ...form, type: 'VISA' as const, title: 'Old', phone: '+1 202 555 0143' };
-    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: '+1 202 555 0143' });
+  it('drops the name of an other document when it is one of the types', () => {
+    expect(toDocumentInput({ ...form, type: 'VISA', title: 'Old' }).title).toBeNull();
+  });
+
+  it('never files an insurer as a country, and gives it back with its type', () => {
+    const typed = { ...form, issuer: 'Example Cover', number: 'P-1', notes: 'Keep' };
+    const passport = changeType(typed, 'PASSPORT', {});
+    expect(passport.form).toMatchObject({
+      type: 'PASSPORT',
+      issuer: '',
+      number: '',
+      notes: 'Keep',
+    });
+    // The phone was empty, so there is nothing to say about it.
+    expect(passport.removed).toEqual(['Insurer', 'Policy number']);
+    const back = changeType(
+      { ...passport.form, issuer: 'Exampleland' },
+      'INSURANCE',
+      passport.aside,
+    );
+    expect(back.form).toMatchObject({ issuer: 'Example Cover', number: 'P-1' });
+    expect(back.removed).toEqual(['Issuing country']);
+  });
+
+  it('keeps what both types call the same', () => {
+    const passport = { ...form, type: 'PASSPORT' as const, issuer: 'Exampleland', number: 'X1' };
+    const licence = changeType(passport, 'DRIVING_LICENCE', {});
+    expect(licence.form).toMatchObject({ issuer: 'Exampleland', number: '' });
+    expect(changeType(newDocument(), 'PASSPORT', {})).toMatchObject({ removed: [], aside: {} });
+  });
+
+  it('warns when its dates end before the trip does', () => {
+    const trip = { endDate: '2027-03-09T00:00:00.000Z' };
+    const on = (validUntil: string | null, today = '2027-03-05') =>
+      validityWarning({ validUntil }, trip, today);
+    expect(on('2027-03-04')).toBe('Expired Mar 4, 2027');
+    expect(on('2027-03-05')).toBe('Ends Mar 5, 2027, before the trip does');
+    expect(on('2027-03-08T00:00:00.000Z')).toBe('Ends Mar 8, 2027, before the trip does');
+    expect(on('2027-03-09')).toBeNull();
+    expect(on(null)).toBeNull();
+    expect(on('')).toBeNull();
+    expect(on('2027-03-04', '2027-03-10')).toBeNull();
+  });
+
+  it('offers the insurance that is valid today, your own first', () => {
+    const own = { ...doc, phone: null, validFrom: null, validUntil: null };
+    const callable = { ...own, phone: '+1 202 555 0143' };
+    const shared = { ...callable, isMine: false };
+    const today = '2027-03-05';
+    expect(insuranceToday([shared, own, callable], today)).toBe(callable);
+    expect(insuranceToday([shared, own], today)).toBe(own);
+    expect(insuranceToday([{ ...own, validUntil: '2027-03-04' }, shared], today)).toBe(shared);
+    expect(insuranceToday([{ ...own, validFrom: '2027-03-06' }], today)).toBeNull();
+    expect(insuranceToday([{ ...own, type: 'PASSPORT' as const }], today)).toBeNull();
+  });
+
+  it('says who can see it now, when that changed', () => {
+    const people = [maya, { id: 'n', name: 'Noa' }];
+    const me = { audience: 'ME' as const, sharedWithIds: [] };
+    const all = { audience: 'ALL' as const, sharedWithIds: [] };
+    const some = { audience: 'SOME' as const, sharedWithIds: ['m', 'n'] };
+    expect(savedText(undefined, me, people)).toBe('Added. Only you can see it.');
+    expect(savedText(undefined, all, people)).toBe('Added. Everyone on the trip can see it.');
+    expect(savedText(doc, me, people)).toBe('Saved');
+    expect(savedText(doc, all, people)).toBe('Saved. Everyone on the trip can see it now.');
+    expect(savedText(doc, some, people)).toBe('Saved. It’s now shared with \u2068Maya, Noa\u2069.');
+    expect(savedText({ ...doc, sharedWith: [maya] }, some, people)).toContain('Maya, Noa');
+    expect(savedText({ ...doc, sharedWith: people }, some, people)).toBe('Saved');
+    expect(savedText({ ...doc, sharedWithAll: true }, me, people)).toBe(
+      'Saved. Only you can see it now.',
+    );
   });
 
   it('words the dates and who sees it', () => {

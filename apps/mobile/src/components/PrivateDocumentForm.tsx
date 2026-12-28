@@ -1,4 +1,5 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
+import { usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
@@ -9,9 +10,11 @@ import {
 } from '../lib/documentQueries';
 import { messageFromError } from '../lib/errors';
 import { readDocumentFile, uploadDocumentFile, type PickedFile } from '../lib/importer';
+import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
 import {
   canFillIn,
+  changeType,
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPE_ORDER,
@@ -20,9 +23,12 @@ import {
   isDemoAccount,
   newDocument,
   saveDocument,
+  savedText,
+  validityWarning,
   type Audience,
   type DocumentFormState,
   type Fill,
+  type SetAside,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
@@ -57,9 +63,8 @@ export function PrivateDocumentForm({
   const t = msgs.documents;
   const client = useApolloClient();
   const toast = useToast();
-  const [f, setForm] = useState<DocumentFormState>(() =>
-    existing ? documentFormFrom(existing) : newDocument(),
-  );
+  const [from, setFrom] = useState(() => (existing ? documentFormFrom(existing) : newDocument()));
+  const [f, setForm] = useState<DocumentFormState>(from);
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<PickedFile[]>([]);
@@ -70,6 +75,11 @@ export function PrivateDocumentForm({
   const [attaching, setAttaching] = useState(false);
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
+  /** Details typed under another type, and which of them the last change of type took away. */
+  const [aside, setAside] = useState<SetAside>({});
+  const [removedDetails, setRemovedDetails] = useState<{ fields: string; type: string } | null>(
+    null,
+  );
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -89,6 +99,12 @@ export function PrivateDocumentForm({
   const picked = f.sharedWithIds.filter((id) => others.some((u) => u.id === id));
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
+  const warning = validityWarning(f, trip, todayIn(trip.timeZone));
+  const dirty = f !== from || added.length > 0 || removed.length > 0;
+  const [discarded, setDiscarded] = useState(false);
+  /** Cancel or the phone's Back, waiting for an answer: goes on with it. */
+  const [leave, setLeave] = useState<{ go: () => void } | null>(null);
+  usePreventRemove(dirty && !saving && !discarded, ({ repeat }) => setLeave({ go: repeat }));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
   // Backwards dates are said on the date itself.
   const why =
@@ -174,7 +190,10 @@ export function PrivateDocumentForm({
         deleteFile: (id) => deleteFile({ variables: { id } }),
         upload: uploadDocumentFile,
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
-        onSaved: setSavedId,
+        onSaved: (id) => {
+          setSavedId(id);
+          setFrom(f);
+        },
         // Still listed (and removable) if a later file fails and the form stays open.
         onUploaded: (file, id) => {
           setAdded((prev) => prev.filter((x) => x !== file));
@@ -186,7 +205,7 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       onDone();
-      toast(existing ? t.updated : f.audience === 'ME' ? t.added : t.addedShared);
+      toast(savedText(existing, { ...f, sharedWithIds: picked }, others));
     } catch (err) {
       const message = messageFromError(err, t.saveFailed);
       setError(message);
@@ -321,7 +340,15 @@ export function PrivateDocumentForm({
                 accessibilityRole="radio"
                 accessibilityState={{ checked: type === f.type }}
                 onPress={() => {
-                  set('type', type);
+                  if (type === f.type) return;
+                  const next = changeType(f, type, aside);
+                  setForm(next.form);
+                  setAside(next.aside);
+                  setRemovedDetails(
+                    f.type && next.removed.length
+                      ? { fields: next.removed.join(', '), type: t.types[f.type].name }
+                      : null,
+                  );
                   // Its answer would go into another type's fields.
                   if (!canFillIn(type)) stopFill();
                 }}
@@ -337,6 +364,11 @@ export function PrivateDocumentForm({
               </Pressable>
             ))}
           </View>
+          {removedDetails && (
+            <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
+              {t.setAside(removedDetails.fields, removedDetails.type)}
+            </Text>
+          )}
         </View>
         {words && (
           <>
@@ -408,7 +440,7 @@ export function PrivateDocumentForm({
               keyboardType="phone-pad"
               onChangeText={(v) => set('phone', v)}
             />
-            <>
+            <View style={{ gap: space.l - 4 }}>
               <DateField
                 label={t.validFrom}
                 value={f.validFrom}
@@ -421,7 +453,19 @@ export function PrivateDocumentForm({
                 error={problem === 'dates' ? t.datesBackwards : null}
                 onChange={(v) => set('validUntil', v)}
               />
-            </>
+              {warning && problem !== 'dates' && (
+                <View style={styles.warning} accessibilityLiveRegion="polite">
+                  <AlertIcon size={14} color={colors.attentionInk} />
+                  <Text
+                    variant="meta"
+                    color={colors.attentionInk}
+                    style={{ flex: 1, fontFamily: font.semibold }}
+                  >
+                    {warning}
+                  </Text>
+                </View>
+              )}
+            </View>
             <TextField
               label={t.notes}
               placeholder={words.notesPlaceholder}
@@ -527,6 +571,34 @@ export function PrivateDocumentForm({
           <Text color={colors.inkSecondary}>{t.fill.aiBody(fill.name)}</Text>
         </Sheet>
       )}
+      {leave && (
+        <Sheet
+          title={msgs.common.discardAsk}
+          onClose={() => setLeave(null)}
+          footer={
+            <View style={{ flexDirection: 'row', gap: space.s }}>
+              <Button
+                variant="secondary"
+                label={msgs.common.keepEditing}
+                onPress={() => setLeave(null)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                variant="confirmDelete"
+                label={msgs.common.discard}
+                onPress={() => {
+                  setLeave(null);
+                  setDiscarded(true);
+                  leave.go();
+                }}
+                style={{ flex: 1 }}
+              />
+            </View>
+          }
+        >
+          <Text color={colors.inkSecondary}>{t.discardBody}</Text>
+        </Sheet>
+      )}
       {attaching && (
         <AttachSheet
           title={t.attach}
@@ -558,6 +630,7 @@ const styles = StyleSheet.create({
     borderColor: colors.attention,
     backgroundColor: colors.tintOrange,
   },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   notes: { minHeight: 96, textAlignVertical: 'top' },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   filled: {

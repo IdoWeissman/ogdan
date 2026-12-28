@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
+import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
 import {
   audienceOf,
@@ -9,10 +10,11 @@ import {
   documentName,
   DOCUMENT_CODES,
   validityText,
+  validityWarning,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
-import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
+import { AlertIcon, ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
 
@@ -29,6 +31,7 @@ export function PrivateDocuments() {
     fetchPolicy: 'cache-and-network',
   });
   const documents = data?.trip?.privateDocuments;
+  const today = todayIn(trip.timeZone);
   const add = () =>
     router.push({ pathname: '/trips/[id]/bookings/document/add', params: { id: trip.id } });
 
@@ -61,9 +64,10 @@ export function PrivateDocuments() {
           {documents.map((d, i) => {
             const name = documentName(d);
             const who = audienceText(d);
+            const warning = validityWarning(d, trip, today);
             const meta = [
               d.issuer,
-              validityText(d),
+              !warning && validityText(d),
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter((part): part is string => !!part);
             const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
@@ -71,7 +75,7 @@ export function PrivateDocuments() {
               <Pressable
                 key={d.id}
                 accessibilityRole="link"
-                accessibilityLabel={[name, who, ...meta].join(', ')}
+                accessibilityLabel={[name, who, ...meta, ...(warning ? [warning] : [])].join(', ')}
                 onPress={() =>
                   router.push({
                     pathname: '/trips/[id]/bookings/document/[documentId]',
@@ -100,10 +104,34 @@ export function PrivateDocuments() {
                     </View>
                   </View>
                   {meta.length > 0 && (
-                    <Text variant="ui" color={colors.inkSecondary}>
-                      {/* Each part isolated: an English insurer mustn't reorder a Hebrew date. */}
-                      {meta.map((part) => `\u2068${part}\u2069`).join(' · ')}
-                    </Text>
+                    // A text of its own per part: an English insurer mustn't reorder a Hebrew date,
+                    // and Android scrambles a direction mark's text when it wraps.
+                    <View style={styles.meta}>
+                      {meta.map((part, n) => (
+                        <View key={n} style={styles.metaPart}>
+                          <Text variant="ui" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
+                            {part}
+                          </Text>
+                          {n < meta.length - 1 && (
+                            <Text variant="ui" color={colors.inkSecondary}>
+                              ·
+                            </Text>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {warning && (
+                    <View style={styles.warning}>
+                      <AlertIcon size={14} color={colors.attentionInk} />
+                      <Text
+                        variant="meta"
+                        color={colors.attentionInk}
+                        style={{ flexShrink: 1, fontFamily: font.semibold }}
+                      >
+                        {warning}
+                      </Text>
+                    </View>
                   )}
                 </View>
                 <ChevronRightIcon size={18} color={colors.inkMuted} />
@@ -160,5 +188,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: space.m - 4,
   },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 5 },
+  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: 5 },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Private documents: choose a type, fill it in from an insurance policy, check that nobody else on the trip can
-// see it (the API as Maya), share it with her, switch back to private, then delete it. Ends with
-// the section and the form in Hebrew.
+// see it (the API as Maya), share it with her, switch back to private, then delete it. On the way:
+// what an expired one says, Back asking before it drops what was typed, the calendar's years, the
+// insurance on the Overview and a lost connection. Ends with the section and the form in Hebrew.
 // Usage: node .claude/skills/verify-ogdan/journeys/private-documents.mjs [mobile|desktop]
 import { fillFromPolicy } from '../../../../scripts/qa-lib.mjs';
 import { openSession } from '../scripts/session.mjs';
@@ -47,9 +48,20 @@ try {
     if (got !== want) throw new Error(`${what}: ${got}, expected ${want}`);
   };
 
+  await page.goto(`${s.base}/trips/${tripId}/overview`);
+  const onOverview = page.getByRole('region', { name: 'Insurance' });
+  await onOverview.scrollIntoViewIfNeeded();
+  check(
+    'who to call, on the Overview',
+    await onOverview.getByRole('link', { name: 'Call +1 202 555 0143' }).getAttribute('href'),
+    'tel:+12025550143',
+  );
+  await s.shot('00-overview');
+
   await page.goto(`${s.base}/trips/${tripId}/bookings`);
   const section = page.getByRole('region', { name: 'Private documents' });
   await section.getByText('Example Travel Cover').waitFor();
+  await section.getByText(/^Ends .*, before the trip does$/).waitFor();
   await s.shot('01-section');
 
   await section.getByRole('button', { name: 'Add document' }).click();
@@ -83,6 +95,35 @@ try {
   }
   await form.getByRole('button', { name: 'Remove policy.pdf' }).click();
 
+  // Another type never takes the insurer for a country, and choosing insurance again brings it back.
+  await form.getByRole('radio', { name: 'Passport or ID' }).click();
+  check('no insurer as a country', await value('Issuing country'), '');
+  await form.getByText(/^Removed: Insurer/).waitFor();
+  await s.shot('02-type-changed');
+  await form.getByRole('radio', { name: 'Travel insurance' }).click();
+  check('the insurer is back', await value('Insurer'), 'Example Travel Cover');
+
+  await page.goBack();
+  await s.shot('02-back-asks');
+  await form.getByRole('button', { name: 'Keep editing' }).click();
+  check('Back kept what was typed', await value('Insurer'), 'Example Travel Cover');
+
+  // Last year, by its month and year: expired.
+  const lastYear = String(new Date().getFullYear() - 1);
+  await form.getByLabel('Valid from', { exact: true }).click();
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await form.getByLabel('Valid until', { exact: true }).click();
+  await page.getByRole('combobox', { name: /year/i }).click();
+  await s.shot('02-years');
+  await page.getByRole('option', { name: lastYear }).click();
+  await page.getByRole('combobox', { name: /month/i }).click();
+  await page.getByRole('option', { name: 'April' }).click();
+  await s.shot('02-month');
+  await page.getByRole('button', { name: new RegExp(`April 9th, ${lastYear}`) }).click();
+  await form.getByText(`Expired Apr 9, ${lastYear}`).waitFor();
+  await form.getByText(`Expired Apr 9, ${lastYear}`).scrollIntoViewIfNeeded();
+  await s.shot('02-expired');
+
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
   await form.getByLabel('Emergency phone').fill('+1 202 555 0100');
@@ -102,6 +143,7 @@ try {
   await section.getByRole('link', { name: new RegExp(number) }).click();
   const details = page.getByRole('dialog', { name: 'Travel insurance' });
   await details.getByText('policy.pdf').waitFor();
+  check('says it expired', await details.getByText(/^Expired Apr 9/).count(), 1);
   await s.shot('04-details');
   check(
     'call link',
@@ -122,6 +164,8 @@ try {
   await s.shot('05-share-with-some');
   await edit.getByRole('button', { name: 'Save' }).click();
   await details.getByText('You, Maya').waitFor();
+  await page.getByText(/^Saved\. It’s now shared with .*Maya/).waitFor();
+  await s.shot('05-shared');
   check('Maya sees it once shared', await mayaSees(), true);
 
   await details.getByRole('button', { name: 'Edit document' }).click();
@@ -137,6 +181,18 @@ try {
   await details.waitFor({ state: 'detached' });
   check('deleted', (await mine()) === undefined, true);
 
+  // No answer from the API is a connection to retry, not a session that ended.
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.reload();
+  await page.getByText(/^Couldn't reach Ogdan/).waitFor();
+  await s.shot('06-offline');
+  await page.unroute('**/graphql');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await section.getByText('Example Travel Cover').waitFor();
+
+  await page.goto(`${s.base}/trips/${tripId}/overview?lang=he`);
+  await page.getByRole('region', { name: 'ביטוח' }).scrollIntoViewIfNeeded();
+  await s.shot('07-hebrew-overview');
   await page.goto(`${s.base}/trips/${tripId}/bookings?lang=he`);
   await page.getByRole('region', { name: 'מסמכים פרטיים' }).getByText('Example Travel Cover').waitFor();
   check('right to left', await page.evaluate(() => document.documentElement.dir), 'rtl');
@@ -157,6 +213,7 @@ try {
   if (left) await s.gql('mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: left.id });
 }
 const { dir, problems } = await s.close(verdict);
-if (problems.length) verdict = 'fail';
+// The lost connection above is on purpose, and the browser reports it.
+if (problems.some((p) => !/status of 503/.test(p))) verdict = 'fail';
 console.log(verdict === 'pass' ? 'PASS' : 'FAIL', dir, problems);
 process.exit(verdict === 'pass' ? 0 : 1);

@@ -117,6 +117,16 @@ describe('Bookings', () => {
     expect(screen.getByText('Add document')).toBeTruthy();
   });
 
+  test('private documents: warns when one ends before the trip', async () => {
+    const short = { ...insurance, validUntil: '2030-05-03' };
+    await renderScreen(<BookingsScreen />, {
+      inTrip: true,
+      mocks: [bookings([]), tripDatesFit, documents([short])],
+    });
+    expect(await screen.findByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
+    expect(screen.queryByText('Until May 3, 2030')).toBeNull();
+  });
+
   test('private documents: a failure leaves the bookings on screen', async () => {
     await renderScreen(<BookingsScreen />, {
       inTrip: true,

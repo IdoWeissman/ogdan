@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { Button } from '../../../../../../src/components/Button';
 import { CodePlate } from '../../../../../../src/components/CodePlate';
 import { FileChip } from '../../../../../../src/components/FileChip';
-import { ChevronLeftIcon, PhoneIcon } from '../../../../../../src/components/Icons';
+import { AlertIcon, ChevronLeftIcon, PhoneIcon } from '../../../../../../src/components/Icons';
 import { ConfirmSheet } from '../../../../../../src/components/Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
 import { Text } from '../../../../../../src/components/Text';
@@ -17,6 +17,7 @@ import {
   type PrivateDocumentFull,
 } from '../../../../../../src/lib/documentQueries';
 import { messageFromError } from '../../../../../../src/lib/errors';
+import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
   audienceOf,
@@ -25,6 +26,7 @@ import {
   fileSize,
   telHref,
   validityText,
+  validityWarning,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
@@ -94,6 +96,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   const [remove, { loading: deleting }] = useMutation(DeletePrivateDocumentDocument);
   const tel = telHref(d.phone);
   const validity = validityText(d);
+  const warning = validityWarning(d, trip, todayIn(trip.timeZone));
 
   /** A file's link lasts 5 minutes and this screen can stay open for longer: ask for a new one. */
   async function openFile(id: string) {
@@ -161,13 +164,31 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
       <View style={[styles.card, { gap: space.m - 4 }]}>
         {d.phone && !tel && <Fact label={words.phone}>{d.phone}</Fact>}
         {d.issuer && <Fact label={words.issuer}>{d.issuer}</Fact>}
-        {validity && <Fact label={t.valid}>{validity}</Fact>}
+        {validity && (
+          <View style={{ gap: space.xs }}>
+            <Fact label={t.valid}>{validity}</Fact>
+            {warning && (
+              <View style={styles.warning}>
+                <AlertIcon size={16} color={colors.attentionInk} />
+                <Text
+                  variant="ui"
+                  color={colors.attentionInk}
+                  style={{ flex: 1, fontFamily: font.semibold }}
+                >
+                  {warning}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
         {d.notes && <Fact label={t.notes}>{d.notes}</Fact>}
-        <Fact label={t.whoSees}>
+        <Fact label={d.isMine ? t.whoSees : t.sharedByLabel}>
           {/* By name, so the owner can check who it reached. */}
           {d.isMine && audienceOf(d) === 'SOME'
             ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-            : audienceText(d)}
+            : d.isMine
+              ? audienceText(d)
+              : d.owner.name}
         </Fact>
       </View>
 
@@ -269,5 +290,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
 });

@@ -1,5 +1,6 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useBlocker } from 'react-router';
 import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { chipCls } from '../../components/chip';
@@ -12,6 +13,7 @@ import { ACCEPT, fileSize } from '../../lib/bookings';
 import { isDemoAccount } from '../../lib/demo';
 import {
   canFillIn,
+  changeType,
   documentFormFrom,
   documentProblem,
   DOCUMENT_TYPE_ORDER,
@@ -19,12 +21,16 @@ import {
   newDocument,
   readDocumentFile,
   saveDocument,
+  savedText,
   uploadDocumentFile,
+  validityWarning,
   type Audience,
   type DocumentFormState,
   type Fill,
+  type SetAside,
 } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
+import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import {
@@ -68,6 +74,11 @@ export function PrivateDocumentForm({
   const [error, setError] = useState<string | null>(null);
   const [fill, setFill] = useState<Fill<File> | null>(null);
   const [askingAi, setAskingAi] = useState(false);
+  /** Details typed under another type, and which of them the last change of type took away. */
+  const [aside, setAside] = useState<SetAside>({});
+  const [removedDetails, setRemovedDetails] = useState<{ fields: string; type: string } | null>(
+    null,
+  );
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -79,9 +90,10 @@ export function PrivateDocumentForm({
   const picked = f.sharedWithIds.filter((id) => others.some((u) => u.id === id));
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
-  // Once the details are saved, only typing more counts: a file that failed says so itself.
-  const pending = added.length > 0 || removed.length > 0;
-  const dirty = f !== from || (pending && !error);
+  const dirty = f !== from || added.length > 0 || removed.length > 0;
+  // The browser's Back asks like Esc does. Saving closes the form with a replace, never a pop.
+  const back = useBlocker(({ historyAction }) => dirty && !saving && historyAction === 'POP');
+  const warning = validityWarning(f, trip, todayIn(trip.timeZone));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
   const reading = fill?.status === 'reading';
@@ -153,7 +165,7 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       onSaved();
-      toast(existing ? t.updated : f.audience === 'ME' ? t.added : t.addedShared);
+      toast(savedText(existing, { ...f, sharedWithIds: picked }, others));
     } catch (err) {
       setError(messageFromError(err, t.saveFailed));
     } finally {
@@ -259,6 +271,7 @@ export function PrivateDocumentForm({
       title={existing ? t.edit : t.add}
       wide
       dirty={dirty && !saving}
+      leaving={back.state === 'blocked' ? back : null}
       footer={
         <>
           {error && (
@@ -301,7 +314,15 @@ export function PrivateDocumentForm({
                 role="radio"
                 aria-checked={type === f.type}
                 onClick={() => {
-                  set('type', type);
+                  if (type === f.type) return;
+                  const next = changeType(f, type, aside);
+                  setForm(next.form);
+                  setAside(next.aside);
+                  setRemovedDetails(
+                    f.type && next.removed.length
+                      ? { fields: next.removed.join(', '), type: t.types[f.type].name }
+                      : null,
+                  );
                   // Its answer would go into another type's fields.
                   if (!canFillIn(type)) stopFill();
                 }}
@@ -311,6 +332,9 @@ export function PrivateDocumentForm({
               </button>
             ))}
           </div>
+          <p role="status" className="text-[13px] text-ink-muted empty:hidden">
+            {removedDetails && t.setAside(removedDetails.fields, removedDetails.type)}
+          </p>
         </div>
         {words && (
           <>
@@ -413,6 +437,17 @@ export function PrivateDocumentForm({
                 error={problem === 'dates' ? t.datesBackwards : null}
                 onChange={(v) => set('validUntil', v)}
               />
+              <p
+                role="status"
+                className="-mt-3 flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink empty:hidden sm:col-span-2"
+              >
+                {warning && problem !== 'dates' && (
+                  <>
+                    <AlertIcon size={14} className="shrink-0" />
+                    {warning}
+                  </>
+                )}
+              </p>
             </div>
             <TextAreaField
               label={t.notes}
