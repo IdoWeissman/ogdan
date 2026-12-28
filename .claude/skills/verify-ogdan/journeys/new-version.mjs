@@ -61,7 +61,15 @@ try {
   const assistant = page.getByRole('dialog', { name: 'Trip assistant' });
   await assistant.waitFor();
   await releaseNewVersion(page);
-  expected((await message.count()) === 0, 'covers the assistant');
+  if (viewport === 'mobile')
+    expected((await message.count()) === 0, 'covers the assistant');
+  else {
+    // Room for both: the message sits clear of the side panel.
+    const [m, a] = [await message.boundingBox(), await assistant.boundingBox()];
+    const close = await page.getByRole('button', { name: 'Close', exact: true }).boundingBox();
+    expected(m.x < a.x && close.x + close.width <= a.x, 'covers the assistant');
+    await s.shot('03-beside-the-assistant');
+  }
   await assistant.getByRole('button', { name: /close/i }).click();
   await message.waitFor();
 
@@ -69,7 +77,7 @@ try {
   await page.getByRole('heading', { level: 1 }).first().waitFor();
   await releaseNewVersion(page);
   await page.getByText('יש גרסה חדשה של אוגדן').waitFor();
-  await s.shot('03-message-hebrew');
+  await s.shot('04-message-hebrew');
 
   // What an old tab can meet on a newer server: an answer its screen doesn't expect.
   broke = true;
@@ -81,13 +89,13 @@ try {
   });
   await page.goto(`${trip}/expenses`);
   await page.getByRole('heading', { name: "This page didn't load" }).waitFor();
-  await s.shot('04-broken-page');
+  await s.shot('05-broken-page');
   await page.goto(`${trip}/expenses?lang=he`);
   await page.getByRole('heading', { name: 'הדף לא נטען' }).waitFor();
-  await s.shot('05-broken-page-hebrew');
+  await s.shot('06-broken-page-hebrew');
   await page.unroute('**/graphql');
-  await page.goto(`${trip}/expenses`);
-  await page.getByRole('heading', { name: 'Expenses', level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'רענון' }).click();
+  await page.getByRole('heading', { name: 'הוצאות', level: 1 }).waitFor();
   verdict = 'pass';
 } catch (e) {
   await s.shot('error').catch(() => undefined);

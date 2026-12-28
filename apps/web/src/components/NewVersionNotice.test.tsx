@@ -1,10 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { pageVersion } from '../lib/newVersion';
+import { pageVersion, refreshPage } from '../lib/newVersion';
 import { Dialog } from './Dialog';
 import { panelOpened } from './dialogStack';
 import { NewVersionNotice } from './NewVersionNotice';
 import { ToastProvider, useToast } from './Toast';
+
+// The page this tab started with, there before the code that reads it.
+vi.hoisted(() => {
+  document.head.innerHTML = `<script type="module" src="/assets/index-old.js"></script>
+    <link rel="stylesheet" href="/assets/index-a.css">`;
+});
+vi.mock('../lib/newVersion', async (actual) => ({
+  ...(await actual<object>()),
+  refreshPage: vi.fn(),
+}));
 
 const page = (js: string, css = 'a') =>
   `<html><head><script type="module" crossorigin src="/assets/index-${js}.js"></script>
@@ -12,12 +22,12 @@ const page = (js: string, css = 'a') =>
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const MESSAGE = 'A new version of Ogdan is available';
 
+let wide = false;
 let served: () => Promise<unknown>;
 const serve = (html: string) => {
   served = async () => ({ ok: true, redirected: false, text: async () => html });
 };
 const fetched = vi.fn(() => served());
-const refresh = vi.fn();
 
 function Other() {
   const toast = useToast();
@@ -29,7 +39,7 @@ const show = (open = false) => (
     <Dialog open={open} onClose={() => {}} title="Add expense">
       form
     </Dialog>
-    <NewVersionNotice running={pageVersion(parse(page('old')))!} refresh={refresh} />
+    <NewVersionNotice />
   </ToastProvider>
 );
 const comeBack = async (after = 2 * 60_000) => {
@@ -41,7 +51,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('fetch', fetched);
   fetched.mockClear();
-  refresh.mockClear();
+  vi.mocked(refreshPage).mockClear();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: wide && query.includes('1280px'),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  wide = false;
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true;
   };
@@ -73,9 +89,9 @@ test('says so on coming back to the tab, stays, and refreshes only when asked', 
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   fireEvent.click(screen.getByText('save'));
   expect(screen.getByText(MESSAGE)).toBeVisible();
-  expect(refresh).not.toHaveBeenCalled();
+  expect(refreshPage).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-  expect(refresh).toHaveBeenCalledOnce();
+  expect(refreshPage).toHaveBeenCalledOnce();
 });
 
 test('finds it in a tab that stays open, and not more than once a minute on returning', async () => {
@@ -121,7 +137,25 @@ test('waits until an open dialog closes instead of covering its buttons', async 
   expect(screen.getByText(MESSAGE)).toBeVisible();
 });
 
-test('waits until the trip assistant closes', async () => {
+test('also looks when the window gets the focus back', async () => {
+  serve(page('new'));
+  render(show());
+  await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+  await act(async () => void window.dispatchEvent(new Event('focus')));
+  expect(screen.getByText(MESSAGE)).toBeVisible();
+});
+
+test('shows beside the trip assistant on a wide screen', async () => {
+  wide = true;
+  serve(page('new'));
+  const close = panelOpened();
+  render(show());
+  await comeBack();
+  expect(screen.getByText(MESSAGE)).toBeVisible();
+  act(close);
+});
+
+test('waits until the trip assistant closes where both do not fit', async () => {
   serve(page('new'));
   const close = panelOpened();
   render(show());

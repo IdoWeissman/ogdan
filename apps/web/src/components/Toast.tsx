@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMessages } from '../lib/language';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { useOpenDialogs, usePanelOpen } from './dialogStack';
 import { CloseIcon } from './Icons';
 
@@ -27,8 +28,13 @@ type Push = (
 const SHOW_FOR = 4000;
 /** Undo needs longer to read, reach and press. */
 const SHOW_ACTION_FOR = 8000;
+/** Tailwind's `xl`: from here a centred toast and the assistant's side panel don't overlap. */
+const FITS_BESIDE_PANEL = '(min-width: 1280px)';
 
-const timed = (t: Toast) => !!t.action && !t.onDismiss;
+/** Stays until it is answered, instead of closing by itself. */
+const stays = (t: Toast) => !!t.onDismiss;
+/** Reading or reaching for its action stops the clock. */
+const canPause = (t: Toast) => !!t.action && !stays(t);
 
 const ToastContext = createContext<Push>(() => () => {});
 
@@ -61,8 +67,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       // One at a time, so they never pile up over the page: the newest is what just happened, and
       // its Undo the one that can still be meant. An error stays until it has been read, and one
       // with a close button until it is answered.
-      setToasts((t) => [...t.filter((x) => x.tone === 'error' || x.onDismiss), toast]);
-      if (!toast.onDismiss) dropLater(id, toast.action ? SHOW_ACTION_FOR : SHOW_FOR);
+      setToasts((t) => [...t.filter((x) => x.tone === 'error' || stays(x)), toast]);
+      if (!stays(toast)) dropLater(id, toast.action ? SHOW_ACTION_FOR : SHOW_FOR);
       return () => drop(id);
     },
     [drop, dropLater],
@@ -82,11 +88,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {shown.map((t) => (
         <div
           key={t.id}
-          // Reading or reaching for Undo stops the clock.
-          onPointerEnter={() => timed(t) && hold(t.id)}
-          onPointerLeave={() => timed(t) && dropLater(t.id, SHOW_FOR)}
-          onFocus={() => timed(t) && hold(t.id)}
-          onBlur={() => timed(t) && dropLater(t.id, SHOW_FOR)}
+          onPointerEnter={() => canPause(t) && hold(t.id)}
+          onPointerLeave={() => canPause(t) && dropLater(t.id, SHOW_FOR)}
+          onFocus={() => canPause(t) && hold(t.id)}
+          onBlur={() => canPause(t) && dropLater(t.id, SHOW_FOR)}
           className={`pointer-events-auto flex items-center gap-2 rounded-control ps-4 text-sm font-medium shadow-popover ${
             t.action ? 'pe-1' : 'pe-4'
           } ${t.tone === 'error' ? 'bg-negative-ink text-white' : 'bg-sign text-white'}`}
@@ -123,15 +128,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ))}
     </div>
   );
-  // One that stays waits until dialogs and the assistant are closed: it would cover their buttons.
-  // Added only then, so that a screen reader announces it.
-  const panelOpen = usePanelOpen();
-  const passing = toasts.filter((t) => !t.onDismiss);
+  // One that stays waits until dialogs are closed, and the assistant where they don't both fit:
+  // it would cover their buttons. Added only then, so that a screen reader announces it.
+  const besidePanel = useMediaQuery(FITS_BESIDE_PANEL);
+  const covers = usePanelOpen() && !besidePanel;
+  const closingThemselves = toasts.filter((t) => !stays(t));
   return (
     <ToastContext.Provider value={push}>
       {children}
-      {region(top ? [] : panelOpen ? passing : toasts)}
-      {dialogs.map((d) => createPortal(region(d === top ? passing : []), d, keyOf(d)))}
+      {region(top ? [] : covers ? closingThemselves : toasts)}
+      {dialogs.map((d) => createPortal(region(d === top ? closingThemselves : []), d, keyOf(d)))}
     </ToastContext.Provider>
   );
 }

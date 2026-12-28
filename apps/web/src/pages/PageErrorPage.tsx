@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
 import { Button } from '../components/Button';
 import { useMessages } from '../lib/language';
+import { refreshPage } from '../lib/newVersion';
 
 /**
  * In place of a screen that couldn't be shown: its files were replaced by a newer version, or it
  * broke (which an old tab talking to a newer server can cause). Both start with a refresh.
  */
-export function PageErrorPage({ refresh = () => window.location.reload() }) {
+export function PageErrorPage() {
   const t = useMessages();
   return (
     <main className="mx-auto max-w-xl px-4 py-24">
@@ -16,7 +17,7 @@ export function PageErrorPage({ refresh = () => window.location.reload() }) {
       >
         <h1 className="text-card-title font-bold">{t.update.pageFailed}</h1>
         <p className="text-sm text-ink-muted">{t.update.pageFailedBody}</p>
-        <Button onClick={refresh}>{t.update.refresh}</Button>
+        <Button onClick={refreshPage}>{t.update.refresh}</Button>
         <Link to="/" className="inline-flex min-h-11 items-center font-semibold text-accent">
           {t.shell.backToTrips}
         </Link>

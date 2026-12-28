@@ -19,6 +19,9 @@ export function pageVersion(doc: Document): string | null {
   return files.length ? files.sort().join(' ') : null;
 }
 
+/** Loads the page again, which brings the newest version. Only ever when someone presses Refresh. */
+export const refreshPage = () => window.location.reload();
+
 /** Read as the page starts, before anything can add files of its own. */
 const startedWith = pageVersion(document);
 
@@ -37,12 +40,12 @@ async function servedVersion(): Promise<string | null> {
  * The version waiting on the server while this tab runs an older one, else null. Dismissing it
  * keeps quiet until there is a newer one still.
  */
-export function useNewVersion(running = startedWith) {
+export function useNewVersion() {
   const [served, setServed] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!running) return;
+    if (!startedWith) return;
     let stopped = false;
     let checkedAt = Date.now();
     const check = async () => {
@@ -55,14 +58,17 @@ export function useNewVersion(running = startedWith) {
     const timer = setInterval(() => void check(), CHECK_EVERY);
     const onReturn = () => void check();
     document.addEventListener('visibilitychange', onReturn);
+    // Back from another window that didn't hide this one.
+    window.addEventListener('focus', onReturn);
     return () => {
       stopped = true;
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('focus', onReturn);
     };
-  }, [running]);
+  }, []);
 
-  const waiting = served !== running && served !== dismissed ? served : null;
+  const waiting = served !== startedWith && served !== dismissed ? served : null;
   const dismiss = useCallback(() => setDismissed(served), [served]);
   return { waiting, dismiss };
 }
