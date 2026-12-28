@@ -1,4 +1,4 @@
-import { makePdf } from './makePdf.js';
+import { makeFormPdf, makePdf } from './makePdf.js';
 
 const flightLeg = (
   who: string,
@@ -153,6 +153,139 @@ export const gearHirePdf = (): Buffer =>
     'Amount paid online 180.40 USD',
     'To be paid in store 0.00 USD',
     'The general conditions of snowboard rental locally apply.',
+  ]);
+
+/**
+ * An agency's car voucher: a pick-up and a drop-off block with the same labels, two-digit years, the
+ * supplier apart from the agency, and amounts that are fees and the insurance excess, not the price.
+ */
+export const carBlocksPdf = (): Buffer =>
+  makePdf([
+    'Pick Up: Thursday, 03/02/28 21:30 Flight: xq 381',
+    'Location: Sampleville Airport',
+    'Address: Musterweg 18, Sampleville',
+    'Tel: +43-5550000 Operating hours: 07:30 - 18:00',
+    'Drop Off: Tuesday, 08/02/28 10:15 Rental Days: 5',
+    'Location: Sampleville Airport',
+    'Address: Musterweg 18, Sampleville',
+    'Tel: +43-5550000 Operating hours: 07:30 - 18:00',
+    '1 x Out of hours pick up - \x8049 + tax',
+    'Pax name: Levi Dana/Mrs',
+    'Driver age (min-max): 45 / 45',
+    'Voucher no.: 70700001',
+    'Supplier: Example Cars Austria',
+    'Confirmation: 2227770001',
+    'Car details: D1 IWMR Skoda Superb Stw or Similar Manual With a/c',
+    '1 additional driver',
+    'Vehicle license fee',
+    'Young driver [EUR 6.60 + tax per day per driver, maximum EUR 66.00 + tax per rental]',
+    'Cancellation Fee [EUR 15.00] after Ticketing Only or [EUR 50.00] 24 hours before pick up',
+    'CDW Excess [EUR 1450.00]',
+    'Fuel policy [Full to full. In case of missing fuel, a service fee will be charged]',
+  ]);
+
+/** Pick-up and drop-off under headings, ISO dates with seconds, and the agent's own address first. */
+export const carHeadingsPdf = (): Buffer =>
+  makePdf([
+    'Car Rental Agent',
+    'Issued By: Example Fleet',
+    'Address: 99 Sample street, Exampleton,',
+    'Israel',
+    'Prepaid Tour Voucher To: EXAMPLE CARS AUSTRIA',
+    'Voucher Details',
+    'Reservation Number: 3338880002',
+    'Car Category: CWMR',
+    'Vehicle Class: OPEL ASTRA KOMBI or similar',
+    'Transmission: Manual drive',
+    'Pickup Location',
+    'Date and Time: 2028-03-03 10:30:00',
+    'Rental Location: Sampleville Airport',
+    'Address: Musterweg 18',
+    'Sampleville',
+    'Austria',
+    '6020',
+    'Opening Hours:',
+    'Drop off Location',
+    'Date and Time: 2028-03-08 11:45:00',
+    'Rental Location: Beispieldorf Station',
+    'Address: Bahnhofplatz 2',
+    'Beispieldorf',
+    'Austria',
+    '6300',
+    'Opening Hours:',
+    'Contract Tax 5.44 EUR for rental. Unlimited mileage.',
+    '10. Excess charge of \x80900.00-\x801700.00 will apply in case of loss or damage to the vehicle.',
+  ]);
+
+/** A form in two columns whose labels are drawn first and whose values come later, out of order. */
+export const carFormPdf = (): Buffer =>
+  makeFormPdf([
+    [200, 800, 'Inclusive Tour Car Rental VOUCHER # 445566'],
+    [40, 760, 'Customer name:'],
+    [300, 740, 'Voucher number:'],
+    [300, 720, 'Local car rental supplier:'],
+    [40, 700, 'Flight Number:'],
+    [120, 760, 'DANA LEVI'],
+    [380, 740, '445566'],
+    [410, 720, 'ZT- Example Cars'],
+    [120, 700, 'XQ381'],
+    [40, 660, 'Reservation number:'],
+    [40, 640, 'PickUp rental location:'],
+    [40, 620, 'PickUp branch address:'],
+    [40, 600, 'PickUp date:'],
+    [40, 580, 'PickUp time:'],
+    [300, 670, 'Car group description: transmition type- Automatic ,'],
+    [300, 655, 'Lead model:'],
+    [300, 640, 'DropOff rental location:'],
+    [300, 620, 'DropOff branch address:'],
+    [300, 600, 'DropOff date:'],
+    [300, 580, 'DropOff time:'],
+    [400, 600, '18/1/2028'],
+    [140, 600, '10/1/2028'],
+    [140, 580, '10:00'],
+    [400, 580, '12:30'],
+    [140, 660, 'J5556660003'],
+    [360, 655, 'VOLVO XC60 AWD - GPS'],
+    [140, 640, 'GENEVA, Switzerland, GVA'],
+    [400, 640, 'GENEVA, Switzerland, GVA'],
+    [140, 620, 'GENEVA AP'],
+    [400, 620, 'GENEVA AP'],
+    [300, 540, 'Number of passengers: 5'],
+    [300, 520, 'Number of suitcases (large / small): 2 / 2'],
+    [40, 520, 'Unlimited mileage'],
+    [40, 500, 'Location service charge'],
+    [40, 480, 'Vehicle license fee'],
+  ]);
+
+/** A pre-printed form: its labels are part of the picture, so the text has only the two columns' values. */
+export const carNoLabelsPdf = (): Buffer =>
+  makeFormPdf([
+    [140, 760, 'LEVI DANA'],
+    [400, 740, '35790001'],
+    [140, 700, 'K7300001122'],
+    [400, 700, '( Fiat Tipo OR SIMILAR )'],
+    [260, 700, 'D MANUAL , A/C: Y'],
+    [140, 680, 'EUR'],
+    [190, 680, '0'],
+    [140, 660, 'BARI (BARI CITY)'],
+    [400, 660, 'BARI (BARI CITY)'],
+    [140, 640, 'BARI AP'],
+    [400, 640, 'BARI AP'],
+    [140, 620, 'BARI'],
+    [400, 620, 'BARI'],
+    [140, 600, '0815550000'],
+    [400, 600, '0815550000'],
+    [140, 580, '9/8/2028'],
+    [400, 580, '9/26/2028'],
+    [140, 560, '10:00'],
+    [400, 560, '11:15'],
+    [240, 560, 'XQ381'],
+    [460, 560, 'PALESE AIRPORT'],
+    [40, 500, 'Collision Damage Waiver , Unlimited Mileage/Kms.'],
+    [40, 480, 'A/P Service Charge , Theft Protection , Vehicle license Fee'],
+    [40, 440, 'https://www.hertz.com/rentacar/reservation/rentalTerms.jsp?EOAG=BRIT50'],
+    [40, 400, '01/09/2028'],
+    [40, 380, 'Reservation No. K7300001122'],
   ]);
 
 export const midnightHotelEmail = (): Buffer =>
