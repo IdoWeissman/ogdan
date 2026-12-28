@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { GraphQLError } from 'graphql';
 import { aiConfig, parseText, tripContext } from '../../bookings/parse/index.js';
 import {
   CarRentalInputError,
@@ -19,14 +18,12 @@ import {
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Entry } from '../../itinerary/index.js';
 import { instantToLocal, localTime, wallClock } from '../../lib/time.js';
+import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
-import { badInput, forbidden, requireTripRole } from '../errors.js';
+import { badInput, forbidden, notFound, requireTripRole } from '../errors.js';
 import type { AgendaItemModel, BookingEntryModel, BookingModel } from '../models.js';
 import { publishTripEvent } from '../pubsub.js';
-
-const notFound = (what: string) =>
-  new GraphQLError(`${what} not found`, { extensions: { code: 'NOT_FOUND' } });
 
 async function tripZone(ctx: Context, tripId: string) {
   return (await ctx.loaders.tripById.load(tripId))?.timeZone ?? 'UTC';
@@ -383,13 +380,7 @@ export const bookingResolvers: Resolvers = {
         ctx.db.attachment.deleteMany({ where: { bookingId: id } }),
         ctx.db.booking.delete({ where: { id } }),
       ]);
-      await Promise.all(
-        files.map((f) =>
-          ctx.storage
-            .delete(f.storageKey)
-            .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
-        ),
-      );
+      await deleteStored(ctx.storage, files);
       ctx.loaders.bookingsByTrip.clear(existing.tripId);
       ctx.loaders.itineraryByTrip.clear(existing.tripId);
       await publishTripEvent(existing.tripId, 'BOOKING_CHANGED', { actorId: ctx.viewerId });
@@ -447,9 +438,7 @@ export const bookingResolvers: Resolvers = {
       if (role !== 'OWNER' && a.uploadedById !== ctx.viewerId)
         throw forbidden('Only the uploader or the owner can delete this document.');
       await ctx.db.attachment.delete({ where: { id } });
-      await ctx.storage
-        .delete(a.storageKey)
-        .catch((err) => console.warn('Could not delete stored file', a.storageKey, err));
+      await deleteStored(ctx.storage, [a]);
       await publishTripEvent(a.tripId, 'BOOKING_CHANGED', { actorId: ctx.viewerId });
       return true;
     },

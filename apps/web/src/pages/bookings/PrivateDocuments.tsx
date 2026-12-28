@@ -1,0 +1,143 @@
+import { useQuery } from '@apollo/client/react';
+import { Fragment } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { Button } from '../../components/Button';
+import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
+import { ErrorState, Skeleton } from '../../components/States';
+import {
+  audienceOf,
+  audienceText,
+  documentName,
+  DOCUMENT_CODES,
+  validityText,
+} from '../../lib/documents';
+import { useMessages } from '../../lib/language';
+import { useTrip } from '../../lib/trip';
+import { PrivateDocumentDialog } from './PrivateDocumentDialog';
+import { PrivateDocumentsDocument } from './documentQueries';
+
+const LIST_TITLE = 'private-documents';
+
+/**
+ * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
+ * shared with them. `?document=:id` opens one, `?document=new` adds one, `&edit` edits it.
+ */
+export function PrivateDocuments() {
+  const { trip } = useTrip();
+  const t = useMessages().documents;
+  const [params, setParams] = useSearchParams();
+  const { data, loading, refetch } = useQuery(PrivateDocumentsDocument, {
+    variables: { id: trip.id },
+    // Sharing sends no live update (it would say that a private document exists).
+    fetchPolicy: 'cache-and-network',
+  });
+  const documents = data?.trip?.privateDocuments;
+  const open = params.get('document');
+
+  /** The page's address with another document, or none, open; the bookings filter stays. */
+  const search = (document: string | null, edit = false) => {
+    const next = new URLSearchParams();
+    const type = params.get('type');
+    if (type) next.set('type', type);
+    if (document) next.set('document', document);
+    if (edit) next.set('edit', '');
+    return next;
+  };
+
+  const add = (
+    <Button
+      variant="secondary"
+      className="shrink-0 whitespace-nowrap max-sm:px-3"
+      onClick={() => setParams(search('new'))}
+    >
+      <PlusIcon size={16} />
+      {t.add}
+    </Button>
+  );
+
+  return (
+    <section aria-labelledby={LIST_TITLE} className="flex flex-col gap-2">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2
+          id={LIST_TITLE}
+          tabIndex={-1}
+          className="flex items-center gap-2 text-[15px] font-extrabold text-ink-secondary"
+        >
+          <LockIcon size={16} />
+          {t.title}
+        </h2>
+        {!!documents?.length && add}
+      </div>
+      {!documents && loading ? (
+        <Skeleton className="h-16" />
+      ) : !documents ? (
+        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+      ) : documents.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-dashed border-border-input p-4">
+          <p className="min-w-0 flex-[1_1_240px] text-sm text-ink-secondary">{t.empty}</p>
+          {add}
+        </div>
+      ) : (
+        <ul className="overflow-hidden rounded-card border border-border bg-surface">
+          {documents.map((d) => {
+            const meta = [
+              d.issuer,
+              validityText(d),
+              d.files.length > 0 && t.fileCount(d.files.length),
+            ].filter(Boolean);
+            const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
+            return (
+              <li key={d.id} className="border-t border-border first:border-t-0">
+                <Link
+                  to={{ search: search(d.id).toString() }}
+                  className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+                  >
+                    {DOCUMENT_CODES[d.type]}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                      <span className="text-[15px] font-bold wrap-anywhere">
+                        <bdi>{documentName(d)}</bdi>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                        <Who size={14} className="shrink-0" />
+                        <bdi>{audienceText(d)}</bdi>
+                      </span>
+                    </span>
+                    {meta.length > 0 && (
+                      <span className="text-[13px] text-ink-secondary wrap-anywhere">
+                        {/* Each part on its own: an English insurer mustn't reorder a Hebrew date. */}
+                        {meta.map((part, i) => (
+                          <Fragment key={i}>
+                            {i > 0 && ' · '}
+                            <bdi>{part}</bdi>
+                          </Fragment>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRightIcon size={18} className="shrink-0 text-ink-muted" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {open && (
+        <PrivateDocumentDialog
+          key={open}
+          id={open === 'new' ? null : open}
+          editing={params.has('edit')}
+          onEdit={() => setParams(search(open, true), { replace: true })}
+          onView={() => setParams(search(open), { replace: true })}
+          onClose={() => setParams(search(null), { replace: true })}
+          returnFocus={() => document.getElementById(LIST_TITLE)}
+        />
+      )}
+    </section>
+  );
+}

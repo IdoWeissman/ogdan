@@ -241,6 +241,16 @@ test('fills the demo ids into a route, or gives null when one is missing', () =>
     '/trips/t1/itinerary?day=d4',
   );
   assert.equal(screenName('/trips/:trip/itinerary?day=:day'), 'itinerary-day');
+  assert.equal(
+    fillRoute('/trips/:trip/bookings/document/:document', { trip: 't1', document: 'd1' }),
+    '/trips/t1/bookings/document/d1',
+  );
+  assert.equal(
+    appRoute('apps/mobile/app/(app)/trips/[id]/bookings/document/edit/[documentId].tsx'),
+    '/trips/:trip/bookings/document/edit/:document',
+  );
+  assert.equal(screenName('/trips/:trip/bookings/document/:document'), 'bookings-document-details');
+  assert.equal(screenName('/trips/:trip/bookings?document=:document'), 'bookings-document');
   assert.equal(fillRoute('/settings/ai', {}), '/settings/ai');
   assert.equal(fillRoute('/reset-password/:reset', { reset: 'tok' }), '/reset-password/tok');
   assert.equal(fillRoute('/reset-password/:reset', {}), null);

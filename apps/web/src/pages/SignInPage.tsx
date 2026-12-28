@@ -1,4 +1,4 @@
-import { useMutation } from '@apollo/client/react';
+import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../components/Button';
@@ -56,6 +56,7 @@ const GoogleSignInMutation = graphql(`
 const DEMO = { email: 'demo@nislope.app', password: 'nislope-demo' };
 
 export function SignInPage({ mode = 'signIn' }: { mode?: 'signIn' | 'signUp' }) {
+  const client = useApolloClient();
   const navigate = useNavigate();
   const t = useMessages();
   const a = t.auth;
@@ -98,6 +99,9 @@ export function SignInPage({ mode = 'signIn' }: { mode?: 'signIn' | 'signUp' }) 
   const formError = isSignUp ? signUpState.error : signInState.error;
   const error = lastTried === 'google' ? googleState.error : formError;
 
+  /** A session that ended by itself leaves its data on the page, private documents included. */
+  const forgetLastAccount = () => client.clearStore().catch(() => {});
+
   const continueWithGoogle = async () => {
     setLastTried('google');
     setGoogleError(null);
@@ -105,6 +109,7 @@ export function SignInPage({ mode = 'signIn' }: { mode?: 'signIn' | 'signUp' }) 
     try {
       const code = await google.requestCode();
       setOpening(false);
+      await forgetLastAccount();
       await signInWithGoogle({ variables: { input: { code } } }).catch(() => {});
     } catch (err) {
       setOpening(false);
@@ -114,19 +119,22 @@ export function SignInPage({ mode = 'signIn' }: { mode?: 'signIn' | 'signUp' }) 
     }
   };
 
-  const submit = (input: { email: string; password: string }) => {
+  const submit = async (input: { email: string; password: string }) => {
     setLastTried('form');
     setGoogleError(null);
-    void signIn({
+    await forgetLastAccount();
+    await signIn({
       variables: { input: linking ? { ...input, googleLinkToken: linking.linkToken } : input },
     }).catch(() => {});
   };
-  const onSubmit = (e: FormEvent) => {
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLastTried('form');
     setGoogleError(null);
-    if (isSignUp) void signUp({ variables: { input: { name, email, password } } }).catch(() => {});
-    else submit({ email: linking?.email ?? email, password });
+    if (isSignUp) {
+      await forgetLastAccount();
+      await signUp({ variables: { input: { name, email, password } } }).catch(() => {});
+    } else await submit({ email: linking?.email ?? email, password });
   };
   const switchHref = `${isSignUp ? '/sign-in' : '/sign-up'}${params.get('next') ? `?next=${encodeURIComponent(next)}` : ''}`;
   // The reset screens carry the typed email (and where to go after) so nothing is retyped.

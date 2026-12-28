@@ -472,6 +472,23 @@ appId: ${APP_ID}
 - runFlow: tab-bar.yaml
 - takeScreenshot: bookings-${FONT}
 
+# Private documents: the demo account's own insurance, with its number and who to call.
+- scrollUntilVisible:
+    element: Travel insurance, Only you.*
+    direction: DOWN
+    timeout: 30000
+- tapOn: Travel insurance, Only you.*
+- extendedWaitUntil:
+    visible: ETC-2047-7781
+    timeout: 30000
+- assertVisible: Call .*
+- assertNotVisible: Try again
+- takeScreenshot: private-document-${FONT}
+- tapOn: All bookings
+- extendedWaitUntil:
+    visible: Add booking
+    timeout: 30000
+
 # Calendar & reminders, from the bell beside Add booking: the calendar link is there, and a
 # reminder switch flips (both font runs share one database, so each run turns it the other way).
 - tapOn: Calendar & reminders

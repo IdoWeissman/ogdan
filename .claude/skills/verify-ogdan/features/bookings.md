@@ -4,6 +4,7 @@
 - Bookings list (`/trips/:tripId/bookings`) with **Filter by type**, and booking details (`/trips/:tripId/bookings/:bookingId`) with Edit, Move to another trip and Delete booking.
 - Add booking, in two steps. Collect: drop or choose files, **Paste email text**, or **Enter manually**. Review: each found booking as a form, then **Save N booking(s)**.
 - **Calendar & reminders**: the calendar feed link, reminder switches and resetting the link.
+- **Private documents**, above the filters: a member's own papers: travel insurance, passport or ID, visa, driving licence, health document, other (`?document=new`, `?document=:id`), seen only by its owner until they share it with chosen people or everyone.
 
 ## How to get to it (user POV)
 Open a trip, then **Bookings**, then **Add booking** in the header (a second one shows when the list is empty).
@@ -13,6 +14,7 @@ Open a trip, then **Bookings**, then **Add booking** in the header (a second one
 - Paste path: `getByRole('button', { name: 'Add booking' }).first()`, `getByRole('button', { name: 'Paste email text' })`, `getByRole('textbox', { name: 'Confirmation email' }).fill(text)`, **Read text**, `getByRole('button', { name: /^Review 1 booking/ })`, `getByRole('button', { name: /^Save 1 booking/ })`. Saving one booking opens its details page.
 - Text the rule-based parser reads (no AI key needed): `Subject: Booking confirmation for <title>` then `Tickets x4 · 16 May 2027 at 20:00 · Order #<CODE> · Total €120.00`.
 - `node .claude/skills/verify-ogdan/journeys/booking-filters.mjs mobile` checks that the seeded surfboard hire is under **Other**, not **Dining**, in English and Hebrew, and that the seeded bike hire (a date without a time) never shows 00:00 on the list, its page or the itinerary.
+- `node .claude/skills/verify-ogdan/journeys/private-documents.mjs mobile` adds a policy with a file, checks through the API as Maya that she can't see it, shares it, takes it back, deletes it, and shows the section and form in Hebrew. The seed gives the demo account its own policy and one Maya shared.
 - Proof: `trip(id) { bookings { id title confirmationCode } }`. Delete with `deleteBooking(id)`.
 
 ## Gotchas

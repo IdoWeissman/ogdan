@@ -106,6 +106,11 @@ const EXACT: Record<string, string> = {
   // Uploads and the trip assistant (JSON and event-stream replies).
   'Trip not found.': 'הטיול לא נמצא.',
   'You can’t add documents to this trip.': 'אי אפשר להוסיף מסמכים לטיול הזה.',
+  'The end date must be on or after the start date.':
+    'תאריך הסיום צריך להיות ביום ההתחלה או אחריו.',
+  'Give the document a name.': 'צריך לתת למסמך שם.',
+  'Documents can only be shared with members of this trip.':
+    'אפשר לשתף מסמכים רק עם משתתפים בטיול.',
   'Choose a file to upload.': 'בוחרים קובץ להעלאה.',
   'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.':
     'אפשר להעלות רק PDF, אימייל (‎.eml או ‎.msg של Outlook), PNG ו-JPG.',
@@ -138,6 +143,12 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
       ({ Booking: 'ההזמנה לא נמצאה', Day: 'היום לא נמצא', User: 'המשתמש לא נמצא' })[what] ??
       'המסמך לא נמצא',
   ],
+  [/^A document can hold up to (\d+) files\.$/, (n) => `אפשר לצרף למסמך עד ${n} קבצים.`],
+  [
+    /^You can add up to (\d+) private documents to a trip\.$/,
+    (n) => `אפשר להוסיף לטיול עד ${n} מסמכים פרטיים.`,
+  ],
+  [/^Keep each field under (\d+) characters\.$/, (n) => `כל שדה יכול להיות עד ${n} תווים.`],
   [
     /^A category name can be up to (\d+) characters\.$/,
     (n) => `שם של קטגוריה יכול להיות עד ${n} תווים.`,

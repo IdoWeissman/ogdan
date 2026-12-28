@@ -1,0 +1,72 @@
+import { randomUUID } from 'node:crypto';
+import { Router } from 'express';
+import { sessionFromRequest } from '../auth/session.js';
+import { sniff } from '../bookings/parse/index.js';
+import { singleFile, UNSUPPORTED_FILE, uploadedName, uploadError } from '../bookings/upload.js';
+import type { Env } from '../config.js';
+import type { Db } from '../db.js';
+import { deleteStored, type Storage } from '../storage.js';
+import { lockDocuments, MAX_FILES } from './service.js';
+
+/**
+ * POST /api/documents/:documentId/files  (multipart, field "file", one file per request)
+ * Adds a file to the signed-in person's own private document. Unlike a booking's file it is only
+ * stored: no text is read from it, and nothing is sent to the importer or its AI.
+ */
+export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
+  const router = Router();
+  router.post('/api/documents/:documentId/files', singleFile(), async (req, res) => {
+    const userId = await sessionFromRequest(req, env.JWT_SECRET, db);
+    if (!userId) {
+      res.status(401).json({ error: 'You must be signed in.' });
+      return;
+    }
+    const documentId = String(req.params.documentId);
+    // Owning a document means being on its trip: it goes with the membership.
+    const document = await db.privateDocument
+      .findFirst({ where: { id: documentId, ownerId: userId }, select: { id: true } })
+      .catch(() => null);
+    if (!document) {
+      res.status(404).json({ error: 'Document not found' });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: 'Choose a file to upload.' });
+      return;
+    }
+    const detected = sniff(req.file.buffer);
+    if (!detected) {
+      res.status(415).json({ error: UNSUPPORTED_FILE });
+      return;
+    }
+
+    const fileName = uploadedName(req.file);
+    const mimeType = detected.mime;
+    const sizeBytes = req.file.size;
+    const storageKey = `private-documents/${documentId}/${randomUUID()}`;
+    await storage.put(storageKey, req.file.buffer, mimeType);
+    let saved: { id: string } | 'gone' | 'full';
+    try {
+      saved = await db.$transaction(async (tx) => {
+        if (!(await lockDocuments(tx, { id: documentId }))) return 'gone';
+        if ((await tx.privateDocumentFile.count({ where: { documentId } })) >= MAX_FILES)
+          return 'full';
+        return tx.privateDocumentFile.create({
+          data: { documentId, fileName, mimeType, sizeBytes, storageKey },
+        });
+      });
+    } catch (err) {
+      await deleteStored(storage, [{ storageKey }]);
+      throw err;
+    }
+    if (typeof saved === 'object') {
+      res.status(201).json({ id: saved.id });
+      return;
+    }
+    await deleteStored(storage, [{ storageKey }]);
+    if (saved === 'gone') res.status(404).json({ error: 'Document not found' });
+    else res.status(400).json({ error: `A document can hold up to ${MAX_FILES} files.` });
+  });
+  router.use(uploadError);
+  return router;
+}

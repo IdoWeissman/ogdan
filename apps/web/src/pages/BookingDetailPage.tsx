@@ -1,6 +1,7 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { Fragment, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { FileChip } from '../components/Bits';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
@@ -24,7 +25,6 @@ import {
   directions,
   dayShift,
   duration,
-  fileExt,
   fileSize,
   localDayLong,
   localDayTime,
@@ -438,12 +438,7 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
             {b.attachments.length === 0 && <p className="text-sm text-ink-muted">{t.noFiles}</p>}
             {b.attachments.map((a) => (
               <div key={a.id} className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-11 w-9 shrink-0 items-center justify-center rounded-chip bg-attention text-xs font-bold text-attention-ink"
-                >
-                  {fileExt(a.fileName, a.mimeType)}
-                </span>
+                <FileChip name={a.fileName} mimeType={a.mimeType} />
                 <a
                   href={a.url}
                   target="_blank"
