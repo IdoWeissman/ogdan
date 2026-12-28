@@ -44,6 +44,8 @@ export function Segmented<T extends string>({
   // Three choices don't fit a narrow phone, or large text, with the full padding.
   const { width, fontScale } = useWindowDimensions();
   const tight = width < 360 || isLargeText(fontScale);
+  // Labels of several words give way first, onto a second line: "Everyone" must not break mid-word.
+  const someWrap = options.some((o) => o.label.includes(' '));
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
   const [anim] = useState(() => ({ x: new Animated.Value(0), width: new Animated.Value(0) }));
   const shown = useRef<Box | null>(null);
@@ -108,7 +110,12 @@ export function Segmented<T extends string>({
                   : { ...b, [o.value]: { x, width } },
               );
             }}
-            style={[styles.segment, tight && styles.tight, on && !target && styles.on]}
+            style={[
+              styles.segment,
+              tight && styles.tight,
+              someWrap && !o.label.includes(' ') && styles.whole,
+              on && !target && styles.on,
+            ]}
           >
             <Text
               variant="ui"
@@ -143,6 +150,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tight: { paddingHorizontal: 6 },
+  whole: { flexShrink: 0 },
   // the one shadow a segment may have (shadow-segment: 0 1px 2px ink/8%)
   on: {
     backgroundColor: colors.surface,

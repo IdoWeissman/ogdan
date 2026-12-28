@@ -56,6 +56,18 @@ describe('Segmented', () => {
     expect(highlight).toHaveStyle(at(172));
   });
 
+  it('wraps labels of several words before it breaks a single word', async () => {
+    const options = [
+      { value: 'me', label: 'Only me' },
+      { value: 'all', label: 'Everyone' },
+    ];
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    expect(screen.getByRole('radio', { name: 'Everyone' })).toHaveStyle({ flexShrink: 0 });
+    expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ flexShrink: 1 });
+  });
+
   it('switches instantly when the phone asks for reduced motion', async () => {
     await renderWithReduceMotion(true);
     await fireEvent.press(screen.getByRole('tab', { name: 'Flights' }));
