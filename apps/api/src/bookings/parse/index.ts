@@ -2,6 +2,7 @@ import type { ParsedMail } from 'mailparser';
 import { dateKey } from '../../lib/time.js';
 import { extractWithAi, type AiConfig } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
+import { pdfLayoutText } from './layout.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
 import { cityNames, draftFromText, originalDate } from './text.js';
@@ -222,6 +223,11 @@ export async function documentText(buf: Buffer, kind: SourceKind): Promise<strin
   return null;
 }
 
+/** How much of a rental a reading of the file found: with both days and places, the most. */
+const carFacts = (d: Draft) =>
+  [d.startLocal, d.endLocal, d.confirmationCode, d.location, d.address, d.provider].filter(Boolean)
+    .length;
+
 /** Reads bookings out of an uploaded file. */
 export async function parseFile(
   buf: Buffer,
@@ -254,7 +260,13 @@ export async function parseFile(
     }
     if (kind === 'PDF') {
       const text = await pdfText(buf);
-      const d = draftFromText(text, { fallbackTitle: baseName(fileName) });
+      const fallbackTitle = baseName(fileName);
+      let d = draftFromText(text, { fallbackTitle });
+      // Rental vouchers are forms: their text can hold all the labels before the values.
+      const layout = d?.type === 'CAR_RENTAL' ? await pdfLayoutText(buf).catch(() => '') : '';
+      const placed = layout ? draftFromText(layout, { fallbackTitle }) : null;
+      if (d && placed?.type === 'CAR_RENTAL' && carFacts(placed) > carFacts(d))
+        d = { ...placed, bookingUrl: d.bookingUrl ?? placed.bookingUrl };
       const rules = d ? [d] : [];
       if (!opts.ai || buf.length > MAX_AI_PDF) return rules;
       // The model gets the PDF itself (page images + text), not our flattened text layer, which
@@ -265,7 +277,7 @@ export async function parseFile(
         pdfs: [buf],
         context: { trip: opts.trip },
         text: links ? `Links in the file (they are not visible in the text):\n${links}` : null,
-        docText: scanned ? null : text,
+        docText: scanned ? null : [text, layout].filter(Boolean).join('\n'),
       });
       return ai?.length ? reconcile(ai, rules, []) : rules;
     }
