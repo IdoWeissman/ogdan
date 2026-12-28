@@ -42,7 +42,10 @@ const policy = {
 } as unknown as PrivateDocumentFull;
 
 /** The form over the page it was opened from, so Back has somewhere to go. */
-function open(mocks: MockLink.MockedResponse[] = []) {
+function open(
+  mocks: MockLink.MockedResponse[] = [],
+  props: Partial<Parameters<typeof PrivateDocumentForm>[0]> = {},
+) {
   const router = createMemoryRouter(
     [
       {
@@ -51,7 +54,14 @@ function open(mocks: MockLink.MockedResponse[] = []) {
           { path: '/', element: 'The page before' },
           {
             path: '/form',
-            element: <PrivateDocumentForm document={policy} onClose={vi.fn()} onSaved={vi.fn()} />,
+            element: (
+              <PrivateDocumentForm
+                document={policy}
+                onClose={vi.fn()}
+                onSaved={vi.fn()}
+                {...props}
+              />
+            ),
           },
         ],
       },
@@ -181,4 +191,37 @@ it('keeps the keyboard focus on the button while a file is read', () => {
   button.focus();
   fireEvent.click(button);
   expect(screen.getByRole('button', { name: 'Reading the file…' })).toHaveFocus();
+});
+
+it('opens at who can see it, on the choice as it stands', () => {
+  open([], { atSharing: true });
+  expect(screen.getByRole('radio', { name: 'Only me' })).toHaveFocus();
+});
+
+it('says who can already see the details when a file fails, and closes instead of cancelling', async () => {
+  const shared = { ...policy, sharedWithAll: true };
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  const { container } = open(
+    [
+      {
+        request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+        result: { data: { updatePrivateDocument: { __typename: 'PrivateDocument', id: 'd1' } } },
+      },
+    ],
+    { document: shared },
+  );
+  const file = new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' });
+  fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [file] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^The details are saved, but receipt\.pdf wasn’t: .*Everyone on the trip can already see the details\.$/,
+  );
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+  // Something typed since would be lost, so it cancels again.
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Another' } });
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  vi.unstubAllGlobals();
 });

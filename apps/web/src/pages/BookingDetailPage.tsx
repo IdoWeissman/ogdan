@@ -92,7 +92,7 @@ export function BookingDetailPage() {
     return (
       <div className="flex flex-col gap-5">
         {back}
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       </div>
     );
   }

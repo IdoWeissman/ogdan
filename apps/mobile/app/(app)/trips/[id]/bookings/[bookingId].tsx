@@ -169,7 +169,7 @@ export default function BookingDetailScreen() {
       </>
     );
   } else if (error && !data) {
-    body = <ErrorBlock message={m.detail.loadFailed} onRetry={() => void refetch()} />;
+    body = <ErrorBlock message={m.detail.loadFailed} onRetry={() => refetch()} />;
   } else if (!data?.trip?.booking) {
     body = <EmptyBlock message={m.app.notFound} />;
   } else {

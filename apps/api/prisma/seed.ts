@@ -578,7 +578,8 @@ async function main() {
     number: 'ETC-2047-7781',
     phone: '+1 202 555 0143',
     validFrom: start,
-    validUntil: new Date(start.getTime() + 6 * DAY),
+    // A day short of the trip, so the Overview, the list and the details warn about it.
+    validUntil: new Date(start.getTime() + 4 * DAY),
     notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
   });
   await addDocument({
@@ -597,8 +598,7 @@ async function main() {
     issuer: 'Example Mutual',
     number: 'EM-330918',
     phone: '+1 202 555 0178',
-    // A day short of the trip, so the list and the details warn about it.
-    validUntil: new Date(start.getTime() + 4 * DAY),
+    validUntil: new Date(start.getTime() + 6 * DAY),
     shares: { create: { userId: ido.id, tripId: trip.id } },
   });
   // Enough of them for the website to start with a few and offer the rest.

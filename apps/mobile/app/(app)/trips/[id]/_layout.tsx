@@ -179,7 +179,7 @@ export default function TripLayout() {
           ) : data && !data.trip ? (
             <ErrorBlock message={sh.noSuchTrip} onRetry={() => router.replace('/')} />
           ) : (
-            <ErrorBlock message={sh.loadTripFailed} onRetry={() => void refetch()} />
+            <ErrorBlock message={sh.loadTripFailed} onRetry={() => refetch()} />
           )}
         </View>
       </View>

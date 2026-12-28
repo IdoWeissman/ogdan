@@ -10,7 +10,7 @@ import { radius, space } from '../../../../../../../src/theme/tokens';
 
 /** Edit a private document (rules §2 · 08): the add form, filled in. Its owner only. */
 export default function EditPrivateDocumentScreen() {
-  const { documentId } = useLocalSearchParams<{ documentId: string }>();
+  const { documentId, at } = useLocalSearchParams<{ documentId: string; at?: string }>();
   const { trip } = useTrip();
   const t = useMessages().documents;
   const { data, loading, error, refetch } = useQuery(PrivateDocumentDocument, {
@@ -23,7 +23,8 @@ export default function EditPrivateDocumentScreen() {
       pathname: '/trips/[id]/bookings/document/[documentId]',
       params: { id: trip.id, documentId },
     });
-  if (document) return <PrivateDocumentForm document={document} onDone={done} />;
+  if (document)
+    return <PrivateDocumentForm document={document} atSharing={at === 'sharing'} onDone={done} />;
   return (
     <ScrollView contentContainerStyle={{ padding: space.m, gap: space.m }}>
       {loading ? (
@@ -33,7 +34,7 @@ export default function EditPrivateDocumentScreen() {
           <Skeleton style={{ height: 160, borderRadius: radius.card }} />
         </>
       ) : error ? (
-        <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
         <EmptyBlock message={t.notFound} />
       )}

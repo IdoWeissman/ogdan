@@ -384,17 +384,22 @@ export function ConfirmSheet({
   onClose: () => void;
 }) {
   const t = useMessages();
+  // Too late to cancel: closing would look as if nothing happened, and hide a failure.
+  const close = () => {
+    if (!busy) onClose();
+  };
   return (
     <Sheet
       title={title}
-      onClose={onClose}
+      onClose={close}
       footer={
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <Button
             variant="secondary"
             label={t.common.cancel}
             testID="confirm-cancel"
-            onPress={onClose}
+            disabled={busy}
+            onPress={close}
             style={{ flex: 1 }}
           />
           <Button

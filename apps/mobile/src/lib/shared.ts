@@ -193,7 +193,7 @@ export {
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
   fillFromFile,
-  insuranceToday,
+  insuranceForOverview,
   newDocument,
   saveDocument,
   setAsideLines,

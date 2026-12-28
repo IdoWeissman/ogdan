@@ -92,7 +92,7 @@ export function PrivateDocuments() {
       {!documents && loading ? (
         <Skeleton style={{ height: 64, borderRadius: radius.card }} />
       ) : !documents ? (
-        <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
       ) : documents.length === 0 ? (
         <EmptyBlock message={t.empty} action={{ label: t.add, onPress: add }} />
       ) : (

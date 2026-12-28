@@ -57,9 +57,12 @@ type KeptFile = Pick<
 /** Add or edit a private document (rules §2 · 08). Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
   document: existing,
+  atSharing = false,
   onDone,
 }: {
   document?: PrivateDocumentFull;
+  /** Opens at who can see it. */
+  atSharing?: boolean;
   /** Saved or cancelled. */
   onDone: () => void;
 }) {
@@ -77,6 +80,8 @@ export function PrivateDocumentForm({
   const [refused, setRefused] = useState<RefusedFile[]>([]);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
+  /** The details went out in this form, so closing it no longer cancels them. */
+  const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
@@ -100,6 +105,8 @@ export function PrivateDocumentForm({
     };
   }, []);
 
+  // Only files are left to send.
+  const filesLeft = !!error && detailsSaved && f === from && added.length > 0;
   const words = f.type && t.types[f.type];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -151,6 +158,7 @@ export function PrivateDocumentForm({
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrolled = useRef(0);
+  const showSharing = useRef(atSharing);
   /** "Some people" was just chosen: bring them into view. */
   const showPeople = useRef(false);
   const result = useRef<ComponentRef<typeof View>>(null);
@@ -208,6 +216,7 @@ export function PrivateDocumentForm({
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
         onSaved: (id) => {
           setSavedId(id);
+          setDetailsSaved(true);
           setFrom(f);
         },
         // Still listed (and removable) if a later file fails and the form stays open.
@@ -324,7 +333,7 @@ export function PrivateDocumentForm({
           style={[styles.headBtn, saving && { opacity: 0.4 }]}
         >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-            {msgs.common.cancel}
+            {detailsSaved && f === from ? msgs.common.close : msgs.common.cancel}
           </Text>
         </Pressable>
         <Text variant="title" accessibilityRole="header" style={{ flex: 1, textAlign: 'center' }}>
@@ -536,7 +545,14 @@ export function PrivateDocumentForm({
                 onChangeText={(v) => set('notes', v)}
               />
 
-              <View style={{ gap: space.s }}>
+              <View
+                style={{ gap: space.s }}
+                // It ends the form.
+                onLayout={() => {
+                  if (showSharing.current) scroll.current?.scrollToEnd({ animated: false });
+                  showSharing.current = false;
+                }}
+              >
                 <Text variant="strong">{t.whoSees}</Text>
                 <Segmented
                   kind="radio"
@@ -611,7 +627,7 @@ export function PrivateDocumentForm({
           </Text>
         ) : null}
         <Button
-          label={saving ? msgs.common.saving : t.save}
+          label={saving ? msgs.common.saving : filesLeft ? msgs.common.tryAgain : t.save}
           busy={saving}
           disabled={!!problem || reading}
           onPress={() => void submit()}

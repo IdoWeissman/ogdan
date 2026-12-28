@@ -29,11 +29,14 @@ import {
   type PrivateDocumentFull,
 } from './documentQueries';
 
+/** Where editing starts: the whole form, or at who can see it. */
+export type EditStart = 'details' | 'sharing';
+
 interface Props {
   /** Null adds a new one. */
   id: string | null;
-  editing: boolean;
-  onEdit: () => void;
+  editing: EditStart | null;
+  onEdit: (start: EditStart) => void;
   onView: () => void;
   onClose: () => void;
   onAdded: () => void;
@@ -54,6 +57,12 @@ export function PrivateDocumentDialog({
 }: Props) {
   const { trip } = useTrip();
   const t = useMessages().documents;
+  /** The button that opened the form, to go back to. */
+  const [editedFrom, setEditedFrom] = useState<EditStart | null>(null);
+  const view = () => {
+    setEditedFrom(editing);
+    onView();
+  };
   const { data, loading, error, refetch } = useQuery(PrivateDocumentDocument, {
     variables: { id: trip.id },
     skip: !id,
@@ -64,10 +73,23 @@ export function PrivateDocumentDialog({
 
   const document = data?.trip?.privateDocuments.find((d) => d.id === id);
   if (document && editing && document.isMine)
-    return <PrivateDocumentForm document={document} onClose={onView} onSaved={onView} />;
+    return (
+      <PrivateDocumentForm
+        document={document}
+        atSharing={editing === 'sharing'}
+        onClose={view}
+        onSaved={view}
+      />
+    );
   if (document)
     return (
-      <Details document={document} onEdit={onEdit} onClose={onClose} returnFocus={returnFocus} />
+      <Details
+        document={document}
+        editedFrom={editedFrom}
+        onEdit={onEdit}
+        onClose={onClose}
+        returnFocus={returnFocus}
+      />
     );
   return (
     <Dialog open onClose={onClose} title={t.title} returnFocus={returnFocus}>
@@ -77,7 +99,7 @@ export function PrivateDocumentDialog({
           <Skeleton className="h-32" />
         </div>
       ) : error ? (
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
         <p className="text-sm text-ink-secondary">{t.notFound}</p>
       )}
@@ -96,12 +118,14 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function Details({
   document: d,
+  editedFrom,
   onEdit,
   onClose,
   returnFocus,
 }: {
   document: PrivateDocumentFull;
-  onEdit: () => void;
+  editedFrom: EditStart | null;
+  onEdit: (start: EditStart) => void;
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
@@ -156,7 +180,11 @@ function Details({
             <Button variant="destructive" className="me-auto" onClick={() => setConfirming(true)}>
               {t.delete}
             </Button>
-            <Button variant="secondary" onClick={onEdit}>
+            <Button
+              variant="secondary"
+              autoFocus={editedFrom === 'details'}
+              onClick={() => onEdit('details')}
+            >
               {t.edit}
             </Button>
           </>
@@ -241,7 +269,20 @@ function Details({
               </span>
             </Row>
           )}
-          <Row label={who.label}>{who.value}</Row>
+          <div className="flex items-center justify-between gap-3">
+            <Row label={who.label}>{who.value}</Row>
+            {d.isMine && (
+              <Button
+                variant="secondary"
+                className="shrink-0"
+                aria-label={t.changeWhoSees}
+                autoFocus={editedFrom === 'sharing'}
+                onClick={() => onEdit('sharing')}
+              >
+                {t.change}
+              </Button>
+            )}
+          </div>
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">

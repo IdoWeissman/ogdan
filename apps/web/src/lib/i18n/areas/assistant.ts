@@ -65,6 +65,7 @@ const en = {
     revokeTitle: (name: string) => `Revoke "${name}"?`,
     revokeBody: "Assistants using this token lose access right away. This can't be undone.",
     revokeToken: 'Revoke token',
+    revoking: 'Revoking…',
     revoked: (name: string) => `Revoked "${name}".`,
   },
   panel: {
@@ -209,6 +210,7 @@ const he: Translation<typeof en> = {
     revokeTitle: (name: string) => `לבטל את "${name}"?`,
     revokeBody: 'עוזרים שמשתמשים בטוקן הזה מאבדים גישה מיד. אי אפשר לבטל.',
     revokeToken: 'ביטול הטוקן',
+    revoking: 'מבטלים…',
     revoked: (name: string) => `"${name}" בוטל.`,
   },
   panel: {

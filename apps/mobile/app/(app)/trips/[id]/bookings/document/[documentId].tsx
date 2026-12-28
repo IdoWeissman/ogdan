@@ -78,7 +78,7 @@ export default function PrivateDocumentScreen() {
           <Skeleton style={{ height: 180, borderRadius: radius.card }} />
         </>
       ) : error ? (
-        <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
         <EmptyBlock message={t.notFound} />
       )}
@@ -101,6 +101,12 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   const validity = validityText(d);
   const today = todayIn(trip.timeZone);
   const warning = validityWarning(d, trip, today);
+
+  const edit = (at?: 'sharing') =>
+    router.push({
+      pathname: '/trips/[id]/bookings/document/edit/[documentId]',
+      params: { id: trip.id, documentId: d.id, ...(at && { at }) },
+    });
 
   /** A file's link lasts 5 minutes and this screen can stay open for longer: ask for a new one. */
   async function openFile(id: string) {
@@ -213,7 +219,19 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           </View>
         )}
         {d.notes && <Fact label={t.notes}>{d.notes}</Fact>}
-        <Fact label={who.label}>{who.value}</Fact>
+        <View style={styles.sharing}>
+          <View style={{ flexShrink: 1 }}>
+            <Fact label={who.label}>{who.value}</Fact>
+          </View>
+          {d.isMine && (
+            <Button
+              variant="secondary"
+              label={t.change}
+              accessibilityLabel={t.changeWhoSees}
+              onPress={() => edit('sharing')}
+            />
+          )}
+        </View>
       </View>
 
       {(d.files.length > 0 || d.isMine) && (
@@ -250,16 +268,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
 
       {d.isMine && (
         <>
-          <Button
-            variant="secondary"
-            label={t.edit}
-            onPress={() =>
-              router.push({
-                pathname: '/trips/[id]/bookings/document/edit/[documentId]',
-                params: { id: trip.id, documentId: d.id },
-              })
-            }
-          />
+          <Button variant="secondary" label={t.edit} onPress={() => edit()} />
           <Button
             variant="destructive"
             label={t.delete}
@@ -314,5 +323,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Wraps when the phone's text size leaves no room for both.
+  sharing: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.s,
+  },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
 });

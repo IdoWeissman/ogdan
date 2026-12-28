@@ -175,7 +175,7 @@ export default function CalendarScreen() {
       </View>
     );
   } else if (error || !data?.trip || !prefs) {
-    body = <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />;
+    body = <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />;
   } else {
     const anyReminder = REMINDER_KEYS.slice(0, 4).some((k) => prefs[k]);
     body = (

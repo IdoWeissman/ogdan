@@ -113,6 +113,56 @@ describe('Overview', () => {
     expect(screen.queryByText('Example Mutual')).toBeNull();
   });
 
+  test('insurance: says when the viewer’s own does not cover the trip', async () => {
+    const own = (validUntil: string) => ({
+      request: { query: PrivateDocumentListDocument, variables: { id: trip.id } },
+      result: {
+        data: {
+          __typename: 'Query',
+          trip: {
+            __typename: 'Trip',
+            id: trip.id,
+            privateDocuments: [
+              {
+                __typename: 'PrivateDocument',
+                id: 'document-1',
+                type: 'INSURANCE',
+                title: null,
+                isMine: true,
+                issuer: 'Example Mutual',
+                number: 'EM-1',
+                phone: '+1 202 555 0178',
+                validFrom: null,
+                validUntil,
+                notes: null,
+                sharedWithAll: false,
+                owner: { __typename: 'User', id: 'user-1', name: 'Maya' },
+                sharedWith: [],
+                files: [],
+              },
+            ],
+          },
+        } satisfies PrivateDocumentListQuery,
+      },
+    });
+    // Before the trip, a gap to fix.
+    const shown = await renderScreen(<OverviewScreen />, {
+      inTrip: true,
+      mocks: [overview, emptyAgenda, tripDatesFit, own('2030-05-03')],
+    });
+    expect(await screen.findByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Call/ })).toBeNull();
+    await shown.unmount();
+
+    await renderScreen(<OverviewScreen />, {
+      inTrip: true,
+      context: { ...tripContext, trip: { ...trip, startDate: '2020-05-01' } },
+      mocks: [overview, emptyAgenda, tripDatesFit, own('2020-05-03')],
+    });
+    expect(await screen.findByText('Expired May 3, 2020')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Call/ })).toBeNull();
+  });
+
   test("insurance that can't load says so, never that there is none", async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,

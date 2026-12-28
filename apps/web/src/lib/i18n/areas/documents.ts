@@ -103,6 +103,8 @@ const en = {
   showFewer: 'Show fewer',
   fileCount: (n: number) => (n === 1 ? '1 file' : `${n} files`),
   whoSees: 'Who can see it',
+  change: 'Change',
+  changeWhoSees: 'Change who can see it',
   audience: { ME: 'Only me', SOME: 'Some people', ALL: 'Everyone' },
   audienceHint: {
     ME: 'Nobody else on the trip sees it, the trip’s owner included.',
@@ -159,6 +161,10 @@ const en = {
   },
   saveFailed: "Couldn't save. Please try again.",
   fileFailed: (name: string, why: string) => `The details are saved, but ${name} wasn’t: ${why}`,
+  alreadyShared: {
+    SOME: 'The people you chose can already see the details.',
+    ALL: 'Everyone on the trip can already see the details.',
+  },
   deleteDetails: 'Its details are deleted. This can’t be undone.',
   deleteWithFiles: (files: string) => `Its details and ${files} are deleted. This can’t be undone.`,
   deleteShared: 'The people you shared it with lose it too.',
@@ -268,6 +274,8 @@ const he: Translation<typeof en> = {
   showFewer: 'להציג פחות',
   fileCount: (n) => (n === 1 ? 'קובץ אחד' : `${n} קבצים`),
   whoSees: 'מי יכול לראות',
+  change: 'שינוי',
+  changeWhoSees: 'שינוי מי יכול לראות',
   audience: { ME: 'רק אני', SOME: 'חלק מהאנשים', ALL: 'כולם' },
   audienceHint: {
     ME: 'אף אחד אחר בטיול לא רואה את זה, גם לא הבעלים של הטיול.',
@@ -323,6 +331,10 @@ const he: Translation<typeof en> = {
   },
   saveFailed: 'השמירה לא הצליחה. אפשר לנסות שוב.',
   fileFailed: (name, why) => `הפרטים נשמרו, אבל הקובץ ${name} לא: ${why}`,
+  alreadyShared: {
+    SOME: 'מי שבחרת כבר יכולים לראות את הפרטים.',
+    ALL: 'כל מי שבטיול כבר יכולים לראות את הפרטים.',
+  },
   deleteDetails: 'הפרטים יימחקו. אי אפשר לבטל.',
   deleteWithFiles: (files) => `הפרטים וגם ${files} יימחקו. אי אפשר לבטל.`,
   deleteShared: 'המסמך יימחק גם אצל מי ששיתפת.',

@@ -25,7 +25,7 @@ import {
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
-import { PrivateDocumentDialog } from './PrivateDocumentDialog';
+import { PrivateDocumentDialog, type EditStart } from './PrivateDocumentDialog';
 import { PrivateDocumentsDocument } from './documentQueries';
 
 const LIST_TITLE = 'private-documents';
@@ -43,7 +43,8 @@ function Parts({ parts }: { parts: string[] }) {
 
 /**
  * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
- * shared with them. `?document=:id` opens one, `?document=new` adds one, `&edit` edits it.
+ * shared with them. `?document=:id` opens one, `?document=new` adds one, `&edit` edits it,
+ * `&edit=sharing` from who can see it.
  */
 export function PrivateDocuments() {
   const { trip } = useTrip();
@@ -69,12 +70,12 @@ export function PrivateDocuments() {
   const long = first.size < (documents?.length ?? 0);
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
-  const search = (document: string | null, edit = false) => {
+  const search = (document: string | null, edit?: EditStart) => {
     const next = new URLSearchParams();
     const type = params.get('type');
     if (type) next.set('type', type);
     if (document) next.set('document', document);
-    if (edit) next.set('edit', '');
+    if (edit) next.set('edit', edit === 'sharing' ? edit : '');
     return next;
   };
 
@@ -97,7 +98,7 @@ export function PrivateDocuments() {
           tabIndex={-1}
           className="flex items-center gap-2 text-[15px] font-extrabold text-ink-secondary"
         >
-          <LockIcon size={16} />
+          <LockIcon size={16} className="shrink-0" />
           {t.title}
         </h2>
         {!!documents?.length && add}
@@ -105,7 +106,7 @@ export function PrivateDocuments() {
       {!documents && loading ? (
         <Skeleton className="h-16" />
       ) : !documents ? (
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       ) : documents.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-dashed border-border-input p-4">
           <p className="min-w-0 flex-[1_1_240px] text-sm text-ink-secondary">{t.empty}</p>
@@ -221,8 +222,10 @@ export function PrivateDocuments() {
         <PrivateDocumentDialog
           key={open}
           id={open === 'new' ? null : open}
-          editing={params.has('edit')}
-          onEdit={() => setParams(search(open, true), { replace: true })}
+          editing={
+            !params.has('edit') ? null : params.get('edit') === 'sharing' ? 'sharing' : 'details'
+          }
+          onEdit={(start) => setParams(search(open, start), { replace: true })}
           onView={() => setParams(search(open), { replace: true })}
           onClose={() => setParams(search(null), { replace: true })}
           onAdded={() => {

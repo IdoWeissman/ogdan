@@ -521,6 +521,7 @@ export function AddExpenseDialog({
           body={t.makePersonalBody}
           confirmLabel={t.makePersonal}
           busy={loading}
+          busyLabel={all.common.saving}
           onConfirm={() => void save()}
           onClose={() => setConfirming(false)}
         />

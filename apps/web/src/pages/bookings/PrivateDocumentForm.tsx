@@ -1,5 +1,5 @@
 import { useApolloClient, useMutation } from '@apollo/client/react';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useBlocker } from 'react-router';
 import { FileChip } from '../../components/Bits';
@@ -56,10 +56,13 @@ type KeptFile = Pick<
 /** Add or edit a private document — rules §2 · 08. Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
   document: existing,
+  atSharing = false,
   onClose,
   onSaved,
 }: {
   document?: PrivateDocumentFull;
+  /** Opens at who can see it. */
+  atSharing?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -85,6 +88,8 @@ export function PrivateDocumentForm({
   const [picks, setPicks] = useState(0);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
+  /** The details went out in this form, so closing it no longer cancels them. */
+  const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fill, setFill] = useState<Fill<File> | null>(null);
@@ -99,6 +104,8 @@ export function PrivateDocumentForm({
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
 
+  // Only files are left to send.
+  const filesLeft = !!error && detailsSaved && f === from && added.length > 0;
   const words = f.type && t.types[f.type];
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -139,6 +146,19 @@ export function PrivateDocumentForm({
   useEffect(() => {
     if (fill && fill.status !== 'reading') result.current?.scrollIntoView?.({ block: 'nearest' });
   }, [fill]);
+
+  /** Straight to who can see it, before the dialog would focus Close. */
+  const openedAt = useRef(false);
+  const openAtSharing = useCallback(
+    (el: HTMLDivElement | null) => {
+      whoSees.current = el;
+      if (!el || !atSharing || openedAt.current) return;
+      openedAt.current = true;
+      el.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
+      el.scrollIntoView?.({ block: 'nearest' });
+    },
+    [atSharing],
+  );
 
   function stopFill() {
     readingRow.current = null;
@@ -183,6 +203,7 @@ export function PrivateDocumentForm({
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
         onSaved: (id) => {
           setSavedId(id);
+          setDetailsSaved(true);
           setFrom(f);
         },
         // Still listed (and removable) if a later file fails and the form stays open.
@@ -316,7 +337,7 @@ export function PrivateDocumentForm({
             {why}
           </p>
           <Button variant="secondary" onClick={close} disabled={saving}>
-            {msgs.common.cancel}
+            {detailsSaved && f === from ? msgs.common.close : msgs.common.cancel}
           </Button>
           <Button
             ref={saveRef}
@@ -326,7 +347,7 @@ export function PrivateDocumentForm({
             aria-busy={saving}
             aria-describedby={`${formId}-why`}
           >
-            {saving ? msgs.common.saving : t.save}
+            {saving ? msgs.common.saving : filesLeft ? msgs.common.tryAgain : t.save}
           </Button>
         </>
       }
@@ -531,7 +552,7 @@ export function PrivateDocumentForm({
                 onChange={(e) => set('notes', e.target.value)}
               />
 
-              <div ref={whoSees} className="flex flex-col gap-2">
+              <div ref={openAtSharing} className="flex flex-col gap-2">
                 <h3 className="text-sm font-semibold">{t.whoSees}</h3>
                 <Segmented
                   kind="radio"

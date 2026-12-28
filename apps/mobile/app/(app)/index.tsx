@@ -140,7 +140,7 @@ export default function TripsScreen() {
             { value: 'past', label: tr.past },
           ]}
         />
-        {error && !data && <ErrorBlock message={tr.loadFailed} onRetry={() => void refetch()} />}
+        {error && !data && <ErrorBlock message={tr.loadFailed} onRetry={() => refetch()} />}
         {initialLoading &&
           [0, 1].map((i) => (
             <Skeleton key={i} style={{ height: 248, borderRadius: radius.card }} />

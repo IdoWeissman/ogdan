@@ -14,6 +14,7 @@ import {
   fillFromFile,
   fillIn,
   fillSummary,
+  insuranceForOverview,
   insuranceToday,
   newDocument,
   saveDocument,
@@ -146,6 +147,29 @@ describe('private documents', () => {
     expect(validityWarning(middle, dates, '2027-02-01')).toBe(
       'Only valid Mar 3, 2027 – Mar 5, 2027, not the whole trip',
     );
+  });
+
+  it('says on the Overview when the insurance does not cover the viewer', () => {
+    const own = { ...doc, validFrom: '2027-02-20', validUntil: '2027-03-05' };
+    const mayas = { ...doc, isMine: false, validUntil: '2027-03-30', owner: { name: 'Maya' } };
+    const on = (list: (typeof own | typeof mayas)[], today: string) =>
+      insuranceForOverview(list, dates, today);
+    const ends = 'Ends Mar 5, 2027, before the trip does';
+    // Before the trip: only a gap, unless another policy covers it all.
+    expect(on([own], '2027-02-01')).toEqual({ document: own, warning: ends, callable: false });
+    expect(on([own, mayas], '2027-02-01')).toBeNull();
+    expect(on([{ ...own, validUntil: '2027-03-09' }], '2027-02-01')).toBeNull();
+    // During it: the one to call today, then the viewer's own that ended.
+    expect(on([own], '2027-03-05')).toEqual({ document: own, warning: ends, callable: true });
+    expect(on([own], '2027-03-06')).toEqual({
+      document: own,
+      warning: 'Expired Mar 5, 2027',
+      callable: false,
+    });
+    expect(on([own, mayas], '2027-03-06')?.document).toBe(mayas);
+    expect(on([{ ...mayas, validUntil: '2027-03-05' }], '2027-03-06')).toBeNull();
+    expect(on([own], '2027-03-10')).toBeNull();
+    expect(on([], '2027-03-05')).toBeNull();
   });
 
   it('notes a passport that ends within six months of the trip', () => {

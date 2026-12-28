@@ -31,7 +31,7 @@ export function RequireAuth() {
       <main className="mx-auto max-w-3xl p-4 sm:p-8">
         <ErrorState
           message={messageFromError(error, t.common.unreachable)}
-          onRetry={() => void refetch()}
+          onRetry={() => refetch()}
         />
       </main>
     );

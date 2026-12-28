@@ -260,7 +260,7 @@ export function OverviewPage() {
     return (
       <div className="flex flex-col gap-6">
         {header(phase !== 'ended')}
-        <ErrorState message={o.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={o.loadFailed} onRetry={() => refetch()} />
       </div>
     );
   }
@@ -387,7 +387,7 @@ export function OverviewPage() {
     <Timetable
       loading={agendaQuery.loading && !agendaQuery.data}
       error={!!agendaQuery.error && !agendaQuery.data}
-      onRetry={() => void agendaQuery.refetch()}
+      onRetry={() => agendaQuery.refetch()}
       agenda={agenda}
       states={states}
       out={out}
@@ -431,7 +431,7 @@ export function OverviewPage() {
           {later && during && <DuringBoard during={during} />}
           {!later && departureBoard}
           {/* whom to call comes before the day, which can be a long scroll on a phone */}
-          {phase === 'during' && <InsuranceRow today={today} />}
+          {phase !== 'ended' && <InsuranceRow today={today} />}
           {later && timetable}
           {stripReminder && !ended && (
             <Link

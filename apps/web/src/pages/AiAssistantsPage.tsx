@@ -217,12 +217,7 @@ export function AiAssistantsPage() {
         </div>
 
         {loading && !data && <Skeleton className="h-[72px]" />}
-        {error && (
-          <ErrorState
-            message={msg.loadFailed}
-            onRetry={() => void refetch().catch(() => undefined)}
-          />
-        )}
+        {error && <ErrorState message={msg.loadFailed} onRetry={() => refetch()} />}
         {data && tokens.length === 0 && (
           <EmptyState
             title={msg.noTokens}
@@ -344,6 +339,7 @@ export function AiAssistantsPage() {
           body={msg.revokeBody}
           confirmLabel={msg.revokeToken}
           busy={revoking}
+          busyLabel={msg.revoking}
           onClose={() => setToRevoke(null)}
           onConfirm={async () => {
             try {

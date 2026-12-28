@@ -230,7 +230,7 @@ export function validityWarning(
   if (until && until < tripEnd) {
     if (until < today) return t.expired(fullDate(until));
     return late
-      ? t.onlyPart(`${fullDate(from)} – ${fullDate(until)}`)
+      ? t.onlyPart(from === until ? fullDate(from) : `${fullDate(from)} – ${fullDate(until)}`)
       : t.endsEarly(fullDate(until));
   }
   return late && today <= tripEnd ? t.startsLate(fullDate(from)) : null;
@@ -301,6 +301,34 @@ export function insuranceToday<
       )
       .sort((a, b) => rank(a) - rank(b))[0] ?? null
   );
+}
+
+/**
+ * The insurance the Overview shows until the trip is over, and what is wrong with it. During the trip
+ * that is the one to call today, else the viewer's own that doesn't cover today: no row at all would
+ * look like never having added one. Before it, only the viewer's own with a gap, unless another
+ * covers the whole trip.
+ */
+export function insuranceForOverview<
+  D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
+>(
+  documents: readonly D[],
+  trip: TripDates,
+  today: string,
+): { document: D; warning: string | null; callable: boolean } | null {
+  if (today > trip.endDate.slice(0, 10)) return null;
+  const during = today >= trip.startDate.slice(0, 10);
+  const valid = during ? insuranceToday(documents, today) : null;
+  if (valid)
+    return { document: valid, warning: validityWarning(valid, trip, today), callable: true };
+  const policies = documents.filter((d) => d.type === 'INSURANCE');
+  if (policies.some((d) => !validityWarning(d, trip, today))) return null;
+  const document = policies
+    .filter((d) => d.isMine)
+    .sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
+  return document
+    ? { document, warning: validityWarning(document, trip, today), callable: false }
+    : null;
 }
 
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */
@@ -590,9 +618,13 @@ export async function saveDocument<F extends { name: string }>(s: DocumentSave<F
     try {
       fileId = await s.upload(id, file);
     } catch (err) {
-      throw new Error(messagesFor().documents.fileFailed(file.name, s.messageFrom(err)), {
-        cause: err,
-      });
+      const t = messagesFor().documents;
+      // The details are out already, to everyone they are shared with.
+      const shared = s.form.audience !== 'ME' && t.alreadyShared[s.form.audience];
+      throw new Error(
+        [t.fileFailed(file.name, s.messageFrom(err)), shared].filter(Boolean).join(' '),
+        { cause: err },
+      );
     }
     s.onUploaded(file, fileId);
   }

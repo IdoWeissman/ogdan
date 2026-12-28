@@ -56,6 +56,7 @@ try {
     await onOverview.getByRole('link', { name: 'Call +1 202 555 0143' }).getAttribute('href'),
     'tel:+12025550143',
   );
+  await onOverview.getByText(/^Ends .*, before the trip does$/).waitFor();
   await s.shot('00-overview');
   const callAt = await onOverview.evaluate((el) => el.getBoundingClientRect().top + scrollY);
   const dayAt = await page
@@ -72,7 +73,7 @@ try {
     check('the list starts folded', await section.getByText('Example Travel Cover').isVisible(), false);
     const day = await page.locator('h2[id^="bk-day-"]').first().boundingBox();
     check('a booking day is on the first screen', day.y < 700, true);
-    check('the warning says whose it is', await fold.getByText('Shared by Maya').count(), 1);
+    check('the warning says when it ends', await fold.getByText(/^Ends .*, before the trip does$/).count(), 1);
     await s.shot('01-folded');
     await fold.click();
   }
@@ -173,6 +174,22 @@ try {
     new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Number(lastYear), 3, 9)),
   );
 
+  if (viewport === 'mobile') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    await form.getByLabel('Valid until', { exact: true }).click();
+    const days = page.getByRole('gridcell');
+    await days.first().waitFor();
+    const edges = await days.evaluateAll((cells) => {
+      const boxes = cells.map((c) => c.getBoundingClientRect());
+      return Math.min(...boxes.map((b) => b.left)) >= 0 && Math.max(...boxes.map((b) => b.right)) <= innerWidth;
+    });
+    await s.shot('02-calendar-200');
+    check('the whole week fits with text at 200%', edges, true);
+    await page.keyboard.press('Escape');
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16, fixed: 13 } });
+  }
+
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
   const phone = form.getByLabel('Emergency phone');
@@ -256,6 +273,33 @@ try {
   await s.shot('05-shared');
   check('Maya sees it once shared', await mayaSees(), true);
 
+  const change = details.getByRole('button', { name: 'Change who can see it' });
+  await change.scrollIntoViewIfNeeded();
+  await s.shot('05-change');
+  await change.click();
+  const chosen = edit.getByRole('radio', { name: 'Some people' });
+  await chosen.waitFor();
+  const focused = (el) => el.evaluate((node) => node === document.activeElement);
+  check('Change opens at who can see it', await focused(chosen), true);
+  await s.shot('05-change-form');
+  await edit.locator('input[type=file]').setInputFiles({
+    name: 'receipt.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n%%EOF'),
+  });
+  const uploads = (url) => /^\/api\/documents\/.*\/files$/.test(url.pathname);
+  await page.route(uploads, (route) => route.fulfill({ status: 503, body: '' }));
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.getByText(/receipt\.pdf wasn’t: .*The people you chose can already see the details\.$/).waitFor();
+  await s.shot('05-upload-failed');
+  check('the details are stored, so it closes', await edit.getByRole('button', { name: 'Cancel' }).count(), 0);
+  await page.unroute(uploads);
+  await edit.getByRole('button', { name: 'Try again' }).click();
+  await edit.waitFor({ state: 'detached' });
+  await change.waitFor();
+  check('and comes back to Change', await focused(change), true);
+  check('the second try stored it', (await mine()).files.length, 2);
+
   await details.getByRole('button', { name: 'Edit document' }).click();
   await edit.getByRole('radio', { name: 'Only me' }).click();
   await edit.getByRole('button', { name: 'Save' }).click();
@@ -264,7 +308,7 @@ try {
 
   await details.getByRole('button', { name: 'Delete document' }).click();
   const confirm = page.getByRole('dialog', { name: `Delete Travel insurance · Family, Cover ${number}?` });
-  check('says what goes', await confirm.getByText(/details and 1 file are deleted/).count(), 1);
+  check('says what goes', await confirm.getByText(/details and 2 files are deleted/).count(), 1);
   await s.shot('06-delete');
   await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
   await confirm.getByRole('button', { name: 'Delete document' }).click();
@@ -278,8 +322,16 @@ try {
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await details.getByRole('button', { name: 'Delete document' }).click();
   check('an old error is gone', await confirm.getByRole('alert').count(), 0);
+  await page.route('**/graphql', async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue().catch(() => undefined);
+  });
   await confirm.getByRole('button', { name: 'Delete document' }).click();
+  await confirm.getByRole('button', { name: 'Deleting…' }).waitFor();
+  check('Cancel waits', await confirm.getByRole('button', { name: 'Cancel' }).isDisabled(), true);
+  await s.shot('06-deleting');
   await details.waitFor({ state: 'detached' });
+  await page.unroute('**/graphql');
   check('deleted', (await mine()) === undefined, true);
 
   // No answer from the API is a connection to retry, not a session that ended.

@@ -5,7 +5,7 @@ import { ErrorState } from '../../components/States';
 import {
   DOCUMENT_CODES,
   documentName,
-  insuranceToday,
+  insuranceForOverview,
   lacksCountryCode,
   phoneToCall,
 } from '../../lib/documents';
@@ -14,7 +14,8 @@ import { useTrip } from '../../lib/trip';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
 
 /**
- * During the trip: whose insurance to call, one tap from the Overview (rules §2 · 10). Asked for on
+ * During the trip: whose insurance to call, one tap from the Overview (rules §2 · 10), or that the
+ * viewer's own doesn't cover it, which it says before the trip too. Asked for on
  * its own, so it is never part of the overview kept on this device; absent until it has loaded, and
  * it says so when it can't, or it would look like having no insurance.
  */
@@ -25,11 +26,15 @@ export function InsuranceRow({ today }: { today: string }) {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
   });
-  if (error && !data)
-    return <ErrorState message={t.insuranceFailed} onRetry={() => void refetch()} />;
-  const d = insuranceToday(data?.trip?.privateDocuments ?? [], today);
-  if (!d) return null;
-  const tel = phoneToCall(d.phone);
+  if (error && !data && today < trip.startDate.slice(0, 10)) return null;
+  if (error && !data) return <ErrorState message={t.insuranceFailed} onRetry={() => refetch()} />;
+  const shown = insuranceForOverview(data?.trip?.privateDocuments ?? [], trip, today);
+  if (!shown) return null;
+  const { document: d, warning, callable } = shown;
+  const tel = callable ? phoneToCall(d.phone) : null;
+  const warnings = [warning, tel && lacksCountryCode(d.phone) && t.mayNotCall].filter(
+    (line): line is string => !!line,
+  );
   const details = [d.issuer, !d.isMine && t.sharedBy(d.owner.name)].filter(Boolean);
   return (
     <section
@@ -57,12 +62,15 @@ export function InsuranceRow({ today }: { today: string }) {
               <bdi>{line}</bdi>
             </span>
           ))}
-          {lacksCountryCode(d.phone) && (
-            <span className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink">
+          {warnings.map((line) => (
+            <span
+              key={line}
+              className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink"
+            >
               <AlertIcon size={14} className="shrink-0" />
-              {t.mayNotCall}
+              {line}
             </span>
-          )}
+          ))}
         </span>
       </Link>
       {tel && (

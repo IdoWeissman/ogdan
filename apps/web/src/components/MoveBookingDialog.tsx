@@ -109,7 +109,7 @@ export function MoveBookingDialog({
             <Skeleton className="h-14" />
           </div>
         ) : error ? (
-          <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+          <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
         ) : targets.length === 0 ? (
           <EmptyState title={t.noTarget} body={t.noTargetBody} />
         ) : (

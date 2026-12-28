@@ -111,7 +111,7 @@ export function TripsPage() {
         ]}
       />
 
-      {error && <ErrorState message={tr.loadFailed} onRetry={() => void refetch()} />}
+      {error && <ErrorState message={tr.loadFailed} onRetry={() => refetch()} />}
 
       <section
         aria-label={tr.trips}

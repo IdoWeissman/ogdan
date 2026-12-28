@@ -251,9 +251,7 @@ export function SettingsPage() {
           <Skeleton className="h-[140px]" />
         </div>
       )}
-      {error && !me && (
-        <ErrorState message={s.loadFailed} onRetry={() => void refetch().catch(() => undefined)} />
-      )}
+      {error && !me && <ErrorState message={s.loadFailed} onRetry={() => refetch()} />}
       {me && <SettingsForm key={me.id} me={me} />}
 
       {me && (

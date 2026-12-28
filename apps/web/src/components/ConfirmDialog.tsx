@@ -10,6 +10,8 @@ interface Props {
   error?: string | null;
   confirmLabel: string;
   busy?: boolean;
+  /** What the button says while it works, when that isn't deleting. */
+  busyLabel?: string;
   onConfirm: () => void;
   onClose: () => void;
   /** See Dialog: what to focus when the thing that opened it is gone. */
@@ -22,26 +24,31 @@ export function ConfirmDialog({
   body,
   error,
   confirmLabel,
-  busy,
+  busy = false,
+  busyLabel,
   onConfirm,
   onClose,
   returnFocus,
 }: Props) {
   const t = useMessages();
+  // Too late to cancel: closing would look as if nothing happened, and hide a failure.
+  const close = () => {
+    if (!busy) onClose();
+  };
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={close}
       title={title}
       returnFocus={returnFocus}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={close} disabled={busy}>
             {t.common.cancel}
           </Button>
           {/* Not disabled while it works: that would drop the keyboard focus from the page. */}
           <Button variant="danger" onClick={busy ? undefined : onConfirm} aria-busy={busy}>
-            {confirmLabel}
+            {busy ? (busyLabel ?? t.shell.deleting) : confirmLabel}
           </Button>
         </>
       }
