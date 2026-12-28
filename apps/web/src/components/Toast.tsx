@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMessages } from '../lib/language';
-import { useOpenDialogs } from './dialogStack';
+import { useOpenDialogs, usePanelOpen } from './dialogStack';
 import { CloseIcon } from './Icons';
 
 type Tone = 'info' | 'error';
@@ -123,13 +123,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       ))}
     </div>
   );
-  // One that stays waits on the page under the dialog: it would cover the dialog's buttons.
-  const staying = toasts.filter((t) => t.onDismiss);
+  // One that stays waits until dialogs and the assistant are closed: it would cover their buttons.
+  // Added only then, so that a screen reader announces it.
+  const panelOpen = usePanelOpen();
   const passing = toasts.filter((t) => !t.onDismiss);
   return (
     <ToastContext.Provider value={push}>
       {children}
-      {region(top ? staying : toasts)}
+      {region(top ? [] : panelOpen ? passing : toasts)}
       {dialogs.map((d) => createPortal(region(d === top ? passing : []), d, keyOf(d)))}
     </ToastContext.Provider>
   );

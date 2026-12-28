@@ -21,3 +21,15 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 export const useOpenDialogs = () => useSyncExternalStore(subscribe, () => stack);
+
+/** The trip assistant isn't modal, but on a phone it fills the screen with buttons near the bottom. */
+let panels = 0;
+export function panelOpened() {
+  panels++;
+  change(stack);
+  return () => {
+    panels--;
+    change(stack);
+  };
+}
+export const usePanelOpen = () => useSyncExternalStore(subscribe, () => panels > 0);

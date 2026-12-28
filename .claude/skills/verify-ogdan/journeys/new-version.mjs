@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A newer version of the site is released while a tab is open: the tab says so when you come back
-// to it, never refreshes by itself, waits under an open form, stays closed once closed, and
+// to it, never refreshes by itself, waits while a form is open, stays closed once closed, and
 // refreshes when asked. A page that breaks offers the same refresh. English and Hebrew.
 // Usage: node .claude/skills/verify-ogdan/journeys/new-version.mjs [mobile|desktop]
 import { releaseNewVersion } from '../../../../scripts/qa-lib.mjs';
@@ -52,8 +52,18 @@ try {
   await page.getByRole('dialog').waitFor();
   await page.getByLabel(/^Amount/).fill('12.50');
   await releaseNewVersion(page);
-  await s.shot('02-under-a-form');
+  await s.shot('02-form-open');
+  expected((await message.count()) === 0, 'covers an open form');
   expected((await page.getByLabel(/^Amount/).inputValue()) === '12.50', 'the form lost its text');
+
+  await page.goto(`${trip}/overview`);
+  await page.getByRole('button', { name: 'Ask' }).filter({ visible: true }).click();
+  const assistant = page.getByRole('dialog', { name: 'Trip assistant' });
+  await assistant.waitFor();
+  await releaseNewVersion(page);
+  expected((await message.count()) === 0, 'covers the assistant');
+  await assistant.getByRole('button', { name: /close/i }).click();
+  await message.waitFor();
 
   await page.goto(`${trip}/overview?lang=he`);
   await page.getByRole('heading', { level: 1 }).first().waitFor();

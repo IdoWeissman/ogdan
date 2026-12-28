@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { pageVersion } from '../lib/newVersion';
 import { Dialog } from './Dialog';
+import { panelOpened } from './dialogStack';
 import { NewVersionNotice } from './NewVersionNotice';
 import { ToastProvider, useToast } from './Toast';
 
@@ -111,9 +112,21 @@ test('says nothing for the same version, offline, or a page that is not Ogdan', 
   expect(screen.queryByText(MESSAGE)).toBeNull();
 });
 
-test('waits under an open dialog instead of covering its buttons', async () => {
+test('waits until an open dialog closes instead of covering its buttons', async () => {
   serve(page('new'));
-  render(show(true));
+  const { rerender } = render(show(true));
   await comeBack();
-  expect(screen.getByText(MESSAGE).closest('dialog')).toBeNull();
+  expect(screen.queryByText(MESSAGE)).toBeNull();
+  rerender(show());
+  expect(screen.getByText(MESSAGE)).toBeVisible();
+});
+
+test('waits until the trip assistant closes', async () => {
+  serve(page('new'));
+  const close = panelOpened();
+  render(show());
+  await comeBack();
+  expect(screen.queryByText(MESSAGE)).toBeNull();
+  act(close);
+  expect(screen.getByText(MESSAGE)).toBeVisible();
 });

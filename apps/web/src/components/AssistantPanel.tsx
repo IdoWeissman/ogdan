@@ -24,6 +24,7 @@ import {
 } from '../lib/assistant';
 import { useMessages } from '../lib/language';
 import { Button } from './Button';
+import { panelOpened } from './dialogStack';
 import { CheckIcon, CloseIcon, SendIcon, SparkleIcon } from './Icons';
 import { EmptyState, ErrorState, Skeleton } from './States';
 
@@ -57,6 +58,8 @@ export function AssistantPanel({
   const endRef = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
   const busy = messages.some((m) => m.pending);
+
+  useEffect(panelOpened, []);
 
   const loadStatus = useCallback(() => {
     fetchStatus(tripId)
