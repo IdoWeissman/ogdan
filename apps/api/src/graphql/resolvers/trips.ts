@@ -1,3 +1,4 @@
+import { deleteStored, documentFiles } from '../../documents/service.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, forbidden, requireTripRole, requireViewer } from '../errors.js';
 import { isValidZone } from '../../lib/time.js';
@@ -119,14 +120,9 @@ export const tripResolvers: Resolvers = {
         where: { tripId: id },
         select: { storageKey: true },
       });
+      const privateFiles = await documentFiles(ctx.db, { tripId: id });
       await ctx.db.trip.delete({ where: { id } });
-      await Promise.all(
-        files.map((f) =>
-          ctx.storage
-            .delete(f.storageKey)
-            .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
-        ),
-      );
+      await deleteStored(ctx.storage, [...files, ...privateFiles]);
       // Members looking at the trip are sent back to their trips list.
       await publishTripEvent(id, 'TRIP_DELETED', { actorId: ctx.viewerId });
       return true;

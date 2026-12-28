@@ -1,0 +1,123 @@
+import {
+  deleteStored,
+  documentFiles,
+  documentInclude,
+  DocumentInputError,
+  MAX_DOCUMENTS,
+  toDocumentData,
+  visibleDocuments,
+} from '../../documents/service.js';
+import type { Resolvers } from '../__generated__/resolvers-types.js';
+import type { Context } from '../context.js';
+import { badInput, notFound, requireTripRole, requireViewer } from '../errors.js';
+
+/** The viewer's own document. Anyone else's is "not found", shared or not, so nothing leaks. */
+async function ownDocument(ctx: Context, id: string) {
+  const ownerId = requireViewer(ctx);
+  const document = await ctx.db.privateDocument
+    .findFirst({ where: { id, ownerId } })
+    .catch(() => null);
+  if (!document) throw notFound('Document');
+  return document;
+}
+
+type Input = Parameters<typeof toDocumentData>[0];
+
+async function checked(ctx: Context, tripId: string, input: Input) {
+  const members = await ctx.loaders.memberIdsByTrip.load(tripId);
+  try {
+    return toDocumentData(input, requireViewer(ctx), members);
+  } catch (err) {
+    if (err instanceof DocumentInputError) throw badInput(err.message);
+    throw err;
+  }
+}
+
+/** Changes publish no trip event: others would learn that a private document exists. */
+export const documentResolvers: Resolvers = {
+  Mutation: {
+    createPrivateDocument: async (_p, { tripId, input }, ctx) => {
+      await requireTripRole(ctx, tripId);
+      const ownerId = requireViewer(ctx);
+      const { data, shareIds } = await checked(ctx, tripId, input);
+      if ((await ctx.db.privateDocument.count({ where: { tripId, ownerId } })) >= MAX_DOCUMENTS)
+        throw badInput(`You can add up to ${MAX_DOCUMENTS} private documents to a trip.`);
+      return ctx.db.privateDocument.create({
+        data: {
+          ...data,
+          tripId,
+          ownerId,
+          shares: { createMany: { data: shareIds.map((userId) => ({ userId, tripId })) } },
+        },
+        include: documentInclude,
+      });
+    },
+
+    updatePrivateDocument: async (_p, { id, input }, ctx) => {
+      const { tripId } = await ownDocument(ctx, id);
+      const { data, shareIds } = await checked(ctx, tripId, input);
+      return ctx.db.privateDocument.update({
+        where: { id },
+        data: {
+          ...data,
+          shares: {
+            deleteMany: {},
+            createMany: { data: shareIds.map((userId) => ({ userId, tripId })) },
+          },
+        },
+        include: documentInclude,
+      });
+    },
+
+    deletePrivateDocument: async (_p, { id }, ctx) => {
+      await ownDocument(ctx, id);
+      const files = await documentFiles(ctx.db, { id });
+      await ctx.db.privateDocument.delete({ where: { id } });
+      await deleteStored(ctx.storage, files);
+      return true;
+    },
+
+    deletePrivateDocumentFile: async (_p, { id }, ctx) => {
+      const ownerId = requireViewer(ctx);
+      const file = await ctx.db.privateDocumentFile
+        .findFirst({ where: { id, document: { ownerId } } })
+        .catch(() => null);
+      if (!file) throw notFound('Document');
+      await ctx.db.privateDocumentFile.delete({ where: { id } });
+      await deleteStored(ctx.storage, [file]);
+      return true;
+    },
+  },
+
+  Trip: {
+    privateDocuments: async (trip, _a, ctx) => {
+      await requireTripRole(ctx, trip.id);
+      const viewerId = requireViewer(ctx);
+      const rows = await ctx.db.privateDocument.findMany({
+        where: visibleDocuments(trip.id, viewerId),
+        include: documentInclude,
+        orderBy: { createdAt: 'asc' },
+      });
+      const mine = (d: { ownerId: string }) => Number(d.ownerId === viewerId);
+      return rows.sort((a, b) => mine(b) - mine(a));
+    },
+  },
+
+  PrivateDocument: {
+    owner: async (d, _a, ctx) => {
+      const user = await ctx.loaders.userById.load(d.ownerId);
+      if (!user) throw notFound('User');
+      return user;
+    },
+    isMine: (d, _a, ctx) => d.ownerId === ctx.viewerId,
+    sharedWith: async (d, _a, ctx) => {
+      if (d.ownerId !== ctx.viewerId) return [];
+      const users = await Promise.all(d.shares.map((s) => ctx.loaders.userById.load(s.userId)));
+      return users.filter((u) => u !== null);
+    },
+  },
+
+  PrivateDocumentFile: {
+    url: (f, _a, ctx) => ctx.storage.signedUrl(f.storageKey, f.fileName, f.mimeType),
+  },
+};

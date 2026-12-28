@@ -554,6 +554,35 @@ async function main() {
     noa,
   );
 
+  // Private documents (ADR 0004): Ido's own policy, which nobody else on the trip sees, and Maya's,
+  // which she shares with him. Invented insurers and numbers. Files can't be seeded: they live in
+  // the API's storage, which is in memory in CI.
+  await db.privateDocument.create({
+    data: {
+      tripId: trip.id,
+      ownerId: ido.id,
+      type: 'INSURANCE',
+      issuer: 'Example Travel Cover',
+      number: 'ETC-2047-7781',
+      phone: '+1 202 555 0143',
+      validFrom: start,
+      validUntil: new Date(start.getTime() + 6 * DAY),
+      notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
+    },
+  });
+  await db.privateDocument.create({
+    data: {
+      tripId: trip.id,
+      ownerId: maya.id,
+      type: 'INSURANCE',
+      issuer: 'Example Mutual',
+      number: 'EM-330918',
+      phone: '+1 202 555 0178',
+      validUntil: new Date(start.getTime() + 5 * DAY),
+      shares: { create: { userId: ido.id, tripId: trip.id } },
+    },
+  });
+
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):
   // the stay anchors the map, and today's Pena Palace and Fado night open their place details.
   // With Google behind the API these ids would mean nothing, so the trip stays free text there.

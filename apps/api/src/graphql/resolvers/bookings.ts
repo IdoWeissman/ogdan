@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { GraphQLError } from 'graphql';
 import { aiConfig, parseText, tripContext } from '../../bookings/parse/index.js';
 import {
   CarRentalInputError,
@@ -21,12 +20,9 @@ import type { Entry } from '../../itinerary/index.js';
 import { instantToLocal, localTime, wallClock } from '../../lib/time.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
-import { badInput, forbidden, requireTripRole } from '../errors.js';
+import { badInput, forbidden, notFound, requireTripRole } from '../errors.js';
 import type { AgendaItemModel, BookingEntryModel, BookingModel } from '../models.js';
 import { publishTripEvent } from '../pubsub.js';
-
-const notFound = (what: string) =>
-  new GraphQLError(`${what} not found`, { extensions: { code: 'NOT_FOUND' } });
 
 async function tripZone(ctx: Context, tripId: string) {
   return (await ctx.loaders.tripById.load(tripId))?.timeZone ?? 'UTC';

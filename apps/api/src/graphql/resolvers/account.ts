@@ -3,6 +3,7 @@ import { isDemoAccount } from '../../auth/demo.js';
 import { confirmGoogle, FRESH_GOOGLE_MINUTES } from '../../auth/googleAccounts.js';
 import { hashPassword, verifyPassword } from '../../auth/passwords.js';
 import { AUTH_COOKIE } from '../../auth/tokens.js';
+import { deleteStored, documentFiles } from '../../documents/service.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, requireViewer } from '../errors.js';
 import { publishTripEvent } from '../pubsub.js';
@@ -67,6 +68,8 @@ export const accountResolvers: Resolvers = {
         where: { tripId: { in: solo.map((m) => m.tripId) } },
         select: { storageKey: true },
       });
+      // Their private documents go with each membership (ON DELETE CASCADE).
+      const privateFiles = await documentFiles(ctx.db, { ownerId: userId });
 
       await ctx.db.$transaction(async (tx) => {
         await tx.trip.deleteMany({ where: { id: { in: solo.map((m) => m.tripId) } } });
@@ -103,13 +106,7 @@ export const accountResolvers: Resolvers = {
         });
       });
 
-      await Promise.all(
-        files.map((f) =>
-          ctx.storage
-            .delete(f.storageKey)
-            .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
-        ),
-      );
+      await deleteStored(ctx.storage, [...files, ...privateFiles]);
       for (const m of shared) {
         await publishTripEvent(m.tripId, 'MEMBER_CHANGED', { actorId: userId });
       }

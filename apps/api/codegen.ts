@@ -41,6 +41,8 @@ const config: CodegenConfig = {
           Booking: `${models}#BookingModel`,
           BookingSegment: `${prisma}#BookingSegment as BookingSegmentModel`,
           Attachment: `${prisma}#Attachment as AttachmentModel`,
+          PrivateDocument: `${models}#PrivateDocumentModel`,
+          PrivateDocumentFile: `${prisma}#PrivateDocumentFile as PrivateDocumentFileModel`,
           UpNext: `${models}#UpNextModel`,
           AgendaItem: `${models}#AgendaItemModel`,
           StayNight: `${models}#StayNightModel`,
