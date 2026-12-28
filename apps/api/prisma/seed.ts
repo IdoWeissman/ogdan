@@ -561,8 +561,8 @@ async function main() {
     noa,
   );
 
-  // Private documents (ADR 0004): Ido's own policy and passport, which nobody else on the trip sees, and Maya's,
-  // which she shares with him. Invented names and numbers. Files can't be seeded: they live in
+  // Private documents (ADR 0004): Ido's own, which nobody else on the trip sees, and Maya's policy,
+  // which she shares with him, and Noa's passport, which everyone sees. Invented names and numbers. Files can't be seeded: they live in
   // the API's storage, which is in memory in CI.
   const addDocument = (data: Omit<Prisma.PrivateDocumentUncheckedCreateInput, 'id'>) => {
     const id = randomUUID();

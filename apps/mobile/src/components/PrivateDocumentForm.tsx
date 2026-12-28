@@ -109,7 +109,7 @@ export function PrivateDocumentForm({
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   const today = todayIn(trip.timeZone);
   const warning = validityWarning(f, trip, today);
-  const soonAfter = f.type && endsSoonAfter({ ...f, type: f.type }, trip, today);
+  const soonAfter = endsSoonAfter(f, trip, today);
   const dirty = f !== from || added.length > 0 || removed.length > 0;
   const [discarded, setDiscarded] = useState(false);
   /** Cancel or the phone's Back, waiting for an answer: goes on with it. */

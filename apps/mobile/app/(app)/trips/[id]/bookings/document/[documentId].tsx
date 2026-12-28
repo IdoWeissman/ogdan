@@ -168,7 +168,8 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           {/* A second number or a note beside it, which Call leaves out. */}
           {tel.number !== d.phone!.trim() && (
             <Text variant="ui" color={colors.inkSecondary} selectable>
-              {d.phone}
+              {/* Left to right in Hebrew too, or the groups of a number swap places. */}
+              {`\u2066${d.phone}\u2069`}
             </Text>
           )}
           {lacksCountryCode(d.phone) && (

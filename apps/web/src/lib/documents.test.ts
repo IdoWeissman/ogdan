@@ -142,6 +142,10 @@ describe('private documents', () => {
     expect(on('2027-03-03', '2027-03-03')).toBeNull();
     expect(on('2027-03-01', '2027-02-01')).toBeNull();
     expect(on('2027-03-20', '2027-03-12')).toBeNull();
+    const middle = { validFrom: '2027-03-03', validUntil: '2027-03-05' };
+    expect(validityWarning(middle, dates, '2027-02-01')).toBe(
+      'Only valid Mar 3, 2027 – Mar 5, 2027, not the whole trip',
+    );
   });
 
   it('notes a passport that ends within six months of the trip', () => {
@@ -153,6 +157,9 @@ describe('private documents', () => {
     expect(on('2027-03-08')).toBe(false); // the warning says it
     expect(on('2027-04-01', 'VISA')).toBe(false);
     expect(on('2027-04-01', 'PASSPORT', '2027-03-10')).toBe(false);
+    const august = { startDate: '2027-08-20', endDate: '2027-08-31' };
+    const passport = { type: 'PASSPORT' as const, validUntil: '2028-02-29' };
+    expect(endsSoonAfter(passport, august, '2027-08-01')).toBe(false);
   });
 
   it('says which document the folded list warns about, and whose it is', () => {
@@ -175,7 +182,8 @@ describe('private documents', () => {
     const list = (n: number, warned: number) =>
       Array.from({ length: n }, (_, i) => ({
         id: String(i),
-        validUntil: i === warned ? '2027-03-08' : null,
+        type: 'VISA' as const,
+        validUntil: i >= warned && warned >= 0 ? '2027-03-08' : null,
       }));
     const first = (n: number, warned = -1) => [
       ...firstDocuments(list(n, warned), dates, '2027-02-01'),
@@ -183,6 +191,7 @@ describe('private documents', () => {
     expect(first(5)).toHaveLength(5);
     expect(first(6)).toEqual(['0', '1', '2', '3']);
     expect(first(6, 5)).toEqual(['5', '0', '1', '2']);
+    expect(first(8, 3)).toEqual(['3', '4', '5', '6', '7']);
   });
 
   it('offers the insurance that is valid today, your own first', () => {
@@ -238,6 +247,17 @@ describe('private documents', () => {
     expect(call('call 112')).toBe('tel:112');
     expect(call('+1 800 FLOWERS')).toBeNull();
     expect(call(null)).toBeNull();
+    // Neither opening hours nor a second number beside it are dialled with it.
+    for (const text of ['(24h)', '24/7', '24h', '(2)', '*2407', '+44 20 7946 0958', '(nights)'])
+      expect(phoneToCall(`+1 202 555 0143 ${text}`)).toEqual({
+        number: '+1 202 555 0143',
+        href: 'tel:+12025550143',
+      });
+    expect(call('112 911')).toBe('tel:112');
+    expect(call('+44 (0)20 7946 0958')).toBe('tel:+442079460958');
+    expect(call('(+972) 3-555-0143')).toBe('tel:+97235550143');
+    expect(call('*31#0501234567')).toBe('tel:*31%230501234567');
+    expect(phoneToCall('(nights 03-555-0143)')?.number).toBe('03-555-0143');
     // Call shows the number it dials, not the text around it.
     expect(phoneToCall('+1 202 555 0143 / +1 202 555 0144')?.number).toBe('+1 202 555 0143');
     expect(phoneToCall('24/7: 03-555-0143 (nights)')?.number).toBe('03-555-0143');

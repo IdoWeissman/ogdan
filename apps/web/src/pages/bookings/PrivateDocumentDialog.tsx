@@ -36,6 +36,7 @@ interface Props {
   onEdit: () => void;
   onView: () => void;
   onClose: () => void;
+  onAdded: () => void;
   returnFocus: () => HTMLElement | null;
 }
 
@@ -48,6 +49,7 @@ export function PrivateDocumentDialog({
   onEdit,
   onView,
   onClose,
+  onAdded,
   returnFocus,
 }: Props) {
   const { trip } = useTrip();
@@ -58,7 +60,7 @@ export function PrivateDocumentDialog({
     fetchPolicy: 'cache-and-network',
     pollInterval: id ? RENEW_LINKS_MS : 0,
   });
-  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onClose} />;
+  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
 
   const document = data?.trip?.privateDocuments.find((d) => d.id === id);
   if (document && editing && document.isMine)

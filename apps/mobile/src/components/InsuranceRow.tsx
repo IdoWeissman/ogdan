@@ -4,11 +4,17 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { DOCUMENT_CODES, documentName, insuranceToday, phoneToCall } from '../lib/shared';
+import {
+  DOCUMENT_CODES,
+  documentName,
+  insuranceToday,
+  lacksCountryCode,
+  phoneToCall,
+} from '../lib/shared';
 import { isLargeText } from '../lib/textScale';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
-import { PhoneIcon } from './Icons';
+import { AlertIcon, PhoneIcon } from './Icons';
 import { ErrorBlock } from './States';
 import { Text } from './Text';
 import { useToast } from './Toast';
@@ -30,6 +36,7 @@ export function InsuranceRow({ today }: { today: string }) {
   if (!d) return null;
   const tel = phoneToCall(d.phone);
   const name = documentName(d);
+  const mayNotCall = lacksCountryCode(d.phone);
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
   );
@@ -37,7 +44,7 @@ export function InsuranceRow({ today }: { today: string }) {
     <View style={[styles.row, stacked && styles.stacked]} testID="overview-insurance">
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={[name, ...details].join(', ')}
+        accessibilityLabel={[name, ...details, ...(mayNotCall ? [t.mayNotCall] : [])].join(', ')}
         onPress={() =>
           router.navigate({
             pathname: '/trips/[id]/bookings/document/[documentId]',
@@ -58,6 +65,18 @@ export function InsuranceRow({ today }: { today: string }) {
               {line}
             </Text>
           ))}
+          {mayNotCall && (
+            <View style={styles.warning}>
+              <AlertIcon size={14} color={colors.attentionInk} />
+              <Text
+                variant="meta"
+                color={colors.attentionInk}
+                style={{ flex: 1, fontFamily: font.semibold }}
+              >
+                {t.mayNotCall}
+              </Text>
+            </View>
+          )}
         </View>
       </Pressable>
       {tel && (
@@ -99,6 +118,7 @@ const styles = StyleSheet.create({
     marginHorizontal: space.m - 4,
     marginBottom: space.m - 4,
   },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   open: {
     minHeight: 64,
     flexDirection: 'row',

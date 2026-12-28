@@ -113,7 +113,7 @@ export function PrivateDocumentForm({
   const leaving = back.state === 'blocked' && !saving ? back : null;
   const today = todayIn(trip.timeZone);
   const warning = validityWarning(f, trip, today);
-  const soonAfter = f.type && endsSoonAfter({ ...f, type: f.type }, trip, today);
+  const soonAfter = endsSoonAfter(f, trip, today);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
   function chooseType(type: PrivateDocumentType) {

@@ -82,10 +82,7 @@ export function PrivateDocuments() {
     <Button
       variant="secondary"
       className="shrink-0 whitespace-nowrap max-sm:px-3"
-      onClick={() => {
-        setAll(true); // to show the new one afterwards
-        setParams(search('new'));
-      }}
+      onClick={() => setParams(search('new'))}
     >
       <PlusIcon size={16} />
       {t.add}
@@ -160,7 +157,7 @@ export function PrivateDocuments() {
               const meta = [
                 d.issuer,
                 !warning && validityText(d),
-                endsSoonAfter(d, trip, today) && t.soonAfter,
+                !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
                 d.files.length > 0 && t.fileCount(d.files.length),
               ].filter((part): part is string => !!part);
               const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
@@ -228,6 +225,10 @@ export function PrivateDocuments() {
           onEdit={() => setParams(search(open, true), { replace: true })}
           onView={() => setParams(search(open), { replace: true })}
           onClose={() => setParams(search(null), { replace: true })}
+          onAdded={() => {
+            setAll(true); // so the new one shows
+            setParams(search(null), { replace: true });
+          }}
           returnFocus={() => {
             const row = document.getElementById(rowId(open));
             // One opened by its address may be among those not shown yet.

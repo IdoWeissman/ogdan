@@ -131,7 +131,7 @@ export function PrivateDocuments() {
             const meta = [
               d.issuer,
               !warning && validityText(d),
-              endsSoonAfter(d, trip, today) && t.soonAfter,
+              !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter((part): part is string => !!part);
             const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;

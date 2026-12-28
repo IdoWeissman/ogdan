@@ -1,8 +1,14 @@
 import { useQuery } from '@apollo/client/react';
 import { Link } from 'react-router';
-import { PhoneIcon } from '../../components/Icons';
+import { AlertIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState } from '../../components/States';
-import { DOCUMENT_CODES, documentName, insuranceToday, phoneToCall } from '../../lib/documents';
+import {
+  DOCUMENT_CODES,
+  documentName,
+  insuranceToday,
+  lacksCountryCode,
+  phoneToCall,
+} from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
@@ -51,6 +57,12 @@ export function InsuranceRow({ today }: { today: string }) {
               <bdi>{line}</bdi>
             </span>
           ))}
+          {lacksCountryCode(d.phone) && (
+            <span className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink">
+              <AlertIcon size={14} className="shrink-0" />
+              {t.mayNotCall}
+            </span>
+          )}
         </span>
       </Link>
       {tel && (

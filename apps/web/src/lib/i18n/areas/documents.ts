@@ -89,6 +89,7 @@ const en = {
   expired: (date: string) => `Expired ${date}`,
   endsEarly: (date: string) => `Ends ${date}, before the trip does`,
   startsLate: (date: string) => `Starts ${date}, after the trip does`,
+  onlyPart: (dates: string) => `Only valid ${dates}, not the whole trip`,
   soonAfter: 'Soon after the trip',
   soonAfterNote:
     'This is soon after the trip. Some countries ask for up to 6 more months, so check what yours asks for.',
@@ -254,6 +255,7 @@ const he: Translation<typeof en> = {
   expired: (date) => `התוקף פג ב־${date}`,
   endsEarly: (date) => `בתוקף רק עד ${date}, לפני סוף הטיול`,
   startsLate: (date) => `בתוקף רק מ־${date}, אחרי תחילת הטיול`,
+  onlyPart: (dates) => `בתוקף רק ${dates}, לא לכל הטיול`,
   soonAfter: 'זמן קצר אחרי הטיול',
   soonAfterNote:
     'זה זמן קצר אחרי הטיול. יש מדינות שדורשות עד 6 חודשי תוקף נוספים, אז כדאי לבדוק מה נדרש ביעד.',
