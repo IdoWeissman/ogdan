@@ -227,6 +227,18 @@ test('maps app files to their screens', () => {
   assert.deepEqual(screensFromBody('App screens: /trips/:trip/members'), []);
 });
 
+test('takes no screenshots of a platform that says "no change", except screens named', () => {
+  const app = ['apps/mobile/app/forgot-password.tsx'];
+  const web = ['apps/web/src/pages/MembersPage.tsx'];
+  const said = (text) => `## Screenshots (UI changes)\n\n${text}\n`;
+  assert.deepEqual(appScreens(app, said('App: no change')), []);
+  assert.deepEqual(webScreens(web, said('Web: no change')), []);
+  assert.deepEqual(webScreens(web, said('App: no change')), ['/trips/:trip/members']);
+  assert.deepEqual(appScreens(app, said('App: no change\nApp screens: /settings')), ['/settings']);
+  // The template's own hint, in a comment, says nothing.
+  assert.deepEqual(appScreens(app, said('<!-- "App: no change" -->')), ['/forgot-password']);
+});
+
 test('fills the demo ids into a route, or gives null when one is missing', () => {
   const ids = { trip: 't1', booking: 'b1', expense: 'e1' };
   assert.equal(fillRoute('/trips/:trip/expenses?edit=:expense', ids), '/trips/t1/expenses?edit=e1');
@@ -261,11 +273,11 @@ test('asks how the screenshots show the feature in use', () => {
   const files = ['apps/web/src/pages/TripOverviewPage.tsx'];
   const body = template(`| overview | ${img} | ${img} | — |`);
   assert.equal(checkDemoState({ files, body }).length, 1);
-  // Setting up the state in the seed or a Maestro flow answers it.
+  // Setting up the state in the seed answers it; adding steps to the smoke test doesn't.
   assert.deepEqual(checkDemoState({ files: [...files, 'apps/api/prisma/seed.ts'], body }), []);
-  assert.deepEqual(
-    checkDemoState({ files: [...files, 'apps/mobile/.maestro/budget.yaml'], body }),
-    [],
+  assert.equal(
+    checkDemoState({ files: [...files, 'apps/mobile/.maestro/smoke.yaml'], body }).length,
+    1,
   );
   // So does a Demo data line that says what shows it; a bare "no change" or a hidden one doesn't.
   const line = (text) => body.replace('<!-- pr-screenshots:start -->', text);

@@ -5,8 +5,8 @@
  *
  *   node scripts/demo-policy.mjs    # adds it to the demo trip as a document with only a file
  *
- * The Mobile smoke test runs it (API_URL, default http://localhost:4000): the seed can't, because
- * CI keeps files in the API's memory.
+ * For the verify-ogdan journeys and by hand (API_URL, default http://localhost:4000): the seed can't
+ * add it, because a test API keeps files in memory.
  */
 import { pathToFileURL } from 'node:url';
 

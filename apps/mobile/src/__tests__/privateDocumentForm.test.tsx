@@ -6,7 +6,7 @@ import { PrivateDocumentForm } from '../components/PrivateDocumentForm';
 import { FileError } from '../lib/errors';
 import { readDocumentFile } from '../lib/importer';
 import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from '../lib/documentQueries';
-import { renderScreen, trip } from './render';
+import { renderScreen, trip, tripContext } from './render';
 
 jest.mock('../lib/importer', () => ({
   readDocumentFile: jest.fn(),
@@ -95,6 +95,24 @@ describe('Leaving the form', () => {
     await fireEvent.press(screen.getByText('Travel insurance'));
     expect(screen.getByDisplayValue('My insurer')).toBeTruthy();
   });
+});
+
+test('Some people lists the other members to choose from', async () => {
+  const noa = { __typename: 'User' as const, id: 'user-2', name: 'Noa', email: 'noa@example.com' };
+  await renderScreen(<PrivateDocumentForm document={policy} onDone={() => {}} />, {
+    inTrip: true,
+    context: {
+      ...tripContext,
+      trip: {
+        ...trip,
+        members: [...trip.members, { __typename: 'TripMember', role: 'EDITOR', user: noa }],
+      },
+    },
+  });
+  expect(screen.queryByText('Noa')).toBeNull();
+  await fireEvent.press(await screen.findByText('Some people'));
+  expect(screen.getByText('Noa')).toBeTruthy();
+  expect(screen.queryByText('Maya Cohen')).toBeNull();
 });
 
 test('takes nothing more while it saves', async () => {

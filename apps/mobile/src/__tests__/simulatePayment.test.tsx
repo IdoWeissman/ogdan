@@ -78,6 +78,11 @@ const filing = (filed: { input: Record<string, unknown> | null }) => [
 ];
 
 describe('Settings · Simulate a payment (development builds)', () => {
+  test('Settings shows the saved home currency', async () => {
+    await renderScreen(<SettingsScreen />, { mocks: [settings] });
+    expect(await screen.findByLabelText(/^Your currency: ILS/)).toBeTruthy();
+  });
+
   test('captures a made-up payment made with Google Wallet into the trip’s To review', async () => {
     const store = await phoneOnATrip();
     await renderScreen(<SettingsScreen />, { mocks: [settings], captureStore: store });

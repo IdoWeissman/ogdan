@@ -143,22 +143,44 @@ To open the screen without a verified link: `adb shell am start -a android.inten
 
 Screen tests render one screen at a time with mocked GraphQL responses (`src/__tests__/render.tsx` has the helpers and a sample trip; `setup.tsx` stubs navigation, the session and the map). They import each screen's query from the screen itself (`export const TripExpensesDocument = …`), so a changed query changes the test's types too. A new screen gets a test file with the same four states.
 
+## Where a new test goes
+
+A smoke test step costs every pull request a few seconds of waiting, on each text size; a screen test costs almost nothing. So a new feature is covered by **screen tests**, and most features add nothing to the smoke test.
+
+First, does it need a test at all? Ask: if this broke quietly, would someone be hurt or annoyed, and would anyone notice without a test?
+
+- **Yes** for anything where a mistake is costly (money, who can see or change what, deleting, private documents), anything with rules or special cases, anything the app is useless without, and every bug fix (a test that fails without the fix).
+- **No** for looks and wording alone (the PR's screenshots show them), for what only proves that a library or the phone works, and for what another test already fails on.
+
+Then use the cheapest test that would catch it, and check what a person would notice rather than how the code is built:
+
+1. **Rules and calculations**: a unit test (`src/lib/*.test.ts`, or in `apps/api/test` when the API decides).
+2. **What a screen shows and does**: a screen test in `src/__tests__`. States, wording, dialogs, form checks, filters, what a tap saves, Hebrew text, and large text through `Dimensions`.
+3. **What it looks like**: the PR's own screenshots. The workflow opens each changed screen by its link; add an `App screens: /route` line for one it can't infer. They need no smoke test step.
+4. **The smoke test** (`.maestro/`), only when the answer is yes to one of these:
+   - Is it a new main tab, or a journey people can't do without (as adding an expense is)? Then load it and check its main button, no more.
+   - Does it use a native part no other step covers (a new native module, notifications, the keyboard, a restart)? Then the shortest walk that uses it.
+
+A new smoke test step replaces a weaker one, or says in the PR why it's needed. Avoid long scrolls (they are the slowest steps) and steps that depend on the time of day. `scripts/smoke-flow.test.mjs` fails when a part grows past its limit: move details to a screen test before raising it. A smoke test that found a bug a screen test could have found gets that screen test.
+
 ## Smoke test (CI)
 
 `.github/workflows/mobile-e2e.yml` starts on every pull request, so its **Mobile smoke test** result can be a required check. The emulator only runs when `apps/mobile`, `apps/api`, the lockfile or the workflow changed (otherwise the result passes in seconds), and the 1.6× font run only when the app itself changed: an API-only change can't move the layout. It also runs on `main` after merges that touch those paths (keeping the Gradle cache warm) and by hand (Actions → Mobile smoke test → Run workflow). It:
 
-1. starts Postgres with the seed data and the API on the runner,
-2. builds a **release** APK (shrunk by R8, like the Play build) with `E2E=1` and `EXPO_PUBLIC_API_URL=http://10.0.2.2:4000` (the emulator's address for the runner; `E2E=1` allows plain HTTP, store builds never set it),
-3. runs [`.maestro/smoke.yaml`](.maestro/smoke.yaml) on an Android 14 emulator at the default font size and at 1.6× (`MAX_FONT_SCALE`): sign in with the demo account, open "Lisbon with the crew", check that Overview, Itinerary, Bookings, Proposals and Expenses load without an error with their main button and the whole tab bar on screen ([`.maestro/tab-bar.yaml`](.maestro/tab-bar.yaml)), then add an expense and find it in the list. On Settings it turns on "Add payments from Google Wallet" and taps **Simulate a payment**; on the trip's Mine tab the payment waits in To review and is filed as **Shared** from there (at 1x it also turns auto-confirm on and simulates another, which is filed straight away). Before each run `ci.sh` grants the Wallet listener notification access (`adb shell cmd notification allow_listener …`), so capture and auto-confirm can be fully on.
+1. builds a **release** APK (shrunk by R8, like the Play build) with `E2E=1` and `EXPO_PUBLIC_API_URL=http://10.0.2.2:4000` (the emulator's address for the runner; `E2E=1` allows plain HTTP, store builds never set it),
+2. starts several jobs at the same time, each with its own Postgres, seed data, API and Android 14 emulator: the walk is in two parts, [`.maestro/smoke.yaml`](.maestro/smoke.yaml) (`trip`) and [`.maestro/smoke-money.yaml`](.maestro/smoke-money.yaml) (`money`), and each runs at the default font size and at 1.6× (`MAX_FONT_SCALE`),
+3. in `trip`: sign in with the demo account, open "Lisbon with the crew", and check that Overview, Itinerary, Bookings and Proposals load without an error with their main button and the whole tab bar on screen ([`.maestro/tab-bar.yaml`](.maestro/tab-bar.yaml)), the Add plan sheet with the keyboard up, a private document, and (1x only) the trip assistant and the app in Hebrew. In `money`: turn on "Add payments from Google Wallet" in Settings and tap **Simulate a payment**, file it as **Shared** from the trip's Mine tab, then add an expense and find it in the list. Before it, `ci.sh` grants the Wallet listener notification access (`adb shell cmd notification allow_listener …`).
 
-It fails when the release build doesn't open, a screen doesn't load, a tab or main button is pushed off screen, or the expense can't be saved. Cut-off or overlapping text doesn't fail it: on a pull request it keeps one comment up to date with every screen at both font sizes side by side, so look at the 1.6× column when a change touches layout. The images live on the `ci-screenshots` branch (one folder per PR, replaced on every run; `.maestro/comment.sh`). Maestro's logs, the full-size screenshots and the API log are in the run's **mobile-smoke-N** artifact. A run takes about 13 minutes from scratch. Two caches cut that down: Gradle's build cache (written by runs on `main`, read by pull requests), so a PR that only changes JavaScript reuses the compiled native modules, and a saved emulator snapshot, so the emulator doesn't cold-boot. A PR that changes native parts (a new native library, `app.config.ts`) still builds everything.
+It fails when the release build doesn't open, a screen doesn't load, a tab or main button is pushed off screen, or the expense can't be saved. Cut-off or overlapping text doesn't fail it: on a pull request it keeps one comment up to date with every screen at both font sizes side by side, so look at the 1.6× column when a change touches layout. The images live on the `ci-screenshots` branch (one folder per PR, replaced on every run; `.maestro/comment.sh`). Maestro's logs, the full-size screenshots and the API log are in the run's **mobile-smoke-N-…** artifacts, one per job. When one part failed by chance, **Re-run failed jobs** repeats only that part.
 
-On a pull request it then takes the PR's own screens: `scripts/pr-screenshots-app.mjs` writes a flow that opens each changed screen by its link (plus any in an `App screens: /route` line of the description), and the images go into the description's Screenshots table next to the web ones (see `docs/design-rules.md` §3).
+The wait is the build plus the longest part. A part starts from a fresh sign-in ([`launch.yaml`](.maestro/launch.yaml), [`demo-sign-in.yaml`](.maestro/demo-sign-in.yaml)) and can't use anything another part did. Three caches shorten the build: the finished APK, reused while the app's own files are the same (and how the build hands it to the other jobs), Gradle's build cache (written by runs on `main`, read by pull requests), so a PR that only changes JavaScript reuses the compiled native modules, and a saved emulator snapshot, so the emulator doesn't cold-boot. A PR that changes native parts (a new native library, `app.config.ts`) still builds everything.
 
-To run the flow on your own phone or emulator, install [Maestro](https://docs.maestro.dev), install a build, and:
+On a pull request one more job takes the PR's own screens: `scripts/pr-screenshots-app.mjs` writes a flow that opens each changed screen by its link (plus any in an `App screens: /route` line of the description), and the images go into the description's Screenshots table next to the web ones (see `docs/design-rules.md` §3).
+
+To run a part on your own phone or emulator, install [Maestro](https://docs.maestro.dev), install a build, and:
 
 ```bash
 maestro test -e APP_ID=app.nislope.dev -e FONT=1x apps/mobile/.maestro/smoke.yaml
 ```
 
-The flow taps the tabs by `testID` (`tab-overview`, `tab-itinerary`, …, set in `TabBar.tsx`), the expense form's fields by `expense-amount` and `expense-description`, Settings' `wallet-capture`, `wallet-capture-continue`, `auto-confirm` and `simulate-payment`, Mine's Google Wallet offer's `capture-offer-not-now`, and To review's `to-review-shared` and `to-review-add-anyway`. Keep the texts it waits for ("Welcome back", "Explore with the demo account", "Waiting on the group", "Add plan", "Add booking", "Ideas need … votes", "Your balance", "Add expense", "Save expense", "Captured €23.40 at Café Roma", "Personal, Shared, or Not a trip expense?", "Added €23.40 at Café Roma as Personal", "Mine · 1", "To review", "Looks like you already added this", "Added Café Roma as Shared.", "Add Google Wallet payments here automatically", "Mine") in step when you change those screens.
+The flows find things by `testID` (`tab-overview`, `expense-amount`, `wallet-capture`, …) and by the texts on screen. When you change a screen they open, search `.maestro/` for its old texts and ids and update them in the same change.

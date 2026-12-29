@@ -37,6 +37,7 @@ You review changes to Ogdan, a pnpm monorepo: `apps/api` (Express 5, Apollo Serv
 **Tests**
 
 - New behaviour has a test; bug fixes have a test that failed before the fix.
+- A phone app feature is covered by screen tests; a step added to `apps/mobile/.maestro/` meets "Where a new test goes" in `apps/mobile/README.md` (every PR waits for it).
 - Integration tests leave the seeded data as they found it (other suites depend on it).
 
 **Security and privacy**
