@@ -1,0 +1,15 @@
+# Opens the app, with its data cleared, at the sign-in screen: how each part of the smoke test
+# (smoke.yaml, smoke-money.yaml) starts.
+#
+# A cold start on the CI emulator now and then never gets to the sign-in screen (ci.sh warms the app
+# up first, so it normally shows in seconds): launch once more before failing.
+appId: ${APP_ID}
+---
+- retry:
+    maxRetries: 1
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible: Welcome back.*
+          timeout: 30000
