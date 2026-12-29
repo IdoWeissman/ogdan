@@ -1,6 +1,6 @@
 import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { colors, font, radius, text, TOUCH } from '../theme/tokens';
+import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
 import { AlertIcon, EyeIcon, EyeOffIcon } from './Icons';
 import { Text } from './Text';
 import { useMessages } from '../lib/language';
@@ -73,12 +73,8 @@ export const TextField = forwardRef<
       )}
       {!error && !!warning && (
         <View style={styles.warning} accessibilityLiveRegion="polite">
-          <AlertIcon size={14} color={colors.attentionInk} />
-          <Text
-            variant="meta"
-            color={colors.attentionInk}
-            style={{ flex: 1, fontFamily: font.semibold }}
-          >
+          <AlertIcon size={16} color={colors.attentionInk} />
+          <Text variant="meta" style={{ flex: 1 }}>
             {warning}
           </Text>
         </View>
@@ -94,12 +90,21 @@ export const TextField = forwardRef<
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // On a wash of its own, so it doesn't read as the red of an error, which stops Save.
+  warning: {
+    flexDirection: 'row',
+    gap: space.s,
+    paddingHorizontal: space.m - 4,
+    paddingVertical: space.s,
+    borderRadius: radius.control,
+    backgroundColor: colors.tintOrange,
+  },
   labelRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    columnGap: 8,
   },
   input: {
     // grows with the phone's text size; a fixed height cuts the letters off

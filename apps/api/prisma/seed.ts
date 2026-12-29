@@ -58,7 +58,10 @@ async function main() {
 
   // Reset only the demo account's own sample trip (never other visitors' trips).
   await db.trip.deleteMany({
-    where: { name: 'Lisbon with the crew', members: { some: { userId: ido.id, role: 'OWNER' } } },
+    where: {
+      name: { in: ['Lisbon with the crew', 'Porto weekend'] },
+      members: { some: { userId: ido.id, role: 'OWNER' } },
+    },
   });
 
   // The demo trip is always under way: it started two days ago (Lisbon time), so whenever the
@@ -578,7 +581,8 @@ async function main() {
     number: 'ETC-2047-7781',
     phone: '+1 202 555 0143',
     validFrom: start,
-    validUntil: new Date(start.getTime() + 6 * DAY),
+    // A day short of the trip, so the Overview, the list and the details warn about it.
+    validUntil: new Date(start.getTime() + 4 * DAY),
     notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
   });
   await addDocument({
@@ -597,8 +601,7 @@ async function main() {
     issuer: 'Example Mutual',
     number: 'EM-330918',
     phone: '+1 202 555 0178',
-    // A day short of the trip, so the list and the details warn about it.
-    validUntil: new Date(start.getTime() + 4 * DAY),
+    validUntil: new Date(start.getTime() + 6 * DAY),
     shares: { create: { userId: ido.id, tripId: trip.id } },
   });
   // Enough of them for the website to start with a few and offer the rest.
@@ -627,6 +630,42 @@ async function main() {
     number: 'X0000001',
     validUntil: new Date(start.getTime() + 65 * DAY),
     sharedWithAll: true,
+  });
+
+  // On a later trip of Ido's own, so Add document on Lisbon offers "Use one from another trip".
+  const porto = await db.trip.create({
+    data: {
+      name: 'Porto weekend',
+      destination: 'Porto, Portugal',
+      timeZone: 'Europe/Lisbon',
+      startDate: new Date(start.getTime() + 90 * DAY),
+      endDate: new Date(start.getTime() + 92 * DAY),
+      members: { create: { userId: ido.id, role: 'OWNER' } },
+      days: {
+        create: Array.from({ length: 3 }, (_, i) => ({
+          position: i,
+          date: new Date(start.getTime() + (90 + i) * DAY),
+        })),
+      },
+    },
+  });
+  await addDocument({
+    tripId: porto.id,
+    ownerId: ido.id,
+    type: 'OTHER',
+    title: 'International driving permit',
+    issuer: 'Exampleland Auto Club',
+    number: 'IDP-000000',
+    validUntil: new Date(start.getTime() + 300 * DAY),
+  });
+  await addDocument({
+    tripId: porto.id,
+    ownerId: ido.id,
+    type: 'PASSPORT',
+    title: 'Second passport',
+    issuer: 'Samplestan',
+    number: 'S0000000',
+    validUntil: new Date(start.getTime() + 1500 * DAY),
   });
 
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):

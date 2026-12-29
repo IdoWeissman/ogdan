@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { categoryColor } from '../../components/categoryColor';
 import { CategoryIcon, CategoryTile } from '../../components/CategoryIcon';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { SelectField, TextField } from '../../components/Fields';
 import { PencilIcon, PlusIcon, TrashIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
@@ -326,9 +326,7 @@ export function CategoryDialog({
               {messageFromError(error)}
             </p>
           )}
-          <Button variant="secondary" onClick={onClose}>
-            {all.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={loading || !name.trim() || !!taken}>
             {loading ? all.common.saving : category ? all.common.save : t.saveNew}
           </Button>

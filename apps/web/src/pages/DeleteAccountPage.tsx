@@ -197,13 +197,13 @@ export function DeleteAccountPage() {
         <ConfirmDialog
           title={t.confirmTitle}
           body={t.confirmBody}
-          confirmLabel={loading ? t.deleting : t.deleteAccount}
+          confirmLabel={t.deleteAccount}
           busy={loading}
           onClose={() => {
             setConfirming(false);
             setGoogleCode(null);
           }}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
         />
       )}
     </PlainLayout>

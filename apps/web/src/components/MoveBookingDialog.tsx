@@ -5,7 +5,7 @@ import { formatDateRange } from '../lib/format';
 import { messageFromError } from '../lib/errors';
 import { useMessages } from '../lib/language';
 import { Button } from './Button';
-import { Dialog } from './Dialog';
+import { CancelButton, Dialog } from './Dialog';
 import { ErrorState, EmptyState, Skeleton } from './States';
 import { useToast } from './Toast';
 
@@ -87,9 +87,7 @@ export function MoveBookingDialog({
       title={t.title}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {msgs.common.cancel}
-          </Button>
+          <CancelButton />
           <Button disabled={!target || moving} onClick={() => void submit()}>
             {moving ? t.moving : target ? t.moveTo(target.name) : t.moveBooking}
           </Button>
@@ -109,7 +107,7 @@ export function MoveBookingDialog({
             <Skeleton className="h-14" />
           </div>
         ) : error ? (
-          <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+          <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
         ) : targets.length === 0 ? (
           <EmptyState title={t.noTarget} body={t.noTargetBody} />
         ) : (

@@ -284,7 +284,7 @@ export default function OverviewScreen() {
       // the scene does without; its failure is not the screen's
       phase === 'ended' ? null : weatherQuery.refetch().catch(() => undefined),
       // InsuranceRow's: sharing a document sends no live update.
-      phase === 'during' && client.refetchQueries({ include: [PrivateDocumentListDocument] }),
+      phase !== 'ended' && client.refetchQueries({ include: [PrivateDocumentListDocument] }),
     ]).catch(() => undefined);
     setRefreshing(false);
   };
@@ -330,7 +330,7 @@ export default function OverviewScreen() {
       </View>
     );
   } else if (!t) {
-    body = <ErrorBlock message={o.loadFailed} onRetry={() => void refetch()} />;
+    body = <ErrorBlock message={o.loadFailed} onRetry={() => refetch()} />;
   } else {
     const agenda = agendaQuery.data?.trip?.agenda ?? [];
     const dayDate = day?.date.slice(0, 10);
@@ -427,7 +427,7 @@ export default function OverviewScreen() {
         )}
         {later ? during && <DuringBoard during={during} /> : board}
         {/* whom to call comes before the day, which can be a long scroll */}
-        {phase === 'during' && <InsuranceRow today={today} />}
+        {phase !== 'ended' && <InsuranceRow today={today} />}
         <Timetable
           heading={
             isToday
@@ -442,7 +442,7 @@ export default function OverviewScreen() {
           out={out}
           loading={agendaQuery.loading && !agendaQuery.data}
           error={!!agendaQuery.error && !agendaQuery.data}
-          onRetry={() => void agendaQuery.refetch()}
+          onRetry={() => agendaQuery.refetch()}
           dayDone={isToday && agenda.length > 0 && states.every((s) => s === 'done')}
           openIdeas={trip.proposalCounts.proposed}
           canEdit={canEdit}

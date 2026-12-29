@@ -31,7 +31,7 @@ interface DocumentLike {
   notes?: string | null;
   sharedWithAll: boolean;
   sharedWith: { id: string; name: string }[];
-  owner: { name: string };
+  owner: { id: string | number; name: string };
 }
 
 export type Audience = 'ME' | 'SOME' | 'ALL';
@@ -51,7 +51,7 @@ export interface DocumentFormState {
 }
 
 /** The form once it is known what the document is. */
-type TypedForm = DocumentFormState & { type: PrivateDocumentType };
+export type TypedForm = DocumentFormState & { type: PrivateDocumentType };
 
 export const newDocument = (): DocumentFormState => ({
   type: null,
@@ -65,6 +65,24 @@ export const newDocument = (): DocumentFormState => ({
   audience: 'ME',
   sharedWithIds: [],
 });
+
+/** The name and notes few need stay out of the way until asked for, never once they hold something. */
+export const showsExtras = (f: DocumentFormState): boolean =>
+  !!f.notes || (f.type !== 'OTHER' && !!f.title);
+
+/**
+ * Anything but the type of a new document, which is one tap to choose again; also what was typed
+ * under a type chosen before (`aside`).
+ */
+export const somethingTyped = (
+  f: DocumentFormState,
+  from: DocumentFormState,
+  aside: SetAside,
+): boolean =>
+  f !== from &&
+  (from.type !== null ||
+    JSON.stringify({ ...f, type: null }) !== JSON.stringify(from) ||
+    Object.values(aside).some((left) => Object.values(left).some((v) => v.trim())));
 
 /** Who the owner shares it with now. */
 export const audienceOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Audience =>
@@ -83,13 +101,44 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
   sharedWithIds: d.sharedWith.map((u) => u.id),
 });
 
+type Reusable = DocumentLike & { id: string; trip: { id: string; name: string } };
+
+/**
+ * The person's own documents on their other trips that could go on this one (newest first): each
+ * paper once, none this trip has already, and none that ends before it.
+ */
+export function fromOtherTrips<D extends Reusable>(
+  documents: readonly D[],
+  trip: TripDates & { id: string },
+): D[] {
+  const paper = (d: D) =>
+    // Without a number, only the same words in every field make it the same paper.
+    d.number
+      ? JSON.stringify([d.type, d.number, d.issuer ?? ''])
+      : JSON.stringify([d.type, toDocumentInput(copyOf(d))]);
+  const seen = new Set(documents.filter((d) => d.trip.id === trip.id).map(paper));
+  return documents.filter((d) => {
+    if (d.trip.id === trip.id || seen.has(paper(d))) return false;
+    if (d.validUntil && d.validUntil.slice(0, 10) < trip.startDate.slice(0, 10)) return false;
+    seen.add(paper(d));
+    return true;
+  });
+}
+
+/** Another trip's document as a new one here: private again, whoever could see it there. */
+export const copyOf = (d: DocumentLike): DocumentFormState => ({
+  ...documentFormFrom(d),
+  audience: 'ME',
+  sharedWithIds: [],
+});
+
 /** What still stops the form from being saved, or null. */
 export function documentProblem(
   f: DocumentFormState,
   fileCount: number,
 ): 'type' | 'title' | 'empty' | 'phone' | 'dates' | 'people' | null {
   if (!f.type) return 'type';
-  const d = toDocumentInput({ ...f, type: f.type });
+  const d = toDocumentInput(f);
   if (f.type === 'OTHER' && !d.title) return 'title';
   if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
   if (d.phone && !phoneToCall(d.phone)) return 'phone';
@@ -98,7 +147,7 @@ export function documentProblem(
   return null;
 }
 
-export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
+export const toDocumentInput = (f: DocumentFormState): PrivateDocumentInput => ({
   type: f.type,
   title: f.title.trim() || null,
   issuer: f.issuer.trim() || null,
@@ -111,6 +160,72 @@ export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   // People picked before switching back to "Only me" must not be shared with.
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
+
+/** The same choice of who sees it: people picked before going back to Everyone don't count. */
+const sameSharing = (a: Sharing, b: Sharing) =>
+  a.audience === b.audience &&
+  (a.audience !== 'SOME' ||
+    [...a.sharedWithIds].sort().join() === [...b.sharedWithIds].sort().join());
+
+/** `f`, with `other`'s value in each field where `a` and `b` say the same; who sees it is one field. */
+function takeWhereSame(
+  f: DocumentFormState,
+  other: DocumentFormState,
+  a: DocumentFormState,
+  b: DocumentFormState,
+): DocumentFormState {
+  const { audience, sharedWithIds } = other;
+  const next = sameSharing(a, b) ? { ...f, audience, sharedWithIds } : { ...f };
+  /** As it is stored. */
+  const text = (v: DocumentFormState[keyof DocumentFormState]) => (v ? String(v).trim() : '');
+  const take = <K extends keyof DocumentFormState>(k: K) => {
+    if (text(a[k]) === text(b[k])) next[k] = other[k];
+  };
+  for (const k of Object.keys(f) as (keyof DocumentFormState)[])
+    if (k !== 'audience' && k !== 'sharedWithIds') take(k);
+  return next;
+}
+
+/** The form over what is stored now: what was changed in it stays, the rest is taken from there. */
+export const onTopOf = (
+  f: DocumentFormState,
+  from: DocumentFormState,
+  latest: DocumentFormState,
+): DocumentFormState => takeWhereSame(f, latest, f, from);
+
+/** Who a document is shared with, as the form keeps it. */
+export type Sharing = Pick<DocumentFormState, 'audience' | 'sharedWithIds'>;
+
+const sharingOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Sharing => ({
+  audience: audienceOf(d),
+  sharedWithIds: d.sharedWith.map((u) => u.id),
+});
+
+/**
+ * Only what changed in the form since `from`: the document may have changed on another device since
+ * the form opened, and saving a new number there must never share it again.
+ */
+export function changedInput(f: TypedForm, from: DocumentFormState): PrivateDocumentInput {
+  const now = toDocumentInput(f);
+  const { sharedWithAll, sharedWithIds, ...details } = now;
+  const was = toDocumentInput(from);
+  const changed = Object.entries(details).filter(([k, v]) => v !== was[k as keyof typeof details]);
+  const people = (ids?: readonly (string | number)[] | null) => [...(ids ?? [])].sort().join();
+  const sameSharing =
+    sharedWithAll === was.sharedWithAll && people(sharedWithIds) === people(was.sharedWithIds);
+  return {
+    ...Object.fromEntries(changed),
+    ...(!sameSharing && { sharedWithAll, sharedWithIds }),
+  };
+}
+
+/** An id for a new document, made here so that saving it twice can't add it twice. */
+export const newDocumentId = (): string =>
+  globalThis.crypto?.randomUUID?.() ??
+  // Not a secret, only unique: the app's engine has no crypto.
+  'xxxxxxxx-xxxx-4xxx-axxx-xxxxxxxxxxxx'.replace(/x/g, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  );
 
 /** The details whose meaning goes with the type: an insurer is not an issuing country. */
 const TYPED_FIELDS = ['issuer', 'number', 'phone'] as const;
@@ -150,7 +265,7 @@ export function setAsideLines(type: PrivateDocumentType | null, aside: SetAside)
 /** What to say once it is saved: who sees it now, when that is new. */
 export function savedText(
   before: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> | undefined,
-  f: Pick<DocumentFormState, 'audience' | 'sharedWithIds'>,
+  f: Sharing,
   people: { id: string; name: string }[],
 ): string {
   const t = messagesFor().documents;
@@ -174,6 +289,16 @@ export function documentName(d: Pick<DocumentLike, 'type' | 'title'>): string {
   return d.type === 'OTHER' ? d.title : `${type} · ${d.title}`;
 }
 
+/** Its name in the list: two policies with no name of their own are told apart by who issued them. */
+export function listName<D extends Pick<DocumentLike, 'type' | 'title' | 'issuer'>>(
+  d: D,
+  documents: readonly D[],
+): { name: string; hasIssuer: boolean } {
+  const twin = documents.some((x) => x !== d && x.type === d.type && !x.title);
+  const hasIssuer = !d.title && !!d.issuer && twin;
+  return { name: documentName(hasIssuer ? { ...d, title: d.issuer } : d), hasIssuer };
+}
+
 /** What the delete question says: which document, and how much goes with it. */
 export function deleteQuestion(
   d: Pick<DocumentLike, 'type' | 'title' | 'issuer' | 'number' | 'sharedWithAll' | 'sharedWith'> & {
@@ -181,12 +306,14 @@ export function deleteQuestion(
   },
 ): { title: string; body: string } {
   const t = messagesFor().documents;
-  // Without a name of its own, its number tells it from another passport of the same country.
-  const which = [documentName(d), d.issuer, !d.title && d.number].filter(Boolean).join(', ');
+  // Its number tells it from another passport of the same country.
+  const which = [d.issuer, d.number].filter(Boolean).join(', ');
   const gone = d.files.length ? t.deleteWithFiles(t.fileCount(d.files.length)) : t.deleteDetails;
   return {
-    title: t.deleteTitle(which),
-    body: audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`,
+    title: t.deleteTitle(documentName(d)),
+    body: [which, audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`]
+      .filter(Boolean)
+      .join('\n'),
   };
 }
 
@@ -202,6 +329,7 @@ const fullDate = (iso: string) =>
 /** "Mar 1, 2027 – Mar 9, 2027", "Until Mar 9, 2027", "From Mar 1, 2027", or null without dates. */
 export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>): string | null {
   const t = messagesFor().documents;
+  if (d.validFrom && d.validFrom === d.validUntil) return fullDate(d.validFrom);
   if (d.validFrom && d.validUntil) return `${fullDate(d.validFrom)} – ${fullDate(d.validUntil)}`;
   if (d.validUntil) return t.until(fullDate(d.validUntil));
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
@@ -230,10 +358,72 @@ export function validityWarning(
   if (until && until < tripEnd) {
     if (until < today) return t.expired(fullDate(until));
     return late
-      ? t.onlyPart(`${fullDate(from)} – ${fullDate(until)}`)
+      ? t.onlyPart(from === until ? fullDate(from) : `${fullDate(from)} – ${fullDate(until)}`)
       : t.endsEarly(fullDate(until));
   }
   return late && today <= tripEnd ? t.startsLate(fullDate(from)) : null;
+}
+
+type Policy = Pick<DocumentLike, 'isMine' | 'validFrom' | 'validUntil'> & {
+  type: PrivateDocumentType | null;
+  /** Left out for the viewer's own that is being typed. */
+  owner?: { id: string | number };
+};
+
+/** One person's policies that together leave no day of the trip, or of what is left of it, uncovered. */
+function coveredTogether(
+  policy: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+) {
+  const start = trip.startDate.slice(0, 10);
+  const end = trip.endDate.slice(0, 10);
+  const from = (d: Policy) => d.validFrom?.slice(0, 10) ?? '';
+  // One without an end says nothing about how long it lasts, so it can't vouch for another.
+  const until = (d: Policy) => d.validUntil?.slice(0, 10) ?? '';
+  const during = (d: Policy) => from(d) <= end && until(d) >= start;
+  if (policy.type !== 'INSURANCE' || !during(policy)) return false;
+  /** The first day not covered yet. */
+  let day = today > start && today <= end ? today : start;
+  for (const d of documents
+    .filter((d) => d.type === 'INSURANCE' && d.isMine === policy.isMine && during(d))
+    .filter((d) => d.isMine || d.owner?.id === policy.owner?.id)
+    .sort((a, b) => from(a).localeCompare(from(b)))) {
+    if (from(d) > day) return false;
+    if (until(d) >= end) return true;
+    if (until(d) >= day) day = nextDay(until(d));
+  }
+  return false;
+}
+
+function nextDay(date: string) {
+  const d = new Date(date);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** `validityWarning`, but not for one of several policies in a row that cover the trip together. */
+export const documentWarning = (
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): string | null => {
+  const why = validityWarning(d, trip, today);
+  return why && coveredTogether(d, documents, trip, today) ? null : why;
+};
+
+/** `documentWarning` for the viewer's own document as it is being typed, beside those already there. */
+export function typedWarning(
+  f: DocumentFormState,
+  documents: readonly (Policy & { id: string | number })[],
+  savedId: string | null,
+  trip: TripDates,
+  today: string,
+): string | null {
+  const typed = { ...f, isMine: true };
+  return documentWarning(typed, [...documents.filter((d) => d.id !== savedId), typed], trip, today);
 }
 
 /** Some countries let nobody in whose passport ends within this long of the trip. */
@@ -263,7 +453,7 @@ export function foldedWarning(
   today: string,
 ): string[] | null {
   const short = documents.flatMap((d) => {
-    const why = validityWarning(d, trip, today);
+    const why = documentWarning(d, documents, trip, today);
     return why ? [[documentName(d), ...(d.isMine ? [] : [audienceText(d)]), why]] : [];
   });
   return short.length > 1 ? [messagesFor().documents.shortCount(short.length)] : (short[0] ?? null);
@@ -273,16 +463,18 @@ export function foldedWarning(
 const FIRST_DOCUMENTS = 4;
 
 /**
- * The ids to start a long list with: all with a warning, then passports to check, then the first
- * ones. Never hides just one.
+ * The ids to start a long list with: all with a warning or new, then passports to check, then the
+ * first ones. Never hides just one.
  */
 export function firstDocuments<
-  D extends Pick<DocumentLike, 'type' | 'validFrom' | 'validUntil'> & { id: string },
+  D extends Policy & Pick<DocumentLike, 'type'> & { id: string; isNew?: boolean },
 >(documents: readonly D[], trip: TripDates, today: string): Set<string> {
-  const short = documents.filter((d) => validityWarning(d, trip, today));
+  const alwaysShown = documents.filter(
+    (d) => d.isNew || documentWarning(d, documents, trip, today),
+  );
   const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
-  const count = Math.max(FIRST_DOCUMENTS, short.length);
-  const ids = [...new Set([...short, ...toCheck, ...documents].map((d) => d.id))];
+  const count = Math.max(FIRST_DOCUMENTS, alwaysShown.length);
+  const ids = [...new Set([...alwaysShown, ...toCheck, ...documents].map((d) => d.id))];
   return new Set(documents.length <= count + 1 ? ids : ids.slice(0, count));
 }
 
@@ -301,6 +493,92 @@ export function insuranceToday<
       )
       .sort((a, b) => rank(a) - rank(b))[0] ?? null
   );
+}
+
+/**
+ * The insurance the Overview shows until the trip is over, and what is wrong with it. During the trip
+ * that is the one to call today, else the viewer's own that doesn't cover today: no row at all would
+ * look like never having added one. Before it, only the viewer's own with a gap, unless another
+ * of their own, or several in a row, cover the whole trip (someone else's may not cover them). `tel` is null when there is
+ * nobody to call.
+ */
+export function insuranceForOverview<D extends Policy & Pick<DocumentLike, 'type' | 'phone'>>(
+  documents: readonly D[],
+  trip: TripDates,
+  today: string,
+): { document: D; warnings: string[]; tel: ReturnType<typeof phoneToCall> } | null {
+  if (today > trip.endDate.slice(0, 10)) return null;
+  const during = today >= trip.startDate.slice(0, 10);
+  const valid = during ? insuranceToday(documents, today) : null;
+  const why = (d: D) => documentWarning(d, documents, trip, today);
+  const mine = documents.filter((d) => d.type === 'INSURANCE' && d.isMine);
+  if (!valid && mine.some((d) => !why(d))) return null;
+  const document =
+    valid ??
+    mine
+      .filter(why)
+      .sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
+  if (!document) return null;
+  const tel = valid ? phoneToCall(valid.phone) : null;
+  const warnings = [
+    why(document),
+    tel && lacksCountryCode(document.phone) ? messagesFor().documents.mayNotCall : null,
+  ].filter((line) => line !== null);
+  return { document, warnings, tel };
+}
+
+/**
+ * The days of the trip still ahead that a document leaves out, as text, or null: "Jan 1, 2027",
+ * "Dec 27, 2026 – Dec 29, 2026". Someone's policies in a row count together.
+ */
+function uncoveredDays(
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): { text: string; count: number } | null {
+  const end = trip.endDate.slice(0, 10);
+  const start = trip.startDate.slice(0, 10);
+  const same = documents.filter(
+    (x) =>
+      x === d ||
+      (x.type === 'INSURANCE' &&
+        x.isMine === d.isMine &&
+        (d.isMine || x.owner?.id === d.owner?.id)),
+  );
+  const covers = (x: Policy, day: string) =>
+    (!x.validFrom || x.validFrom.slice(0, 10) <= day) &&
+    // One without an end can't vouch for another.
+    (x.validUntil ? x.validUntil.slice(0, 10) >= day : x === d);
+  const spans: [string, string][] = [];
+  let count = 0;
+  for (let day = today > start ? today : start; day <= end; day = nextDay(day)) {
+    if (same.some((x) => covers(x, day))) continue;
+    count++;
+    const last = spans.at(-1);
+    if (last && nextDay(last[1]) === day) last[1] = day;
+    else spans.push([day, day]);
+  }
+  if (!count) return null;
+  const text = spans
+    .map(([a, b]) => (a === b ? fullDate(a) : `${fullDate(a)} – ${fullDate(b)}`))
+    .join(', ');
+  return { text, count };
+}
+
+/** What to do about a document that doesn't cover the trip, for its owner; null when it does. */
+export function nextStep(
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): string | null {
+  if (!d.isMine || today > trip.endDate.slice(0, 10)) return null;
+  if (!documentWarning(d, documents, trip, today)) return null;
+  const t = messagesFor().documents.nextStep;
+  if (d.type !== 'INSURANCE') return t.renew;
+  const days = uncoveredDays(d, documents, trip, today);
+  return days && t.insurance(days.text, days.count);
 }
 
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */
@@ -325,14 +603,16 @@ const digitCount = (text: string) => text.replace(/\D/g, '').length;
 const FULL_NUMBER = 7;
 
 /**
- * The first phone number in the text, as written and as a dialler takes it, or null when there is
- * none: two numbers are never joined into one, nor opening hours to a number, and "+1 800 FLOWERS"
+ * The phone number in the text, as written and as a dialler takes it, or null when there is none.
+ * With several it is the first with a country code, since people call from abroad, else the first: two numbers are never joined into one, nor opening hours to a number, and "+1 800 FLOWERS"
  * isn't cut to a number that calls someone else.
  */
 export function phoneToCall(
   phone: string | null | undefined,
 ): { number: string; href: string } | null {
   const text = phone ?? '';
+  let first: { number: string; href: string } | null = null;
+  let fax: { number: string; href: string } | null = null;
   for (const { 0: run, index } of text.matchAll(
     /\(?[+*#]*\d(?:\)|[*#]|[\s.\u2010-\u2015-]*\(?\d)*/gu,
   )) {
@@ -355,13 +635,18 @@ export function phoneToCall(
     const beforeWord = /^[\s.(\u2010-\u2015-]*\p{L}/u.test(rest);
     if (digits < (beforeWord ? FULL_NUMBER : 3) || digits > 15) continue;
     // The (0) of "+44 (0)20 …" is only dialled inside the country.
-    const dialled = /^\(?(\+|00)/.test(number) ? number.replace('(0)', '') : number;
-    return {
+    const abroad = /^\(?(\+|00)/.test(number);
+    const dialled = abroad ? number.replace('(0)', '') : number;
+    const found = {
       number,
       href: `tel:${dialled.replace(/[^\d+*#]/g, '').replace(/#/g, '%23')}`,
     };
+    if (/(fax|פקס)[^\p{L}\d]*$/iu.test(text.slice(0, index))) fax ??= found;
+    // Not "00-17" of the opening hours.
+    else if (abroad && digits >= FULL_NUMBER) return found;
+    else first ??= found;
   }
-  return null;
+  return first ?? fax;
 }
 
 /** A number that may not work from abroad; a short one (112, *2407) never has a country code. */
@@ -377,32 +662,206 @@ export interface RefusedFile {
 export function acceptFiles<F extends { name: string; size?: number | null }>(
   files: readonly F[],
   mimeOf: (file: F) => string,
+  already: readonly { name: string; size?: number | null }[] = [],
 ): { accepted: F[]; refused: RefusedFile[] } {
   const accepted: F[] = [];
   const refused: RefusedFile[] = [];
   for (const file of files) {
-    const why = fileProblem(file.name, mimeOf(file), file.size);
+    const twice = [...already, ...accepted].some(
+      (x) => x.name === file.name && x.size === file.size,
+    );
+    const why = twice
+      ? messagesFor().documents.alreadyAttached
+      : fileProblem(file.name, mimeOf(file), file.size);
     if (why) refused.push({ name: file.name, why });
     else accepted.push(file);
   }
   return { accepted, refused };
 }
 
+/** What the start of a file of each kind looks like; an email can start in many ways. */
+const FILE_STARTS: [ending: RegExp, starts: number[]][] = [
+  [/\.pdf$/i, [0x25, 0x50, 0x44, 0x46, 0x2d]],
+  [/\.png$/i, [0x89, 0x50, 0x4e, 0x47]],
+  [/\.jpe?g$/i, [0xff, 0xd8, 0xff]],
+];
+
+/** A file whose contents aren't what its name says, which the server would refuse after the save. */
+export async function looksDamaged(file: File): Promise<boolean> {
+  if (!FILE_STARTS.some(([ending]) => ending.test(file.name))) return false;
+  try {
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    // A photo renamed to another photo's ending still opens.
+    return !FILE_STARTS.some(([, start]) => start.every((byte, i) => head[i] === byte));
+  } catch {
+    return false; // the server says it
+  }
+}
+
+/** The document was deleted while its files were being added. */
+export class DocumentGone extends Error {}
+
+/** Its message is in words for the person. */
+export class ToldError extends Error {}
+
+/** The server won't store this file, however often it is sent: damaged, too large, one too many. */
+export class FileRefused extends ToldError {}
+/** Whether an answer to an upload means that. */
+export const refusesFile = (status: number) => [400, 413, 415].includes(status);
+
+/** Nothing came back in time, so nobody knows whether it was done. */
+export class NoAnswer extends ToldError {
+  constructor() {
+    super(messagesFor().documents.noAnswer);
+  }
+}
+
+/** Saving or deleting found the document already deleted, on another device or by an earlier try. */
+export const isGone = (err: unknown) =>
+  err instanceof DocumentGone || codeFromError(err) === 'NOT_FOUND';
+
+/** How long a save or a delete waits for its answer. Trying again is safe: neither is done twice. */
+const ANSWER_MS = 20_000;
+
+/** After this long it says that the connection is slow. */
+export const SLOW_MS = 6_000;
+/** A file gets longer: at least this many bytes a second, on a poor connection. */
+const UPLOAD_SPEED = 50_000;
+/** Reading a long PDF, and the AI above all, takes a while. */
+const READ_MS = 90_000;
+
+/**
+ * Gives up on an answer that doesn't come, so nobody is left waiting without a way out. `onLate`
+ * hears when it was done after all.
+ */
+export function answered<T>(work: Promise<T>, onLate?: () => void, ms = ANSWER_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new NoAnswer());
+      if (onLate) work.then(onLate, () => undefined);
+    }, ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** One id per file, so sending it again after a lost answer can't store it twice. */
+const uploadIds = new WeakMap<object, string>();
+export function uploadId(file: object): string {
+  const id = uploadIds.get(file) ?? newDocumentId();
+  uploadIds.set(file, id);
+  return id;
+}
+/**
+ * Deletes the stored copy of a file taken off the form: one stopped, or without an answer, may have
+ * arrived. `hold` puts its id among those to delete with Save, and `done` takes it out again: a save
+ * before the answer must not share it.
+ */
+export async function removeSent(
+  file: object,
+  q: {
+    deleteFile: (id: string) => Promise<unknown>;
+    hold: (id: string) => void;
+    done: (id: string) => void;
+  },
+): Promise<void> {
+  const id = uploadIds.get(file);
+  if (!id) return;
+  q.hold(id);
+  try {
+    await answered(q.deleteFile(id));
+  } catch (err) {
+    if (!isGone(err)) return;
+  }
+  q.done(id);
+}
+
+/** The numbers in a phone text, each left to right: Hebrew around them would turn them about. */
+export const isolateNumbers = (text: string): string =>
+  text.replace(/[+*#(]*\d[\d\s().*#/-]*\d/g, '\u2066$&\u2069');
+
+/**
+ * What another device changed since the form opened that this form is about to overwrite, in words.
+ * Fields only one side changed are kept without asking.
+ */
+export function changedElsewhere(
+  f: TypedForm,
+  from: DocumentFormState,
+  latest: DocumentLike,
+): string[] {
+  const t = messagesFor().documents;
+  const words = t.types[f.type];
+  const names: Record<string, string> = {
+    type: t.whatIsIt,
+    title: t.documentTitle,
+    issuer: words.issuer,
+    number: words.number,
+    phone: words.phone,
+    validFrom: t.validFrom,
+    validUntil: t.validUntil,
+    notes: t.notes,
+    sharedWithAll: t.whoSees,
+    sharedWithIds: t.whoSees,
+  };
+  const text = (v: unknown) => (Array.isArray(v) ? [...v].sort().join() : v);
+  const was = toDocumentInput(from);
+  const now = toDocumentInput(documentFormFrom(latest));
+  const fields = Object.entries(changedInput(f, from)).filter(([k, mine]) => {
+    const key = k as keyof PrivateDocumentInput;
+    return text(now[key]) !== text(was[key]) && text(now[key]) !== text(mine);
+  });
+  return [...new Set(fields.map(([k]) => names[k]!))];
+}
+
+/** A look at what is stored before saving over it; without an answer it saves anyway. */
+const CHECK_MS = 5_000;
+
+/**
+ * Before saving over a stored document: the form on top of what another device made of it meanwhile,
+ * and the `fields` both changed, which are asked about once. Null when it couldn't be looked up.
+ */
+export async function checkElsewhere(q: {
+  form: TypedForm;
+  from: DocumentFormState;
+  /** What a try without an answer sent: where it was stored, no other device changed it. */
+  sent: DocumentFormState | null;
+  fetchStored: () => Promise<DocumentLike | undefined>;
+}): Promise<{ form: DocumentFormState; from: DocumentFormState; fields: string[] } | null> {
+  const found = await answered(q.fetchStored(), undefined, CHECK_MS).catch(() => undefined);
+  if (!found) return null;
+  const stored = documentFormFrom(found);
+  const { sent } = q;
+  const from = sent ? takeWhereSame(q.from, stored, stored, sent) : q.from;
+  const fields = changedElsewhere(q.form, from, found);
+  const form = onTopOf(q.form, from, stored);
+  const changed = Object.keys(changedInput({ ...form, type: q.form.type }, stored)).length > 0;
+  // The same object while nothing in it differs, so it doesn't count as typed.
+  return { form: changed ? form : stored, from: stored, fields };
+}
+
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;
 
 /** Adds a file to a saved document; returns the stored file's id. */
-export async function uploadDocumentFile(documentId: string, file: File): Promise<string> {
+export async function uploadDocumentFile(
+  documentId: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<string> {
   const t = messagesFor().bookingText;
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error(t.tooBig);
+  if (file.size > MAX_UPLOAD_BYTES) throw new FileRefused(t.tooBig);
   const body = new FormData();
+  body.append('id', uploadId(file));
   body.append('file', file);
   const res = await fetch(documentFilesPath(documentId), {
     method: 'POST',
     body,
     credentials: 'include',
     headers: { 'accept-language': getLocale() },
+    signal,
   });
   const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (res.status === 404) throw new DocumentGone();
+  if (refusesFile(res.status)) throw new FileRefused(json.error ?? t.uploadFailed);
   if (!res.ok || !json.id) throw new Error(json.error ?? t.uploadFailed);
   return json.id;
 }
@@ -474,9 +933,38 @@ export interface Fill<F> {
   offerAi: boolean;
   /** What reading this file put in the form. */
   values: Partial<Record<ReadField, string>>;
+  marks: FieldMarks;
 }
 
-interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
+/** What to say beside a field after a file was read, while it still holds what the reading left. */
+type FieldMark = 'read' | 'check' | 'missing';
+export type FieldMarks = Partial<Record<ReadField, { mark: FieldMark; value: string }>>;
+
+export function fieldMark(
+  marks: FieldMarks,
+  form: DocumentFormState,
+  field: ReadField,
+): FieldMark | null {
+  const left = marks[field];
+  return left && left.value === form[field] ? left.mark : null;
+}
+
+/** The marks after a reading: what an earlier file filled in keeps its own. */
+function marksAfter(
+  before: FieldMarks,
+  form: DocumentFormState,
+  read: DocumentReading,
+  r: Pick<ReturnType<typeof fillIn>, 'values' | 'missing'>,
+): FieldMarks {
+  const marks = { ...before };
+  for (const f of READ_FIELDS)
+    if (r.missing.includes(f)) marks[f] = { mark: 'missing', value: form[f] };
+    else if (read[f] && read[f] === form[f] && r.values[f] === form[f])
+      marks[f] = { mark: read.toCheck.includes(f) ? 'check' : 'read', value: form[f] };
+  return marks;
+}
+
+interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values' | 'marks'> {
   /** The person agreed to send this file to the AI. */
   ai: boolean;
   read: (source: F | { fileId: string }, ai: boolean) => Promise<DocumentReading>;
@@ -492,17 +980,22 @@ interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
 /** Reads a file and fills the form in from it, telling the form each step. */
 export async function fillFromFile<F>(q: FillRequest<F>): Promise<void> {
   const { row, name, ai } = q;
-  const base = { row, name, values: q.values };
+  const base = { row, name, values: q.values, marks: q.marks };
   q.onFill({ ...base, status: 'reading', lines: [], offerAi: false });
   try {
-    const read = await q.read(typeof row === 'string' ? { fileId: row } : row, ai);
+    const read = await answered(
+      q.read(typeof row === 'string' ? { fileId: row } : row, ai),
+      undefined,
+      READ_MS,
+    );
     if (!q.wanted()) return;
     const { form, values, ...result } = fillIn(q.current(), read, ai ? q.values : {});
     q.onForm(form);
+    const marks = marksAfter(q.marks, form, read, { ...result, values });
     const wanting = !ai && result.missing.length + result.toCheck.length > 0;
     const lines = fillSummary(result);
     if (wanting && read.tooLargeForAi) lines.push(messagesFor().documents.fill.tooLargeForAi);
-    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values });
+    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values, marks });
   } catch (err) {
     if (!q.wanted()) return;
     const why = q.messageFrom(err, messagesFor().documents.fill.failed);
@@ -547,53 +1040,110 @@ export async function readDocumentFile(
   return json;
 }
 
+type Stored = Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> & { id: string };
+
 /** Saving the form: what to save, how each client sends it, and what the form hears about it. */
-interface DocumentSave<F extends { name: string }> {
+interface DocumentSave<F extends { name: string; size?: number | null }> {
   /** Null for a document that isn't saved yet. */
   id: string | null;
   form: TypedForm;
+  /** The form as it was opened or last stored: only what differs is sent. */
+  from: DocumentFormState;
+  /** An earlier try stored the form as it is, so only files are left. */
+  stored: boolean;
   /** Files to delete, by id, and files to upload. */
   removed: string[];
   added: F[];
-  create: (input: PrivateDocumentInput) => Promise<string>;
-  update: (id: string, input: PrivateDocumentInput) => Promise<unknown>;
+  create: (input: PrivateDocumentInput) => Promise<Stored>;
+  update: (id: string, input: PrivateDocumentInput) => Promise<Stored>;
   deleteFile: (id: string) => Promise<unknown>;
-  upload: (id: string, file: F) => Promise<string>;
+  upload: (id: string, file: F, signal: AbortSignal) => Promise<string>;
+  /** Stops the file being sent; the details are stored by then. */
+  stop: AbortSignal;
+  /** A step that seemed to fail was done after all. */
+  onLate: () => void;
+  /** The server won't take this file, so trying again won't help. */
+  onRefused: (file: F) => void;
   /** Called as each part is done, so trying again after a failure repeats none of them. */
   onRemoved: (fileId: string) => void;
-  onSaved: (id: string) => void;
+  /** With who sees it now, which another device may have changed. */
+  onSaved: (id: string, sharing: Sharing) => void;
   onUploaded: (file: F, fileId: string) => void;
   messageFrom: (err: unknown) => string;
 }
 
 /**
- * Saves the form one step at a time. Removed files go first: a save that also shares the document
- * must never show them to anyone.
+ * What the form's buttons mean once an earlier try stored its details (`stored`): with nothing typed
+ * since, there is nothing to cancel, so it `closes`; `retry` when only a file that failed is left,
+ * which closing needn't ask about. `dirty` when closing would lose something.
  */
-export async function saveDocument<F extends { name: string }>(s: DocumentSave<F>): Promise<void> {
+export function formState(s: {
+  stored: boolean;
+  typed: boolean;
+  removed: number;
+  added: number;
+  failed: boolean;
+}): { closes: boolean; retry: boolean; dirty: boolean } {
+  const closes = s.stored && !s.typed && s.removed === 0;
+  const retry = closes && s.failed && s.added > 0;
+  return { closes, retry, dirty: !retry && (s.typed || s.removed > 0 || s.added > 0) };
+}
+
+/**
+ * Saves the form one step at a time. Removed files go first: a save that also shares the document
+ * must never show them to anyone. Returns who sees it now.
+ */
+export async function saveDocument<F extends { name: string; size?: number | null }>(
+  s: DocumentSave<F>,
+): Promise<Sharing> {
   for (const fileId of s.removed) {
     try {
-      await s.deleteFile(fileId);
+      await answered(s.deleteFile(fileId), s.onLate);
     } catch (err) {
       // Already gone: an earlier try deleted it and its answer was lost.
-      if (codeFromError(err) !== 'NOT_FOUND') throw err;
+      if (!isGone(err)) throw err;
     }
     s.onRemoved(fileId);
   }
-  const input = toDocumentInput(s.form);
   let id = s.id;
-  if (id) await s.update(id, input);
-  else id = await s.create(input);
-  s.onSaved(id);
+  let sharing: Sharing = s.form;
+  if (!id || !s.stored) {
+    const stored = await answered(
+      id ? s.update(id, changedInput(s.form, s.from)) : s.create(toDocumentInput(s.form)),
+      s.onLate,
+    );
+    id = stored.id;
+    sharing = sharingOf(stored);
+    s.onSaved(id, sharing);
+  }
   for (const file of s.added) {
     let fileId: string;
+    const t = messagesFor().documents;
+    // A connection that hangs is let go too: `answered` alone would leave it sending.
+    const sending = new AbortController();
+    const stopped = new Promise<never>((_resolve, reject) => {
+      const stop = () => reject(new ToldError(t.stopped));
+      if (s.stop.aborted) stop();
+      else s.stop.addEventListener('abort', stop, { once: true });
+    });
     try {
-      fileId = await s.upload(id, file);
+      fileId = await answered(
+        Promise.race([s.upload(id, file, sending.signal), stopped]),
+        undefined,
+        ANSWER_MS + ((file.size ?? 0) / UPLOAD_SPEED) * 1000,
+      );
     } catch (err) {
-      throw new Error(messagesFor().documents.fileFailed(file.name, s.messageFrom(err)), {
-        cause: err,
-      });
+      sending.abort();
+      if (isGone(err)) throw err;
+      if (err instanceof FileRefused) s.onRefused(file);
+      // The details are out already, to everyone they are shared with.
+      const shared = sharing.audience !== 'ME' && t.alreadyShared[sharing.audience];
+      throw new ToldError(
+        [t.fileFailed(file.name, s.messageFrom(err)), shared].filter(Boolean).join(' '),
+        { cause: err },
+      );
     }
     s.onUploaded(file, fileId);
   }
+  return sharing;
 }

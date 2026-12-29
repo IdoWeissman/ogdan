@@ -13,12 +13,13 @@ import {
 } from '../bookings/parse/index.js';
 import { pdfRows } from '../bookings/parse/layout.js';
 import { readMail } from '../bookings/parse/msg.js';
-import { singleFile, UNSUPPORTED_FILE, uploadError } from '../bookings/upload.js';
+import { singleFile, uploadError } from '../bookings/upload.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import type { AiConfig, AiFile } from '../lib/claudeJson.js';
 import type { Storage } from '../storage.js';
 import { getPrivateFile } from './sealed.js';
+import { DAMAGED_FILE } from './upload.js';
 import { vaultFor } from './vault.js';
 import {
   INSURANCE_FIELDS,
@@ -219,7 +220,7 @@ export function documentReadRouter(
     }
     const detected = sniff(buf);
     if (!detected) {
-      res.status(415).json({ error: UNSUPPORTED_FILE });
+      res.status(415).json({ error: DAMAGED_FILE });
       return;
     }
     const { startDate, endDate } = tripContext(member.trip);

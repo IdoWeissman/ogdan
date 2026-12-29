@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { ToldError } from '../../../web/src/lib/documents';
 import { messagesFor } from '../../../web/src/lib/i18n/messages';
 import { API_URL } from './config';
 
@@ -16,7 +17,10 @@ const USER_CODES = new Set([
 ]);
 
 /** A file that couldn't be sent or read; its message is already in words for the person. */
-export class FileError extends Error {}
+export class FileError extends Error {
+  /** The API's answer, when there was one. */
+  status?: number;
+}
 
 /**
  * The server's own message for a user error (wrong password, an email that already has an account,
@@ -32,7 +36,7 @@ export function messageFromError(
     if ((USER_CODES.has(code) || code.startsWith('GOOGLE_')) && first?.message)
       return first.message;
   }
-  return err instanceof FileError ? err.message : fallback;
+  return err instanceof FileError || err instanceof ToldError ? err.message : fallback;
 }
 
 /** The API's error code (extensions.code), e.g. 'ACCOUNT_EXISTS', or null. */

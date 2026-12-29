@@ -124,7 +124,7 @@ export function CalendarDialog({ open, onClose }: { open: boolean; onClose: () =
           <Skeleton className="h-64" />
         </div>
       ) : error || !data?.trip || !prefs ? (
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
         <div className="flex flex-col gap-6">
           <section aria-labelledby="cal-sub" className="flex flex-col gap-3">
@@ -227,11 +227,12 @@ export function CalendarDialog({ open, onClose }: { open: boolean; onClose: () =
               body={t.resetBody}
               confirmLabel={t.resetLink}
               busy={resetting}
+              busyLabel={t.resetting}
               onClose={() => setConfirmReset(false)}
               onConfirm={() =>
-                void reset({ variables: { tripId: trip.id } })
+                reset({ variables: { tripId: trip.id } })
                   .then(async () => {
-                    await refetch();
+                    await refetch().catch(() => undefined);
                     setConfirmReset(false);
                     toast(t.resetDone);
                   })

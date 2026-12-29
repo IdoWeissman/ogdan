@@ -3,6 +3,7 @@
  * until they share it, and nothing the group reads ever holds it. Run with:
  *   pnpm --filter @ogdan/api test:integration
  */
+import { randomUUID } from 'node:crypto';
 import 'dotenv/config';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -65,7 +66,7 @@ describe.runIf(run)('Private documents', () => {
     gql(
       as,
       `mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { ${FIELDS} } }`,
-      { id, i: { ...INPUT, ...extra } },
+      { id, i: { ...INPUT, sharedWithAll: false, sharedWithIds: [], ...extra } },
     );
   const list = async (as: Name) => {
     const res = await gql(
@@ -167,6 +168,41 @@ describe.runIf(run)('Private documents', () => {
     expect(await list('viewer')).toEqual([]);
   });
 
+  it('stores a file sent twice once, and says when one is damaged', async () => {
+    const doc = await create('owner');
+    const other = await create('owner');
+    const id = randomUUID();
+    const send = (documentId: string) => upload('owner', documentId).field('id', id);
+    expect((await send(doc.id).expect(201)).body).toEqual({ id });
+    expect((await send(doc.id).expect(201)).body).toEqual({ id });
+    expect((await list('owner')).find((d: { id: string }) => d.id === doc.id).files).toHaveLength(
+      1,
+    );
+    // The same id can't reach another document's file.
+    await send(other.id).expect(500);
+    const damaged = await upload('owner', doc.id, Buffer.from('not a PDF')).expect(415);
+    expect(damaged.body.error).toMatch(/damaged/);
+  });
+
+  it('is new to the people it is shared with until they open it', async () => {
+    const doc = await create('editor', { sharedWithIds: [ids.viewer] });
+    const isNew = async (as: Name) =>
+      (
+        await gql(as, 'query($id: ID!) { trip(id: $id) { privateDocuments { id isNew } } }', {
+          id: tripId,
+        })
+      ).data.trip.privateDocuments.find((d: { id: string }) => d.id === doc.id)?.isNew;
+    const open = (as: Name) =>
+      gql(as, 'mutation($id: ID!) { seePrivateDocument(id: $id) { isNew } }', { id: doc.id });
+    expect(await isNew('viewer')).toBe(true);
+    expect(await isNew('editor')).toBe(false);
+    for (const as of ['owner', 'outsider'] as const)
+      expect((await open(as)).errors?.[0]?.message).toBe('Document not found');
+    expect((await open('viewer')).data.seePrivateDocument).toEqual({ isNew: false });
+    expect((await open('viewer')).errors).toBeUndefined();
+    expect(await isNew('viewer')).toBe(false);
+  });
+
   it('lets only its owner change it, even when shared with everyone', async () => {
     const doc = await create('editor', { sharedWithAll: true });
     await upload('editor', doc.id).expect(201);
@@ -183,6 +219,61 @@ describe.runIf(run)('Private documents', () => {
       await upload(as, doc.id).expect(404);
     }
     expect((await list('editor'))[0].files).toHaveLength(1);
+  });
+
+  it('keeps what an update leaves out, above all who sees it', async () => {
+    const doc = await create('owner', { sharedWithIds: [ids.viewer] });
+    const only = (i: Record<string, unknown>) =>
+      gql(
+        'owner',
+        `mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { ${FIELDS} } }`,
+        { id: doc.id, i },
+      );
+    expect((await only({ number: 'NEW-1' })).data.updatePrivateDocument).toMatchObject({
+      number: 'NEW-1',
+      issuer: 'Example Cover',
+      notes: 'Covers skiing',
+      validUntil: doc.validUntil,
+      sharedWith: [{ id: ids.viewer }],
+    });
+    await only({ sharedWithAll: false, sharedWithIds: [] });
+    expect((await only({ issuer: null })).data.updatePrivateDocument).toMatchObject({
+      issuer: null,
+      number: 'NEW-1',
+      sharedWithAll: false,
+      sharedWith: [],
+    });
+    expect(await list('viewer')).toEqual([]);
+    expect((await only({ type: 'VISA' })).data.updatePrivateDocument).toMatchObject({
+      type: 'VISA',
+      number: 'NEW-1',
+    });
+    // Checked with what is kept.
+    const backwards = await only({ validUntil: '2027-02-01' });
+    expect(backwards.errors?.[0]?.message).toMatch(/end date/);
+  });
+
+  it('adds a document sent twice once, and never touches someone else’s', async () => {
+    const id: string = randomUUID();
+    const add = (as: Name, number: string, given = id, type: string | null = 'INSURANCE') =>
+      gql(
+        as,
+        `mutation($t: ID!, $id: ID, $i: PrivateDocumentInput!) { createPrivateDocument(tripId: $t, id: $id, input: $i) { ${FIELDS} } }`,
+        {
+          t: tripId,
+          id: given,
+          i: { ...INPUT, type, number, sharedWithAll: false, sharedWithIds: [] },
+        },
+      );
+    const both = await Promise.all([add('owner', 'A'), add('owner', 'A')]);
+    expect(both.map((r) => r.data?.createPrivateDocument.id)).toEqual([id, id]);
+    await add('owner', 'B');
+    expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
+    expect((await add('editor', 'C')).errors?.[0]?.message).toBe('Document not found');
+    const untyped = await add('owner', 'D', randomUUID(), null);
+    expect(untyped.errors?.[0]?.message).toBe('Choose what the document is.');
+    expect((await add('owner', 'C', 'not-an-id')).errors?.[0]?.message).toBe('Document not found');
+    expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
   });
 
   it('refuses people outside the trip, backwards dates and long text', async () => {
@@ -416,6 +507,36 @@ describe.runIf(run)('Private documents', () => {
       upload('viewer', id),
     ]);
     expect(storage.files.size).toBe(0);
+  });
+
+  it('lists a person’s own documents over their trips, never one shared with them', async () => {
+    const other = await db.trip.create({
+      data: {
+        name: 'Another trip',
+        destination: 'Porto',
+        startDate: new Date('2027-06-01'),
+        endDate: new Date('2027-06-03'),
+        members: { create: { userId: ids.editor, role: 'OWNER' } },
+      },
+    });
+    try {
+      const mine = await create('editor');
+      await create('owner', { sharedWithAll: true });
+      const QUERY = '{ myPrivateDocuments { id isMine number trip { id name } } }';
+      const res = await gql('editor', QUERY);
+      expect(res.errors).toBeUndefined();
+      expect(res.data.myPrivateDocuments).toEqual([
+        {
+          id: mine.id,
+          isMine: true,
+          number: expect.any(String),
+          trip: expect.objectContaining({ id: tripId }),
+        },
+      ]);
+      expect((await gql('outsider', QUERY)).data.myPrivateDocuments).toEqual([]);
+    } finally {
+      await db.trip.delete({ where: { id: other.id } });
+    }
   });
 
   it('goes when its owner leaves the trip, and a share goes when that member leaves', async () => {

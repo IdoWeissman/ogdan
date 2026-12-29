@@ -496,10 +496,10 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - takeScreenshot: private-documents-list-${FONT}
 - scrollUntilVisible:
-    element: Travel insurance, Only you, Example Travel Cover.*
+    element: Travel insurance · Example Travel Cover, Only you.*
     direction: DOWN
     timeout: 30000
-- tapOn: Travel insurance, Only you, Example Travel Cover.*
+- tapOn: Travel insurance · Example Travel Cover, Only you.*
 - extendedWaitUntil:
     visible: ETC-2047-7781
     timeout: 30000

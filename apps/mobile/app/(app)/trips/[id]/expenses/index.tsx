@@ -450,7 +450,7 @@ export default function ExpensesScreen() {
       </>
     );
   } else if (error || !data?.trip) {
-    body = <ErrorBlock message={m.loadFailed} onRetry={() => void refetch()} />;
+    body = <ErrorBlock message={m.loadFailed} onRetry={() => refetch()} />;
   } else {
     const t = data.trip;
     const balance = toNumber(t.expenseSummary.viewerBalance);
@@ -777,7 +777,7 @@ export default function ExpensesScreen() {
           confirmLabel={m.deleteConfirm}
           busy={removing}
           error={deleteFailed}
-          onConfirm={() => void confirmDelete()}
+          onConfirm={() => confirmDelete()}
           onClose={() => {
             setDeleting(null);
             setDeleteFailed(null);

@@ -5,7 +5,12 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import type { TripContext } from '../../lib/trip';
-import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from './documentQueries';
+import {
+  CreatePrivateDocumentDocument,
+  PrivateDocumentsDocument,
+  UpdatePrivateDocumentDocument,
+  type PrivateDocumentFull,
+} from './documentQueries';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 
 // jsdom lacks these.
@@ -42,7 +47,10 @@ const policy = {
 } as unknown as PrivateDocumentFull;
 
 /** The form over the page it was opened from, so Back has somewhere to go. */
-function open(mocks: MockLink.MockedResponse[] = []) {
+function open(
+  mocks: MockLink.MockedResponse[] = [],
+  props: Partial<Parameters<typeof PrivateDocumentForm>[0]> = {},
+) {
   const router = createMemoryRouter(
     [
       {
@@ -51,7 +59,15 @@ function open(mocks: MockLink.MockedResponse[] = []) {
           { path: '/', element: 'The page before' },
           {
             path: '/form',
-            element: <PrivateDocumentForm document={policy} onClose={vi.fn()} onSaved={vi.fn()} />,
+            element: (
+              <PrivateDocumentForm
+                document={policy}
+                onClose={vi.fn()}
+                onSaved={vi.fn()}
+                returnFocus={() => null}
+                {...props}
+              />
+            ),
           },
         ],
       },
@@ -102,7 +118,7 @@ it('brings what a file filled in into view', async () => {
   );
   open();
   expect(scrollIntoView).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Fill in from this file' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Fill in from this file/ }));
   const result = await screen.findByText(/^Filled in: Insurer/);
   // The scroll follows in an effect, which can run just after the text appears.
   await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(result.parentElement));
@@ -164,21 +180,181 @@ it('moves through the types with the arrow keys, as one tab stop', () => {
   ).toEqual([passport]);
 });
 
-it('says at once that a file cannot be stored, and leaves it out', () => {
+it('says at once that a file cannot be stored, and leaves it out', async () => {
   const { container } = open();
   const input = container.querySelector('input[type=file]')!;
   fireEvent.change(input, {
     target: { files: [new File(['x'], 'note.txt', { type: 'text/plain' })] },
   });
-  expect(screen.getByRole('alert')).toHaveTextContent(/^note\.txt: Only PDF/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^note\.txt: Only PDF/);
   expect(screen.queryByRole('button', { name: 'Remove note.txt' })).toBeNull();
+  fireEvent.change(input, { target: { files: [new File(['x'], 'broken.pdf')] } });
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent(/^broken\.pdf: This file is damaged/),
+  );
 });
 
 it('keeps the keyboard focus on the button while a file is read', () => {
   vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
   open();
-  const button = screen.getByRole('button', { name: 'Fill in from this file' });
+  const button = screen.getByRole('button', { name: /^Fill in from this file/ });
   button.focus();
   fireEvent.click(button);
   expect(screen.getByRole('button', { name: 'Reading the file…' })).toHaveFocus();
+});
+
+it('opens at who can see it, on the choice as it stands', () => {
+  open([], { atSharing: true });
+  expect(screen.getByRole('radio', { name: 'Only me' })).toHaveFocus();
+  // Nothing else: the rest of the document isn't being changed.
+  expect(screen.queryByLabelText('Insurer')).toBeNull();
+});
+
+it('says who can already see the details when a file fails, and closes instead of cancelling', async () => {
+  const shared = { ...policy, sharedWithAll: true };
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  const { container } = open(
+    [
+      {
+        request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+        result: {
+          data: {
+            updatePrivateDocument: {
+              __typename: 'PrivateDocument',
+              id: 'd1',
+              sharedWithAll: true,
+              sharedWith: [],
+            },
+          },
+        },
+      },
+    ],
+    { document: shared },
+  );
+  const file = new File(['%PDF-1.4'], 'receipt.pdf', { type: 'application/pdf' });
+  fireEvent.change(container.querySelector('input[type=file]')!, { target: { files: [file] } });
+  await screen.findByRole('button', { name: 'Remove receipt.pdf' });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^The details are saved, but receipt\.pdf wasn’t: .*Everyone on the trip can already see the details\.$/,
+  );
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+  // Something typed since would be lost, so it cancels again.
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Another' } });
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  vi.unstubAllGlobals();
+});
+
+it('keeps what was typed when the document was deleted meanwhile, and adds it as a new one', async () => {
+  const onSaved = vi.fn();
+  const created = vi.fn();
+  open(
+    [
+      {
+        request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+        result: {
+          errors: [{ message: 'Document not found', extensions: { code: 'NOT_FOUND' } }],
+        },
+      },
+      {
+        request: {
+          query: CreatePrivateDocumentDocument,
+          variables: (v) => {
+            created(v.input);
+            return true;
+          },
+        },
+        result: {
+          data: {
+            createPrivateDocument: {
+              __typename: 'PrivateDocument',
+              id: 'd2',
+              sharedWithAll: false,
+              sharedWith: [],
+            },
+          },
+        },
+      },
+    ],
+    { onSaved },
+  );
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Typed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^This document was deleted while/);
+  expect(screen.queryByText('policy.pdf')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith('d2'));
+  expect(created).toHaveBeenCalledWith(expect.objectContaining({ issuer: 'Typed' }));
+});
+
+it('asks before Cancel throws away what was typed, and not otherwise', async () => {
+  const onClose = vi.fn();
+  open([], { onClose });
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Typed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it('asks once before saving over what another device changed', async () => {
+  const onSaved = vi.fn();
+  const updated = vi.fn();
+  const listed = {
+    ...policy,
+    __typename: 'PrivateDocument',
+    isNew: false,
+    title: null,
+    issuer: 'Theirs',
+    number: 'NEW-1',
+    phone: null,
+    validFrom: null,
+    validUntil: null,
+    notes: null,
+    owner: { __typename: 'User', id: 'u1', name: 'Noa' },
+    files: [],
+  };
+  open(
+    [
+      {
+        request: { query: PrivateDocumentsDocument, variables: { id: 't1' } },
+        result: { data: { trip: { __typename: 'Trip', id: 't1', privateDocuments: [listed] } } },
+        maxUsageCount: 5,
+      },
+      {
+        request: {
+          query: UpdatePrivateDocumentDocument,
+          variables: (v) => {
+            updated(v.input);
+            return true;
+          },
+        },
+        result: {
+          data: {
+            updatePrivateDocument: {
+              __typename: 'PrivateDocument',
+              id: 'd1',
+              sharedWithAll: false,
+              sharedWith: [],
+            },
+          },
+        },
+      },
+    ],
+    { onSaved },
+  );
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Mine' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /^Changed on another device meanwhile: Insurer\./,
+  );
+  expect(updated).not.toHaveBeenCalled();
+  // What only the other device changed is taken.
+  expect(screen.getByLabelText<HTMLInputElement>('Policy number').value).toBe('NEW-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith('d1'));
+  expect(updated).toHaveBeenCalledWith({ issuer: 'Mine' });
 });

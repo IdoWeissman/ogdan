@@ -97,7 +97,7 @@ export default function JoinScreen() {
       {loading && !data ? (
         <Skeleton style={{ height: 260, borderRadius: radius.card }} />
       ) : error && !data ? (
-        <ErrorBlock message={a.openInviteFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={a.openInviteFailed} onRetry={() => refetch()} />
       ) : !invite ? (
         <EmptyBlock
           message={a.inviteBrokenPhone}

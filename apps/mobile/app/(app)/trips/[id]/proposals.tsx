@@ -216,7 +216,7 @@ export default function ProposalsScreen() {
         </ScrollView>
 
         {error && !data ? (
-          <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+          <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
         ) : loading && !data ? (
           [0, 1, 2].map((i) => (
             <Skeleton key={i} style={{ height: 168, borderRadius: radius.card }} />

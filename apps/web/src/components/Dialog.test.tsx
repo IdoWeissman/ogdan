@@ -1,8 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { Button } from './Button';
-import { Dialog } from './Dialog';
+import { CancelButton, Dialog } from './Dialog';
 import { ToastProvider, useToast } from './Toast';
 
 // jsdom has no showModal, and gives nothing in a closed dialog the focus.
@@ -93,7 +93,7 @@ const setup = (dirty: boolean) => {
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary">Cancel</Button>
+          <CancelButton />
           <Button type="submit" form="f">
             Save
           </Button>
@@ -115,6 +115,18 @@ describe('Dialog', () => {
     const { onClose } = setup(false);
     escape();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('closes on Cancel when nothing was typed, and asks when something was', () => {
+    const clean = setup(false);
+    fireEvent.click(button('Cancel'));
+    expect(clean.onClose).toHaveBeenCalledOnce();
+    cleanup();
+    const typed = setup(true);
+    fireEvent.click(button('Cancel'));
+    expect(typed.onClose).not.toHaveBeenCalled();
+    fireEvent.click(button('Discard'));
+    expect(typed.onClose).toHaveBeenCalledOnce();
   });
 
   it('asks before throwing away what was typed, and Keep editing neither closes nor saves', () => {

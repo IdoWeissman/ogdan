@@ -76,7 +76,7 @@ export function ResetPasswordPage() {
   if (preview.error) {
     return (
       <AuthLayout label={a.resetLabel}>
-        <ErrorState message={a.checkLinkFailed} onRetry={() => void preview.refetch()} />
+        <ErrorState message={a.checkLinkFailed} onRetry={() => preview.refetch()} />
       </AuthLayout>
     );
   }

@@ -245,7 +245,7 @@ export default function MembersScreen() {
           busyLabel={removingSelf ? t.app.leaving : t.app.removing}
           busy={removingBusy}
           error={removeFailed}
-          onConfirm={() => void confirmRemove()}
+          onConfirm={() => confirmRemove()}
           onClose={() => {
             setRemoving(null);
             setRemoveFailed(null);
@@ -399,7 +399,7 @@ function DeleteTripCard({
           confirmLabel={t.deleteTrip}
           busy={loading}
           error={failed}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
           onClose={() => {
             setConfirming(false);
             setFailed(null);

@@ -46,7 +46,7 @@ function CaptionSelect({ options = [], value, onChange, ...aria }: DropdownProps
     <Select
       size="sm"
       // On the narrowest phones the name needs the arrow's room.
-      className="min-w-0 px-2 font-bold max-[359px]:[&>span:last-child]:hidden"
+      className="min-w-0 px-2 font-bold max-[359px]:[&>span:last-child]:hidden max-[18rem]:[&>span:last-child]:hidden"
       aria-label={aria['aria-label']}
       options={options.map((o) => ({
         value: String(o.value),
@@ -130,11 +130,11 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
         {...aria}
         // Its label names it, which would leave the date itself unsaid.
         aria-describedby={[valueId, aria['aria-describedby']].filter(Boolean).join(' ')}
-        className={`flex h-11 w-full items-center justify-between gap-2 rounded-control border bg-surface pe-3 ps-3 text-start text-sm transition-colors hover:border-ink-muted aria-[invalid=true]:border-negative data-[state=open]:border-accent ${
+        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-control border bg-surface pe-3 ps-3 py-1 text-start text-sm transition-colors hover:border-ink-muted aria-[invalid=true]:border-negative data-[state=open]:border-accent ${
           selected ? 'text-ink' : 'text-ink-muted'
         } border-border-input`}
       >
-        <span id={valueId} className="min-w-0 truncate">
+        <span id={valueId} className="min-w-0">
           {selected ? label(selected) : (placeholder ?? t.shell.selectDate)}
         </span>
         <CalendarIcon size={16} className="shrink-0 text-ink-muted" />
@@ -144,7 +144,8 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="z-[60] flex max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) flex-col rounded-card border border-border bg-surface p-3 text-ink shadow-popover"
+          // On a phone with large text only the text grows: sizes that grow too leave no room for days.
+          className="z-[60] flex max-[18rem]:[--spacing:4px] max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) flex-col rounded-card border border-border bg-surface p-3 text-ink shadow-popover"
           // let DayPicker focus the selected day (or today) instead of the first button
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
@@ -178,7 +179,7 @@ export function DateField({ value, onChange, min, id, placeholder, ...aria }: Da
               root: 'relative flex min-h-0 flex-col',
               months: 'flex min-h-0 min-w-0',
               month: 'flex min-h-0 min-w-0 flex-col gap-2',
-              month_caption: 'flex h-11 shrink-0 items-center pe-[92px]',
+              month_caption: 'flex h-11 shrink-0 items-center pe-23',
               dropdowns: 'flex min-w-0 gap-1 [&>:last-child]:shrink-0',
               nav: 'absolute top-0 end-0 flex gap-1',
               button_previous:

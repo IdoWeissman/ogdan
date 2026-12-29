@@ -51,9 +51,22 @@ export function EmptyBlock({
   );
 }
 
-/** Error: said where it happened, with a way to try again. */
-export function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => void }) {
+/**
+ * Error: said where it happened, with a way to try again. `onRetry` gives its promise back, so the
+ * button can say that it is trying.
+ */
+export function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => unknown }) {
   const t = useMessages();
+  const [trying, setTrying] = useState(false);
+  async function retry() {
+    setTrying(true);
+    try {
+      await onRetry();
+    } catch {
+      // Still failing: the block stays.
+    }
+    setTrying(false);
+  }
   return (
     <View style={styles.error} accessibilityRole="alert">
       <Text color={colors.attentionInk} variant="strong">
@@ -61,8 +74,9 @@ export function ErrorBlock({ message, onRetry }: { message: string; onRetry: () 
       </Text>
       <Button
         variant="secondary"
-        label={t.common.tryAgain}
-        onPress={onRetry}
+        label={trying ? t.common.tryingAgain : t.common.tryAgain}
+        busy={trying}
+        onPress={() => void retry()}
         style={styles.start}
       />
     </View>

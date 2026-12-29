@@ -145,7 +145,7 @@ export default function EditBookingScreen() {
             <Skeleton style={{ height: 160, borderRadius: radius.card }} />
           </>
         ) : error && !data ? (
-          <ErrorBlock message={m.detail.loadFailed} onRetry={() => void refetch()} />
+          <ErrorBlock message={m.detail.loadFailed} onRetry={() => refetch()} />
         ) : !f ? (
           <EmptyBlock message={m.app.notFound} />
         ) : (

@@ -8,7 +8,7 @@ import { messageFromError } from '../lib/errors';
 import { useMessages } from '../lib/language';
 import { useTrip } from '../lib/trip';
 import { Button } from './Button';
-import { Dialog } from './Dialog';
+import { CancelButton, Dialog } from './Dialog';
 import { DateInputField } from './Fields';
 import { MoveBookingDialog } from './MoveBookingDialog';
 import { AlertIcon, CalendarIcon } from './Icons';
@@ -270,11 +270,11 @@ export function TripDatesDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={m.dialogTitle}
+      dirty={start !== day(trip.startDate) || end !== day(trip.endDate)}
+      saving={loading}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {all.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={loading || !!error}>
             {loading ? all.common.saving : m.save}
           </Button>
