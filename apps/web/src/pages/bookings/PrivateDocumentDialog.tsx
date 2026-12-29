@@ -10,7 +10,9 @@ import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
 import {
+  answered,
   audienceDetails,
+  isGone,
   deleteQuestion,
   documentName,
   endsSoonAfter,
@@ -19,19 +21,23 @@ import {
   validityText,
   documentWarning,
 } from '../../lib/documents';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
+import type { PrivateDocumentsQuery } from '../../gql/graphql';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 import {
   DeletePrivateDocumentDocument,
   PrivateDocumentDocument,
+  PrivateDocumentsDocument,
   type PrivateDocumentFull,
 } from './documentQueries';
 
 /** Where editing starts: the whole form, or at who can see it. */
 export type EditStart = 'details' | 'sharing';
+
+type Listed = NonNullable<PrivateDocumentsQuery['trip']>['privateDocuments'][number];
 
 interface Props {
   /** Null adds a new one. */
@@ -40,7 +46,8 @@ interface Props {
   onEdit: (start: EditStart) => void;
   onView: () => void;
   onClose: () => void;
-  onAdded: () => void;
+  /** A new one is in the list. */
+  onAdded: (id: string) => void;
   returnFocus: () => HTMLElement | null;
 }
 
@@ -73,21 +80,34 @@ export function PrivateDocumentDialog({
   const [last, setLast] = useState(found);
   if (found && found !== last) setLast(found);
   const document = found ?? (editing ? last : undefined);
-  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
+  // The list has everything but the files' names and links, so a number to call never waits for those.
+  const { data: listed } = useQuery(PrivateDocumentsDocument, {
+    variables: { id: trip.id },
+    fetchPolicy: 'cache-only',
+  });
+  if (!id)
+    return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} returnFocus={returnFocus} />;
   if (document && editing && document.isMine)
     return (
       <PrivateDocumentForm
         document={document}
         atSharing={editing === 'sharing'}
-        onClose={onView}
-        onSaved={(savedId) => (savedId === id ? onView() : onAdded())}
+        // Another id: the document was deleted meanwhile, and added again.
+        onClose={(savedId) => (savedId && savedId !== id ? onAdded(savedId) : onView())}
+        onSaved={(savedId) => (savedId === id ? onView() : onAdded(savedId))}
+        returnFocus={returnFocus}
       />
     );
-  if (document)
+  const all = data ? documents : (listed?.trip?.privateDocuments ?? []);
+  const shown = document ?? (data ? undefined : all.find((d) => d.id === id));
+  if (shown && !editing)
     return (
       <Details
-        document={document}
-        documents={documents}
+        document={shown}
+        files={document?.files ?? null}
+        filesFailed={!!error}
+        onRetry={() => refetch()}
+        documents={all}
         editedFrom={editedFrom}
         onEdit={onEdit}
         onClose={onClose}
@@ -104,7 +124,12 @@ export function PrivateDocumentDialog({
       ) : error ? (
         <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
-        <p className="text-sm text-ink-secondary">{t.notFound}</p>
+        <div className="flex flex-col items-start gap-4">
+          <p className="text-sm text-ink-secondary">{t.notFound}</p>
+          <Button variant="secondary" onClick={onClose}>
+            {t.backToList}
+          </Button>
+        </div>
       )}
     </Dialog>
   );
@@ -114,22 +139,29 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="text-[0.9375rem] font-semibold wrap-anywhere">{children}</dd>
+      <dd className="text-body font-semibold wrap-anywhere">{children}</dd>
     </div>
   );
 }
 
 function Details({
   document: d,
+  files,
+  filesFailed,
+  onRetry,
   documents,
   editedFrom,
   onEdit,
   onClose,
   returnFocus,
 }: {
-  document: PrivateDocumentFull;
+  document: Listed;
+  /** Null until they have loaded. */
+  files: PrivateDocumentFull['files'] | null;
+  filesFailed: boolean;
+  onRetry: () => unknown;
   /** All the viewer sees: policies in a row count together. */
-  documents: PrivateDocumentFull[];
+  documents: Listed[];
   editedFrom: EditStart | null;
   onEdit: (start: EditStart) => void;
   onClose: () => void;
@@ -143,9 +175,11 @@ function Details({
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [remove, { loading: deleting, error: deleteError, reset }] = useMutation(
-    DeletePrivateDocumentDocument,
-  );
+  const [remove] = useMutation(DeletePrivateDocumentDocument);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  /** Deleted: closing it goes back, which nothing holds any more. */
+  const deletedIt = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -154,7 +188,9 @@ function Details({
     };
   }, []);
   // The browser's Back waits for the answer, like Cancel does.
-  const back = useBlocker(({ historyAction }) => deleting && historyAction === 'POP');
+  const back = useBlocker(
+    ({ historyAction }) => deleting && !deletedIt.current && historyAction === 'POP',
+  );
   useEffect(() => {
     if (back.state === 'blocked') back.reset();
   }, [back]);
@@ -175,16 +211,21 @@ function Details({
   }
 
   async function confirmDelete() {
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await remove({ variables: { id: d.id } });
+      await answered(remove({ variables: { id: d.id } }));
     } catch (err) {
       // Already deleted, on another device or by a try whose answer was lost: it is done.
-      if (codeFromError(err) !== 'NOT_FOUND') {
+      if (!isGone(err)) {
         // Said in the confirmation, or where they are now.
-        if (!mounted.current) toast(messageFromError(err), 'error');
+        if (mounted.current) setDeleteError(messageFromError(err));
+        else toast(messageFromError(err), 'error');
+        setDeleting(false);
         return;
       }
     }
+    deletedIt.current = true;
     // Another document may be open by now; this one may already show as gone.
     if (new URLSearchParams(window.location.search).get('document') === d.id) onClose();
     toast(t.deleted);
@@ -241,7 +282,7 @@ function Details({
               <span className="text-xs text-ink-muted">{words.phone}</span>
               <a
                 href={tel.href}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-[0.9375rem] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
               >
                 <PhoneIcon size={18} className="shrink-0" />
                 {t.call(tel.number)}
@@ -252,8 +293,9 @@ function Details({
                   <bdi>{d.phone}</bdi>
                 </p>
               )}
+              {d.type === 'INSURANCE' && <p className="text-meta text-ink-muted">{t.keepNumber}</p>}
               {lacksCountryCode(d.phone) && (
-                <p className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
+                <p className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink">
                   <AlertIcon size={14} className="shrink-0" />
                   {t.mayNotCall}
                 </p>
@@ -313,11 +355,18 @@ function Details({
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">
-            <h3 id="doc-files" className="text-[0.9375rem] font-bold">
+            <h3 id="doc-files" className="text-body font-bold">
               {t.files}
             </h3>
             {d.files.length === 0 && <p className="text-sm text-ink-muted">{t.noFiles}</p>}
-            {d.files.map((f) => (
+            {!files &&
+              d.files.length > 0 &&
+              (filesFailed ? (
+                <ErrorState message={t.filesFailed} onRetry={onRetry} />
+              ) : (
+                <Skeleton className="h-14" />
+              ))}
+            {files?.map((f) => (
               <a
                 key={f.id}
                 href={f.url}
@@ -327,7 +376,7 @@ function Details({
               >
                 <FileChip name={f.fileName} mimeType={f.mimeType} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-semibold">
+                  <span className="text-sm font-semibold wrap-anywhere">
                     <bdi>{f.fileName}</bdi>
                   </span>
                   <span className="text-xs text-ink-muted">
@@ -344,10 +393,10 @@ function Details({
           {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
-          error={deleteError ? messageFromError(deleteError) : null}
+          error={deleteError}
           onClose={() => {
             setConfirming(false);
-            reset();
+            setDeleteError(null);
           }}
           onConfirm={() => confirmDelete()}
         />

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { CancelButton, Dialog } from './Dialog';
 import { useMessages } from '../lib/language';
@@ -32,6 +32,7 @@ export function ConfirmDialog({
   returnFocus,
 }: Props) {
   const t = useMessages();
+  const bodyId = useId();
   const [working, setWorking] = useState(false);
   const busy = saving || working;
   async function confirm() {
@@ -52,6 +53,7 @@ export function ConfirmDialog({
       onClose={close}
       title={title}
       returnFocus={returnFocus}
+      describedBy={bodyId}
       footer={
         <>
           <CancelButton disabled={busy} />
@@ -66,7 +68,9 @@ export function ConfirmDialog({
         </>
       }
     >
-      <div className="text-sm text-ink-secondary">{body}</div>
+      <div id={bodyId} className="text-sm whitespace-pre-line text-ink-secondary wrap-anywhere">
+        {body}
+      </div>
       {error && (
         <p role="alert" className="mt-4 text-sm text-negative-ink">
           {error}

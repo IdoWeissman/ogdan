@@ -63,6 +63,7 @@ function open(
                 document={policy}
                 onClose={vi.fn()}
                 onSaved={vi.fn()}
+                returnFocus={() => null}
                 {...props}
               />
             ),
@@ -116,7 +117,7 @@ it('brings what a file filled in into view', async () => {
   );
   open();
   expect(scrollIntoView).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Fill in from this file' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Fill in from this file/ }));
   const result = await screen.findByText(/^Filled in: Insurer/);
   // The scroll follows in an effect, which can run just after the text appears.
   await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(result.parentElement));
@@ -191,7 +192,7 @@ it('says at once that a file cannot be stored, and leaves it out', () => {
 it('keeps the keyboard focus on the button while a file is read', () => {
   vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
   open();
-  const button = screen.getByRole('button', { name: 'Fill in from this file' });
+  const button = screen.getByRole('button', { name: /^Fill in from this file/ });
   button.focus();
   fireEvent.click(button);
   expect(screen.getByRole('button', { name: 'Reading the file…' })).toHaveFocus();

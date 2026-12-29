@@ -33,6 +33,7 @@ export function InsuranceRow({ today }: { today: string }) {
   if (!shown) return null;
   const { document: d, warnings, tel } = shown;
   const name = documentName(d);
+  const number = t.types.INSURANCE.number;
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
   );
@@ -40,11 +41,13 @@ export function InsuranceRow({ today }: { today: string }) {
     <View style={[styles.row, stacked && styles.stacked]} testID="overview-insurance">
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={[name, ...details, ...warnings].join(', ')}
+        accessibilityLabel={[name, ...details, d.number && `${number} ${d.number}`, ...warnings]
+          .filter(Boolean)
+          .join(', ')}
         onPress={() =>
           router.navigate({
             pathname: '/trips/[id]/bookings/document/[documentId]',
-            params: { id: trip.id, documentId: d.id },
+            params: { id: trip.id, documentId: d.id, from: 'overview' },
           })
         }
         style={[styles.open, !stacked && { flex: 1 }]}
@@ -61,6 +64,14 @@ export function InsuranceRow({ today }: { today: string }) {
               {line}
             </Text>
           ))}
+          {d.number && (
+            <Text variant="meta" color={colors.inkMuted}>
+              {number} {/* Left to right in Hebrew too. */}
+              <Text variant="meta" style={{ fontFamily: 'monospace', fontWeight: '700' }}>
+                {`\u2066${d.number}\u2069`}
+              </Text>
+            </Text>
+          )}
           {warnings.map((line) => (
             <View key={line} style={styles.warning}>
               <AlertIcon size={14} color={colors.attentionInk} />

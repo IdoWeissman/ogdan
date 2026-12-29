@@ -5,6 +5,7 @@ import { API_URL } from './config';
 import { FileError, logRequestError } from './errors';
 import { loadToken } from './session';
 import {
+  DocumentGone,
   documentFilesPath,
   documentReadFields,
   documentReadPath,
@@ -85,7 +86,9 @@ async function sendForm<T>(path: string, body: FormData, what: string): Promise<
   }
   if (res.status < 200 || res.status >= 300) {
     logRequestError(what, new Error(`HTTP ${res.status}: ${json.error ?? 'no message'}`));
-    throw new FileError(json.error ?? messagesFor().bookingText.uploadFailed);
+    const failed = new FileError(json.error ?? messagesFor().bookingText.uploadFailed);
+    failed.status = res.status;
+    throw failed;
   }
   return json as T;
 }
@@ -98,8 +101,14 @@ export const uploadBookingFile = (tripId: string, f: PickedFile) =>
   sendFile<UploadResult>(`/api/trips/${tripId}/attachments`, f);
 
 /** Adds a file to a saved private document, which only stores it; returns the stored file's id. */
-export const uploadDocumentFile = async (documentId: string, f: PickedFile) =>
-  (await sendFile<{ id: string }>(documentFilesPath(documentId), f)).id;
+export async function uploadDocumentFile(documentId: string, f: PickedFile): Promise<string> {
+  try {
+    return (await sendFile<{ id: string }>(documentFilesPath(documentId), f)).id;
+  } catch (err) {
+    if (err instanceof FileError && err.status === 404) throw new DocumentGone();
+    throw err;
+  }
+}
 
 /**
  * Reads the details in a file: one being added, or a saved one by its id. `ai` only after the

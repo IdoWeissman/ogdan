@@ -39,7 +39,7 @@ function FieldShell({ label, error, hint, warning, aside, children }: FieldShell
       {children(id, describedBy.join(' ') || undefined)}
       {/* Its own element, not the hint changed: a new alert is what gets read out. */}
       {error ? (
-        <p key="error" id={msgId} role="alert" className="text-[0.8125rem] text-negative-ink">
+        <p key="error" id={msgId} role="alert" className="text-meta text-negative-ink">
           {error}
         </p>
       ) : warning ? (
@@ -47,13 +47,13 @@ function FieldShell({ label, error, hint, warning, aside, children }: FieldShell
           key="warning"
           id={msgId}
           role="status"
-          className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink"
+          className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink"
         >
           <AlertIcon size={14} className="shrink-0" />
           {warning}
         </p>
       ) : hint ? (
-        <p key="hint" id={msgId} className="text-[0.8125rem] text-ink-muted">
+        <p key="hint" id={msgId} className="text-meta text-ink-muted">
           {hint}
         </p>
       ) : null}

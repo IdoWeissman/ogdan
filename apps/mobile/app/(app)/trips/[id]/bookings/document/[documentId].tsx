@@ -11,17 +11,21 @@ import { ConfirmSheet } from '../../../../../../src/components/Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
 import { Text } from '../../../../../../src/components/Text';
 import { useToast } from '../../../../../../src/components/Toast';
+import type { PrivateDocumentListQuery } from '../../../../../../src/gql/graphql';
 import {
   DeletePrivateDocumentDocument,
   PrivateDocumentDocument,
+  PrivateDocumentListDocument,
   type PrivateDocumentFull,
 } from '../../../../../../src/lib/documentQueries';
-import { codeFromError, messageFromError } from '../../../../../../src/lib/errors';
+import { messageFromError } from '../../../../../../src/lib/errors';
 import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
   audienceDetails,
+  answered,
   deleteQuestion,
+  isGone,
   documentName,
   fileSize,
   endsSoonAfter,
@@ -35,7 +39,7 @@ import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/
 
 /** A private document on the phone (rules §2 · 08): its number and who to call come first. */
 export default function PrivateDocumentScreen() {
-  const { documentId } = useLocalSearchParams<{ documentId: string }>();
+  const { documentId, from } = useLocalSearchParams<{ documentId: string; from?: string }>();
   const { trip } = useTrip();
   const msgs = useMessages();
   const t = msgs.documents;
@@ -46,8 +50,21 @@ export default function PrivateDocumentScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const documents = data?.trip?.privateDocuments ?? [];
   const document = documents.find((d) => d.id === documentId);
-  const back = () =>
+  // The list has everything but the files' names, so a number to call never waits for those.
+  const { data: listed } = useQuery(PrivateDocumentListDocument, {
+    variables: { id: trip.id },
+    fetchPolicy: 'cache-only',
+  });
+  const all = data ? documents : (listed?.trip?.privateDocuments ?? []);
+  const shown = document ?? (data ? undefined : all.find((d) => d.id === documentId));
+  const list = () =>
     router.dismissTo({ pathname: '/trips/[id]/bookings', params: { id: trip.id } });
+  // Opened from the Overview, it goes back there, and leaves the list under it for Bookings.
+  const back = () => {
+    list();
+    if (from === 'overview')
+      router.navigate({ pathname: '/trips/[id]/overview', params: { id: trip.id } });
+  };
 
   return (
     <ScrollView
@@ -67,11 +84,18 @@ export default function PrivateDocumentScreen() {
       <Pressable accessibilityRole="link" onPress={back} style={styles.back}>
         <ChevronLeftIcon size={16} color={colors.accentStrong} />
         <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-          {msgs.bookings.detail.allBookings}
+          {from === 'overview' ? msgs.shell.sections.overview : msgs.bookings.detail.allBookings}
         </Text>
       </Pressable>
-      {document ? (
-        <Details document={document} documents={documents} onGone={back} />
+      {shown ? (
+        <Details
+          document={shown}
+          files={document?.files ?? null}
+          filesFailed={!!error}
+          onRetry={() => refetch()}
+          documents={all}
+          onGone={back}
+        />
       ) : loading ? (
         <>
           <Skeleton style={{ height: 40, width: '70%' }} />
@@ -81,20 +105,32 @@ export default function PrivateDocumentScreen() {
       ) : error ? (
         <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
       ) : (
-        <EmptyBlock message={t.notFound} />
+        <>
+          <EmptyBlock message={t.notFound} />
+          <Button variant="secondary" label={t.backToList} onPress={list} />
+        </>
       )}
     </ScrollView>
   );
 }
 
+type Listed = NonNullable<PrivateDocumentListQuery['trip']>['privateDocuments'][number];
+
 function Details({
   document: d,
+  files,
+  filesFailed,
+  onRetry,
   documents,
   onGone,
 }: {
-  document: PrivateDocumentFull;
+  document: Listed;
+  /** Null until they have loaded. */
+  files: PrivateDocumentFull['files'] | null;
+  filesFailed: boolean;
+  onRetry: () => unknown;
   /** All the viewer sees: policies in a row count together. */
-  documents: PrivateDocumentFull[];
+  documents: Listed[];
   onGone: () => void;
 }) {
   const { trip } = useTrip();
@@ -105,7 +141,7 @@ function Details({
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const [remove, { loading: deleting }] = useMutation(DeletePrivateDocumentDocument);
+  const [remove] = useMutation(DeletePrivateDocumentDocument);
   const tel = phoneToCall(d.phone);
   const who = audienceDetails(d);
   const validity = validityText(d);
@@ -139,10 +175,10 @@ function Details({
   async function confirmDelete() {
     setFailed(null);
     try {
-      await remove({ variables: { id: d.id } });
+      await answered(remove({ variables: { id: d.id } }));
     } catch (err) {
       // Already deleted, on another device or by a try whose answer was lost: it is done.
-      if (codeFromError(err) !== 'NOT_FOUND') {
+      if (!isGone(err)) {
         setFailed(messageFromError(err, msgs.bookings.app.deleteFailed));
         return;
       }
@@ -189,6 +225,11 @@ function Details({
             <Text variant="ui" color={colors.inkSecondary} selectable>
               {/* Left to right in Hebrew too, or the groups of a number swap places. */}
               {`\u2066${d.phone}\u2069`}
+            </Text>
+          )}
+          {d.type === 'INSURANCE' && (
+            <Text variant="meta" color={colors.inkMuted}>
+              {t.keepNumber}
             </Text>
           )}
           {lacksCountryCode(d.phone) && (
@@ -257,7 +298,14 @@ function Details({
               {t.noFiles}
             </Text>
           )}
-          {d.files.map((f) => (
+          {!files &&
+            d.files.length > 0 &&
+            (filesFailed ? (
+              <ErrorBlock message={t.filesFailed} onRetry={onRetry} />
+            ) : (
+              <Skeleton style={{ height: 56 }} />
+            ))}
+          {files?.map((f) => (
             <Pressable
               key={f.id}
               accessibilityRole="link"
@@ -267,7 +315,7 @@ function Details({
             >
               <FileChip name={f.fileName} mimeType={f.mimeType} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text variant="ui" numberOfLines={1} style={{ fontFamily: font.semibold }}>
+                <Text variant="ui" style={{ fontFamily: font.semibold }}>
                   {f.fileName}
                 </Text>
                 <Text variant="meta" color={colors.inkMuted}>
@@ -294,7 +342,6 @@ function Details({
         <ConfirmSheet
           {...deleteQuestion(d)}
           confirmLabel={t.delete}
-          busy={deleting}
           error={failed}
           onConfirm={() => confirmDelete()}
           onClose={() => {

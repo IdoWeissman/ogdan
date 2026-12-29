@@ -5,16 +5,22 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import {
   CreatePrivateDocumentDocument,
   DeletePrivateDocumentFileDocument,
+  PrivateDocumentDocument,
   PrivateDocumentListDocument,
   UpdatePrivateDocumentDocument,
   type PrivateDocumentFull,
 } from '../lib/documentQueries';
-import { codeFromError, messageFromError } from '../lib/errors';
+import { messageFromError } from '../lib/errors';
 import { readDocumentFile, uploadDocumentFile, type PickedFile } from '../lib/importer';
 import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
 import {
   acceptFiles,
+  answered,
+  isGone,
+  showsExtras,
+  SLOW_MS,
+  somethingTyped,
   canFillIn,
   changeType,
   documentFormFrom,
@@ -35,6 +41,7 @@ import {
   typedWarning,
   type Audience,
   type DocumentFormState,
+  type FieldMarks,
   type Fill,
   type ReadField,
   type RefusedFile,
@@ -90,17 +97,28 @@ export function PrivateDocumentForm({
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [saving]);
   const [attaching, setAttaching] = useState(false);
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
+  /** Kept when its file is removed: the fields still hold what it said. */
+  const [marks, setMarks] = useState<FieldMarks>({});
   const [askingAi, setAskingAi] = useState(false);
   /** A number half typed isn't a mistake yet. */
   const [typingPhone, setTypingPhone] = useState(false);
   /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
   /** As it was when the form opened: a save that fails halfway already changes `existing`. */
-  const [before] = useState(existing);
+  const [before, setBefore] = useState(existing);
   /** The name and notes few need stay out of the way until asked for. */
-  const [extras, setExtras] = useState(!!(from.title && from.type !== 'OTHER') || !!from.notes);
+  const [extras, setExtras] = useState(() => showsExtras(from));
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -115,7 +133,7 @@ export function PrivateDocumentForm({
 
   const { closes, retry, dirty } = formState({
     stored: detailsSaved,
-    typed: f !== from,
+    typed: somethingTyped(f, from),
     removed: removed.length,
     added: added.length,
     failed: !!error,
@@ -142,22 +160,27 @@ export function PrivateDocumentForm({
   // While saving it waits: a save that works closes the form, and one that fails then asks.
   const letGo = usePreventRemove(dirty && !discarded, ({ repeat }) => setLeave({ go: repeat }));
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
+  const reading = fill?.status === 'reading';
   // Backwards dates are said on the date itself.
-  const why =
-    problem &&
-    problem !== 'dates' &&
-    {
-      type: t.chooseType,
-      title: t.needsTitle,
-      empty: words?.needsSomething,
-      phone: typingPhone ? null : t.notAPhone,
-      people: t.choosePeople,
-    }[problem];
+  const why = reading
+    ? t.fill.wait
+    : problem &&
+      problem !== 'dates' &&
+      {
+        type: t.chooseType,
+        title: t.needsTitle,
+        empty: words?.needsSomething,
+        phone: typingPhone ? null : t.checkField(words?.phone ?? ''),
+        people: t.choosePeople,
+      }[problem];
 
   async function pick(get: () => Promise<PickedFile[]>) {
     setAttaching(false);
     try {
-      const files = acceptFiles(await get(), (file) => file.mimeType);
+      const files = acceptFiles(await get(), (file) => file.mimeType, [
+        ...kept.map((x) => ({ name: x.fileName, size: x.sizeBytes })),
+        ...added,
+      ]);
       setAdded((prev) => [...prev, ...files.accepted]);
       setRefused(files.refused);
     } catch (err) {
@@ -165,7 +188,6 @@ export function PrivateDocumentForm({
     }
   }
 
-  const reading = fill?.status === 'reading';
   // What is typed while a file is read counts as typed.
   const latest = useRef(f);
   useEffect(() => {
@@ -205,12 +227,15 @@ export function PrivateDocumentForm({
       name,
       ai,
       values: fill?.row === row ? fill.values : {},
-      marks: fill?.marks ?? {},
+      marks,
       read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
       current: () => latest.current,
       wanted: () => readingRow.current === row,
       onForm: setForm,
-      onFill: setFill,
+      onFill: (next) => {
+        setFill(next);
+        setMarks(next.marks);
+      },
       messageFrom: messageFromError,
     });
   }
@@ -221,7 +246,10 @@ export function PrivateDocumentForm({
     setSaving(true);
     setError(null);
     let storedId = savedId;
-    const refresh = () => client.refetchQueries({ include: 'active' }).catch(() => undefined);
+    const refresh = () =>
+      client
+        .refetchQueries({ include: [PrivateDocumentListDocument, PrivateDocumentDocument] })
+        .catch(() => undefined);
     try {
       const sharing = await saveDocument({
         id: savedId,
@@ -258,17 +286,18 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       // So a new one is there when the form closes.
-      await refresh();
+      await answered(refresh()).catch(() => undefined);
       if (mounted.current) {
         letGo();
         onDone(storedId!);
       }
       toast(savedText(savedId ? before : undefined, sharing, others));
     } catch (err) {
-      const gone = savedId && codeFromError(err) === 'NOT_FOUND';
+      const gone = storedId && isGone(err);
       if (gone) {
         // Deleted meanwhile: what is typed stays, and saving again adds it as new.
         setSavedId(null);
+        setBefore(undefined);
         setDetailsSaved(false);
         setFrom(newDocument());
         setKept([]);
@@ -285,7 +314,7 @@ export function PrivateDocumentForm({
   }
 
   const mark = (field: ReadField) => {
-    const m = fieldMark(fill, f, field);
+    const m = fieldMark(marks, f, field);
     return (
       m && (
         <Text
@@ -355,6 +384,9 @@ export function PrivateDocumentForm({
               variant="secondary"
               label={mine?.status === 'reading' ? t.fill.reading : t.fill.button}
               busy={mine?.status === 'reading'}
+              accessibilityLabel={
+                mine?.status === 'reading' ? undefined : t.fill.buttonFor(file.name)
+              }
               disabled={reading || saving}
               onPress={() => fillFrom(row, file.name, false)}
             />
@@ -399,7 +431,7 @@ export function PrivateDocumentForm({
           accessibilityRole="button"
           accessibilityState={{ disabled: saving }}
           disabled={saving}
-          onPress={() => onDone()}
+          onPress={() => onDone(savedId ?? undefined)}
           style={[styles.headBtn, saving && { opacity: 0.4 }]}
         >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
@@ -455,7 +487,7 @@ export function PrivateDocumentForm({
                     setForm(next.form);
                     setAside(next.aside);
                     // Never hide something typed.
-                    if (next.form.notes || (type !== 'OTHER' && next.form.title)) setExtras(true);
+                    if (showsExtras(next.form)) setExtras(true);
                     // Its answer would go into another type's fields.
                     if (!canFillIn(type)) stopFill();
                   }}
@@ -485,7 +517,7 @@ export function PrivateDocumentForm({
           {words && (
             <>
               {f.type === 'OTHER' && nameField}
-              <View style={{ gap: space.s }}>
+              <View style={styles.sharing}>
                 <Text variant="strong" accessibilityRole="header">
                   {t.files}
                 </Text>
@@ -702,9 +734,9 @@ export function PrivateDocumentForm({
           >
             {error}
           </Text>
-        ) : why ? (
+        ) : (saving && slow) || why ? (
           <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
-            {why}
+            {saving && slow ? t.slow : why}
           </Text>
         ) : null}
         <Button
@@ -801,6 +833,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.tintOrange,
   },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sharing: {
+    gap: space.s,
+    paddingTop: space.l - 4,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   notes: { minHeight: 96, textAlignVertical: 'top' },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   filled: {

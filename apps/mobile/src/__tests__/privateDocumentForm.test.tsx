@@ -90,7 +90,7 @@ describe('Leaving the form', () => {
     await open(policy);
     await fireEvent.press(await screen.findByText('Passport or ID'));
     expect(screen.queryByDisplayValue('My insurer')).toBeNull();
-    expect(screen.getByText(/^Removed: Insurer\./)).toBeTruthy();
+    expect(screen.getByText(/^Not saved with this type: Insurer\./)).toBeTruthy();
     await fireEvent.press(screen.getByText('Travel insurance'));
     expect(screen.getByDisplayValue('My insurer')).toBeTruthy();
   });

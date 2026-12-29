@@ -142,7 +142,7 @@ try {
   // Another type never takes the insurer for a country, and choosing insurance again brings it back.
   await form.getByRole('radio', { name: 'Passport or ID' }).click();
   check('no insurer as a country', await value('Issuing country'), '');
-  await form.getByText(/^Removed: Insurer/).waitFor();
+  await form.getByText(/^Not saved with this type: Insurer/).waitFor();
   await s.shot('02-type-changed');
   await form.getByRole('radio', { name: 'Travel insurance' }).click();
   check('the insurer is back', await value('Insurer'), 'Example Travel Cover');
@@ -281,6 +281,23 @@ try {
   await details.getByText('policy.pdf').waitFor();
   check('says it expired', await details.getByText(/^Expired Apr 9/).count(), 1);
   await s.shot('04-details');
+  // The list already has the number: it shows while the files can't load.
+  const files = (route) =>
+    /"operationName":"PrivateDocument"/.test(route.request().postData() ?? '')
+      ? route.fulfill({ status: 503, body: '' })
+      : route.continue();
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await fold.or(section.getByRole('link')).first().waitFor();
+  if (await fold.isVisible()) await fold.click();
+  await page.route('**/graphql', files);
+  await section.getByRole('link', { name: new RegExp(number) }).click();
+  await details.getByText('We couldn’t load the files.').waitFor();
+  check('the number shows without the files', await details.getByText(number, { exact: true }).count(), 1);
+  await s.shot('04-files-failed');
+  await page.unroute('**/graphql', files);
+  await details.getByRole('button', { name: 'Try again' }).click();
+  await details.getByText('policy.pdf').waitFor();
   check(
     'call link',
     await details.getByRole('link', { name: /^Call/ }).getAttribute('href'),
@@ -383,7 +400,7 @@ try {
   await page.unroute('**/graphql');
 
   await details.getByRole('button', { name: 'Delete document' }).click();
-  const confirm = page.getByRole('dialog', { name: `Delete Travel insurance · Family, Cover ${number}?` });
+  const confirm = page.getByRole('dialog', { name: 'Delete Travel insurance · Family?' });
   check('says what goes', await confirm.getByText(/details and 2 files are deleted/).count(), 1);
   await s.shot('06-delete');
   await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));

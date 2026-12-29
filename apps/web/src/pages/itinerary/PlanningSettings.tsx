@@ -98,6 +98,7 @@ function SettingsDialog({
       open
       onClose={onClose}
       title={t.title}
+      dirty={(pace !== initial.pace || getAround !== initial.getAround) && !loading}
       footer={
         canEdit && (
           <>

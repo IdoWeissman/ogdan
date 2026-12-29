@@ -1,5 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   acceptFiles,
   deleteQuestion,
@@ -14,6 +14,10 @@ import {
   firstDocuments,
   formState,
   foldedWarning,
+  answered,
+  DocumentGone,
+  isGone,
+  somethingTyped,
   fieldMark,
   fillFromFile,
   fillIn,
@@ -102,7 +106,8 @@ describe('private documents', () => {
       number: '',
       notes: 'Keep',
     });
-    const line = 'Removed: Insurer, Policy number. To undo, choose Travel insurance again.';
+    const line =
+      'Not saved with this type: Insurer, Policy number. Choose Travel insurance again to bring it back.';
     expect(setAsideLines('PASSPORT', passport.aside)).toEqual([line]);
     // Still said after another change: Save leaves them out all the same.
     const visa = changeType(passport.form, 'VISA', passport.aside);
@@ -389,14 +394,15 @@ it('refuses files Ogdan cannot store as they are picked', () => {
 it('says which document is deleted, and how much goes with it', () => {
   const passport = { ...doc, type: 'PASSPORT' as const, title: 'Maya', issuer: 'Portugal' };
   expect(deleteQuestion({ ...passport, files: [] })).toEqual({
-    title: 'Delete Passport or ID · Maya, Portugal?',
-    body: 'Its details are deleted. This can’t be undone.',
+    title: 'Delete Passport or ID · Maya?',
+    body: 'Portugal\nIts details are deleted. This can’t be undone.',
   });
-  expect(deleteQuestion({ ...passport, title: null, number: 'X1', files: [] }).title).toBe(
-    'Delete Passport or ID, Portugal, X1?',
-  );
+  expect(deleteQuestion({ ...passport, title: null, number: 'X1', files: [] })).toMatchObject({
+    title: 'Delete Passport or ID?',
+    body: 'Portugal, X1\nIts details are deleted. This can’t be undone.',
+  });
   expect(deleteQuestion({ ...passport, sharedWithAll: true, files: [1, 2] }).body).toBe(
-    'Its details and 2 files are deleted. This can’t be undone. The people you shared it with lose it too.',
+    'Portugal\nIts details and 2 files are deleted. This can’t be undone. The people you shared it with lose it too.',
   );
 });
 
@@ -504,6 +510,44 @@ describe('saving a private document', () => {
   });
 });
 
+describe('waiting for an answer', () => {
+  it('gives up when none comes, so the form can be used again', async () => {
+    vi.useFakeTimers();
+    const waiting = expect(answered(new Promise(() => undefined))).rejects.toThrow(
+      'Ogdan didn’t answer. Check your connection and try again.',
+    );
+    await vi.runAllTimersAsync();
+    await waiting;
+    vi.useRealTimers();
+    await expect(answered(Promise.resolve(1))).resolves.toBe(1);
+  });
+
+  it('takes a document deleted meanwhile, by its answer or its files’, as gone', () => {
+    expect(isGone(new DocumentGone())).toBe(true);
+    expect(isGone(new Error('offline'))).toBe(false);
+  });
+});
+
+it('counts anything but the type of a new document as typed', () => {
+  const empty = newDocument();
+  expect(somethingTyped(empty, empty)).toBe(false);
+  expect(somethingTyped({ ...empty, type: 'VISA' }, empty)).toBe(false);
+  expect(somethingTyped({ ...empty, type: 'VISA', number: '1' }, empty)).toBe(true);
+  expect(somethingTyped({ ...form, type: 'VISA' }, form)).toBe(true);
+});
+
+it('attaches the same file once', () => {
+  const file = { name: 'a.pdf', size: 5 };
+  const of = (files: (typeof file)[], already: (typeof file)[] = []) =>
+    acceptFiles(files, () => 'application/pdf', already);
+  expect(of([file, file])).toEqual({
+    accepted: [file],
+    refused: [{ name: 'a.pdf', why: 'It’s already attached.' }],
+  });
+  expect(of([file], [file]).accepted).toEqual([]);
+  expect(of([{ ...file, size: 6 }], [file]).accepted).toHaveLength(1);
+});
+
 describe('filling in from a file', () => {
   const read: DocumentReading = {
     issuer: 'Example Cover',
@@ -579,20 +623,20 @@ describe('filling in from a file', () => {
     const { fills, forms } = await run({ current: () => ({ ...form, issuer: 'Typed' }) });
     const fill = fills.at(-1)!;
     const filled = forms[0] as typeof form;
-    expect(fieldMark(fill, filled, 'number')).toBe('read');
-    expect(fieldMark(fill, filled, 'validFrom')).toBe('check');
-    expect(fieldMark(fill, filled, 'phone')).toBe('missing');
-    expect(fieldMark(fill, filled, 'issuer')).toBeNull();
-    expect(fieldMark(fill, { ...filled, number: 'Mine' }, 'number')).toBeNull();
-    expect(fieldMark(fill, { ...filled, phone: '+44 20' }, 'phone')).toBeNull();
+    expect(fieldMark(fill.marks, filled, 'number')).toBe('read');
+    expect(fieldMark(fill.marks, filled, 'validFrom')).toBe('check');
+    expect(fieldMark(fill.marks, filled, 'phone')).toBe('missing');
+    expect(fieldMark(fill.marks, filled, 'issuer')).toBeNull();
+    expect(fieldMark(fill.marks, { ...filled, number: 'Mine' }, 'number')).toBeNull();
+    expect(fieldMark(fill.marks, { ...filled, phone: '+44 20' }, 'phone')).toBeNull();
 
     // Another file, or the AI, leaves the earlier marks.
     const more = () =>
       Promise.resolve({ ...read, number: null, validFrom: null, phone: '+44 20', toCheck: [] });
     const next = await run({ current: () => filled, marks: fill.marks, read: more });
     const after = next.forms[0] as typeof form;
-    expect(fieldMark(next.fills.at(-1)!, after, 'number')).toBe('read');
-    expect(fieldMark(next.fills.at(-1)!, after, 'phone')).toBe('read');
+    expect(fieldMark(next.fills.at(-1)!.marks, after, 'number')).toBe('read');
+    expect(fieldMark(next.fills.at(-1)!.marks, after, 'phone')).toBe('read');
   });
 
   it('says when the file is too large for the AI', async () => {

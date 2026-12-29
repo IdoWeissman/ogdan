@@ -5,6 +5,7 @@ import { ErrorState } from '../../components/States';
 import { DOCUMENT_CODES, documentName, insuranceForOverview } from '../../lib/documents';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
+import type { DialogStep } from '../bookings/PrivateDocuments';
 import { PrivateDocumentsDocument } from '../bookings/documentQueries';
 
 /**
@@ -35,11 +36,12 @@ export function InsuranceRow({ today }: { today: string }) {
       <Link
         to={`../bookings?document=${d.id}`}
         relative="path"
-        className="flex min-h-16 min-w-0 flex-[999_1_10rem] items-center gap-3 rounded-card py-3 ps-5 text-ink no-underline hover:text-accent-strong focus-visible:-outline-offset-2"
+        state={{ back: 1 } satisfies DialogStep}
+        className="flex min-h-16 min-w-0 flex-[999_1_13rem] items-center gap-3 rounded-card py-3 ps-5 text-ink no-underline hover:text-accent-strong focus-visible:-outline-offset-2"
       >
         <span
           aria-hidden="true"
-          className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+          className="w-12 shrink-0 rounded-chip max-[15rem]:hidden bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
         >
           {DOCUMENT_CODES.INSURANCE}
         </span>
@@ -52,6 +54,14 @@ export function InsuranceRow({ today }: { today: string }) {
               <bdi>{line}</bdi>
             </span>
           ))}
+          {d.number && (
+            <span className="text-meta text-ink-muted wrap-anywhere">
+              {t.types.INSURANCE.number}{' '}
+              <bdi dir="ltr" className="font-mono font-bold text-ink">
+                {d.number}
+              </bdi>
+            </span>
+          )}
           {warnings.map((line) => (
             <span
               key={line}

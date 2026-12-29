@@ -16,7 +16,10 @@ const USER_CODES = new Set([
 ]);
 
 /** A file that couldn't be sent or read; its message is already in words for the person. */
-export class FileError extends Error {}
+export class FileError extends Error {
+  /** The API's answer, when there was one. */
+  status?: number;
+}
 
 /**
  * The server's own message for a user error (wrong password, an email that already has an account,

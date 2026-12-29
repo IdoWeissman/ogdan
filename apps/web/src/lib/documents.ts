@@ -66,6 +66,15 @@ export const newDocument = (): DocumentFormState => ({
   sharedWithIds: [],
 });
 
+/** The name and notes few need stay out of the way until asked for, never once they hold something. */
+export const showsExtras = (f: DocumentFormState): boolean =>
+  !!f.notes || (f.type !== 'OTHER' && !!f.title);
+
+/** Anything but the type of a new document, which is one tap to choose again. */
+export const somethingTyped = (f: DocumentFormState, from: DocumentFormState): boolean =>
+  f !== from &&
+  (from.type !== null || JSON.stringify({ ...f, type: null }) !== JSON.stringify(from));
+
 /** Who the owner shares it with now. */
 export const audienceOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Audience =>
   d.sharedWithAll ? 'ALL' : d.sharedWith.length ? 'SOME' : 'ME';
@@ -215,12 +224,14 @@ export function deleteQuestion(
   },
 ): { title: string; body: string } {
   const t = messagesFor().documents;
-  // Without a name of its own, its number tells it from another passport of the same country.
-  const which = [documentName(d), d.issuer, !d.title && d.number].filter(Boolean).join(', ');
+  // Its number tells it from another passport of the same country.
+  const which = [d.issuer, d.number].filter(Boolean).join(', ');
   const gone = d.files.length ? t.deleteWithFiles(t.fileCount(d.files.length)) : t.deleteDetails;
   return {
-    title: t.deleteTitle(which),
-    body: audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`,
+    title: t.deleteTitle(documentName(d)),
+    body: [which, audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`]
+      .filter(Boolean)
+      .join('\n'),
   };
 }
 
@@ -515,15 +526,42 @@ export interface RefusedFile {
 export function acceptFiles<F extends { name: string; size?: number | null }>(
   files: readonly F[],
   mimeOf: (file: F) => string,
+  already: readonly { name: string; size?: number | null }[] = [],
 ): { accepted: F[]; refused: RefusedFile[] } {
   const accepted: F[] = [];
   const refused: RefusedFile[] = [];
   for (const file of files) {
-    const why = fileProblem(file.name, mimeOf(file), file.size);
+    const twice = [...already, ...accepted].some(
+      (x) => x.name === file.name && x.size === file.size,
+    );
+    const why = twice
+      ? messagesFor().documents.alreadyAttached
+      : fileProblem(file.name, mimeOf(file), file.size);
     if (why) refused.push({ name: file.name, why });
     else accepted.push(file);
   }
   return { accepted, refused };
+}
+
+/** The document was deleted while its files were being added. */
+export class DocumentGone extends Error {}
+
+/** Saving or deleting found the document already deleted, on another device or by an earlier try. */
+export const isGone = (err: unknown) =>
+  err instanceof DocumentGone || codeFromError(err) === 'NOT_FOUND';
+
+/** How long a save or a delete waits for its answer. Trying again is safe: neither is done twice. */
+const ANSWER_MS = 20_000;
+/** After this long it says that the connection is slow. */
+export const SLOW_MS = 6_000;
+
+/** Gives up on an answer that doesn't come, so nobody is left waiting without a way out. */
+export function answered<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(messagesFor().documents.noAnswer)), ANSWER_MS);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;
@@ -541,6 +579,7 @@ export async function uploadDocumentFile(documentId: string, file: File): Promis
     headers: { 'accept-language': getLocale() },
   });
   const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (res.status === 404) throw new DocumentGone();
   if (!res.ok || !json.id) throw new Error(json.error ?? t.uploadFailed);
   return json.id;
 }
@@ -617,14 +656,14 @@ export interface Fill<F> {
 
 /** What to say beside a field after a file was read, while it still holds what the reading left. */
 type FieldMark = 'read' | 'check' | 'missing';
-type FieldMarks = Partial<Record<ReadField, { mark: FieldMark; value: string }>>;
+export type FieldMarks = Partial<Record<ReadField, { mark: FieldMark; value: string }>>;
 
 export function fieldMark(
-  fill: Pick<Fill<unknown>, 'marks'> | null,
+  marks: FieldMarks,
   form: DocumentFormState,
   field: ReadField,
 ): FieldMark | null {
-  const left = fill?.marks[field];
+  const left = marks[field];
   return left && left.value === form[field] ? left.mark : null;
 }
 
@@ -767,19 +806,19 @@ export async function saveDocument<F extends { name: string }>(
 ): Promise<Sharing> {
   for (const fileId of s.removed) {
     try {
-      await s.deleteFile(fileId);
+      await answered(s.deleteFile(fileId));
     } catch (err) {
       // Already gone: an earlier try deleted it and its answer was lost.
-      if (codeFromError(err) !== 'NOT_FOUND') throw err;
+      if (!isGone(err)) throw err;
     }
     s.onRemoved(fileId);
   }
   let id = s.id;
   let sharing: Sharing = s.form;
   if (!id || !s.stored) {
-    const stored = id
-      ? await s.update(id, changedInput(s.form, s.from))
-      : await s.create(toDocumentInput(s.form));
+    const stored = await answered(
+      id ? s.update(id, changedInput(s.form, s.from)) : s.create(toDocumentInput(s.form)),
+    );
     id = stored.id;
     sharing = sharingOf(stored);
     s.onSaved(id, sharing);
@@ -789,6 +828,7 @@ export async function saveDocument<F extends { name: string }>(
     try {
       fileId = await s.upload(id, file);
     } catch (err) {
+      if (isGone(err)) throw err;
       const t = messagesFor().documents;
       // The details are out already, to everyone they are shared with.
       const shared = sharing.audience !== 'ME' && t.alreadyShared[sharing.audience];

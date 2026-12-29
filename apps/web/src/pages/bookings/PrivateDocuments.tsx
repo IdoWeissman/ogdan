@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
 import {
@@ -31,6 +31,12 @@ import { PrivateDocumentsDocument } from './documentQueries';
 const LIST_TITLE = 'private-documents';
 const rowId = (documentId: string) => `private-document-${documentId}`;
 
+/** What a document's address remembers: how many steps back it was opened, and from its details. */
+export interface DialogStep {
+  back?: number;
+  overDetails?: boolean;
+}
+
 /** Each part on its own: an English insurer mustn't reorder a Hebrew date. */
 function Parts({ parts }: { parts: string[] }) {
   return parts.map((part, i) => (
@@ -51,8 +57,7 @@ export function PrivateDocuments() {
   const t = useMessages().documents;
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  /** The form opened over the document's details: Back, Cancel and Save all return to them. */
-  const overDetails = (useLocation().state as { overDetails?: boolean } | null)?.overDetails;
+  const step = useLocation().state as DialogStep | null;
   const { data, loading, refetch } = useQuery(PrivateDocumentsDocument, {
     variables: { id: trip.id },
     // Sharing sends no live update (it would say that a private document exists).
@@ -82,11 +87,26 @@ export function PrivateDocuments() {
     return next;
   };
 
+  /** Back to where it was opened from, the Overview too; opened by its address, to the list. */
+  const close = () =>
+    step?.back ? void navigate(-step.back) : setParams(search(null), { replace: true });
+
+  // The one just added may have landed far down the list: go to it, and tint it for a moment.
+  const [added, setAdded] = useState<string | null>(null);
+  useEffect(() => {
+    if (!added || open) return;
+    const row = document.getElementById(rowId(added));
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: 'center' });
+    const timer = setTimeout(() => setAdded(null), 3000);
+    return () => clearTimeout(timer);
+  }, [added, open]);
+
   const add = (
     <Button
       variant="secondary"
       className="shrink-0 whitespace-nowrap max-sm:px-3"
-      onClick={() => setParams(search('new'))}
+      onClick={() => setParams(search('new'), { state: { back: 1 } satisfies DialogStep })}
     >
       <PlusIcon size={16} />
       {t.add}
@@ -99,7 +119,7 @@ export function PrivateDocuments() {
         <h2
           id={LIST_TITLE}
           tabIndex={-1}
-          className="flex items-center gap-2 text-[0.9375rem] font-extrabold text-ink-secondary"
+          className="flex items-center gap-2 text-body font-extrabold text-ink-secondary"
         >
           <LockIcon size={16} className="shrink-0" />
           {t.title}
@@ -125,11 +145,9 @@ export function PrivateDocuments() {
               className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2 sm:hidden"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[0.9375rem] font-bold">
-                  {t.documentCount(documents.length)}
-                </span>
+                <span className="text-body font-bold">{t.documentCount(documents.length)}</span>
                 {!unfolded && (
-                  <span className="truncate text-[0.8125rem] text-ink-secondary">
+                  <span className="truncate text-meta text-ink-secondary">
                     {documents.map((d, i) => (
                       <Fragment key={d.id}>
                         {i > 0 && ', '}
@@ -139,7 +157,7 @@ export function PrivateDocuments() {
                   </span>
                 )}
                 {!unfolded && short && (
-                  <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
+                  <span className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink">
                     <AlertIcon size={14} className="shrink-0" />
                     <span className="min-w-0 wrap-anywhere">
                       <Parts parts={short} />
@@ -170,36 +188,37 @@ export function PrivateDocuments() {
               return (
                 <li
                   key={d.id}
-                  className={`border-t border-border first:border-t-0 ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
+                  className={`border-t border-border transition-colors duration-500 first:border-t-0 ${d.id === added ? 'bg-accent-tint' : ''} ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
                 >
                   <Link
                     id={rowId(d.id)}
                     to={{ search: search(d.id).toString() }}
-                    className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
+                    state={{ back: 1 } satisfies DialogStep}
+                    className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline max-[20rem]:gap-2 hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
                   >
                     <span
                       aria-hidden="true"
-                      className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+                      className="w-12 shrink-0 rounded-chip max-[15rem]:hidden bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
                     >
                       {DOCUMENT_CODES[d.type]}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="text-[0.9375rem] font-bold wrap-anywhere">
+                        <span className="text-body font-bold wrap-anywhere">
                           <bdi>{documentName(d)}</bdi>
                         </span>
-                        <span className="flex items-center gap-1.5 text-[0.8125rem] text-ink-muted">
+                        <span className="flex items-center gap-1.5 text-meta text-ink-muted">
                           <Who size={14} className="shrink-0" />
                           <bdi>{audienceText(d)}</bdi>
                         </span>
                       </span>
                       {meta.length > 0 && (
-                        <span className="text-[0.8125rem] text-ink-secondary wrap-anywhere">
+                        <span className="text-meta text-ink-secondary wrap-anywhere">
                           <Parts parts={meta} />
                         </span>
                       )}
                       {warning && (
-                        <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
+                        <span className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink">
                           <AlertIcon size={14} className="shrink-0" />
                           {warning}
                         </span>
@@ -230,14 +249,19 @@ export function PrivateDocuments() {
           editing={
             !params.has('edit') ? null : params.get('edit') === 'sharing' ? 'sharing' : 'details'
           }
-          onEdit={(start) => setParams(search(open, start), { state: { overDetails: true } })}
-          onView={() =>
-            overDetails ? void navigate(-1) : setParams(search(open), { replace: true })
+          onEdit={(start) =>
+            setParams(search(open, start), {
+              state: { overDetails: true, back: step?.back && step.back + 1 } satisfies DialogStep,
+            })
           }
-          onClose={() => setParams(search(null), { replace: true })}
-          onAdded={() => {
+          onView={() =>
+            step?.overDetails ? void navigate(-1) : setParams(search(open), { replace: true })
+          }
+          onClose={close}
+          onAdded={(id) => {
             setAll(true); // so the new one shows
-            setParams(search(null), { replace: true });
+            setAdded(id);
+            close();
           }}
           returnFocus={() => {
             const row = document.getElementById(rowId(open));

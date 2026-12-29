@@ -14,6 +14,11 @@ import { ACCEPT, fileSize } from '../../lib/bookings';
 import { isDemoAccount } from '../../lib/demo';
 import {
   acceptFiles,
+  answered,
+  isGone,
+  showsExtras,
+  SLOW_MS,
+  somethingTyped,
   canFillIn,
   changeType,
   documentFormFrom,
@@ -34,12 +39,13 @@ import {
   typedWarning,
   type Audience,
   type DocumentFormState,
+  type FieldMarks,
   type Fill,
   type ReadField,
   type RefusedFile,
   type SetAside,
 } from '../../lib/documents';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { optionForKey } from '../../lib/rovingKeys';
@@ -48,6 +54,7 @@ import type { PrivateDocumentType } from '../../gql/graphql';
 import {
   CreatePrivateDocumentDocument,
   DeletePrivateDocumentFileDocument,
+  PrivateDocumentDocument,
   PrivateDocumentsDocument,
   UpdatePrivateDocumentDocument,
   type PrivateDocumentFull,
@@ -64,13 +71,16 @@ export function PrivateDocumentForm({
   atSharing = false,
   onClose,
   onSaved,
+  returnFocus,
 }: {
   document?: PrivateDocumentFull;
   /** Opens at who can see it. */
   atSharing?: boolean;
-  onClose: () => void;
+  /** With the document's id once something was stored. */
+  onClose: (id: string | null) => void;
   /** With its id: a new one when the document was deleted meanwhile. */
   onSaved: (id: string) => void;
+  returnFocus: () => HTMLElement | null;
 }) {
   const { trip, viewerId } = useTrip();
   const msgs = useMessages();
@@ -99,23 +109,27 @@ export function PrivateDocumentForm({
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [saving]);
   const [fill, setFill] = useState<Fill<File> | null>(null);
+  /** Kept when its file is removed: the fields still hold what it said. */
+  const [marks, setMarks] = useState<FieldMarks>({});
   const [askingAi, setAskingAi] = useState(false);
   /** A number half typed isn't a mistake yet. */
   const [typingPhone, setTypingPhone] = useState(false);
   /** Details typed under a type chosen before. */
   const [aside, setAside] = useState<SetAside>({});
   /** As it was when the form opened: a save that fails halfway already changes `existing`. */
-  const [before] = useState(existing);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const [before, setBefore] = useState(existing);
   /** The name and notes few need stay out of the way until asked for. */
-  const [extras, setExtras] = useState(!!(from.title && from.type !== 'OTHER') || !!from.notes);
+  const [extras, setExtras] = useState(() => showsExtras(from));
   const extrasRef = useRef<HTMLDivElement>(null);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
@@ -123,7 +137,7 @@ export function PrivateDocumentForm({
 
   const { closes, retry, dirty } = formState({
     stored: detailsSaved,
-    typed: f !== from,
+    typed: somethingTyped(f, from),
     removed: removed.length,
     added: added.length,
     failed: !!error,
@@ -137,9 +151,11 @@ export function PrivateDocumentForm({
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   // The browser's Back asks like Esc does. While saving it waits: a save that works closes the form,
-  // and one that fails then asks. `done`: the form itself goes back.
-  const done = useRef(false);
-  const back = useBlocker(({ historyAction }) => dirty && !done.current && historyAction === 'POP');
+  // and one that fails then asks. `closing`: the form itself goes back.
+  const closing = useRef(false);
+  const back = useBlocker(
+    ({ historyAction }) => (dirty || saving) && !closing.current && historyAction === 'POP',
+  );
   const leaving = back.state === 'blocked' && !saving ? back : null;
   const today = todayIn(trip.timeZone);
   // The other policies count too: two in a row can cover the trip together.
@@ -156,8 +172,7 @@ export function PrivateDocumentForm({
     const next = changeType(f, type, aside);
     setForm(next.form);
     setAside(next.aside);
-    // Never hide something typed.
-    if (next.form.notes || (type !== 'OTHER' && next.form.title)) setExtras(true);
+    if (showsExtras(next.form)) setExtras(true);
     // Its answer would go into another type's fields.
     if (!canFillIn(type)) stopFill();
   }
@@ -202,12 +217,15 @@ export function PrivateDocumentForm({
       name,
       ai,
       values: fill?.row === row ? fill.values : {},
-      marks: fill?.marks ?? {},
+      marks,
       read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
       current: () => latest.current,
       wanted: () => readingRow.current === row,
       onForm: setForm,
-      onFill: setFill,
+      onFill: (next) => {
+        setFill(next);
+        setMarks(next.marks);
+      },
       messageFrom: messageFromError,
     });
   }
@@ -220,7 +238,10 @@ export function PrivateDocumentForm({
     setSaving(true);
     setError(null);
     let storedId = savedId;
-    const refresh = () => client.refetchQueries({ include: 'active' }).catch(() => undefined);
+    const refresh = () =>
+      client
+        .refetchQueries({ include: [PrivateDocumentsDocument, PrivateDocumentDocument] })
+        .catch(() => undefined);
     try {
       const sharing = await saveDocument({
         id: savedId,
@@ -257,15 +278,15 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       // So a new one is there when the form closes.
-      await refresh();
-      if (!mounted.current) return;
-      done.current = true;
+      await answered(refresh()).catch(() => undefined);
+      closing.current = true;
       onSaved(storedId!);
       toast(savedText(savedId ? before : undefined, sharing, others));
     } catch (err) {
-      if (savedId && codeFromError(err) === 'NOT_FOUND') {
+      if (storedId && isGone(err)) {
         // Deleted meanwhile: what is typed stays, and saving again adds it as new.
         setSavedId(null);
+        setBefore(undefined);
         setDetailsSaved(false);
         setFrom(newDocument());
         setKept([]);
@@ -279,7 +300,7 @@ export function PrivateDocumentForm({
   }
 
   const mark = (field: ReadField) => {
-    const m = fieldMark(fill, f, field);
+    const m = fieldMark(marks, f, field);
     return (
       m && (
         <span
@@ -308,22 +329,24 @@ export function PrivateDocumentForm({
     />
   );
 
-  const why =
-    problem &&
-    {
-      type: t.chooseType,
-      title: t.needsTitle,
-      empty: words?.needsSomething,
-      phone: typingPhone ? null : t.notAPhone,
-      people: t.choosePeople,
-      dates: t.datesBackwards,
-    }[problem];
+  // A field says what is wrong with itself; here, which one it is.
+  const why = reading
+    ? t.fill.wait
+    : problem &&
+      {
+        type: t.chooseType,
+        title: t.needsTitle,
+        empty: words?.needsSomething,
+        phone: typingPhone ? null : t.checkField(words?.phone ?? ''),
+        people: t.choosePeople,
+        dates: t.checkField(t.validUntil),
+      }[problem];
 
   // A file that fails while saving must be seen, so the form stays until it is done.
   const close = () => {
     if (saving) return;
-    done.current = true;
-    onClose();
+    closing.current = true;
+    onClose(savedId);
   };
   const dropped = () => {
     setError(null);
@@ -369,6 +392,7 @@ export function PrivateDocumentForm({
               // The one that reads keeps the keyboard focus, so it isn't disabled.
               disabled={(reading && !mine) || saving}
               aria-busy={mine?.status === 'reading'}
+              aria-label={mine?.status === 'reading' ? undefined : t.fill.buttonFor(file.name)}
               onClick={() => !reading && fillFrom(row, file.name, false)}
             >
               {mine?.status === 'reading' ? t.fill.reading : t.fill.button}
@@ -409,6 +433,7 @@ export function PrivateDocumentForm({
       title={existing ? t.edit : t.add}
       wide
       dirty={dirty && !saving}
+      returnFocus={returnFocus}
       leaving={leaving}
       footer={
         <>
@@ -420,9 +445,9 @@ export function PrivateDocumentForm({
           <p
             id={`${formId}-why`}
             role="status"
-            className="me-auto text-[0.8125rem] text-ink-muted max-sm:w-full"
+            className="me-auto text-meta text-ink-muted max-sm:w-full"
           >
-            {why}
+            {saving && slow ? t.slow : why}
           </p>
           <CancelButton disabled={saving} label={closes ? msgs.common.close : undefined} />
           <Button
@@ -477,7 +502,7 @@ export function PrivateDocumentForm({
                 </button>
               ))}
             </div>
-            <p role="status" className="text-[0.8125rem] text-ink-muted empty:hidden">
+            <p role="status" className="text-meta text-ink-muted empty:hidden">
               {setAsideLines(f.type, aside).join(' ')}
             </p>
           </div>
@@ -529,7 +554,10 @@ export function PrivateDocumentForm({
                   className="hidden"
                   onChange={(e) => {
                     // Copy first: clearing the input below empties the live FileList.
-                    const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type);
+                    const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type, [
+                      ...kept.map((x) => ({ name: x.fileName, size: x.sizeBytes })),
+                      ...added,
+                    ]);
                     setAdded((prev) => [...prev, ...files.accepted]);
                     setRefused(files.refused);
                     setPicks((n) => n + 1);
@@ -544,8 +572,10 @@ export function PrivateDocumentForm({
                   // A new one per pick, so refusing the same file again is said again.
                   <div
                     key={picks}
+                    // Under the footer otherwise, on a phone.
+                    ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}
                     role="alert"
-                    className="text-[0.8125rem] text-negative-ink wrap-anywhere"
+                    className="text-meta text-negative-ink wrap-anywhere"
                   >
                     {refused.map((file, i) => (
                       <p key={i}>
@@ -554,7 +584,7 @@ export function PrivateDocumentForm({
                     ))}
                   </div>
                 )}
-                <p className="text-[0.8125rem] text-ink-muted">
+                <p className="text-meta text-ink-muted">
                   {canFillIn(f.type) ? t.fill.hint : t.notRead}
                 </p>
               </div>
@@ -610,7 +640,7 @@ export function PrivateDocumentForm({
                 />
                 <p
                   role="status"
-                  className="-mt-3 flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink empty:hidden sm:col-span-2"
+                  className="-mt-3 flex items-center gap-1.5 text-meta font-semibold text-attention-ink empty:hidden sm:col-span-2"
                 >
                   {warning && problem !== 'dates' && (
                     <>
@@ -620,7 +650,7 @@ export function PrivateDocumentForm({
                   )}
                 </p>
                 {soonAfter && (
-                  <p className="-mt-3 text-[0.8125rem] text-ink-secondary sm:col-span-2">
+                  <p className="-mt-3 text-meta text-ink-secondary sm:col-span-2">
                     {t.soonAfterNote}
                   </p>
                 )}
@@ -689,7 +719,7 @@ export function PrivateDocumentForm({
                     })}
                   </div>
                 )}
-                <p className="text-[0.8125rem] text-ink-muted">
+                <p className="text-meta text-ink-muted">
                   {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
                 </p>
               </div>
