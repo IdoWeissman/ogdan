@@ -121,6 +121,9 @@ const SKIES: Record<Sky, Palette> = {
   },
 };
 
+/** A storm at night: the same lit town under a blacker sky. */
+const STORM_NIGHT = { sky: ['#02131b', '#0c3a47'], cloud: '#234a55' } as const;
+
 /** What each sky does to a colour picked for daylight: the colour it leans to, and how far. */
 const CAST: Record<Sky, readonly [string, number]> = {
   morning: ['#fbe0b6', 0.12],
@@ -177,6 +180,7 @@ export function colorsFor(light: Light, condition: WeatherCondition | null): Col
   const tone = (day: string) => mix(day, ...CAST[sky]);
   return {
     ...SKIES[sky],
+    ...(night && condition === 'STORM' && STORM_NIGHT),
     night,
     tone,
     lit: night ? (day) => mix(day, ...FLOODLIT) : tone,

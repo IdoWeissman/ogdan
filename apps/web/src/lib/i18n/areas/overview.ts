@@ -19,7 +19,7 @@ const en = {
       FOG: 'Foggy',
       RAIN: 'Rain',
       SNOW: 'Snow',
-      STORM: 'Thunderstorms',
+      STORM: 'Storms',
     },
     clearNight: 'Clear',
     /** What comes next, inside a sentence. */
@@ -229,7 +229,7 @@ const he: Translation<typeof en> = {
       FOG: 'ערפל',
       RAIN: 'גשם',
       SNOW: 'שלג',
-      STORM: 'סופות רעמים',
+      STORM: 'סופות',
     },
     clearNight: 'בהיר',
     later: {
@@ -238,7 +238,7 @@ const he: Translation<typeof en> = {
       FOG: 'ערפל',
       RAIN: 'גשם',
       SNOW: 'שלג',
-      STORM: 'סופות רעמים',
+      STORM: 'סופות',
     },
     clearNightLater: 'בהיר',
     now: (degrees: string, condition: string) => `${degrees} · ${condition}`,

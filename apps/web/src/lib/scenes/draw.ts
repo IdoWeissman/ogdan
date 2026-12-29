@@ -130,7 +130,7 @@ function row(
 
 type RoofShape = 'flat' | 'gable' | 'mansard' | 'hip';
 /** Snow on the upper part of a roof standing on `y`; the eaves keep their colour. */
-export const snowOnRoof = (roof: RoofShape, x: number, y: number, w: number) => {
+const snowOnRoof = (roof: RoofShape, x: number, y: number, w: number) => {
   if (roof === 'flat') return `M${n(x)} ${n(y)}h${n(w)}v2.500h${n(-w)}z`;
   if (roof === 'gable')
     return `M${n(x + w * 0.16)} ${n(y - w * 0.096)}L${n(x + w / 2)} ${n(y - w * 0.3)}L${n(x + w * 0.84)} ${n(y - w * 0.096)}Z`;
@@ -198,12 +198,17 @@ export function buildings(s: Stage, o: RowOptions): string {
 /** The colour of ground that snow lies on. */
 const snowed = (s: Stage, fill: string) => (s.k.snow ? mix(fill, s.k.snow, 0.7) : fill);
 
-/** Rolling ground from side to side: `height(x)` above the shore. */
-export function land(s: Stage, fill: string, height: (x: number) => number, base = SHORE): string {
+function slope(s: Stage, fill: string, height: (x: number) => number, base: number): string {
   let d = `M${s.x0} ${SCENE_HEIGHT}`;
   for (let x = s.x0; x <= s.x1 + 12; x += 12) d += `L${n(x)} ${n(base - height(x))}`;
-  return path(`${d}L${s.x1 + 12} ${SCENE_HEIGHT}Z`, snowed(s, fill));
+  return path(`${d}L${s.x1 + 12} ${SCENE_HEIGHT}Z`, fill);
 }
+/** Rolling ground from side to side: `height(x)` above the shore. */
+export const land = (s: Stage, fill: string, height: (x: number) => number, base = SHORE) =>
+  slope(s, snowed(s, fill), height, base);
+/** Shallow water along a beach, which no snow lies on. */
+export const shallows = (s: Stage, fill: string, height: (x: number) => number) =>
+  slope(s, fill, height, SHORE);
 export const hills = (s: Stage, fill = s.k.far, size = 26, phase = 0) =>
   land(
     s,

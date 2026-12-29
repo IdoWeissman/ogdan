@@ -21,6 +21,7 @@ import {
   range,
   sailboat,
   sea,
+  shallows,
   SHORE,
   spires,
   water,
@@ -667,7 +668,17 @@ export const town: Scene = (s) => {
         [x + r * 0.7, 190, r * 0.7],
       ],
       k.tone('#4f9484'),
-    );
+    ) +
+    (k.snow
+      ? dots(
+          [
+            [x, 184 - r * 0.42, r * 0.5],
+            [x - r * 0.8, 190 - r * 0.3, r * 0.35],
+            [x + r * 0.8, 190 - r * 0.3, r * 0.35],
+          ],
+          k.snow,
+        )
+      : '');
   const still =
     hills(s, k.far, 44, 0.8) +
     land(s, k.hill, (x) => 26 + 14 * Math.sin(x / 90 + 2.4)) +
@@ -934,7 +945,7 @@ export const beach: Scene = (s) => {
     ) +
     sea(s, k.tone('#2f9fb0'), 156) +
     box(s.x0, 156, s.x1 - s.x0, 2.5, k.glint, 0.6) +
-    land(s, k.tone('#a9dfdc'), shoreline(18)) +
+    shallows(s, k.tone('#a9dfdc'), shoreline(18)) +
     land(s, k.tone('#f6d9a6'), shoreline(12)) +
     palm(352, 212, 96, 1.05, -22) +
     palm(330, 217, 62, 0.8, -18) +

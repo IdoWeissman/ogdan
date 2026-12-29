@@ -53,7 +53,7 @@ try {
     ['03-sunset', '17:30', { condition: 'CLEAR', temperature: 17, until: null }, /17° · Sunny/],
     ['04-clear-night', '22:00', { condition: 'CLEAR', temperature: 11, until: null }, /11° · Clear/],
     ['05-snow', '10:00', { condition: 'SNOW', temperature: -1, until: null }, /−1°.? · Snow/],
-    ['05-storm', '10:00', { condition: 'STORM', temperature: 16, until: null }, /16° · Thunderstorms/],
+    ['05-storm', '10:00', { condition: 'STORM', temperature: 16, until: null }, /16° · Storms/],
     ['05-fog', '10:00', { condition: 'FOG', temperature: 8, until: null }, /8° · Foggy/],
   ];
   for (const [name, time, weather, text] of skies) {

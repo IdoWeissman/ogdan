@@ -23,7 +23,9 @@ describe('weatherText', () => {
   it("isn't sunny at night, unless it is a forecast for the day", () => {
     const clear: Weather = { ...rain, condition: 'CLEAR', until: null };
     expect(weatherText(clear, '2026-11-16', '09:20', 'night')).toBe('14° · Clear');
-    expect(weatherText(clear, '2026-11-12', '09:20', 'night')).toBe('Mon, Nov 16: high 14° · Sunny');
+    expect(weatherText(clear, '2026-11-12', '09:20', 'night')).toBe(
+      'Mon, Nov 16: high 14° · Sunny',
+    );
   });
 
   it('says what comes next when that is the news', () => {

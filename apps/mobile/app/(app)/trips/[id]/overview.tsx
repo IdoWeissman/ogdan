@@ -242,6 +242,7 @@ export default function OverviewScreen() {
   const { data, loading, error, refetch } = useQuery(TripOverviewDocument, {
     variables: { id: trip.id },
   });
+  const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
 
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
@@ -302,7 +303,8 @@ export default function OverviewScreen() {
   };
 
   const header = (
-    <View style={styles.hero}>
+    // on a narrow phone the forecast can take a second line
+    <View style={[styles.hero, width < 375 && { minHeight: 270 }]}>
       <TripScene
         scene={sceneFor(trip.destination, trip.timeZone)}
         light={light}

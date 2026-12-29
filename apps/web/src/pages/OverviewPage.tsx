@@ -222,7 +222,7 @@ export function OverviewPage() {
         condition={weather?.condition ?? null}
       />
       <div
-        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px] max-[359px]:min-h-[254px]' : 'min-h-[183px] pb-[76px] max-[359px]:min-h-[242px]'}`}
+        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px] max-[374px]:min-h-[215px] max-[339px]:min-h-[254px]' : 'min-h-[183px] pb-[76px] max-[374px]:min-h-[203px] max-[339px]:min-h-[242px]'}`}
       >
         {/* the end of the line is the moon's, as white as the text at night */}
         <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">

@@ -10,9 +10,9 @@ export const isolated = (text: string) => `\u2068${text}\u2069`;
  * and dir="auto" would take the direction from that first name.
  */
 export const inAppDirection = (text: string) => {
-  const hebrewFirst = /^[\u0590-\u05FF]/.test(text);
-  if (getLocale() === 'he') return hebrewFirst ? text : `\u200f${text}`;
-  return hebrewFirst ? `\u200e${text}` : text;
+  if (getLocale() === 'he') return `\u200f${text}`;
+  // the first letter decides, after any digits and quotes
+  return /^\P{L}*[\u0590-\u05FF]/u.test(text) ? `\u200e${text}` : text;
 };
 
 const unbroken = (text: string) => (text.length <= 20 ? text.replace(/ /g, '\u00a0') : text);
@@ -21,7 +21,10 @@ const unbroken = (text: string) => (text.length <= 20 ? text.replace(/ /g, '\u00
  * A long place breaks after its comma: "San Francisco, / United States".
  */
 export const linePart = (text: string) => {
-  const part = text.length <= 20 ? unbroken(text) : text.split(', ').map(unbroken).join(', ');
+  const part = text
+    .split(', ')
+    .map(unbroken)
+    .join(text.length <= 20 ? ',\u00a0' : ', ');
   return getLocale() === 'he' ? isolated(part) : part;
 };
 
@@ -40,6 +43,10 @@ export function formatDateRange(startIso: string, endIso: string): string {
       : `${fmt.format(start)} – ${fmt.format(end)}`;
   return `${fmt.format(start)} – ${sameMonth ? end.getUTCDate() : fmt.format(end)}`;
 }
+
+/** "Lisbon, Portugal · May 14 – 19", in that order in Hebrew too. */
+export const placeAndDates = (place: string, startIso: string, endIso: string) =>
+  inAppDirection(`${linePart(place)} · ${linePart(formatDateRange(startIso, endIso))}`);
 
 /**
  * "€1,280.00"; signed adds "+" / "−" (real minus sign). Hebrew gives "1,280.00 €", kept left to

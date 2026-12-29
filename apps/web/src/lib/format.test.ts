@@ -35,6 +35,8 @@ describe('lines that mix Hebrew and English', () => {
   it('reads in the language of the app, whatever the first name is written in', () => {
     expect(inAppDirection('Fado night starts at 20:00')).toBe('Fado night starts at 20:00');
     expect(inAppDirection('פאדו starts at 20:00')).toBe('\u200eפאדו starts at 20:00');
+    expect(inAppDirection('"פאדו" starts at 20:00')).toBe('\u200e"פאדו" starts at 20:00');
+    expect(inAppDirection('3 לילות · Tomorrow')).toBe('\u200e3 לילות · Tomorrow');
     setLocale('he');
     expect(inAppDirection('Fado night מתחיל ב-20:00')).toBe('\u200fFado night מתחיל ב-20:00');
   });

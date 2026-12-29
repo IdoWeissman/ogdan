@@ -13,6 +13,7 @@ export {
   inAppDirection,
   isPast,
   linePart,
+  placeAndDates,
   nowHHMM,
   todayIn,
   toNumber,

@@ -171,12 +171,18 @@ describe('drawScene', () => {
     expect(at('STORM').heavens).not.toBeNull();
     expect(at('RAIN').heavens).toBeNull();
     expect(at('STORM').sky).not.toEqual(at('RAIN').sky);
+    const night = (condition: WeatherCondition) =>
+      drawScene({ scene: 'town', light: 'night', condition }).sky;
+    expect(night('STORM')).not.toEqual(night('RAIN'));
     // fog lies over the scene and has no clouds with edges
     expect(CONDITIONS.filter((c) => c && at(c).mist)).toEqual(['FOG']);
     expect(at('FOG').clouds).toBeNull();
     // snow lies on the roofs
     expect(at('SNOW').scene).toContain('#fbfdfd');
     expect(at('CLOUDY').scene).not.toContain('#fbfdfd');
+    // …but not on the water
+    const shallows = /fill="#abdbd8"/;
+    expect(at('SNOW', 'beach').scene).toMatch(shallows);
     // no open parasol and no balloon in the rain
     expect(at('RAIN', 'beach').scene).not.toBe(at('CLOUDY', 'beach').scene);
     expect(at('STORM').mover.svg).not.toBe(at('CLOUDY').mover.svg);
