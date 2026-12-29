@@ -34,10 +34,11 @@ appId: ${APP_ID}
 - assertNotVisible: Try again
 - runFlow: tab-bar.yaml
 - takeScreenshot: overview-${FONT}
+# At 1.6x the way down takes about 27 s, more on a slow CI machine.
 - scrollUntilVisible:
     element: Waiting on the group
     direction: DOWN
-    timeout: 30000
+    timeout: 60000
 - assertNotVisible: Try again
 # The balance panel's budget lines: the group's Left today and the demo account's own budget.
 - assertVisible:

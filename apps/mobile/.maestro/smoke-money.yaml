@@ -55,7 +55,7 @@ appId: ${APP_ID}
     element:
       id: simulate-payment
     direction: DOWN
-    timeout: 30000
+    timeout: 60000
 - tapOn:
     id: simulate-payment
 - extendedWaitUntil:
