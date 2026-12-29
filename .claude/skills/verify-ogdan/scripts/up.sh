@@ -11,6 +11,7 @@ export DATABASE_URL="${DATABASE_URL:-postgresql://ogdan:ogdan@localhost:5432/ogd
 export JWT_SECRET="${JWT_SECRET:-verify-only-secret-0123456789abcdef0123456789}"
 export STORAGE_DRIVER="${STORAGE_DRIVER:-memory}"
 export PLACES_DRIVER="${PLACES_DRIVER:-demo}"
+export WEATHER_DRIVER="${WEATHER_DRIVER:-demo}"
 export ASSISTANT_DRIVER="${ASSISTANT_DRIVER:-demo}"
 
 for port in 4000 5173; do

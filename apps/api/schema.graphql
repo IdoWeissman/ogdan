@@ -242,6 +242,11 @@ type Trip {
   own, or no rate is published for it.
   """
   homeRate: HomeRate
+  """
+  The weather at the destination: now during the trip, the first day's forecast in the week before
+  it. Null after the trip, earlier than that, and when the forecast can't be had.
+  """
+  weather: TripWeather
   "Net balance per member. Positive = the group owes them. Always sums to zero."
   balances: [Balance!]!
   "Suggested payments that clear every balance."
@@ -1305,6 +1310,29 @@ type Query {
   about 30 currencies). Null when there's no published rate for that currency. Trip members only.
   """
   exchangeRate(tripId: ID!, currency: String!, date: Date): ExchangeRate
+}
+
+enum WeatherCondition {
+  CLEAR
+  CLOUDY
+  FOG
+  RAIN
+  SNOW
+  STORM
+}
+
+"The weather at a trip's destination (Open-Meteo). Times are \"HH:MM\" at the destination."
+type TripWeather {
+  "The day this is about: today during the trip, its first day before it."
+  date: Date!
+  "Degrees Celsius: now, or the day's high for a forecast."
+  temperature: Int!
+  condition: WeatherCondition!
+  "When it changes later today; null when it doesn't, and for a forecast."
+  until: String
+  "Today's sunrise and sunset."
+  sunrise: String!
+  sunset: String!
 }
 
 "A rate from a trip's currency into the viewer's home currency."

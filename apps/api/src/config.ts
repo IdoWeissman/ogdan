@@ -52,6 +52,8 @@ const EnvSchema = z.object({
   GOOGLE_PLACES_API_KEY: z.string().min(1).optional(),
   /** "demo": a few fixed Lisbon places instead of Google (CI screenshots, no key). Not in production. */
   PLACES_DRIVER: z.enum(['google', 'demo']).default('google'),
+  /** "demo": the same rain everywhere instead of Open-Meteo (CI screenshots). Not in production. */
+  WEATHER_DRIVER: z.enum(['open-meteo', 'demo']).default('open-meteo'),
   /** Browser key: Maps JavaScript API only, restricted to the site's domains. */
   GOOGLE_MAPS_BROWSER_KEY: z.string().min(1).optional(),
   /** Map ID for advanced markers; DEMO_MAP_ID works for development. */
@@ -116,6 +118,12 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
     parsed.data.ASSISTANT_DRIVER === 'demo'
   )
     throw new Error('ASSISTANT_DRIVER=demo is for CI and development, not production');
+  if (
+    parsed.success &&
+    parsed.data.NODE_ENV === 'production' &&
+    parsed.data.WEATHER_DRIVER === 'demo'
+  )
+    throw new Error('WEATHER_DRIVER=demo is for CI and development, not production');
   if (parsed.success) documentsKey(parsed.data); // refuses a missing or short one
   if (!parsed.success) {
     console.error('Invalid environment configuration:', z.treeifyError(parsed.error));

@@ -17,6 +17,7 @@ import { createResetLimiter } from './auth/resetLimiter.js';
 import { resolveSession, sessionBearer, sessionFromRequest } from './auth/session.js';
 import { createSmtpMailer, type Mailer } from './mail/mailer.js';
 import { placesFromEnv } from './places/service.js';
+import { weatherFromEnv } from './weather/forecast.js';
 import { frankfurterRates } from './lib/fx.js';
 import { routesFromEnv } from './planning/service.js';
 import { AUTH_COOKIE, readCookie } from './auth/tokens.js';
@@ -46,7 +47,7 @@ export async function createApp(
   env: Env,
   db: Db,
   storage: Storage = createStorage(env),
-  /** Test seam: replaces fetch for outgoing calls (Claude, Voyage, Google Places and Routes, exchange rates). */
+  /** Test seam: replaces fetch for outgoing calls (Claude, Voyage, Google Places and Routes, exchange rates, weather). */
   options: {
     fetch?: typeof fetch;
     /** Test seam: replaces the SMTP mailer (null = email not configured). */
@@ -69,6 +70,7 @@ export async function createApp(
     places: placesFromEnv(env, options.fetch),
     routes: routesFromEnv(env, options.fetch),
     rates: frankfurterRates(options.fetch),
+    weather: weatherFromEnv(env, options.fetch),
   };
 
   // --- WebSocket transport for subscriptions (graphql-ws) ---
