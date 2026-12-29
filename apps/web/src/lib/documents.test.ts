@@ -8,6 +8,8 @@ import {
   documentFormFrom,
   documentName,
   documentProblem,
+  changedInput,
+  documentWarning,
   endsSoonAfter,
   firstDocuments,
   formState,
@@ -26,6 +28,7 @@ import {
   toDocumentInput,
   validityText,
   validityWarning,
+  type DocumentFormState,
   type DocumentReading,
   type Fill,
 } from './documents';
@@ -148,6 +151,35 @@ describe('private documents', () => {
     expect(validityWarning(middle, dates, '2027-02-01')).toBe(
       'Only valid Mar 3, 2027 – Mar 5, 2027, not the whole trip',
     );
+  });
+
+  it('counts policies in a row together', () => {
+    const own = (validFrom: string | null, validUntil: string | null) => ({
+      ...doc,
+      validFrom,
+      validUntil,
+    });
+    const first = own('2027-02-20', '2027-03-04');
+    const next = own('2027-03-05', '2027-03-12');
+    const on = (d: typeof first, list: (typeof first)[], today = '2027-02-01') =>
+      documentWarning(d, list, dates, today);
+    expect(on(first, [next, first])).toBeNull();
+    expect(on(next, [first, next])).toBeNull();
+    expect(on(first, [first, next], '2027-03-06')).toBeNull();
+    expect(foldedWarning([first, next], dates, '2027-02-01')).toBeNull();
+    expect(insuranceForOverview([first, next], dates, '2027-02-01')).toBeNull();
+    expect(insuranceForOverview([first, next], dates, '2027-03-02')?.warnings).toEqual([]);
+    // A day between them, or only one of them, is a gap.
+    const later = own('2027-03-06', null);
+    expect(on(first, [first, later])).toBe('Ends Mar 4, 2027, before the trip does');
+    expect(on(later, [first, later])).toBe('Starts Mar 6, 2027, after the trip does');
+    expect(on(first, [first])).not.toBeNull();
+    // Someone else's may not cover the viewer, and one that ended before the trip doesn't count.
+    expect(on(first, [first, { ...next, isMine: false }])).not.toBeNull();
+    const old = own(null, '2027-01-01');
+    expect(on(old, [old, own(null, null)])).toBe('Expired Jan 1, 2027');
+    // Another kind of document has no such company.
+    expect(on({ ...first, type: 'VISA' as never }, [first, next])).not.toBeNull();
   });
 
   it('says on the Overview when the insurance does not cover the viewer', () => {
@@ -294,6 +326,9 @@ describe('private documents', () => {
         number: '+1 202 555 0143',
         href: 'tel:+12025550143',
       });
+    // Called from abroad: the one with a country code, wherever it is.
+    expect(call('03-555-0143 / +44 20 7946 0999')).toBe('tel:+442079460999');
+    expect(call('*2407, 00972 3 555 0143')).toBe('tel:0097235550143');
     expect(call('112 911')).toBe('tel:112');
     expect(call('+44 (0)20 7946 0958')).toBe('tel:+442079460958');
     expect(call('(+972) 3-555-0143')).toBe('tel:+97235550143');
@@ -358,8 +393,12 @@ it('says which document is deleted, and how much goes with it', () => {
 });
 
 describe('saving a private document', () => {
-  const setup = (fail: Record<string, Error> = {}) => {
+  const setup = (
+    fail: Record<string, Error> = {},
+    { from = newDocument(), now = {} }: { from?: DocumentFormState; now?: object } = {},
+  ) => {
     const log: string[] = [];
+    const sent: unknown[] = [];
     const step = async (name: string) => {
       log.push(name);
       if (fail[name]) throw fail[name];
@@ -371,11 +410,16 @@ describe('saving a private document', () => {
         form: { ...form, audience: 'ALL' },
         removed: ['old'],
         added: [{ name: 'a.pdf' }, { name: 'b.pdf' }],
+        from,
         create: async () => {
           await step('create');
-          return 'new';
+          return { id: 'new', sharedWithAll: true, sharedWith: [] };
         },
-        update: (docId) => step(`update ${docId}`),
+        update: async (docId, input) => {
+          await step(`update ${docId}`);
+          sent.push(input);
+          return { id: docId, sharedWithAll: true, sharedWith: [], ...now };
+        },
         deleteFile: (fileId) => step(`delete ${fileId}`),
         upload: async (docId, file) => {
           await step(`upload ${file.name}`);
@@ -386,7 +430,7 @@ describe('saving a private document', () => {
         onUploaded: (_file, fileId) => log.push(`uploaded ${fileId}`),
         messageFrom: (err) => (err as Error).message,
       });
-    return { log, save };
+    return { log, sent, save };
   };
 
   it('deletes removed files before the document can be shared', async () => {
@@ -424,6 +468,23 @@ describe('saving a private document', () => {
       'offline Everyone on the trip can already see the details.',
     );
     expect(log).not.toContain('update d');
+  });
+
+  it('sends only what changed, and says who sees it now', async () => {
+    const from = { ...form, issuer: 'Old', audience: 'ALL' as const };
+    const { sent, save } = setup({}, { from, now: { sharedWithAll: false } });
+    // The form says everyone; meanwhile another device made it private.
+    expect(await save('d')).toEqual({ audience: 'ME', sharedWithIds: [] });
+    expect(sent).toEqual([{ type: 'INSURANCE', issuer: null }]);
+    const shared = { ...form, audience: 'SOME' as const, sharedWithIds: ['a', 'b'] };
+    expect(changedInput({ ...shared, sharedWithIds: ['b', 'a'] }, shared)).toEqual({
+      type: 'INSURANCE',
+    });
+    expect(changedInput({ ...shared, audience: 'ME' }, shared)).toEqual({
+      type: 'INSURANCE',
+      sharedWithAll: false,
+      sharedWithIds: [],
+    });
   });
 
   it('closes without asking once only a failed file is left', () => {

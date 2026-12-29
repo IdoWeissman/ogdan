@@ -1,4 +1,4 @@
-import { useApolloClient, useMutation } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { useBlocker } from 'react-router';
@@ -25,11 +25,12 @@ import {
   newDocument,
   readDocumentFile,
   formState,
+  newDocumentId,
   saveDocument,
   savedText,
   setAsideLines,
   uploadDocumentFile,
-  validityWarning,
+  documentWarning,
   type Audience,
   type DocumentFormState,
   type Fill,
@@ -45,6 +46,7 @@ import type { PrivateDocumentType } from '../../gql/graphql';
 import {
   CreatePrivateDocumentDocument,
   DeletePrivateDocumentFileDocument,
+  PrivateDocumentsDocument,
   UpdatePrivateDocumentDocument,
   type PrivateDocumentFull,
 } from './documentQueries';
@@ -89,6 +91,7 @@ export function PrivateDocumentForm({
   const [picks, setPicks] = useState(0);
   /** Set once the details are saved, so trying a failed file again doesn't add a second document. */
   const [savedId, setSavedId] = useState(existing?.id ?? null);
+  const [newId] = useState(newDocumentId);
   /** The details went out in this form, so closing it no longer cancels them. */
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -124,7 +127,14 @@ export function PrivateDocumentForm({
   const back = useBlocker(({ historyAction }) => dirty && historyAction === 'POP');
   const leaving = back.state === 'blocked' && !saving ? back : null;
   const today = todayIn(trip.timeZone);
-  const warning = validityWarning(f, trip, today);
+  // The other policies count too: two in a row can cover the trip together.
+  const { data: listed } = useQuery(PrivateDocumentsDocument, {
+    variables: { id: trip.id },
+    fetchPolicy: 'cache-only',
+  });
+  const typedNow = { ...f, isMine: true };
+  const besides = (listed?.trip?.privateDocuments ?? []).filter((d) => d.id !== savedId);
+  const warning = documentWarning(typedNow, [...besides, typedNow], trip, today);
   const soonAfter = endsSoonAfter(f, trip, today);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
@@ -194,23 +204,28 @@ export function PrivateDocumentForm({
     setSaving(true);
     setError(null);
     try {
-      await saveDocument({
+      const sharing = await saveDocument({
         id: savedId,
+        from,
         stored: detailsSaved && f === from,
         // Someone picked may have left the trip while the form was open.
         form: { ...f, type: f.type, sharedWithIds: picked },
         removed,
         added,
         create: async (input) =>
-          (await create({ variables: { tripId: trip.id, input } })).data!.createPrivateDocument.id,
-        update: (id, input) => update({ variables: { id, input } }),
+          (await create({ variables: { tripId: trip.id, id: newId, input } })).data!
+            .createPrivateDocument,
+        update: async (id, input) =>
+          (await update({ variables: { id, input } })).data!.updatePrivateDocument,
         deleteFile: (id) => deleteFile({ variables: { id } }),
         upload: uploadDocumentFile,
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
-        onSaved: (id) => {
+        onSaved: (id, shared) => {
           setSavedId(id);
           setDetailsSaved(true);
-          setFrom(f);
+          const now = { ...f, ...shared };
+          setForm(now);
+          setFrom(now);
         },
         // Still listed (and removable) if a later file fails and the form stays open.
         onUploaded: (file, id) => {
@@ -223,7 +238,7 @@ export function PrivateDocumentForm({
         messageFrom: messageFromError,
       });
       onSaved();
-      toast(savedText(before, { ...f, sharedWithIds: picked }, others));
+      toast(savedText(before, sharing, others));
     } catch (err) {
       setError(messageFromError(err, t.saveFailed));
     } finally {

@@ -20,7 +20,7 @@ import {
   firstDocuments,
   foldedWarning,
   validityText,
-  validityWarning,
+  documentWarning,
 } from '../../lib/documents';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
@@ -154,7 +154,7 @@ export function PrivateDocuments() {
             }
           >
             {documents.map((d) => {
-              const warning = validityWarning(d, trip, today);
+              const warning = documentWarning(d, documents, trip, today);
               const meta = [
                 d.issuer,
                 !warning && validityText(d),

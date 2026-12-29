@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
-import { Prisma, type User } from '../generated/prisma/client.js';
+import type { User } from '../generated/prisma/client.js';
+import { isUniqueViolation } from '../db.js';
 import type { Context } from '../graphql/context.js';
 import { badInput, errorWithCode } from '../graphql/errors.js';
 import { isDemoAccount } from './demo.js';
@@ -37,9 +38,6 @@ export async function confirmGoogle(
   }
   return account;
 }
-
-const isUniqueViolation = (err: unknown) =>
-  err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 
 /** How long the person has to enter their password after Google asked them to. */
 const LINK_MINUTES = 10;

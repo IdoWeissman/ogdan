@@ -59,9 +59,14 @@ export const PrivateDocumentDocument = graphql(`
 `);
 
 export const CreatePrivateDocumentDocument = graphql(`
-  mutation CreatePrivateDocument($tripId: ID!, $input: PrivateDocumentInput!) {
-    createPrivateDocument(tripId: $tripId, input: $input) {
+  mutation CreatePrivateDocument($tripId: ID!, $id: ID!, $input: PrivateDocumentInput!) {
+    createPrivateDocument(tripId: $tripId, id: $id, input: $input) {
       id
+      sharedWithAll
+      sharedWith {
+        id
+        name
+      }
     }
   }
 `);
@@ -70,6 +75,11 @@ export const UpdatePrivateDocumentDocument = graphql(`
   mutation UpdatePrivateDocument($id: ID!, $input: PrivateDocumentInput!) {
     updatePrivateDocument(id: $id, input: $input) {
       id
+      sharedWithAll
+      sharedWith {
+        id
+        name
+      }
     }
   }
 `);

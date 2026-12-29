@@ -205,7 +205,16 @@ it('says who can already see the details when a file fails, and closes instead o
     [
       {
         request: { query: UpdatePrivateDocumentDocument, variables: () => true },
-        result: { data: { updatePrivateDocument: { __typename: 'PrivateDocument', id: 'd1' } } },
+        result: {
+          data: {
+            updatePrivateDocument: {
+              __typename: 'PrivateDocument',
+              id: 'd1',
+              sharedWithAll: true,
+              sharedWith: [],
+            },
+          },
+        },
       },
     ],
     { document: shared },

@@ -13,7 +13,7 @@ import {
   endsSoonAfter,
   foldedWarning,
   validityText,
-  validityWarning,
+  documentWarning,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
@@ -127,7 +127,7 @@ export function PrivateDocuments() {
           {(folds && !unfolded ? [] : documents).map((d, i) => {
             const name = documentName(d);
             const who = audienceText(d);
-            const warning = validityWarning(d, trip, today);
+            const warning = documentWarning(d, documents, trip, today);
             const meta = [
               d.issuer,
               !warning && validityText(d),

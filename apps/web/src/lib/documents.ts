@@ -112,6 +112,41 @@ export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
 
+/** Who a document is shared with, as the form keeps it. */
+export type Sharing = Pick<DocumentFormState, 'audience' | 'sharedWithIds'>;
+
+const sharingOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Sharing => ({
+  audience: audienceOf(d),
+  sharedWithIds: d.sharedWith.map((u) => u.id),
+});
+
+/**
+ * Only what changed in the form since `from`: the document may have changed on another device since
+ * the form opened, and saving a new number there must never share it again.
+ */
+export function changedInput(f: TypedForm, from: DocumentFormState): PrivateDocumentInput {
+  const now = toDocumentInput(f);
+  const { type, sharedWithAll, sharedWithIds, ...details } = now;
+  const was = toDocumentInput({ ...from, type: from.type ?? type });
+  const changed = Object.entries(details).filter(([k, v]) => v !== was[k as keyof typeof details]);
+  const people = (ids?: readonly (string | number)[] | null) => [...(ids ?? [])].sort().join();
+  const sameSharing =
+    sharedWithAll === was.sharedWithAll && people(sharedWithIds) === people(was.sharedWithIds);
+  return {
+    type,
+    ...Object.fromEntries(changed),
+    ...(!sameSharing && { sharedWithAll, sharedWithIds }),
+  };
+}
+
+/** An id for a new document, made here so that saving it twice can't add it twice. */
+export const newDocumentId = (): string =>
+  globalThis.crypto?.randomUUID?.() ??
+  // Not a secret, only unique: the app's engine has no crypto.
+  'xxxxxxxx-xxxx-4xxx-axxx-xxxxxxxxxxxx'.replace(/x/g, () =>
+    Math.floor(Math.random() * 16).toString(16),
+  );
+
 /** The details whose meaning goes with the type: an insurer is not an issuing country. */
 const TYPED_FIELDS = ['issuer', 'number', 'phone'] as const;
 type TypedField = (typeof TYPED_FIELDS)[number];
@@ -150,7 +185,7 @@ export function setAsideLines(type: PrivateDocumentType | null, aside: SetAside)
 /** What to say once it is saved: who sees it now, when that is new. */
 export function savedText(
   before: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> | undefined,
-  f: Pick<DocumentFormState, 'audience' | 'sharedWithIds'>,
+  f: Sharing,
   people: { id: string; name: string }[],
 ): string {
   const t = messagesFor().documents;
@@ -237,6 +272,55 @@ export function validityWarning(
   return late && today <= tripEnd ? t.startsLate(fullDate(from)) : null;
 }
 
+type Policy = Pick<DocumentLike, 'isMine' | 'validFrom' | 'validUntil'> & {
+  type: PrivateDocumentType | null;
+  owner?: { name: string };
+};
+
+/** One person's policies that together leave no day of the trip, or of what is left of it, uncovered. */
+function coveredTogether(
+  policy: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+) {
+  const start = trip.startDate.slice(0, 10);
+  const end = trip.endDate.slice(0, 10);
+  const from = (d: Policy) => d.validFrom?.slice(0, 10) ?? '';
+  // One without an end says nothing about how long it lasts, so it can't vouch for another.
+  const until = (d: Policy) => d.validUntil?.slice(0, 10) ?? '';
+  const during = (d: Policy) => from(d) <= end && until(d) >= start;
+  if (policy.type !== 'INSURANCE' || !during(policy)) return false;
+  /** The first day not covered yet. */
+  let day = today > start && today <= end ? today : start;
+  for (const d of documents
+    .filter((d) => d.type === 'INSURANCE' && d.isMine === policy.isMine && during(d))
+    .filter((d) => d.isMine || d.owner?.name === policy.owner?.name)
+    .sort((a, b) => from(a).localeCompare(from(b)))) {
+    if (from(d) > day) return false;
+    if (until(d) >= end) return true;
+    if (until(d) >= day) day = nextDay(until(d));
+  }
+  return false;
+}
+
+function nextDay(date: string) {
+  const d = new Date(date);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** `validityWarning`, but not for one of several policies in a row that cover the trip together. */
+export const documentWarning = (
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): string | null => {
+  const why = validityWarning(d, trip, today);
+  return why && coveredTogether(d, documents, trip, today) ? null : why;
+};
+
 /** Some countries let nobody in whose passport ends within this long of the trip. */
 const PASSPORT_MONTHS = 6;
 
@@ -264,7 +348,7 @@ export function foldedWarning(
   today: string,
 ): string[] | null {
   const short = documents.flatMap((d) => {
-    const why = validityWarning(d, trip, today);
+    const why = documentWarning(d, documents, trip, today);
     return why ? [[documentName(d), ...(d.isMine ? [] : [audienceText(d)]), why]] : [];
   });
   return short.length > 1 ? [messagesFor().documents.shortCount(short.length)] : (short[0] ?? null);
@@ -277,10 +361,12 @@ const FIRST_DOCUMENTS = 4;
  * The ids to start a long list with: all with a warning, then passports to check, then the first
  * ones. Never hides just one.
  */
-export function firstDocuments<
-  D extends Pick<DocumentLike, 'type' | 'validFrom' | 'validUntil'> & { id: string },
->(documents: readonly D[], trip: TripDates, today: string): Set<string> {
-  const short = documents.filter((d) => validityWarning(d, trip, today));
+export function firstDocuments<D extends Policy & Pick<DocumentLike, 'type'> & { id: string }>(
+  documents: readonly D[],
+  trip: TripDates,
+  today: string,
+): Set<string> {
+  const short = documents.filter((d) => documentWarning(d, documents, trip, today));
   const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
   const count = Math.max(FIRST_DOCUMENTS, short.length);
   const ids = [...new Set([...short, ...toCheck, ...documents].map((d) => d.id))];
@@ -311,9 +397,7 @@ export function insuranceToday<
  * of their own covers the whole trip (someone else's may not cover them). `tel` is null when there is
  * nobody to call.
  */
-export function insuranceForOverview<
-  D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
->(
+export function insuranceForOverview<D extends Policy & Pick<DocumentLike, 'type' | 'phone'>>(
   documents: readonly D[],
   trip: TripDates,
   today: string,
@@ -321,14 +405,18 @@ export function insuranceForOverview<
   if (today > trip.endDate.slice(0, 10)) return null;
   const during = today >= trip.startDate.slice(0, 10);
   const valid = during ? insuranceToday(documents, today) : null;
+  const why = (d: D) => documentWarning(d, documents, trip, today);
   const mine = documents.filter((d) => d.type === 'INSURANCE' && d.isMine);
-  if (!valid && mine.some((d) => !validityWarning(d, trip, today))) return null;
+  if (!valid && mine.some((d) => d.validUntil && !why(d))) return null;
   const document =
-    valid ?? mine.sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
+    valid ??
+    mine
+      .filter(why)
+      .sort((a, b) => (b.validUntil ?? '9999').localeCompare(a.validUntil ?? '9999'))[0];
   if (!document) return null;
   const tel = valid ? phoneToCall(valid.phone) : null;
   const warnings = [
-    validityWarning(document, trip, today),
+    why(document),
     tel && lacksCountryCode(document.phone) ? messagesFor().documents.mayNotCall : null,
   ].filter((line) => line !== null);
   return { document, warnings, tel };
@@ -356,14 +444,15 @@ const digitCount = (text: string) => text.replace(/\D/g, '').length;
 const FULL_NUMBER = 7;
 
 /**
- * The first phone number in the text, as written and as a dialler takes it, or null when there is
- * none: two numbers are never joined into one, nor opening hours to a number, and "+1 800 FLOWERS"
+ * The phone number in the text, as written and as a dialler takes it, or null when there is none.
+ * With several it is the first with a country code, since people call from abroad, else the first: two numbers are never joined into one, nor opening hours to a number, and "+1 800 FLOWERS"
  * isn't cut to a number that calls someone else.
  */
 export function phoneToCall(
   phone: string | null | undefined,
 ): { number: string; href: string } | null {
   const text = phone ?? '';
+  let first: { number: string; href: string } | null = null;
   for (const { 0: run, index } of text.matchAll(
     /\(?[+*#]*\d(?:\)|[*#]|[\s.\u2010-\u2015-]*\(?\d)*/gu,
   )) {
@@ -386,13 +475,16 @@ export function phoneToCall(
     const beforeWord = /^[\s.(\u2010-\u2015-]*\p{L}/u.test(rest);
     if (digits < (beforeWord ? FULL_NUMBER : 3) || digits > 15) continue;
     // The (0) of "+44 (0)20 …" is only dialled inside the country.
-    const dialled = /^\(?(\+|00)/.test(number) ? number.replace('(0)', '') : number;
-    return {
+    const abroad = /^\(?(\+|00)/.test(number);
+    const dialled = abroad ? number.replace('(0)', '') : number;
+    const found = {
       number,
       href: `tel:${dialled.replace(/[^\d+*#]/g, '').replace(/#/g, '%23')}`,
     };
+    if (abroad) return found;
+    first ??= found;
   }
-  return null;
+  return first;
 }
 
 /** A number that may not work from abroad; a short one (112, *2407) never has a country code. */
@@ -578,23 +670,28 @@ export async function readDocumentFile(
   return json;
 }
 
+type Stored = Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> & { id: string };
+
 /** Saving the form: what to save, how each client sends it, and what the form hears about it. */
 interface DocumentSave<F extends { name: string }> {
   /** Null for a document that isn't saved yet. */
   id: string | null;
   form: TypedForm;
+  /** The form as it was opened or last stored: only what differs is sent. */
+  from: DocumentFormState;
   /** An earlier try stored the form as it is, so only files are left. */
   stored: boolean;
   /** Files to delete, by id, and files to upload. */
   removed: string[];
   added: F[];
-  create: (input: PrivateDocumentInput) => Promise<string>;
-  update: (id: string, input: PrivateDocumentInput) => Promise<unknown>;
+  create: (input: PrivateDocumentInput) => Promise<Stored>;
+  update: (id: string, input: PrivateDocumentInput) => Promise<Stored>;
   deleteFile: (id: string) => Promise<unknown>;
   upload: (id: string, file: F) => Promise<string>;
   /** Called as each part is done, so trying again after a failure repeats none of them. */
   onRemoved: (fileId: string) => void;
-  onSaved: (id: string) => void;
+  /** With who sees it now, which another device may have changed. */
+  onSaved: (id: string, sharing: Sharing) => void;
   onUploaded: (file: F, fileId: string) => void;
   messageFrom: (err: unknown) => string;
 }
@@ -618,9 +715,11 @@ export function formState(s: {
 
 /**
  * Saves the form one step at a time. Removed files go first: a save that also shares the document
- * must never show them to anyone.
+ * must never show them to anyone. Returns who sees it now.
  */
-export async function saveDocument<F extends { name: string }>(s: DocumentSave<F>): Promise<void> {
+export async function saveDocument<F extends { name: string }>(
+  s: DocumentSave<F>,
+): Promise<Sharing> {
   for (const fileId of s.removed) {
     try {
       await s.deleteFile(fileId);
@@ -630,12 +729,15 @@ export async function saveDocument<F extends { name: string }>(s: DocumentSave<F
     }
     s.onRemoved(fileId);
   }
-  const input = toDocumentInput(s.form);
   let id = s.id;
+  let sharing: Sharing = s.form;
   if (!id || !s.stored) {
-    if (id) await s.update(id, input);
-    else id = await s.create(input);
-    s.onSaved(id);
+    const stored = id
+      ? await s.update(id, changedInput(s.form, s.from))
+      : await s.create(toDocumentInput(s.form));
+    id = stored.id;
+    sharing = sharingOf(stored);
+    s.onSaved(id, sharing);
   }
   for (const file of s.added) {
     let fileId: string;
@@ -644,7 +746,7 @@ export async function saveDocument<F extends { name: string }>(s: DocumentSave<F
     } catch (err) {
       const t = messagesFor().documents;
       // The details are out already, to everyone they are shared with.
-      const shared = s.form.audience !== 'ME' && t.alreadyShared[s.form.audience];
+      const shared = sharing.audience !== 'ME' && t.alreadyShared[sharing.audience];
       throw new Error(
         [t.fileFailed(file.name, s.messageFrom(err)), shared].filter(Boolean).join(' '),
         { cause: err },
@@ -652,4 +754,5 @@ export async function saveDocument<F extends { name: string }>(s: DocumentSave<F
     }
     s.onUploaded(file, fileId);
   }
+  return sharing;
 }

@@ -1,4 +1,5 @@
 import { GraphQLError } from 'graphql';
+import { isUniqueViolation } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import {
   categoryKey,
@@ -34,9 +35,7 @@ async function orNameTaken<T>(write: Promise<T>): Promise<T> {
   try {
     return await write;
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-      throw nameTaken();
-    }
+    if (isUniqueViolation(err)) throw nameTaken();
     throw err;
   }
 }

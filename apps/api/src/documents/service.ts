@@ -49,8 +49,8 @@ interface DocumentInput {
   validFrom?: Date | null;
   validUntil?: Date | null;
   notes?: string | null;
-  sharedWithAll?: boolean;
-  sharedWithIds?: string[];
+  sharedWithAll?: boolean | null;
+  sharedWithIds?: string[] | null;
 }
 
 function text(value: string | null | undefined, max = MAX_FIELD) {
@@ -70,7 +70,7 @@ export function toDocumentData(input: DocumentInput, ownerId: string, memberIds:
   const sharedWithAll = input.sharedWithAll ?? false;
   const shareIds = sharedWithAll
     ? []
-    : [...new Set(input.sharedWithIds)].filter((id) => id !== ownerId);
+    : [...new Set(input.sharedWithIds ?? [])].filter((id) => id !== ownerId);
   if (shareIds.some((id) => !memberIds.has(id)))
     throw new DocumentInputError('Documents can only be shared with members of this trip.');
   return {

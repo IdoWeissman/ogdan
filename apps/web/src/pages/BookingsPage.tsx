@@ -123,10 +123,15 @@ export function BookingsPage() {
     </>
   );
 
+  // On screen whatever the bookings do: an insurance number can't wait for them. Keyed, so a form
+  // open in it stays when they arrive.
+  const documents = <PrivateDocuments key="documents" />;
+
   if (loading && !data) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true">
+      <div className="flex max-w-[880px] flex-col gap-6" aria-busy="true">
         {header}
+        {documents}
         <Skeleton className="h-11 w-full max-w-xl" />
         <Skeleton className="h-64" />
       </div>
@@ -135,8 +140,9 @@ export function BookingsPage() {
   // A failed refresh keeps the page, and a form open over it, while the viewer may still see it.
   if (!data?.trip || lostAccess(error)) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex max-w-[880px] flex-col gap-6">
         {header}
+        {!lostAccess(error) && documents}
         <ErrorState message={m.loadFailed} onRetry={() => refetch()} />
       </div>
     );
@@ -147,7 +153,7 @@ export function BookingsPage() {
     return (
       <div className="flex max-w-[880px] flex-col gap-6">
         {header}
-        <PrivateDocuments />
+        {documents}
         <EmptyState
           title={m.noBookings}
           body={m.noBookingsBody}
@@ -226,7 +232,7 @@ export function BookingsPage() {
     <div className="flex max-w-[880px] flex-col gap-6">
       {header}
       <OutsideDatesNotice />
-      <PrivateDocuments />
+      {documents}
 
       {/* phones: a fade at the right edge says the pill row scrolls */}
       <div className="-mx-4 max-sm:[mask-image:linear-gradient(to_left,transparent,black_40px)] max-sm:rtl:[mask-image:linear-gradient(to_right,transparent,black_40px)] sm:mx-0">

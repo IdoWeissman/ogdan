@@ -1,5 +1,6 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useBlocker } from 'react-router';
 import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -16,7 +17,7 @@ import {
   lacksCountryCode,
   phoneToCall,
   validityText,
-  validityWarning,
+  documentWarning,
 } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
@@ -71,7 +72,8 @@ export function PrivateDocumentDialog({
   });
   if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
 
-  const document = data?.trip?.privateDocuments.find((d) => d.id === id);
+  const documents = data?.trip?.privateDocuments ?? [];
+  const document = documents.find((d) => d.id === id);
   if (document && editing && document.isMine)
     return (
       <PrivateDocumentForm
@@ -85,6 +87,7 @@ export function PrivateDocumentDialog({
     return (
       <Details
         document={document}
+        documents={documents}
         editedFrom={editedFrom}
         onEdit={onEdit}
         onClose={onClose}
@@ -118,12 +121,15 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function Details({
   document: d,
+  documents,
   editedFrom,
   onEdit,
   onClose,
   returnFocus,
 }: {
   document: PrivateDocumentFull;
+  /** All the viewer sees: policies in a row count together. */
+  documents: PrivateDocumentFull[];
   editedFrom: EditStart | null;
   onEdit: (start: EditStart) => void;
   onClose: () => void;
@@ -140,11 +146,23 @@ function Details({
   const [remove, { loading: deleting, error: deleteError, reset }] = useMutation(
     DeletePrivateDocumentDocument,
   );
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  // The browser's Back waits for the answer, like Cancel does.
+  const back = useBlocker(({ historyAction }) => deleting && historyAction === 'POP');
+  useEffect(() => {
+    if (back.state === 'blocked') back.reset();
+  }, [back]);
   const tel = phoneToCall(d.phone);
   const who = audienceDetails(d);
   const validity = validityText(d);
   const today = todayIn(trip.timeZone);
-  const warning = validityWarning(d, trip, today);
+  const warning = documentWarning(d, documents, trip, today);
 
   async function copy(number: string) {
     try {
@@ -159,10 +177,13 @@ function Details({
   async function confirmDelete() {
     try {
       await remove({ variables: { id: d.id } });
-    } catch {
-      return; // said in the confirmation
+    } catch (err) {
+      // Said in the confirmation, or where they are now.
+      if (!mounted.current) toast(messageFromError(err), 'error');
+      return;
     }
-    onClose();
+    // Another document may be open by now.
+    if (mounted.current) onClose();
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });
     client.cache.gc();

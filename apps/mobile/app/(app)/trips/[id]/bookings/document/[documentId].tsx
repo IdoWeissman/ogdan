@@ -28,7 +28,7 @@ import {
   lacksCountryCode,
   phoneToCall,
   validityText,
-  validityWarning,
+  documentWarning,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
@@ -44,7 +44,8 @@ export default function PrivateDocumentScreen() {
     fetchPolicy: 'cache-and-network',
   });
   const [refreshing, setRefreshing] = useState(false);
-  const document = data?.trip?.privateDocuments.find((d) => d.id === documentId);
+  const documents = data?.trip?.privateDocuments ?? [];
+  const document = documents.find((d) => d.id === documentId);
   const back = () =>
     router.dismissTo({ pathname: '/trips/[id]/bookings', params: { id: trip.id } });
 
@@ -70,7 +71,7 @@ export default function PrivateDocumentScreen() {
         </Text>
       </Pressable>
       {document ? (
-        <Details document={document} onGone={back} />
+        <Details document={document} documents={documents} onGone={back} />
       ) : loading ? (
         <>
           <Skeleton style={{ height: 40, width: '70%' }} />
@@ -86,7 +87,16 @@ export default function PrivateDocumentScreen() {
   );
 }
 
-function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGone: () => void }) {
+function Details({
+  document: d,
+  documents,
+  onGone,
+}: {
+  document: PrivateDocumentFull;
+  /** All the viewer sees: policies in a row count together. */
+  documents: PrivateDocumentFull[];
+  onGone: () => void;
+}) {
   const { trip } = useTrip();
   const msgs = useMessages();
   const t = msgs.documents;
@@ -100,7 +110,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   const who = audienceDetails(d);
   const validity = validityText(d);
   const today = todayIn(trip.timeZone);
-  const warning = validityWarning(d, trip, today);
+  const warning = documentWarning(d, documents, trip, today);
 
   const edit = (at?: 'sharing') =>
     router.push({

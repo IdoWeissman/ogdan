@@ -326,7 +326,7 @@ type PrivateDocumentFile {
   url: String!
 }
 
-"Every field is replaced: one left out is cleared."
+"Creating: a field left out is empty. Updating: it stays as it is, and null clears it."
 input PrivateDocumentInput {
   type: PrivateDocumentType!
   "Required for OTHER, ignored for the rest."
@@ -337,9 +337,10 @@ input PrivateDocumentInput {
   validFrom: Date
   validUntil: Date
   notes: String
-  sharedWithAll: Boolean! = false
+  "Leave out both this and sharedWithIds to keep who sees it; a new document starts private."
+  sharedWithAll: Boolean
   "Members of the trip who can see it; ignored when sharedWithAll is on."
-  sharedWithIds: [ID!]! = []
+  sharedWithIds: [ID!]
 }
 
 "What a new trip still needs. Shown to the owner on Today until done or hidden."
@@ -1427,8 +1428,13 @@ type Mutation {
   Any member, viewers too, for themselves. Files are added after with
   POST /api/documents/:id/files (multipart, field "file").
   """
-  createPrivateDocument(tripId: ID!, input: PrivateDocumentInput!): PrivateDocument!
-  "Its owner only. Replaces every field and who can see it; its files stay."
+  createPrivateDocument(
+    tripId: ID!
+    input: PrivateDocumentInput!
+    "A UUID made by the client. Sending it again, when the answer was lost, changes that document instead of adding another."
+    id: ID
+  ): PrivateDocument!
+  "Its owner only. Changes the fields given; its files stay."
   updatePrivateDocument(id: ID!, input: PrivateDocumentInput!): PrivateDocument!
   "Its owner only. Deletes its files too."
   deletePrivateDocument(id: ID!): Boolean!

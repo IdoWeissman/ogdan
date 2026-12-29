@@ -232,12 +232,31 @@ try {
     await new Promise((done) => setTimeout(done, 1000));
     await route.continue().catch(() => undefined); // let through already, once unrouted
   });
+  // Stored, but the answer is lost: saving again must not add a second one.
+  await page.route('**/graphql', async (route) => {
+    if (!route.request().postData()?.includes('CreatePrivateDocument')) return route.continue();
+    await route.fetch();
+    await route.fulfill({ status: 503, body: '' });
+  });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('button', { name: 'Saving…' }).waitFor();
+  await form.getByRole('alert').waitFor();
+  await page.unroute('**/graphql');
+  await page.route('**/graphql', async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue().catch(() => undefined);
+  });
   await form.getByRole('button', { name: 'Save' }).click();
   await form.getByRole('button', { name: 'Saving…' }).waitFor();
   check('the fields are off while it saves', await form.getByLabel('Insurer').isDisabled(), true);
   await s.shot('03-saving');
   await form.waitFor({ state: 'detached' });
   await page.unroute('**/graphql');
+  check(
+    'saved once',
+    (await s.gql(QUERY, { id: tripId })).trip.privateDocuments.filter((d) => d.number === number).length,
+    1,
+  );
   check('file saved', (await mine()).files[0].fileName, 'policy.pdf');
   check('Maya sees it while private', await mayaSees(), false);
 
@@ -306,6 +325,39 @@ try {
   await details.getByText('Only you', { exact: true }).waitFor();
   check('Maya sees it after switching back', await mayaSees(), false);
 
+  // A form opened while Maya could see it, saved after that changed on another device.
+  const share = (sharedWithAll) =>
+    s.gql(
+      'mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { id } }',
+      { id: docId, i: { type: 'INSURANCE', sharedWithAll } },
+    );
+  const docId = (await mine()).id;
+  await share(true);
+  await page.reload();
+  await details.getByText('Everyone on the trip').waitFor();
+  await details.getByRole('button', { name: 'Edit document' }).click();
+  await edit.getByLabel('Insurer').fill(`Cover ${number} B`);
+  await share(false);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Saved. Only you can see it now.').waitFor();
+  check('an old form does not share it again', await mayaSees(), false);
+  await details.getByRole('button', { name: 'Edit document' }).click();
+  await edit.getByLabel('Insurer').fill(`Cover ${number}`);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await edit.waitFor({ state: 'detached' });
+
+  // Only the bookings fail: the insurance is still there.
+  await page.route('**/graphql', (route) =>
+    /query Bookings\b/.test(route.request().postData() ?? '')
+      ? route.fulfill({ status: 503, body: '' })
+      : route.continue(),
+  );
+  await page.reload();
+  await details.getByText(number, { exact: true }).waitFor();
+  await page.getByText('We couldn\'t load the bookings.').waitFor();
+  await s.shot('05-only-bookings-fail');
+  await page.unroute('**/graphql');
+
   await details.getByRole('button', { name: 'Delete document' }).click();
   const confirm = page.getByRole('dialog', { name: `Delete Travel insurance · Family, Cover ${number}?` });
   check('says what goes', await confirm.getByText(/details and 2 files are deleted/).count(), 1);
@@ -329,6 +381,8 @@ try {
   await confirm.getByRole('button', { name: 'Delete document' }).click();
   await confirm.getByRole('button', { name: 'Deleting…' }).waitFor();
   check('Cancel waits', await confirm.getByRole('button', { name: 'Cancel' }).isDisabled(), true);
+  await page.goBack().catch(() => undefined);
+  check('and so does Back', await confirm.getByRole('button', { name: 'Deleting…' }).count(), 1);
   await s.shot('06-deleting');
   await details.waitFor({ state: 'detached' });
   await page.unroute('**/graphql');

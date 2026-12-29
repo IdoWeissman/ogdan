@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 /**
  * Private documents, end to end with several signed-in members of a trip: only the owner sees one
  * until they share it, and nothing the group reads ever holds it. Run with:
@@ -65,7 +66,7 @@ describe.runIf(run)('Private documents', () => {
     gql(
       as,
       `mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { ${FIELDS} } }`,
-      { id, i: { ...INPUT, ...extra } },
+      { id, i: { ...INPUT, sharedWithAll: false, sharedWithIds: [], ...extra } },
     );
   const list = async (as: Name) => {
     const res = await gql(
@@ -183,6 +184,51 @@ describe.runIf(run)('Private documents', () => {
       await upload(as, doc.id).expect(404);
     }
     expect((await list('editor'))[0].files).toHaveLength(1);
+  });
+
+  it('keeps what an update leaves out, above all who sees it', async () => {
+    const doc = await create('owner', { sharedWithIds: [ids.viewer] });
+    const only = (i: Record<string, unknown>) =>
+      gql(
+        'owner',
+        `mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { ${FIELDS} } }`,
+        { id: doc.id, i: { type: 'INSURANCE', ...i } },
+      );
+    expect((await only({ number: 'NEW-1' })).data.updatePrivateDocument).toMatchObject({
+      number: 'NEW-1',
+      issuer: 'Example Cover',
+      notes: 'Covers skiing',
+      validUntil: doc.validUntil,
+      sharedWith: [{ id: ids.viewer }],
+    });
+    await only({ sharedWithAll: false, sharedWithIds: [] });
+    expect((await only({ issuer: null })).data.updatePrivateDocument).toMatchObject({
+      issuer: null,
+      number: 'NEW-1',
+      sharedWithAll: false,
+      sharedWith: [],
+    });
+    expect(await list('viewer')).toEqual([]);
+    // Checked with what is kept.
+    const backwards = await only({ validUntil: '2027-02-01' });
+    expect(backwards.errors?.[0]?.message).toMatch(/end date/);
+  });
+
+  it('adds a document sent twice once, and never touches someone else’s', async () => {
+    const id: string = randomUUID();
+    const add = (as: Name, number: string, given = id) =>
+      gql(
+        as,
+        `mutation($t: ID!, $id: ID, $i: PrivateDocumentInput!) { createPrivateDocument(tripId: $t, id: $id, input: $i) { ${FIELDS} } }`,
+        { t: tripId, id: given, i: { ...INPUT, number, sharedWithAll: false, sharedWithIds: [] } },
+      );
+    const both = await Promise.all([add('owner', 'A'), add('owner', 'A')]);
+    expect(both.map((r) => r.data?.createPrivateDocument.id)).toEqual([id, id]);
+    await add('owner', 'B');
+    expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
+    expect((await add('editor', 'C')).errors?.[0]?.message).toBe('Document not found');
+    expect((await add('owner', 'C', 'not-an-id')).errors?.[0]?.message).toBe('Document not found');
+    expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
   });
 
   it('refuses people outside the trip, backwards dates and long text', async () => {
