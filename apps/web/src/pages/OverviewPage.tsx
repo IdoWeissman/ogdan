@@ -49,7 +49,10 @@ import { partUntil, whenText } from '../lib/partOfDay';
 import { useTrip } from '../lib/trip';
 import { loadSnapshot, saveSnapshot } from '../lib/overviewSnapshot';
 import { useNow } from '../lib/useNow';
-import { TripOverviewDocument } from './overview/queries';
+import { lightAt, sceneFor } from '../lib/scenes';
+import { WEATHER_EVERY_MS, weatherText } from '../lib/weather';
+import { TripOverviewDocument, TripWeatherDocument } from './overview/queries';
+import { TripScene, WeatherIcon } from './overview/TripScene';
 import { SetupChecklist } from './overview/SetupChecklist';
 
 const DayAgendaDocument = graphql(`
@@ -190,25 +193,56 @@ export function OverviewPage() {
         ? o.starts(inDays(today, startDate), tripDays, trip.destination)
         : o.ended(tripDays, trip.destination);
 
+  // Without a forecast (none yet, the service is down, the trip is over) the scene has a fair sky.
+  const { data: weatherData } = useQuery(TripWeatherDocument, {
+    variables: { id: trip.id },
+    skip: phase === 'ended',
+    fetchPolicy: 'cache-and-network',
+    pollInterval: WEATHER_EVERY_MS,
+  });
+  const weather = weatherData?.trip?.weather ?? null;
+  const light = lightAt(nowHHMM(trip.timeZone, new Date(nowMs)), weather);
+  const dark = light === 'night';
+
   // On phones the first screen belongs to the day: the day as the headline, one row of the two
   // actions people take mid-trip. Add to calendar lives with the reminders. Add booking steps
   // aside when the board already offers it (no departures yet) and once the trip is over.
   const header = (showAddBooking: boolean) => (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
+    <div
+      className={`scene-hero relative flex min-h-44 flex-col justify-between gap-x-4 gap-y-3 @min-[952px]:min-h-[150px] @min-[952px]:flex-row @min-[952px]:items-end ${
+        dark ? 'on-scene-dark text-white' : 'on-scene text-ink'
+      }`}
+    >
+      <TripScene
+        scene={sceneFor(trip.destination, trip.timeZone)}
+        light={light}
+        condition={weather?.condition ?? null}
+      />
+      <div
+        className={`flex min-w-0 flex-col gap-1 self-stretch ${canEdit ? 'min-h-[188px] @min-[952px]:min-h-0' : ''}`}
+      >
         <h1 className="truncate text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted md:text-body">
+        <p className="max-w-[250px] sm:max-w-md text-sm md:text-body ">
           <bdi>{status}</bdi>
         </p>
+        {weather && (
+          <p className="flex items-center gap-1.5 text-sm font-bold md:text-body">
+            <WeatherIcon condition={weather.condition} night={dark} />
+            <bdi>{weatherText(weather, today, light)}</bdi>
+          </p>
+        )}
       </div>
       {canEdit && (
-        <div className="flex w-full gap-3 sm:w-auto">
+        <div className="flex shrink-0 gap-3">
           <Link
             to="../expenses?add"
             relative="path"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none"
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control border-[1.5px] bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none ${
+              // the sign's teal is the night sky's too
+              dark ? 'border-white/40' : 'border-sign hover:border-sign-raised'
+            }`}
           >
             <PlusIcon />
             {o.addExpense}
@@ -230,7 +264,7 @@ export function OverviewPage() {
 
   if (loading && !view) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true">
+      <div className="@container isolate flex flex-col gap-6" aria-busy="true">
         {header(phase !== 'ended')}
         <p className="sr-only" role="status">
           {o.loadingToday}
@@ -257,7 +291,7 @@ export function OverviewPage() {
   // first load shows the copy saved on this device.
   if (!view?.trip) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="@container isolate flex flex-col gap-6">
         {header(phase !== 'ended')}
         <ErrorState message={o.loadFailed} onRetry={() => void refetch()} />
       </div>
@@ -401,7 +435,7 @@ export function OverviewPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container isolate flex flex-col gap-6">
       {header(!ended && !boardOffersBooking)}
       {offline && (
         <div

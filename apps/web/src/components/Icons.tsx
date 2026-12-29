@@ -240,3 +240,39 @@ export const PhoneIcon = (p: IconProps) => (
     <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
   </Icon>
 );
+export const SunIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Icon>
+);
+export const MoonIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+  </Icon>
+);
+export const CloudIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.5a4.3 4.3 0 0 1-.5 8.5z" />
+  </Icon>
+);
+export const FogIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 8h13M7 12h13M4 16h11M18 16h2" />
+  </Icon>
+);
+export const RainIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 15a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 6.5a4.3 4.3 0 0 1-.5 8.5M8 18l-1 3M12.5 18l-1 3M17 18l-1 3" />
+  </Icon>
+);
+export const SnowIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" />
+  </Icon>
+);
+export const StormIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 15a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 6.5a4.3 4.3 0 0 1-.5 8.5M13 11l-3 5h4l-3 5" />
+  </Icon>
+);

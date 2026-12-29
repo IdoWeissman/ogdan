@@ -11,6 +11,23 @@ const en = {
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · Day ${n} of ${of}`,
   starts: (when: string, days: number, place: string) => `Starts ${when} · ${days} days · ${place}`,
   ended: (days: number, place: string) => `Trip ended · ${days} days · ${place}`,
+  /** The line under the header: "14° · Rain until 15:00". */
+  weather: {
+    condition: {
+      CLEAR: 'Sunny',
+      CLOUDY: 'Cloudy',
+      FOG: 'Foggy',
+      RAIN: 'Rain',
+      SNOW: 'Snow',
+      STORM: 'Thunderstorms',
+    },
+    clearNight: 'Clear',
+    now: (degrees: number, condition: string) => `${degrees}° · ${condition}`,
+    until: (degrees: number, condition: string, time: string) =>
+      `${degrees}° · ${condition} until ${time}`,
+    forecast: (day: string, degrees: number, condition: string) =>
+      `${day}: ${degrees}° · ${condition}`,
+  },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
   loadingToday: 'Loading today…',
@@ -193,6 +210,22 @@ const he: Translation<typeof en> = {
     `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
   ended: (days: number, place: string) =>
     `הטיול הסתיים · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
+  weather: {
+    condition: {
+      CLEAR: 'שמשי',
+      CLOUDY: 'מעונן',
+      FOG: 'ערפל',
+      RAIN: 'גשם',
+      SNOW: 'שלג',
+      STORM: 'סופות רעמים',
+    },
+    clearNight: 'בהיר',
+    now: (degrees: number, condition: string) => `${degrees}° · ${condition}`,
+    until: (degrees: number, condition: string, time: string) =>
+      `${degrees}° · ${condition} עד ${time}`,
+    forecast: (day: string, degrees: number, condition: string) =>
+      `${day}: ${degrees}° · ${condition}`,
+  },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',
   loadingToday: 'טוענים את היום…',

@@ -377,7 +377,7 @@ A Money-green panel (Owed Red ink when you owe) with a 15px bold label, the sign
 
 - **Don't** use a section hue outside its section, or colour a booking chip by type.
 - **Don't** use shadows on panels at rest; only Segment, Lifted and Popover exist.
-- **Don't** use gradients (the ground is the only one), glass, coloured side-stripes on cards, or emoji in UI.
+- **Don't** use gradients (the ground and the Overview scene's sky are the only ones), glass, coloured side-stripes on cards, or emoji in UI.
 - **Don't** stack separate cards where a timetable panel with hairline rows belongs.
 - **Don't** set text below 12px (11px only for avatar initials) or use non-white, non-Sign-Mist text on the sign.
 - **Don't** place a destructive action next to the primary, or run it without a confirm.

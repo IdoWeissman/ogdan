@@ -273,7 +273,7 @@ export function TripLayout() {
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="min-w-0 overflow-x-clip">
         {/* Phones and tablets: the sign header — one row at every width; the name truncates. */}
         <header className="flex items-center gap-3 bg-sign px-4 py-2.5 text-white sm:px-8 lg:hidden">
           <Logo onSign compact />
