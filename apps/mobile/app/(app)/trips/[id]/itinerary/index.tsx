@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   Linking,
   Pressable,
   RefreshControl,
@@ -185,6 +186,7 @@ export const ItineraryDaysDocument = graphql(`
       type
       location
       address
+      endLocal
       segments {
         id
         fromCode
@@ -497,30 +499,39 @@ export default function ItineraryScreen() {
     undoMove.current = moveTo;
   });
 
-  /** Does `to` instead of `from`, for everyone; Undo switches back. */
-  const switchTo = async (from: Plan, to: { id: string; title: string }) => {
-    setSwitching(to.id);
+  /** The plan just switched to: its row takes a screen reader's focus once it's there. */
+  const arriving = useRef<string>(undefined);
+  /** Does it instead of its plan, for everyone. */
+  const doSwitch = async (id: string, done: () => void) => {
+    setSwitching(id);
     try {
-      await switchPlan({ variables: { activityId: to.id } });
+      await switchPlan({ variables: { activityId: id } });
+      // only the plan it was pressed on: a form opened meanwhile stays
+      setOpen((now) => (now?.kind === 'plan' ? null : now));
+      arriving.current = id;
       // until the rows have traded places, a second press would switch again
       await Promise.allSettled([refetch(), dayId ? agendaQuery.refetch() : null]);
-      setOpen(null);
-      toast(
-        from.booking
-          ? it.backups.switchedBooked(to.title, from.title)
-          : it.backups.switched(to.title),
-        undo(() => {
-          switchPlan({ variables: { activityId: from.id } }).then(
-            () => toast(it.backups.switched(from.title)),
-            (err) => toast(messageFromError(err, it.backups.switchFailed), 'error'),
-          );
-        }),
-      );
+      done();
     } catch (err) {
       toast(messageFromError(err, it.backups.switchFailed), 'error');
     } finally {
       setSwitching(null);
     }
+  };
+  /** Does `to` instead of `from`; Undo switches back. */
+  const switchTo = (from: Plan, to: { id: string; title: string }) =>
+    doSwitch(to.id, () =>
+      toast(
+        from.booking
+          ? it.backups.switchedBooked(to.title, from.title)
+          : it.backups.switched(to.title),
+        undo(() => void doSwitch(from.id, () => toast(it.backups.switched(from.title)))),
+      ),
+    );
+  const focusArrived = (id: string) => (row: ComponentRef<typeof View> | null) => {
+    if (!row || arriving.current !== id) return;
+    arriving.current = undefined;
+    AccessibilityInfo.sendAccessibilityEvent(row, 'focus');
   };
 
   const removePlan = async (id: string, title: string, backups: number) => {
@@ -789,6 +800,7 @@ export default function ItineraryScreen() {
         leads
         end={endsAt(a, dayDate ?? '')}
         beside={besideOf(plan, states[i] === 'done')}
+        mainRef={plan && focusArrived(plan.id)}
         note={plan?.description}
         joining={plan && joiningOf(plan)}
         out={!!plan && outIds.has(plan.id)}
@@ -825,6 +837,27 @@ export default function ItineraryScreen() {
   const over = isToday ? rows.filter(({ i }) => states[i] === 'done') : [];
   const ahead = isToday ? rows.filter(({ i }) => states[i] !== 'done') : rows;
   const lead = isToday ? routeAfter(ahead.map(({ i }) => states[i]!)) + 1 : ahead.length;
+
+  /** The plan already on then, whose backup a new one could be; what's over is no use. */
+  const planOnAt = (id: string, when: string) => {
+    const on = days.find((d) => d.id === id);
+    const date = on?.date.slice(0, 10);
+    if (!on || !date || date < today) return undefined;
+    const over = (p: Plan) =>
+      id === dayId ? doneIds.has(p.id) : date === today && isOver(p, nowTime);
+    const plan = planAt(
+      on.activities.filter((p) => !over(p)),
+      when,
+      date,
+    );
+    return (
+      plan && {
+        id: plan.id,
+        title: plan.title,
+        when: `${dayTitle(on, today)} · ${whenText(plan) ?? it.anyTime}`,
+      }
+    );
+  };
 
   // A backup opens like a plan, on its plan's day and at its time.
   const backup = open && open.kind !== 'add' ? backupById.get(open.id) : undefined;
@@ -1051,7 +1084,7 @@ export default function ItineraryScreen() {
               ? () => void switchTo(backup.plan, backup.activity)
               : undefined
           }
-          switching={!!switching}
+          switching={!!opened && switching === opened.id}
           days={days}
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
@@ -1178,25 +1211,7 @@ export default function ItineraryScreen() {
           days={days}
           today={today}
           dayId={day.id}
-          planAt={(id, when) => {
-            const on = days.find((d) => d.id === id);
-            const over = (p: Plan) =>
-              on?.date.slice(0, 10) === today && isOver(p, nowHHMM(trip.timeZone, new Date(nowMs)));
-            const plan =
-              on && on.date.slice(0, 10) >= today
-                ? planAt(
-                    on.activities.filter((p) => !over(p)),
-                    when,
-                  )
-                : undefined;
-            return (
-              plan && {
-                id: plan.id,
-                title: plan.title,
-                when: `${dayTitle(on!, today)} · ${whenText(plan) ?? it.anyTime}`,
-              }
-            );
-          }}
+          planAt={planOnAt}
           nearFor={nearFor}
           onClose={() => setOpen(null)}
           onSaved={(saved) => {

@@ -40,9 +40,10 @@ function InsteadButton({
   return (
     <Button
       {...rest}
-      disabled={!!actions.switching}
+      // not disabled: that would drop the focus, also when the switch fails
+      aria-busy={!!actions.switching}
       aria-label={`${words}${t.forTitle(b.title)}`}
-      onClick={() => actions.onSwitch?.(plan, b)}
+      onClick={() => !actions.switching && actions.onSwitch?.(plan, b)}
     >
       {words}
     </Button>

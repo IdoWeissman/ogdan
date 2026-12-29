@@ -352,6 +352,7 @@ export function ItineraryPage() {
 
   /** Does it instead of its plan, for everyone. */
   const doSwitch = async (id: string, done: () => void) => {
+    const day = columnOf(id)?.id;
     setSwitching(id);
     try {
       await switchPlan({ variables: { activityId: id } });
@@ -360,9 +361,11 @@ export function ItineraryPage() {
       ignoreSecondTap();
       // what was pressed left with the old card
       setTimeout(() =>
-        document
-          .querySelector<HTMLElement>(`[data-activity="${id}"]`)
-          ?.focus({ preventScroll: true }),
+        // its day, when My plans leaves the new one out
+        (
+          document.querySelector<HTMLElement>(`[data-activity="${id}"]`) ??
+          document.querySelector<HTMLElement>(`[data-column="${day}"] h2`)
+        )?.focus({ preventScroll: true }),
       );
       done();
     } catch (err) {
@@ -813,14 +816,20 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
-          planAt={(columnId, when) =>
-            planAt(
-              (items[columnId] ?? []).flatMap((id) =>
-                doneIds.has(id) ? [] : (byId.get(id) ?? []),
-              ),
-              when,
-            )
-          }
+          planAt={(columnId, when) => {
+            const on = columns.find((c) => c.id === columnId)?.day;
+            // without a day, nothing is on at the same time
+            return (
+              on &&
+              planAt(
+                (items[columnId] ?? []).flatMap((id) =>
+                  doneIds.has(id) ? [] : (byId.get(id) ?? []),
+                ),
+                when,
+                on.date.slice(0, 10),
+              )
+            );
+          }}
           nearFor={nearFor}
           onClose={() => hide('add')}
           onSaved={async (saved) => {

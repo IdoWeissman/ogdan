@@ -621,7 +621,7 @@ export type LiveState = 'now' | 'next' | 'during';
 export const liveState = (state: AgendaState | undefined): LiveState | undefined =>
   state === 'now' || state === 'next' || state === 'during' ? state : undefined;
 
-const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const toClock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const MIDNIGHT = '24:00';

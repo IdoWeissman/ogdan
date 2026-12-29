@@ -116,8 +116,12 @@ export function ActivityDialog({
         asks ? (
           <AnswerButtons activity={a} answer={answer} />
         ) : onInstead ? (
-          <Button className="w-full" disabled={!!backups.switching} onClick={onInstead}>
-            {backups.switching ? m.backups.switching : m.backups.instead}
+          <Button
+            className="w-full"
+            aria-busy={!!backups.switching}
+            onClick={() => !backups.switching && onInstead()}
+          >
+            {backups.switching === a.id ? m.backups.switching : m.backups.instead}
           </Button>
         ) : (
           manage

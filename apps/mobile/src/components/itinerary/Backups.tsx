@@ -16,6 +16,7 @@ import type { MobilePlanFragment } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { costText, MAX_BACKUPS } from '../../lib/shared';
+import { isLargeText } from '../../lib/textScale';
 import { useTrip } from '../../lib/trip';
 import { useReduceMotion } from '../../lib/useReduceMotion';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
@@ -202,7 +203,7 @@ export function BackupSwipe({
           </View>
         ))}
       </ScrollView>
-      <View style={styles.line}>
+      <View style={[styles.line, isLargeText(screen.fontScale) && styles.lineLarge]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${pager}${t.forTitle(title)}`}
@@ -407,16 +408,16 @@ const styles = StyleSheet.create({
   },
   words: { minHeight: TOUCH, justifyContent: 'center', gap: 2 },
   instead: { paddingHorizontal: space.m - 4 },
-  // wraps when large text leaves no room for both
   line: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: space.s,
     minHeight: 48,
     marginTop: space.xs,
   },
+  // large text leaves no room for both
+  lineLarge: { flexWrap: 'wrap' },
   pager: {
     minHeight: TOUCH,
     flexDirection: 'row',

@@ -118,7 +118,7 @@ export function PlanForm({
         : null
       : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
-  /** The plan someone chose to add this as a backup of; another time drops the choice. */
+  /** The plan someone chose to add this as a backup of; another day or time drops the choice. */
   const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -253,7 +253,10 @@ export function PlanForm({
           label={t.day}
           value={values.dayId ?? UNPLANNED}
           options={dayOptions(days, today)}
-          onChange={(v) => set('dayId', v === UNPLANNED ? null : v)}
+          onChange={(v) => {
+            set('dayId', v === UNPLANNED ? null : v);
+            setBackupId(null);
+          }}
         />
       )}
       <View style={styles.pair}>
@@ -278,7 +281,10 @@ export function PlanForm({
                   : timeListOpensAt(values.when, nearFor(values.dayId ?? UNPLANNED))
               }
               startOpen={changeTime}
-              onChange={(v) => set('when', v)}
+              onChange={(v) => {
+                set('when', v);
+                setBackupId(null);
+              }}
             />
           </View>
         )}

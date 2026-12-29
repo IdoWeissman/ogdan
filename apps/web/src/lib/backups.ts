@@ -1,6 +1,6 @@
 /** Backups (rules §2 · 03 Backups): what the website and the phone app share. Plain TypeScript. */
 
-import { toMinutes, USUAL_MINUTES } from './activityForm';
+import { endsAt, toMinutes } from './bookings';
 
 /** As many as the API keeps for one plan. */
 export const MAX_BACKUPS = 5;
@@ -27,24 +27,29 @@ export function backupsById<P extends Timed & { backups: Timed[] }>(plans: Itera
   return all;
 }
 
+/** What a plan of no set length is taken to last, as the server's day check does for most. */
+const TYPICAL_MINUTES = 90;
+
 /**
- * The plan that is on at `when` ("HH:MM") and can take one more backup: a new plan at that time is
- * offered as its backup, where it would otherwise clash. Parts of the day have room for several.
+ * The plan that is on at `when` ("HH:MM") on `date` and can take one more backup: a new plan at
+ * that time is offered as its backup, where it would otherwise clash. Parts of the day have room
+ * for several.
  */
 export const planAt = <
   P extends {
     startTime?: string | null;
     durationMinutes?: number | null;
-    booking?: { type: string } | null;
+    booking?: (NonNullable<Parameters<typeof endsAt>[0]['booking']> & { type: string }) | null;
     backups: readonly unknown[];
   },
 >(
   plans: readonly P[],
   when: string,
+  date: string,
 ): P | undefined =>
-  plans.find(({ startTime, durationMinutes, ...p }) => {
-    if (!startTime || !/^\d\d:\d\d$/.test(when)) return false;
-    const into = toMinutes(when) - toMinutes(startTime);
-    const on = into >= 0 && into < (durationMinutes ?? USUAL_MINUTES);
+  plans.find((p) => {
+    if (!p.startTime || !/^\d\d:\d\d$/.test(when) || when < p.startTime) return false;
+    const end = endsAt({ time: p.startTime, activity: p, booking: p.booking }, date);
+    const on = end ? when < end : toMinutes(when) < toMinutes(p.startTime) + TYPICAL_MINUTES;
     return on && p.backups.length < MAX_BACKUPS && takesBackups(p);
   });

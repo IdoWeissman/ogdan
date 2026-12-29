@@ -99,7 +99,7 @@ export function ActivityFormDialog({
     : null;
   const shownPlace = place === undefined ? hadPlace : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
-  /** The plan someone chose to add this as a backup of; another time drops the choice. */
+  /** The plan someone chose to add this as a backup of; another day or time drops the choice. */
   const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -247,7 +247,10 @@ export function ActivityFormDialog({
           <SelectField
             label={t.day}
             value={values.dayId ?? UNPLANNED}
-            onValueChange={(v) => set('dayId', v === UNPLANNED ? null : v)}
+            onValueChange={(v) => {
+              set('dayId', v === UNPLANNED ? null : v);
+              setBackupId(null);
+            }}
             options={dayOptions(columns)}
           />
         )}
@@ -256,7 +259,10 @@ export function ActivityFormDialog({
             <TimeInputField
               label={t.time}
               value={values.when}
-              onChange={(v) => set('when', v)}
+              onChange={(v) => {
+                set('when', v);
+                setBackupId(null);
+              }}
               parts
               near={nearFor(column)}
               openAt={

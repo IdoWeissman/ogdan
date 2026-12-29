@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { BookingType } from '../gql/graphql';
 import {
@@ -48,6 +48,7 @@ export function AgendaRow({
   leads = false,
   end,
   beside,
+  mainRef,
   onOpen,
   onOpenPlace,
   onDirections,
@@ -69,6 +70,8 @@ export function AgendaRow({
   end?: string | null;
   /** Puts a plan's backups beside what the row says; the time stays, above them. */
   beside?: (row: ReactNode) => ReactNode;
+  /** The part that opens it, where a screen reader's focus can be sent. */
+  mainRef?: Ref<ComponentRef<typeof View>>;
   onOpen?: () => void;
   onOpenPlace?: () => void;
   onDirections?: () => void;
@@ -141,6 +144,7 @@ export function AgendaRow({
   const row = (
     <>
       <Main
+        ref={mainRef}
         accessible
         {...(onOpen
           ? {
