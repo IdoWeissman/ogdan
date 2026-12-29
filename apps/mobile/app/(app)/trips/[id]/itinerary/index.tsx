@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Linking,
   Pressable,
@@ -18,6 +18,12 @@ import {
   ChevronUpIcon,
   PlusIcon,
 } from '../../../../../src/components/Icons';
+import {
+  BackupsSection,
+  BackupSwipe,
+  PickBackupSheet,
+  SetPlanBackupDocument,
+} from '../../../../../src/components/itinerary/Backups';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { IssueNotes } from '../../../../../src/components/itinerary/IssueNotes';
@@ -48,6 +54,7 @@ import {
   PART_OF_DAY,
   endsAt,
   asksWho,
+  backupsById,
   atTime,
   bookedPoint,
   bookingStop,
@@ -69,6 +76,7 @@ import {
   type Fitting,
   type PlanTime,
   wayHome,
+  whenText,
   type Ride,
   type RoutePoint,
 } from '../../../../../src/lib/shared';
@@ -146,6 +154,13 @@ export const ItineraryDaysDocument = graphql(`
   }
 
   fragment MobilePlan on Activity {
+    ...MobilePlanFields
+    backups {
+      ...MobilePlanFields
+    }
+  }
+
+  fragment MobilePlanFields on Activity {
     id
     title
     description
@@ -281,6 +296,14 @@ const RestorePlanDocument = graphql(`
   }
 `);
 
+export const SwitchPlanDocument = graphql(`
+  mutation SwitchPlan($activityId: ID!) {
+    switchToBackup(activityId: $activityId) {
+      id
+    }
+  }
+`);
+
 type Days = NonNullable<ItineraryDaysQuery['trip']>['days'];
 type Plan = Days[number]['activities'][number];
 const NONE: ReadonlySet<string> = new Set();
@@ -290,6 +313,8 @@ type Open =
   /** `time`: opened to change the time. */
   | { kind: 'edit'; id: string; time?: boolean }
   | { kind: 'add' }
+  /** A new backup of this plan, or one of the group's ideas. */
+  | { kind: 'backup' | 'ideas'; id: string }
   | null;
 
 /**
@@ -331,6 +356,10 @@ export default function ItineraryScreen() {
     refetchQueries: 'active',
   });
   const [restore] = useMutation(RestorePlanDocument, { refetchQueries: 'active' });
+  const [switchPlan, { loading: switching }] = useMutation(SwitchPlanDocument, {
+    refetchQueries: 'active',
+  });
+  const [setBackupFor] = useMutation(SetPlanBackupDocument, { refetchQueries: 'active' });
   // A link can open a plan over the day (?activity=…).
   const {
     activity: linkedPlan,
@@ -391,6 +420,7 @@ export default function ItineraryScreen() {
     () => new Map([...days.flatMap((d) => d.activities), ...unplanned].map((a) => [a.id, a])),
     [days, unplanned],
   );
+  const backupById = useMemo(() => backupsById(plansById.values()), [plansById]);
   const outIds = useMemo(
     () =>
       new Set(
@@ -466,13 +496,34 @@ export default function ItineraryScreen() {
     undoMove.current = moveTo;
   });
 
-  const removePlan = async (id: string, title: string) => {
+  /** Does `to` instead of `from`, for everyone; Undo switches back. */
+  const switchTo = async (from: Plan, to: { id: string; title: string }) => {
+    try {
+      await switchPlan({ variables: { activityId: to.id } });
+      setOpen(null);
+      toast(
+        from.booking
+          ? it.backups.switchedBooked(to.title, from.title)
+          : it.backups.switched(to.title),
+        undo(() => {
+          switchPlan({ variables: { activityId: from.id } }).then(
+            () => toast(it.backups.switched(from.title)),
+            (err) => toast(messageFromError(err, it.backups.switchFailed), 'error'),
+          );
+        }),
+      );
+    } catch (err) {
+      toast(messageFromError(err, it.backups.switchFailed), 'error');
+    }
+  };
+
+  const removePlan = async (id: string, title: string, backups: number) => {
     setRemoveFailed(null);
     try {
       await remove({ variables: { activityId: id } });
       setOpen(null);
       toast(
-        it.sheet.removed(title),
+        backups ? it.backups.removedWith(title, backups) : it.sheet.removed(title),
         undo(() => {
           restore({ variables: { activityId: id } }).then(
             () => toast(it.sheet.restored(title)),
@@ -693,6 +744,22 @@ export default function ItineraryScreen() {
           unanswered: p.viewerJoining === null,
         }
       : undefined;
+  const openPlan = (id: string) => setOpen({ kind: 'plan', id });
+  /** A plan's row with its backups beside it, until it's over. */
+  const besideOf = (plan: Plan | undefined, done: boolean) =>
+    plan && plan.backups.length > 0 && !done
+      ? (row: ReactNode) => (
+          <BackupSwipe
+            title={plan.title}
+            backups={plan.backups}
+            onOpen={openPlan}
+            onSwitch={canEdit ? (b) => void switchTo(plan, b) : undefined}
+            switching={switching}
+          >
+            {row}
+          </BackupSwipe>
+        )
+      : undefined;
   const agendaRow = (a: (typeof agenda)[number], i: number, first: boolean) => {
     // A booked plan reads as its booking's row, and still opens like any plan.
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
@@ -713,6 +780,7 @@ export default function ItineraryScreen() {
         first={first}
         leads
         end={endsAt(a, dayDate ?? '')}
+        beside={besideOf(plan, states[i] === 'done')}
         note={plan?.description}
         joining={plan && joiningOf(plan)}
         out={!!plan && outIds.has(plan.id)}
@@ -750,11 +818,21 @@ export default function ItineraryScreen() {
   const ahead = isToday ? rows.filter(({ i }) => states[i] !== 'done') : rows;
   const lead = isToday ? routeAfter(ahead.map(({ i }) => states[i]!)) + 1 : ahead.length;
 
-  const opened = open && open.kind !== 'add' ? plansById.get(open.id) : undefined;
-  const openedDay = opened && dayOf(opened.id);
-  const openedAt = opened ? fullAgenda.findIndex((a) => a.activity?.id === opened.id) : -1;
+  // A backup opens like a plan, on its plan's day and at its time.
+  const backup = open && open.kind !== 'add' ? backupById.get(open.id) : undefined;
+  const openedPlan =
+    backup?.plan ?? (open && open.kind !== 'add' ? plansById.get(open.id) : undefined);
+  const opened = backup?.activity ?? openedPlan;
+  const openedDay = openedPlan && dayOf(openedPlan.id);
+  const openedAt = openedPlan ? fullAgenda.findIndex((a) => a.activity?.id === openedPlan.id) : -1;
   const openedPast = !!openedDay && openedDay.date.slice(0, 10) < today;
   const openedDone = openedPast || fullStates[openedAt] === 'done';
+  const openedTitle = openedDay ? dayTitle(openedDay, today) : it.unplanned;
+  const planOfBackup = openedPlan && {
+    id: openedPlan.id,
+    title: openedPlan.title,
+    when: `${openedTitle} · ${whenText(openedPlan) ?? it.anyTime}`,
+  };
   const openedPlace = opened?.place ?? opened?.booking?.place;
 
   return (
@@ -938,6 +1016,7 @@ export default function ItineraryScreen() {
                         }}
                         first={i === 0}
                         note={p.description}
+                        beside={besideOf(p, false)}
                         joining={joiningOf(p)}
                         out={outIds.has(p.id)}
                         onOpen={() => setOpen({ kind: 'plan', id: p.id })}
@@ -954,22 +1033,30 @@ export default function ItineraryScreen() {
         )}
       </ScrollView>
 
-      {open?.kind === 'plan' && opened && (
+      {open?.kind === 'plan' && opened && openedPlan && (
         <PlanSheet
+          key={opened.id}
           plan={opened}
+          backupOf={backup?.plan}
+          onInstead={
+            backup && canEdit && !openedDone
+              ? () => void switchTo(backup.plan, backup.activity)
+              : undefined
+          }
+          switching={switching}
           days={days}
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
-          dayTitle={openedDay ? dayTitle(openedDay, today) : it.unplanned}
+          dayTitle={openedTitle}
           canEdit={canEdit}
-          movable={canEdit && !opened.booking && !openedDone}
+          movable={canEdit && !backup && !opened.booking && !openedDone}
           over={openedPast}
           removing={removing}
           failed={removeFailed}
           issues={issues.filter((i) => i.activityId === opened.id)}
           onEdit={() => setOpen({ kind: 'edit', id: opened.id })}
           onChangeTime={
-            canEdit && !opened.booking && noRoomFor(opened)
+            canEdit && !backup && !opened.booking && noRoomFor(opened)
               ? () => setOpen({ kind: 'edit', id: opened.id, time: true })
               : undefined
           }
@@ -977,7 +1064,7 @@ export default function ItineraryScreen() {
             setOpen(null);
             void moveTo(opened, target);
           }}
-          onRemove={() => void removePlan(opened.id, opened.title)}
+          onRemove={() => void removePlan(opened.id, opened.title, opened.backups.length)}
           onOpenPlace={
             openedPlace
               ? () => {
@@ -1002,11 +1089,65 @@ export default function ItineraryScreen() {
                 action: { label: it.joining.show, onPress: () => chooseMine(false) },
               });
           }}
+        >
+          {!backup && opened.booking?.type !== 'STAY' && (
+            <BackupsSection
+              backups={openedPlan.backups}
+              onOpen={openPlan}
+              onSwitch={canEdit && !openedDone ? (b) => void switchTo(openedPlan, b) : undefined}
+              switching={switching}
+              onAdd={
+                canEdit && !openedDone
+                  ? () => setOpen({ kind: 'backup', id: openedPlan.id })
+                  : undefined
+              }
+              onPick={() => setOpen({ kind: 'ideas', id: openedPlan.id })}
+            />
+          )}
+        </PlanSheet>
+      )}
+      {open?.kind === 'backup' && openedPlan && (
+        <PlanForm
+          backupOf={planOfBackup}
+          days={days}
+          today={today}
+          dayId={openedDay?.id ?? UNPLANNED}
+          nearFor={nearFor}
+          onClose={() => openPlan(openedPlan.id)}
+          onSaved={({ id, title }) => {
+            openPlan(openedPlan.id);
+            toast(
+              it.backups.added(title),
+              undo(() => {
+                remove({ variables: { activityId: id } }).catch((err) =>
+                  toast(messageFromError(err, it.sheet.removeFailed), 'error'),
+                );
+              }),
+            );
+          }}
+        />
+      )}
+      {open?.kind === 'ideas' && openedPlan && (
+        <PickBackupSheet
+          planId={openedPlan.id}
+          onClose={() => openPlan(openedPlan.id)}
+          onPicked={(idea) => {
+            openPlan(openedPlan.id);
+            toast(
+              it.backups.added(idea.title),
+              undo(() => {
+                setBackupFor({ variables: { activityId: idea.id, planId: null } }).catch((err) =>
+                  toast(messageFromError(err, it.sheet.removeFailed), 'error'),
+                );
+              }),
+            );
+          }}
         />
       )}
       {open?.kind === 'edit' && opened && (
         <PlanForm
           plan={opened}
+          backupOf={backup && planOfBackup}
           days={days}
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
@@ -1016,7 +1157,7 @@ export default function ItineraryScreen() {
           onClose={() => setOpen({ kind: 'plan', id: opened.id })}
           onSaved={(saved) => {
             setOpen(null);
-            if (!opened.booking && !openedDone && foldsAway(saved))
+            if (!backup && !opened.booking && !openedDone && foldsAway(saved))
               toast(it.form.savedOver, showPlan(saved.id));
             else toast(it.form.saved);
           }}

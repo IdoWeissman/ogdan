@@ -2,7 +2,7 @@ import { useMutation } from '@apollo/client/react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../../gql';
-import type { MobilePlanFragment } from '../../gql/graphql';
+import type { MobilePlanFieldsFragment } from '../../gql/graphql';
 import { currencySymbol } from '../../lib/format';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -56,6 +56,7 @@ export function PlanForm({
   today,
   dayId,
   plan,
+  backupOf,
   nearFor,
   noRoom = false,
   changeTime = false,
@@ -67,7 +68,9 @@ export function PlanForm({
   /** The day it starts on; UNPLANNED for a plan without one. */
   dayId: string;
   /** Edit this one; without it the form adds a new one. */
-  plan?: MobilePlanFragment;
+  plan?: MobilePlanFieldsFragment;
+  /** It's a backup of this plan, whose day and time it has. */
+  backupOf?: { id: string; title: string; when: string };
   /** Where a day's time list opens. */
   nearFor: (dayId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: the time list opens where it would fit. */
@@ -76,7 +79,7 @@ export function PlanForm({
   changeTime?: boolean;
   onClose: () => void;
   onSaved: (
-    saved: { id: string; dayId: string; durationMinutes: number | null } & PlanTime,
+    saved: { id: string; title: string; dayId: string; durationMinutes: number | null } & PlanTime,
   ) => void;
 }) {
   const msgs = useMessages();
@@ -113,6 +116,8 @@ export function PlanForm({
 
   const problems = checkActivity(values);
   const booked = Boolean(plan?.booking);
+  /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
+  const fixed = booked || !!backupOf;
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
 
@@ -138,7 +143,7 @@ export function PlanForm({
               activityId: id,
               ...rest,
               ...where,
-              ...(!booked && { dayId: day, startTime, partOfDay }),
+              ...(!fixed && { dayId: day, startTime, partOfDay }),
             },
           },
         });
@@ -148,11 +153,10 @@ export function PlanForm({
             input: {
               tripId: trip.id,
               ...rest,
-              dayId: day,
-              startTime,
-              partOfDay,
               ...where,
-              scheduleNow: true,
+              ...(backupOf
+                ? { backupFor: backupOf.id }
+                : { dayId: day, startTime, partOfDay, scheduleNow: true }),
             },
           },
         });
@@ -160,6 +164,7 @@ export function PlanForm({
       }
       onSaved({
         id,
+        title: rest.title,
         dayId: day ?? UNPLANNED,
         startTime,
         partOfDay,
@@ -172,7 +177,15 @@ export function PlanForm({
 
   return (
     <Sheet
-      title={plan ? it.app.editPlan : it.app.addPlan}
+      title={
+        backupOf
+          ? plan
+            ? it.backups.editTitle
+            : it.backups.add
+          : plan
+            ? it.app.editPlan
+            : it.app.addPlan
+      }
       onClose={onClose}
       dirty={dirty && !saving}
       footer={
@@ -183,7 +196,17 @@ export function PlanForm({
             </Text>
           )}
           <Button
-            label={plan ? (saving ? msgs.common.saving : t.save) : saving ? t.adding : t.add}
+            label={
+              plan
+                ? saving
+                  ? msgs.common.saving
+                  : t.save
+                : saving
+                  ? t.adding
+                  : backupOf
+                    ? it.backups.addSubmit
+                    : t.add
+            }
             busy={saving}
             onPress={() => void submit()}
           />
@@ -200,7 +223,11 @@ export function PlanForm({
         placeholder={it.app.whatPlaceholder}
         error={tried && problems.title ? it.app.sayWhat : null}
       />
-      {booked ? (
+      {backupOf ? (
+        <Text variant="meta" color={colors.inkMuted}>
+          {it.backups.sameTime(backupOf.title, backupOf.when)}
+        </Text>
+      ) : booked ? (
         <Text variant="meta" color={colors.inkMuted}>
           {t.bookedFixed}
         </Text>
@@ -213,7 +240,7 @@ export function PlanForm({
         />
       )}
       <View style={styles.pair}>
-        {!booked && (
+        {!fixed && (
           <View style={styles.half}>
             <PickerField
               label={t.time}

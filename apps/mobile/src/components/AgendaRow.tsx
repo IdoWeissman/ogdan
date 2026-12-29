@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { BookingType } from '../gql/graphql';
 import {
@@ -19,6 +20,12 @@ import { Text } from './Text';
 
 /** The times' column: wide enough for "Afternoon" at the size of a title. */
 const TIME_COLUMN = 76;
+/** How wide a row's words are in a panel on a screen this wide, past the time. */
+export const rowWidth = (screen: number, fontScale: number) =>
+  screen -
+  4 * space.m -
+  2 -
+  (isLargeText(fontScale) ? 0 : scaledWidth(TIME_COLUMN, fontScale) + space.m);
 
 export interface AgendaRowItem {
   time?: string | null;
@@ -44,6 +51,7 @@ export function AgendaRow({
   out = false,
   leads = false,
   end,
+  beside,
   onOpen,
   onOpenPlace,
   onDirections,
@@ -63,6 +71,8 @@ export function AgendaRow({
   leads?: boolean;
   /** When it ends (`endsAt`), said on the one line for what's on without the viewer. */
   end?: string | null;
+  /** Puts a plan's backups beside what the row says; the time stays where it is. */
+  beside?: (row: ReactNode) => ReactNode;
   onOpen?: () => void;
   onOpenPlace?: () => void;
   onDirections?: () => void;
@@ -129,8 +139,8 @@ export function AgendaRow({
         {onOpen && <ChevronRightIcon size={18} color={colors.inkMuted} />}
       </Main>
     );
-  return (
-    <View style={[styles.block, !first && styles.hairline, here && styles.nowRow]}>
+  const row = (
+    <>
       <Main
         accessible
         {...(onOpen
@@ -149,9 +159,9 @@ export function AgendaRow({
           : { accessibilityLabel: out ? `${label}. ${j.youreOut}` : label })}
         style={styles.main}
       >
-        {!large && time}
+        {!large && !beside && time}
         <View style={{ flex: 1, gap: 4 }}>
-          {large && time}
+          {large && !beside && time}
           {large && title}
           <View style={styles.chips}>
             <View
@@ -248,7 +258,7 @@ export function AgendaRow({
         <View
           style={[
             styles.links,
-            !large && { marginStart: scaledWidth(TIME_COLUMN, fontScale) + space.m },
+            !large && !beside && { marginStart: scaledWidth(TIME_COLUMN, fontScale) + space.m },
           ]}
         >
           {onOpenPlace && (
@@ -278,6 +288,18 @@ export function AgendaRow({
             </Pressable>
           )}
         </View>
+      )}
+    </>
+  );
+  return (
+    <View style={[styles.block, !first && styles.hairline, here && styles.nowRow]}>
+      {beside ? (
+        <View style={large ? styles.besideLarge : styles.beside}>
+          {time}
+          <View style={!large && { flex: 1 }}>{beside(row)}</View>
+        </View>
+      ) : (
+        row
       )}
     </View>
   );
@@ -338,6 +360,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.s,
   },
   main: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
+  beside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
+  besideLarge: { gap: 4 },
   hairline: { borderTopWidth: 1, borderTopColor: colors.border },
   nowRow: { backgroundColor: colors.signalTint },
   part: { letterSpacing: 0 },

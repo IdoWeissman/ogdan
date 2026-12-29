@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import type { MobilePlanFragment } from '../../gql/graphql';
+import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
 import { formatMoney, toNumber } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { activityDirections, asksWho, linkText, whenText } from '../../lib/shared';
@@ -18,6 +18,10 @@ import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
 export function PlanSheet({
   plan: p,
+  backupOf,
+  onInstead,
+  switching,
+  children,
   days,
   today,
   dayId,
@@ -36,7 +40,15 @@ export function PlanSheet({
   onOpenBooking,
   onClose,
 }: {
-  plan: MobilePlanFragment;
+  /** A plan, or a backup at its plan's time. */
+  plan: MobilePlanFieldsFragment;
+  /** This one is a backup of that plan. */
+  backupOf?: MobilePlanFragment;
+  /** Does it instead of its plan, for everyone. */
+  onInstead?: () => void;
+  switching: boolean;
+  /** The plan's own backups. */
+  children?: ReactNode;
   days: PlanDay[];
   today: string;
   dayId: string;
@@ -70,9 +82,11 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
-  const group = asksWho(p, trip.members.length);
+  const group = !backupOf && asksWho(p, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(p);
+  /** Something else leads: managing it comes after the details. */
+  const manageBelow = asks || !!onInstead;
   const manage = canEdit && (
     <View style={{ flexDirection: 'row', gap: space.s }}>
       <Button
@@ -83,7 +97,7 @@ export function PlanSheet({
         style={{ flex: 1 }}
       />
       <Button
-        variant={asks ? 'secondary' : 'primary'}
+        variant={manageBelow ? 'secondary' : 'primary'}
         label={t.edit}
         onPress={onEdit}
         style={{ flex: 1 }}
@@ -95,9 +109,18 @@ export function PlanSheet({
       title={p.title}
       onClose={onClose}
       // the common answer sits within thumb's reach; managing the plan comes after it
-      footer={asks ? <AnswerButtons plan={p} answer={answer} /> : manage}
+      footer={
+        asks ? (
+          <AnswerButtons plan={p} answer={answer} />
+        ) : onInstead ? (
+          <Button label={it.backups.instead} busy={switching} onPress={onInstead} />
+        ) : (
+          manage
+        )
+      }
     >
       <IssueNotes issues={issues} />
+      {backupOf && <Text color={colors.inkSecondary}>{it.backups.inCaseOf(backupOf.title)}</Text>}
       {onChangeTime && (
         <Button variant="secondary" label={it.dayPlan.changeTime} onPress={onChangeTime} />
       )}
@@ -161,6 +184,7 @@ export function PlanSheet({
       <Row label={t.addedBy}>
         <Text variant="strong">{p.createdBy.name}</Text>
       </Row>
+      {children}
       {movable && (
         <PickerField
           label={it.moveToAnother}
@@ -171,7 +195,7 @@ export function PlanSheet({
           onChange={onMove}
         />
       )}
-      {asks && manage}
+      {manageBelow && manage}
       {failed ? (
         <Text variant="meta" color={colors.negativeInk} accessibilityRole="alert">
           {failed}
