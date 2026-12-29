@@ -328,8 +328,9 @@ type PrivateDocumentFile {
 
 "Creating: a field left out is empty. Updating: it stays as it is, and null clears it."
 input PrivateDocumentInput {
-  type: PrivateDocumentType!
-  "Required for OTHER, ignored for the rest."
+  "Required for a new document."
+  type: PrivateDocumentType
+  "Required for OTHER."
   title: String
   issuer: String
   number: String
@@ -337,7 +338,10 @@ input PrivateDocumentInput {
   validFrom: Date
   validUntil: Date
   notes: String
-  "Leave out both this and sharedWithIds to keep who sees it; a new document starts private."
+  """
+  Who sees it: sharedWithAll and sharedWithIds go together. Leave out both, or send null in both, to
+  keep it; a new document starts private.
+  """
   sharedWithAll: Boolean
   "Members of the trip who can see it; ignored when sharedWithAll is on."
   sharedWithIds: [ID!]

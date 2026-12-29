@@ -39,7 +39,7 @@ const doc = {
   isMine: true,
   sharedWithAll: false,
   sharedWith: [] as { id: string; name: string }[],
-  owner: { name: 'Ido' },
+  owner: { id: 'Ido', name: 'Ido' },
 };
 const maya = { id: 'm', name: 'Maya' };
 
@@ -194,7 +194,7 @@ describe('private documents', () => {
       phone: null,
       isMine: false,
       validUntil: '2027-03-30',
-      owner: { name: 'Maya' },
+      owner: { id: 'Maya', name: 'Maya' },
     };
     const on = (list: (typeof own | typeof mayas)[], today: string) =>
       insuranceForOverview(list, dates, today);
@@ -237,7 +237,7 @@ describe('private documents', () => {
 
   it('says which document the folded list warns about, and whose it is', () => {
     const short = { ...doc, validUntil: '2027-03-08' };
-    const mayas = { ...short, isMine: false, owner: { name: 'Maya' } };
+    const mayas = { ...short, isMine: false, owner: { id: 'Maya', name: 'Maya' } };
     const why = 'Ends Mar 8, 2027, before the trip does';
     expect(foldedWarning([doc], dates, '2027-02-01')).toBeNull();
     expect(foldedWarning([doc, short], dates, '2027-02-01')).toEqual(['Travel insurance', why]);
@@ -256,6 +256,7 @@ describe('private documents', () => {
       Array.from({ length: n }, (_, i) => ({
         id: String(i),
         type: 'VISA' as const,
+        isMine: true,
         validUntil: i >= warned && warned >= 0 ? '2027-03-08' : null,
       }));
     const first = (n: number, warned = -1) => [
@@ -329,6 +330,12 @@ describe('private documents', () => {
     // Called from abroad: the one with a country code, wherever it is.
     expect(call('03-555-0143 / +44 20 7946 0999')).toBe('tel:+442079460999');
     expect(call('*2407, 00972 3 555 0143')).toBe('tel:0097235550143');
+    expect(call('03-555-0143 (08:00-17:00)')).toBe('tel:035550143');
+    expect(call('03-555-0143 ext 001')).toBe('tel:035550143');
+    expect(call('03-555-0143 (+972)')).toBe('tel:035550143');
+    expect(call('03-555-0143, fax +44 20 7946 0999')).toBe('tel:035550143');
+    expect(call('Fax: +44 20 7946 0999, +44 20 7946 0958')).toBe('tel:+442079460958');
+    expect(call('פקס 03-555-0143')).toBe('tel:035550143');
     expect(call('112 911')).toBe('tel:112');
     expect(call('+44 (0)20 7946 0958')).toBe('tel:+442079460958');
     expect(call('(+972) 3-555-0143')).toBe('tel:+97235550143');
@@ -475,13 +482,11 @@ describe('saving a private document', () => {
     const { sent, save } = setup({}, { from, now: { sharedWithAll: false } });
     // The form says everyone; meanwhile another device made it private.
     expect(await save('d')).toEqual({ audience: 'ME', sharedWithIds: [] });
-    expect(sent).toEqual([{ type: 'INSURANCE', issuer: null }]);
+    expect(sent).toEqual([{ issuer: null }]);
     const shared = { ...form, audience: 'SOME' as const, sharedWithIds: ['a', 'b'] };
-    expect(changedInput({ ...shared, sharedWithIds: ['b', 'a'] }, shared)).toEqual({
-      type: 'INSURANCE',
-    });
+    expect(changedInput({ ...shared, sharedWithIds: ['b', 'a'] }, shared)).toEqual({});
+    expect(changedInput({ ...shared, type: 'VISA' }, shared)).toEqual({ type: 'VISA' });
     expect(changedInput({ ...shared, audience: 'ME' }, shared)).toEqual({
-      type: 'INSURANCE',
       sharedWithAll: false,
       sharedWithIds: [],
     });

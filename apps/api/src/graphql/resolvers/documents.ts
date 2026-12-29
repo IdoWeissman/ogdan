@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import { isUniqueViolation } from '../../db.js';
 import { privateFileUrl } from '../../documents/fileRoute.js';
 import { openField, openFileName, sealDocument, type TextField } from '../../documents/sealed.js';
@@ -40,8 +41,6 @@ async function checked(ctx: Context, tripId: string, input: Input) {
   }
 }
 
-const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
-
 /**
  * Changes the fields given and keeps the rest, so a form left open on one device never puts back
  * what was changed on another; above all who sees it.
@@ -49,7 +48,11 @@ const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 async function change(ctx: Context, stored: Awaited<ReturnType<typeof ownDocument>>, input: Input) {
   const vault = vaultFor(ctx.env);
   const { id, tripId } = stored;
-  const given = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
+  const given = Object.fromEntries(
+    Object.entries(input).filter(
+      ([field, v]) => v !== undefined && !(field === 'type' && v === null),
+    ),
+  );
   const { data, shareIds } = await checked(ctx, tripId, {
     title: openField(vault, stored, 'title'),
     issuer: openField(vault, stored, 'issuer'),
@@ -58,10 +61,12 @@ async function change(ctx: Context, stored: Awaited<ReturnType<typeof ownDocumen
     notes: openField(vault, stored, 'notes'),
     validFrom: stored.validFrom,
     validUntil: stored.validUntil,
+    type: stored.type,
     ...given,
-    type: input.type,
   });
-  const { sharedWithAll, ...details } = data;
+  const { sharedWithAll, ...all } = data;
+  // Written alone, so a change made at the same moment elsewhere stays.
+  const details = Object.fromEntries(Object.entries(all).filter(([field]) => field in given));
   const sharing = (input.sharedWithAll ?? input.sharedWithIds) != null;
   return ctx.db.privateDocument.update({
     where: { id },
@@ -96,7 +101,7 @@ export const documentResolvers: Resolvers = {
     createPrivateDocument: async (_p, { tripId, input, id: givenId }, ctx) => {
       await requireTripRole(ctx, tripId);
       const ownerId = requireViewer(ctx);
-      if (givenId && !UUID.test(givenId)) throw notFound('Document');
+      if (givenId && !z.uuid().safeParse(givenId).success) throw notFound('Document');
       const id = givenId ?? randomUUID();
       /** The same document sent again: its first answer was lost. */
       const again = async () => {

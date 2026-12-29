@@ -329,7 +329,7 @@ try {
   const share = (sharedWithAll) =>
     s.gql(
       'mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { id } }',
-      { id: docId, i: { type: 'INSURANCE', sharedWithAll } },
+      { id: docId, i: { sharedWithAll } },
     );
   const docId = (await mine()).id;
   await share(true);

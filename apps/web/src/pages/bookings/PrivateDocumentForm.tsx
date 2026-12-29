@@ -30,7 +30,7 @@ import {
   savedText,
   setAsideLines,
   uploadDocumentFile,
-  documentWarning,
+  typedWarning,
   type Audience,
   type DocumentFormState,
   type Fill,
@@ -119,7 +119,8 @@ export function PrivateDocumentForm({
   const set = <K extends keyof DocumentFormState>(key: K, value: DocumentFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
   const others = trip.members.map((m) => m.user).filter((u) => u.id !== viewerId);
-  const picked = f.sharedWithIds.filter((id) => others.some((u) => u.id === id));
+  const stillHere = (ids: string[]) => ids.filter((id) => others.some((u) => u.id === id));
+  const picked = stillHere(f.sharedWithIds);
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
   const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   // The browser's Back asks like Esc does. While saving it waits: a save that works closes the form
@@ -132,9 +133,7 @@ export function PrivateDocumentForm({
     variables: { id: trip.id },
     fetchPolicy: 'cache-only',
   });
-  const typedNow = { ...f, isMine: true };
-  const besides = (listed?.trip?.privateDocuments ?? []).filter((d) => d.id !== savedId);
-  const warning = documentWarning(typedNow, [...besides, typedNow], trip, today);
+  const warning = typedWarning(f, listed?.trip?.privateDocuments ?? [], savedId, trip, today);
   const soonAfter = endsSoonAfter(f, trip, today);
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
 
@@ -206,7 +205,7 @@ export function PrivateDocumentForm({
     try {
       const sharing = await saveDocument({
         id: savedId,
-        from,
+        from: { ...from, sharedWithIds: stillHere(from.sharedWithIds) },
         stored: detailsSaved && f === from,
         // Someone picked may have left the trip while the form was open.
         form: { ...f, type: f.type, sharedWithIds: picked },

@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 /**
  * Private documents, end to end with several signed-in members of a trip: only the owner sees one
  * until they share it, and nothing the group reads ever holds it. Run with:
  *   pnpm --filter @ogdan/api test:integration
  */
+import { randomUUID } from 'node:crypto';
 import 'dotenv/config';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -192,7 +192,7 @@ describe.runIf(run)('Private documents', () => {
       gql(
         'owner',
         `mutation($id: ID!, $i: PrivateDocumentInput!) { updatePrivateDocument(id: $id, input: $i) { ${FIELDS} } }`,
-        { id: doc.id, i: { type: 'INSURANCE', ...i } },
+        { id: doc.id, i },
       );
     expect((await only({ number: 'NEW-1' })).data.updatePrivateDocument).toMatchObject({
       number: 'NEW-1',
@@ -209,6 +209,10 @@ describe.runIf(run)('Private documents', () => {
       sharedWith: [],
     });
     expect(await list('viewer')).toEqual([]);
+    expect((await only({ type: 'VISA' })).data.updatePrivateDocument).toMatchObject({
+      type: 'VISA',
+      number: 'NEW-1',
+    });
     // Checked with what is kept.
     const backwards = await only({ validUntil: '2027-02-01' });
     expect(backwards.errors?.[0]?.message).toMatch(/end date/);
@@ -216,17 +220,23 @@ describe.runIf(run)('Private documents', () => {
 
   it('adds a document sent twice once, and never touches someone else’s', async () => {
     const id: string = randomUUID();
-    const add = (as: Name, number: string, given = id) =>
+    const add = (as: Name, number: string, given = id, type: string | null = 'INSURANCE') =>
       gql(
         as,
         `mutation($t: ID!, $id: ID, $i: PrivateDocumentInput!) { createPrivateDocument(tripId: $t, id: $id, input: $i) { ${FIELDS} } }`,
-        { t: tripId, id: given, i: { ...INPUT, number, sharedWithAll: false, sharedWithIds: [] } },
+        {
+          t: tripId,
+          id: given,
+          i: { ...INPUT, type, number, sharedWithAll: false, sharedWithIds: [] },
+        },
       );
     const both = await Promise.all([add('owner', 'A'), add('owner', 'A')]);
     expect(both.map((r) => r.data?.createPrivateDocument.id)).toEqual([id, id]);
     await add('owner', 'B');
     expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
     expect((await add('editor', 'C')).errors?.[0]?.message).toBe('Document not found');
+    const untyped = await add('owner', 'D', randomUUID(), null);
+    expect(untyped.errors?.[0]?.message).toBe('Choose what the document is.');
     expect((await add('owner', 'C', 'not-an-id')).errors?.[0]?.message).toBe('Document not found');
     expect(await list('owner')).toMatchObject([{ id, number: 'B' }]);
   });

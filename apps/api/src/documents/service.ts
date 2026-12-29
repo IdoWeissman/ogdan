@@ -41,7 +41,7 @@ export async function filesToDelete(tx: Tx, document: Prisma.PrivateDocumentWher
 export class DocumentInputError extends Error {}
 
 interface DocumentInput {
-  type: PrivateDocumentType;
+  type?: PrivateDocumentType | null;
   title?: string | null;
   issuer?: string | null;
   number?: string | null;
@@ -61,6 +61,7 @@ function text(value: string | null | undefined, max = MAX_FIELD) {
 
 /** The input as columns, and who it is shared with by name. */
 export function toDocumentData(input: DocumentInput, ownerId: string, memberIds: Set<string>) {
+  if (!input.type) throw new DocumentInputError('Choose what the document is.');
   const validFrom = input.validFrom ?? null;
   const validUntil = input.validUntil ?? null;
   if (validFrom && validUntil && validUntil < validFrom)

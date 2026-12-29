@@ -129,11 +129,13 @@ export function BookingsPage() {
 
   if (loading && !data) {
     return (
-      <div className="flex max-w-[880px] flex-col gap-6" aria-busy="true">
+      <div className="flex max-w-[880px] flex-col gap-6">
         {header}
         {documents}
-        <Skeleton className="h-11 w-full max-w-xl" />
-        <Skeleton className="h-64" />
+        <div className="flex flex-col gap-6" aria-busy="true">
+          <Skeleton className="h-11 w-full max-w-xl" />
+          <Skeleton className="h-64" />
+        </div>
       </div>
     );
   }

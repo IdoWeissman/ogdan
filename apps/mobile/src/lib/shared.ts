@@ -196,6 +196,7 @@ export {
   insuranceForOverview,
   newDocument,
   documentWarning,
+  typedWarning,
   formState,
   newDocumentId,
   saveDocument,

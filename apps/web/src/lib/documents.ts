@@ -31,7 +31,7 @@ interface DocumentLike {
   notes?: string | null;
   sharedWithAll: boolean;
   sharedWith: { id: string; name: string }[];
-  owner: { name: string };
+  owner: { id: string | number; name: string };
 }
 
 export type Audience = 'ME' | 'SOME' | 'ALL';
@@ -89,7 +89,7 @@ export function documentProblem(
   fileCount: number,
 ): 'type' | 'title' | 'empty' | 'phone' | 'dates' | 'people' | null {
   if (!f.type) return 'type';
-  const d = toDocumentInput({ ...f, type: f.type });
+  const d = toDocumentInput(f);
   if (f.type === 'OTHER' && !d.title) return 'title';
   if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
   if (d.phone && !phoneToCall(d.phone)) return 'phone';
@@ -98,7 +98,7 @@ export function documentProblem(
   return null;
 }
 
-export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
+export const toDocumentInput = (f: DocumentFormState): PrivateDocumentInput => ({
   type: f.type,
   title: f.title.trim() || null,
   issuer: f.issuer.trim() || null,
@@ -126,14 +126,13 @@ const sharingOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Shari
  */
 export function changedInput(f: TypedForm, from: DocumentFormState): PrivateDocumentInput {
   const now = toDocumentInput(f);
-  const { type, sharedWithAll, sharedWithIds, ...details } = now;
-  const was = toDocumentInput({ ...from, type: from.type ?? type });
+  const { sharedWithAll, sharedWithIds, ...details } = now;
+  const was = toDocumentInput(from);
   const changed = Object.entries(details).filter(([k, v]) => v !== was[k as keyof typeof details]);
   const people = (ids?: readonly (string | number)[] | null) => [...(ids ?? [])].sort().join();
   const sameSharing =
     sharedWithAll === was.sharedWithAll && people(sharedWithIds) === people(was.sharedWithIds);
   return {
-    type,
     ...Object.fromEntries(changed),
     ...(!sameSharing && { sharedWithAll, sharedWithIds }),
   };
@@ -274,7 +273,8 @@ export function validityWarning(
 
 type Policy = Pick<DocumentLike, 'isMine' | 'validFrom' | 'validUntil'> & {
   type: PrivateDocumentType | null;
-  owner?: { name: string };
+  /** Left out for the viewer's own that is being typed. */
+  owner?: { id: string | number };
 };
 
 /** One person's policies that together leave no day of the trip, or of what is left of it, uncovered. */
@@ -295,7 +295,7 @@ function coveredTogether(
   let day = today > start && today <= end ? today : start;
   for (const d of documents
     .filter((d) => d.type === 'INSURANCE' && d.isMine === policy.isMine && during(d))
-    .filter((d) => d.isMine || d.owner?.name === policy.owner?.name)
+    .filter((d) => d.isMine || d.owner?.id === policy.owner?.id)
     .sort((a, b) => from(a).localeCompare(from(b)))) {
     if (from(d) > day) return false;
     if (until(d) >= end) return true;
@@ -320,6 +320,18 @@ export const documentWarning = (
   const why = validityWarning(d, trip, today);
   return why && coveredTogether(d, documents, trip, today) ? null : why;
 };
+
+/** `documentWarning` for the viewer's own document as it is being typed, beside those already there. */
+export function typedWarning(
+  f: DocumentFormState,
+  documents: readonly (Policy & { id: string | number })[],
+  savedId: string | null,
+  trip: TripDates,
+  today: string,
+): string | null {
+  const typed = { ...f, isMine: true };
+  return documentWarning(typed, [...documents.filter((d) => d.id !== savedId), typed], trip, today);
+}
 
 /** Some countries let nobody in whose passport ends within this long of the trip. */
 const PASSPORT_MONTHS = 6;
@@ -394,7 +406,7 @@ export function insuranceToday<
  * The insurance the Overview shows until the trip is over, and what is wrong with it. During the trip
  * that is the one to call today, else the viewer's own that doesn't cover today: no row at all would
  * look like never having added one. Before it, only the viewer's own with a gap, unless another
- * of their own covers the whole trip (someone else's may not cover them). `tel` is null when there is
+ * of their own, or several in a row, cover the whole trip (someone else's may not cover them). `tel` is null when there is
  * nobody to call.
  */
 export function insuranceForOverview<D extends Policy & Pick<DocumentLike, 'type' | 'phone'>>(
@@ -407,7 +419,7 @@ export function insuranceForOverview<D extends Policy & Pick<DocumentLike, 'type
   const valid = during ? insuranceToday(documents, today) : null;
   const why = (d: D) => documentWarning(d, documents, trip, today);
   const mine = documents.filter((d) => d.type === 'INSURANCE' && d.isMine);
-  if (!valid && mine.some((d) => d.validUntil && !why(d))) return null;
+  if (!valid && mine.some((d) => !why(d))) return null;
   const document =
     valid ??
     mine
@@ -453,6 +465,7 @@ export function phoneToCall(
 ): { number: string; href: string } | null {
   const text = phone ?? '';
   let first: { number: string; href: string } | null = null;
+  let fax: { number: string; href: string } | null = null;
   for (const { 0: run, index } of text.matchAll(
     /\(?[+*#]*\d(?:\)|[*#]|[\s.\u2010-\u2015-]*\(?\d)*/gu,
   )) {
@@ -481,10 +494,12 @@ export function phoneToCall(
       number,
       href: `tel:${dialled.replace(/[^\d+*#]/g, '').replace(/#/g, '%23')}`,
     };
-    if (abroad) return found;
-    first ??= found;
+    if (/(fax|פקס)[^\p{L}\d]*$/iu.test(text.slice(0, index))) fax ??= found;
+    // Not "00-17" of the opening hours.
+    else if (abroad && digits >= FULL_NUMBER) return found;
+    else first ??= found;
   }
-  return first;
+  return first ?? fax;
 }
 
 /** A number that may not work from abroad; a short one (112, *2407) never has a country code. */

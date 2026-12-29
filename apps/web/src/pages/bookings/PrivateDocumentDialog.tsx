@@ -182,8 +182,8 @@ function Details({
       if (!mounted.current) toast(messageFromError(err), 'error');
       return;
     }
-    // Another document may be open by now.
-    if (mounted.current) onClose();
+    // Another document may be open by now; this one may already show as gone.
+    if (new URLSearchParams(window.location.search).get('document') === d.id) onClose();
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });
     client.cache.gc();
