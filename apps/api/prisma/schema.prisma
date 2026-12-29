@@ -82,10 +82,10 @@ model User {
   createdAt         DateTime  @default(now())
 
   memberships         TripMember[]
-  activities          Activity[]           @relation("ActivityCreatedBy")
+  activities          Activity[]            @relation("ActivityCreatedBy")
   votes               Vote[]
   attendances         Attendance[]
-  expensesPaid        Expense[]            @relation("ExpensePaidBy")
+  expensesPaid        Expense[]             @relation("ExpensePaidBy")
   expenseSplits       ExpenseSplit[]
   bookings            Booking[]
   attachments         Attachment[]
@@ -94,7 +94,7 @@ model User {
   assistantUsage      AssistantUsage[]
   assistantConfirms   AssistantConfirm[]
   identities          AuthIdentity[]
-  seenDocuments PrivateDocumentSeen[]
+  seenDocuments       PrivateDocumentSeen[]
 }
 
 model Trip {

@@ -61,10 +61,12 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
     const sizeBytes = req.file.size;
     const storageKey = `private-documents/${documentId}/${randomUUID()}`;
     await putPrivateFile(vault, storage, storageKey, req.file.buffer);
-    let saved: { id: string } | 'gone' | 'full';
+    let saved: { id: string } | 'gone' | 'full' | 'stored';
     try {
       saved = await db.$transaction(async (tx) => {
         if (!(await lockDocuments(tx, { id: documentId }))) return 'gone';
+        // Both tries arrived together, and the other one is done by now.
+        if (await tx.privateDocumentFile.count({ where: { id, documentId } })) return 'stored';
         if ((await tx.privateDocumentFile.count({ where: { documentId } })) >= MAX_FILES)
           return 'full';
         return tx.privateDocumentFile.create({
@@ -93,7 +95,8 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
       return;
     }
     await deleteStored(storage, [{ storageKey }]);
-    if (saved === 'gone') res.status(404).json({ error: 'Document not found' });
+    if (saved === 'stored') res.status(201).json({ id });
+    else if (saved === 'gone') res.status(404).json({ error: 'Document not found' });
     else res.status(400).json({ error: `A document can hold up to ${MAX_FILES} files.` });
   });
   router.use(uploadError);

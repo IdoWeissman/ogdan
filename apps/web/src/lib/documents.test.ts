@@ -16,12 +16,15 @@ import {
   foldedWarning,
   answered,
   changedElsewhere,
+  checkElsewhere,
   FileRefused,
   isolateNumbers,
   listName,
   looksDamaged,
   nextStep,
   onTopOf,
+  removeSent,
+  uploadId,
   DocumentGone,
   isGone,
   somethingTyped,
@@ -647,6 +650,44 @@ describe('changed on another device while the form was open', () => {
       number: 'MINE',
     });
   });
+
+  const look = (
+    form: Partial<typeof from>,
+    now: Partial<typeof stored & { number: string }>,
+    sent: typeof from | null = null,
+    opened = from,
+  ) =>
+    checkElsewhere({
+      form: { ...opened, ...form, type: 'INSURANCE' },
+      from: opened,
+      sent,
+      fetchStored: () => Promise.resolve({ ...stored, phone: from.phone, ...now }),
+    });
+
+  it('never shares again what was made private meanwhile, whoever was picked and dropped here', async () => {
+    const all = { ...from, audience: 'ALL' as const };
+    const mine = { number: 'MINE', sharedWithIds: ['maya'] };
+    const now = await look(mine, { number: 'THEIRS', sharedWithAll: false }, null, all);
+    expect(now!.fields).toEqual(['Policy number']);
+    expect(changedInput({ ...now!.form, type: 'INSURANCE' }, now!.from)).toEqual({
+      number: 'MINE',
+    });
+  });
+
+  it('takes what only the other device changed, also when nothing clashes', async () => {
+    const now = await look({ number: 'MINE' }, { number: from.number, validUntil: '2027-01-05' });
+    expect(now!.fields).toEqual([]);
+    expect(now!.form).toMatchObject({ number: 'MINE', validUntil: '2027-01-05' });
+  });
+
+  it('knows its own save whose answer was lost from a change made elsewhere', async () => {
+    const sent = { ...from, number: 'SENT' };
+    const back = await look({}, { number: 'SENT' }, sent);
+    expect(back!.fields).toEqual([]);
+    expect(changedInput({ ...back!.form, type: 'INSURANCE' }, back!.from)).toEqual({
+      number: from.number,
+    });
+  });
 });
 
 it('says which days a policy leaves out, and what to do', () => {
@@ -811,4 +852,14 @@ describe('filling in from a file', () => {
     expect(fills.at(-1)).toMatchObject({ status: 'failed', lines: ['No connection'] });
     expect(forms).toEqual([]);
   });
+});
+
+it('deletes a removed file only when it was sent, and says when that fails', async () => {
+  const file = {};
+  const remove = vi.fn(() => Promise.reject(new Error('offline')));
+  expect(await removeSent(file, remove)).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+  const id = uploadId(file);
+  expect(await removeSent(file, remove)).toBe(id);
+  expect(await removeSent(file, () => Promise.resolve(true))).toBeNull();
 });

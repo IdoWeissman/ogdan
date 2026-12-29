@@ -223,8 +223,8 @@ function Details({
       mounted.current = false;
     };
   }, []);
-  // The browser's Back waits for the answer, like Cancel does.
   useSeen(d);
+  // The browser's Back closes the delete question, or waits for its answer like Cancel does.
   const back = useBlocker(
     ({ historyAction }) =>
       (deleting || confirming) && !deletedIt.current && historyAction === 'POP',
@@ -275,8 +275,8 @@ function Details({
   function deleted() {
     if (deletedIt.current) return;
     deletedIt.current = true;
-    // Another document may be open by now; this one may already show as gone.
-    if (new URLSearchParams(window.location.search).get('document') === d.id) onDeleted();
+    // A late answer: they may have closed it or gone on to edit it, and stay where they are.
+    if (mounted.current) onDeleted();
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });
     client.cache.gc();

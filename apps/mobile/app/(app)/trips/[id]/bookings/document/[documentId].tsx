@@ -1,6 +1,6 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../../../../src/components/Button';
@@ -204,6 +204,7 @@ function Details({
     deleted();
   }
 
+  const navigation = useNavigation();
   const done = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -217,7 +218,8 @@ function Details({
     done.current = true;
     if (mounted.current) {
       setConfirming(false);
-      onGone();
+      // A late answer: they may have opened a form over it, or another tab.
+      if (navigation.isFocused()) onGone();
     }
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });

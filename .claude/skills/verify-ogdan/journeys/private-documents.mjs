@@ -80,6 +80,19 @@ try {
   await section.getByText('Example Travel Cover').waitFor();
   await section.getByText(/^Ends .*, before the trip does$/).filter({ visible: true }).waitFor();
   await s.shot('01-section');
+  // Shared and not opened yet: new, until it is opened. The seed's stays opened after the first run.
+  const isNew = async (type) =>
+    (await s.gql('query($id: ID!) { trip(id: $id) { privateDocuments { type isMine isNew } } }', { id: tripId }))
+      .trip.privateDocuments.find((d) => d.type === type && !d.isMine).isNew;
+  const shared = section.getByRole('link', { name: /Shared by Maya/ });
+  if (await isNew('INSURANCE')) {
+    await shared.getByText('New', { exact: true }).waitFor();
+    await shared.click();
+    await page.getByRole('dialog', { name: 'Travel insurance' }).waitFor();
+    await page.keyboard.press('Escape');
+    await shared.getByText('New', { exact: true }).waitFor({ state: 'detached' });
+    check('opening it takes New away', await isNew('INSURANCE'), false);
+  }
   if (viewport === 'desktop') {
     const rows = section.getByRole('listitem');
     check('a wide screen starts with four', await rows.count(), 4);
@@ -99,6 +112,14 @@ try {
   await form.getByRole('button', { name: 'Use one from another trip' }).click();
   const reuse = page.getByRole('dialog', { name: 'Use one from another trip' });
   await s.shot('02-reuse');
+  await page.goBack();
+  await reuse.waitFor({ state: 'detached' });
+  check(
+    'Back closes it alone, and the focus stays in the form',
+    await form.evaluate((el) => el.contains(document.activeElement) && !el.querySelector('[role=alertdialog]')),
+    true,
+  );
+  await form.getByRole('button', { name: 'Use one from another trip' }).click();
   await reuse.getByRole('button', { name: /International driving permit/ }).click();
   await form.getByText(/^Copied from Porto weekend/).waitFor();
   check('the details are copied', await form.getByLabel('Name', { exact: true }).inputValue(), 'International driving permit');
@@ -241,6 +262,16 @@ try {
   check('a file it cannot store is left out', await form.getByRole('button', { name: 'Remove policy.txt' }).count(), 0);
   await form.getByText(/^policy\.txt: Only PDF/).scrollIntoViewIfNeeded();
   await s.shot('02-file-refused');
+  const some = form.getByRole('radio', { name: 'Some people' });
+  await some.scrollIntoViewIfNeeded();
+  await some.click();
+  await form.getByRole('button', { name: 'Maya' }).click();
+  const message = form.getByText(/^policy\.txt: Only PDF/);
+  const at = async () => (await message.boundingBox()).y;
+  const before = await at();
+  await form.getByRole('button', { name: 'Noa' }).click();
+  check('the form stays where it is after a refused file', await at(), before);
+  await form.getByRole('radio', { name: 'Only me' }).click();
   await form.getByRole('button', { name: 'Add a name or notes' }).click();
   await form.getByLabel('Name (optional)').fill('Family');
   await form.locator('input[type=file]').setInputFiles({
@@ -383,6 +414,7 @@ try {
   await edit.getByRole('button', { name: 'Try again' }).click();
   await edit.getByRole('button', { name: 'Stop', exact: true }).click();
   await edit.getByText(/receipt\.pdf wasn’t: You stopped it/).waitFor();
+  check('Stop hands the focus to Try again', await focused(edit.getByRole('button', { name: 'Try again' })), true);
   await page.unroute(uploads);
   await edit.getByRole('button', { name: 'Try again' }).click();
   await edit.waitFor({ state: 'detached' });

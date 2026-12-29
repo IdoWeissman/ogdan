@@ -8,5 +8,5 @@ export default function AddPrivateDocumentScreen() {
   const { type } = useLocalSearchParams<{ type?: string }>();
   const done = () =>
     router.dismissTo({ pathname: '/trips/[id]/bookings', params: { id: trip.id } });
-  return <PrivateDocumentForm insurance={type === 'INSURANCE'} onDone={done} />;
+  return <PrivateDocumentForm type={type === 'INSURANCE' ? type : null} onDone={done} />;
 }

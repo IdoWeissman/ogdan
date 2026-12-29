@@ -19,7 +19,7 @@ export function CodePlate({
       dir="ltr"
       onClick={onCopy}
       aria-label={label}
-      className={`flex min-h-11 items-center gap-2 rounded-control border border-border bg-bg px-3 text-left font-mono text-[15px] font-extrabold tracking-[0.1em] hover:border-border-input ${muted ? 'text-ink-muted' : 'text-sign'}`}
+      className={`flex min-h-11 items-center gap-2 rounded-control border border-border bg-bg px-3 text-left font-mono text-body font-extrabold tracking-[0.1em] hover:border-border-input ${muted ? 'text-ink-muted' : 'text-sign'}`}
     >
       <span className="min-w-0 wrap-anywhere">{code}</span>
       <CopyIcon size={16} className="shrink-0 text-ink-muted" />

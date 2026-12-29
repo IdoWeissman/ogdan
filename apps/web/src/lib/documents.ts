@@ -51,7 +51,7 @@ export interface DocumentFormState {
 }
 
 /** The form once it is known what the document is. */
-type TypedForm = DocumentFormState & { type: PrivateDocumentType };
+export type TypedForm = DocumentFormState & { type: PrivateDocumentType };
 
 export const newDocument = (): DocumentFormState => ({
   type: null,
@@ -161,19 +161,36 @@ export const toDocumentInput = (f: DocumentFormState): PrivateDocumentInput => (
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
 
+/** The same choice of who sees it: people picked before going back to Everyone don't count. */
+const sameSharing = (a: Sharing, b: Sharing) =>
+  a.audience === b.audience &&
+  (a.audience !== 'SOME' ||
+    [...a.sharedWithIds].sort().join() === [...b.sharedWithIds].sort().join());
+
+/** `f` with each field that `keep` doesn't hold for taken from `other`; who sees it is one field. */
+function takeFrom(
+  f: DocumentFormState,
+  other: DocumentFormState,
+  keep: (same: (a: DocumentFormState, b: DocumentFormState) => boolean) => boolean,
+): DocumentFormState {
+  const { audience, sharedWithIds } = other;
+  /** As it is stored. */
+  const text = (v: DocumentFormState[keyof DocumentFormState]) => (v ? String(v).trim() : '');
+  const next = keep(sameSharing) ? { ...f } : { ...f, audience, sharedWithIds };
+  const take = <K extends keyof DocumentFormState>(k: K) => {
+    if (!keep((a, b) => text(a[k]) === text(b[k]))) next[k] = other[k];
+  };
+  for (const k of Object.keys(f) as (keyof DocumentFormState)[])
+    if (k !== 'audience' && k !== 'sharedWithIds') take(k);
+  return next;
+}
+
 /** The form over what is stored now: what was changed in it stays, the rest is taken from there. */
-export function onTopOf(
+export const onTopOf = (
   f: DocumentFormState,
   from: DocumentFormState,
   latest: DocumentFormState,
-): DocumentFormState {
-  const same = (k: keyof DocumentFormState) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
-  const sharing = same('audience') && same('sharedWithIds');
-  const taken = (Object.keys(f) as (keyof DocumentFormState)[]).filter((k) =>
-    k === 'audience' || k === 'sharedWithIds' ? sharing : same(k),
-  );
-  return { ...f, ...Object.fromEntries(taken.map((k) => [k, latest[k]])) };
-}
+): DocumentFormState => takeFrom(f, latest, (same) => !same(f, from));
 
 /** Who a document is shared with, as the form keeps it. */
 export type Sharing = Pick<DocumentFormState, 'audience' | 'sharedWithIds'>;
@@ -451,10 +468,12 @@ const FIRST_DOCUMENTS = 4;
 export function firstDocuments<
   D extends Policy & Pick<DocumentLike, 'type'> & { id: string; isNew?: boolean },
 >(documents: readonly D[], trip: TripDates, today: string): Set<string> {
-  const short = documents.filter((d) => d.isNew || documentWarning(d, documents, trip, today));
+  const alwaysShown = documents.filter(
+    (d) => d.isNew || documentWarning(d, documents, trip, today),
+  );
   const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
-  const count = Math.max(FIRST_DOCUMENTS, short.length);
-  const ids = [...new Set([...short, ...toCheck, ...documents].map((d) => d.id))];
+  const count = Math.max(FIRST_DOCUMENTS, alwaysShown.length);
+  const ids = [...new Set([...alwaysShown, ...toCheck, ...documents].map((d) => d.id))];
   return new Set(documents.length <= count + 1 ? ids : ids.slice(0, count));
 }
 
@@ -732,6 +751,23 @@ export function uploadId(file: object): string {
   uploadIds.set(file, id);
   return id;
 }
+/** The id of a file that was sent, whether or not it was stored; none for one never sent. */
+export const sentAs = (file: object): string | undefined => uploadIds.get(file);
+
+/** One stopped, or without an answer, may be stored after all: removing it deletes it there too. */
+export async function removeSent(
+  file: object,
+  deleteFile: (id: string) => Promise<unknown>,
+): Promise<string | null> {
+  const id = sentAs(file);
+  if (!id) return null;
+  try {
+    await answered(deleteFile(id));
+    return null;
+  } catch (err) {
+    return isGone(err) ? null : id;
+  }
+}
 
 /** The numbers in a phone text, each left to right: Hebrew around them would turn them about. */
 export const isolateNumbers = (text: string): string =>
@@ -768,6 +804,32 @@ export function changedElsewhere(
     return text(now[key]) !== text(was[key]) && text(now[key]) !== text(mine);
   });
   return [...new Set(fields.map(([k]) => names[k]!))];
+}
+
+/** A look at what is stored before saving over it; without an answer it saves anyway. */
+const CHECK_MS = 5_000;
+
+/**
+ * Before saving over a stored document: the form on top of what another device made of it meanwhile,
+ * and the `fields` both changed, which are asked about once. Null when it couldn't be looked up.
+ */
+export async function checkElsewhere(q: {
+  form: TypedForm;
+  from: DocumentFormState;
+  /** What a try without an answer sent: where it was stored, no other device changed it. */
+  sent: DocumentFormState | null;
+  fetchStored: () => Promise<DocumentLike | undefined>;
+}): Promise<{ form: DocumentFormState; from: DocumentFormState; fields: string[] } | null> {
+  const found = await answered(q.fetchStored(), undefined, CHECK_MS).catch(() => undefined);
+  if (!found) return null;
+  const stored = documentFormFrom(found);
+  const { sent } = q;
+  const from = sent ? takeFrom(q.from, stored, (same) => !same(stored, sent)) : q.from;
+  const fields = changedElsewhere(q.form, from, found);
+  const form = onTopOf(q.form, from, stored);
+  const changed = Object.keys(changedInput({ ...form, type: q.form.type }, stored)).length > 0;
+  // The same object while nothing in it differs, so it doesn't count as typed.
+  return { form: changed ? form : stored, from: stored, fields };
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;

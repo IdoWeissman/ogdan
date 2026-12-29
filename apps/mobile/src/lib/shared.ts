@@ -199,13 +199,13 @@ export {
   DocumentGone,
   isGone,
   showsExtras,
-  changedElsewhere,
+  checkElsewhere,
   FileRefused,
   SLOW_MS,
   isolateNumbers,
   listName,
   nextStep,
-  onTopOf,
+  removeSent,
   refusesFile,
   uploadId,
   somethingTyped,
@@ -234,6 +234,7 @@ export {
   type Fill,
   type ReadField,
   type SetAside,
+  type TypedForm,
 } from '../../../web/src/lib/documents';
 
 /** The account anyone can try Ogdan with. */

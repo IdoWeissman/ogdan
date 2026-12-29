@@ -37,12 +37,14 @@ const TIMEOUT_MS = 120_000;
  * permission"). React Native's networking reads the picked file from its uri natively.
  */
 function post(url: string, body: FormData, token: string | null, signal?: AbortSignal) {
+  // With a signal, whoever sends it says when to give up: a large file on a slow line takes longer.
+  const limit = signal ? 0 : TIMEOUT_MS;
   return new Promise<{ status: number; text: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.setRequestHeader('Accept-Language', getLocale());
-    xhr.timeout = TIMEOUT_MS;
+    xhr.timeout = limit;
     xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
     xhr.onerror = () => reject(new Error('Network request failed'));
     xhr.ontimeout = () => reject(new Error(`Timed out after ${TIMEOUT_MS / 1000}s`));

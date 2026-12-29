@@ -21,8 +21,8 @@ import {
   answered,
   isGone,
   showsExtras,
-  changedElsewhere,
-  onTopOf,
+  checkElsewhere,
+  removeSent,
   somethingTyped,
   canFillIn,
   copyOf,
@@ -52,6 +52,7 @@ import {
   type ReadField,
   type RefusedFile,
   type SetAside,
+  type TypedForm,
 } from '../lib/shared';
 import { useSlow } from '../lib/slow';
 import { useTrip } from '../lib/trip';
@@ -75,19 +76,16 @@ type KeptFile = Pick<
   'id' | 'fileName' | 'mimeType' | 'sizeBytes'
 >;
 
-/** A look at what is stored before saving over it; without an answer it saves anyway. */
-const CHECK_MS = 5_000;
-
 /** Add or edit a private document (rules §2 · 08). Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
   document: existing,
-  insurance = false,
+  type = null,
   atSharing = false,
   onDone,
 }: {
   document?: PrivateDocumentFull;
-  /** The new one is a travel insurance. */
-  insurance?: boolean;
+  /** What a new one is, when that is known. */
+  type?: PrivateDocumentType | null;
   /** Only who can see it, without the rest of the form. */
   atSharing?: boolean;
   /** Saved, with its id (a new one when the document was deleted meanwhile), or cancelled. */
@@ -100,7 +98,7 @@ export function PrivateDocumentForm({
   const toast = useToast();
   const [from, setFrom] = useState(() => (existing ? documentFormFrom(existing) : newDocument()));
   const [f, setForm] = useState<DocumentFormState>(() =>
-    insurance ? { ...from, type: 'INSURANCE' } : from,
+    type && !from.type ? { ...from, type } : from,
   );
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
@@ -117,6 +115,8 @@ export function PrivateDocumentForm({
   /** The details are stored and a file is being sent, which can be stopped. */
   const [sending, setSending] = useState(false);
   const stop = useRef(new AbortController());
+  /** What the last save sent, until its answer comes. */
+  const sent = useRef<DocumentFormState | null>(null);
   const [attaching, setAttaching] = useState(false);
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
   /** Kept when its file is removed: the fields still hold what it said. */
@@ -273,30 +273,46 @@ export function PrivateDocumentForm({
     });
   }
 
+  /** Takes a file being added off the form, and out of the store when an earlier try got it there. */
+  async function removeAdded(file: PickedFile) {
+    setAdded((prev) => prev.filter((x) => x !== file));
+    const left = await removeSent(file, (id) => deleteFile({ variables: { id } }));
+    // Save tries again, and closing asks first.
+    if (left) setRemoved((prev) => [...prev, left]);
+  }
+
   const refresh = () =>
     client
       .refetchQueries({ include: [PrivateDocumentListDocument, PrivateDocumentDocument] })
       .catch(() => undefined);
 
-  /** What another device changed in the fields this form is about to overwrite: asks once. */
-  async function changedMeanwhile(form: DocumentFormState & { type: PrivateDocumentType }) {
-    if (!savedId || detailsSaved) return false;
-    const query = { query: PrivateDocumentListDocument, variables: { id: trip.id } };
-    const latest = await answered(
-      client.query({ ...query, fetchPolicy: 'network-only' }),
-      undefined,
-      CHECK_MS,
-    ).then(
-      ({ data }) => data?.trip?.privateDocuments.find((d) => d.id === savedId),
-      () => undefined,
-    );
-    const fields = latest ? changedElsewhere(form, from, latest) : [];
-    if (!latest || !fields.length) return false;
-    const stored = documentFormFrom(latest);
-    setForm(onTopOf(f, from, stored));
-    setFrom(stored);
-    setError(t.changedElsewhere(fields.join(', ')));
-    return true;
+  /**
+   * What to save, on top of what another device changed meanwhile; null when that needs a look first:
+   * both changed a field, or the two together don't add up.
+   */
+  async function overStored(form: TypedForm) {
+    const mine = { form, from: { ...from, sharedWithIds: stillHere(from.sharedWithIds) } };
+    // Not saved yet, or only files are left.
+    if (!savedId || (detailsSaved && f === from)) return mine;
+    const now = await checkElsewhere({
+      ...mine,
+      sent: sent.current,
+      fetchStored: async () => {
+        const { data } = await client.query({
+          query: PrivateDocumentListDocument,
+          variables: { id: trip.id },
+          fetchPolicy: 'network-only',
+        });
+        return data?.trip?.privateDocuments.find((d) => d.id === savedId);
+      },
+    });
+    if (!now) return mine;
+    setForm(now.form);
+    setFrom(now.from);
+    if (now.fields.length) setError(t.changedElsewhere(now.fields.join(', ')));
+    const wrong = !sharingOnly && documentProblem(now.form, kept.length + added.length);
+    if (now.fields.length || wrong) return null;
+    return { form: { ...now.form, type: now.form.type ?? form.type }, from: now.from };
   }
 
   async function submit() {
@@ -304,17 +320,20 @@ export function PrivateDocumentForm({
     Keyboard.dismiss();
     setSaving(true);
     setError(null);
+    setRefused([]);
     let storedId = savedId;
     stop.current = new AbortController();
     try {
-      if (await changedMeanwhile({ ...f, type: f.type, sharedWithIds: picked })) return;
-      setSending(detailsSaved && f === from);
+      // Someone picked may have left the trip while the form was open.
+      const now = await overStored({ ...f, type: f.type, sharedWithIds: picked });
+      if (!now) return;
+      const stored = detailsSaved && f === from;
+      setSending(stored);
+      if (!stored) sent.current = now.form;
       const sharing = await saveDocument({
         id: savedId,
-        from: { ...from, sharedWithIds: stillHere(from.sharedWithIds) },
-        stored: detailsSaved && f === from,
-        // Someone picked may have left the trip while the form was open.
-        form: { ...f, type: f.type, sharedWithIds: picked },
+        ...now,
+        stored,
         removed,
         added,
         create: async (input) =>
@@ -333,9 +352,10 @@ export function PrivateDocumentForm({
           setSavedId(id);
           setDetailsSaved(true);
           setSending(added.length > 0);
-          const now = { ...f, ...shared };
-          setForm(now);
-          setFrom(now);
+          sent.current = null;
+          const saved = { ...now.form, ...shared };
+          setForm(saved);
+          setFrom(saved);
         },
         // Still listed (and removable) if a later file fails and the form stays open.
         onUploaded: (file, id) => {
@@ -685,9 +705,7 @@ export function PrivateDocumentForm({
                         },
                       ),
                     )}
-                    {added.map((x) =>
-                      fileRow(x.uri, x, x, () => setAdded((prev) => prev.filter((y) => y !== x))),
-                    )}
+                    {added.map((x) => fileRow(x.uri, x, x, () => void removeAdded(x)))}
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setAttaching(true)}
@@ -871,7 +889,8 @@ export function PrivateDocumentForm({
       )}
       {leave && !saving && (
         <DiscardSheet
-          body={t.discardBody}
+          // The sheet covers why the last save failed.
+          body={[error, t.discardBody].filter(Boolean).join('\n')}
           onKeep={() => setLeave(null)}
           onDiscard={() => {
             setLeave(null);
