@@ -1,20 +1,52 @@
 import { useQuery } from '@apollo/client/react';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
+import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
 import {
   audienceOf,
   audienceText,
   documentName,
   DOCUMENT_CODES,
+  endsSoonAfter,
+  foldedWarning,
   validityText,
+  validityWarning,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
-import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from './Icons';
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LockIcon,
+  PlusIcon,
+  UsersIcon,
+} from './Icons';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
+
+/**
+ * A text of its own per part: an English insurer mustn't reorder a Hebrew date, and Android scrambles
+ * a direction mark's text when it wraps.
+ */
+function Parts({ parts, warning = false }: { parts: string[]; warning?: boolean }) {
+  const look = warning
+    ? { variant: 'meta' as const, color: colors.attentionInk, style: styles.warningPart }
+    : { variant: 'ui' as const, color: colors.inkSecondary, style: { flexShrink: 1 } };
+  return (
+    <View style={[styles.meta, { flexShrink: 1 }]}>
+      {parts.map((part, n) => (
+        <View key={n} style={styles.metaPart}>
+          <Text {...look}>{part}</Text>
+          {n < parts.length - 1 && <Text {...look}>·</Text>}
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /**
  * Private documents on Bookings (rules §2 · 08): the viewer's own papers for the trip and the ones
@@ -29,8 +61,15 @@ export function PrivateDocuments() {
     fetchPolicy: 'cache-and-network',
   });
   const documents = data?.trip?.privateDocuments;
-  const add = () =>
+  const today = todayIn(trip.timeZone);
+  // One row until asked for: the list would push today's bookings off the screen.
+  const [unfolded, setUnfolded] = useState(false);
+  const folds = (documents?.length ?? 0) > 1;
+  const short = foldedWarning(documents ?? [], trip, today);
+  const add = () => {
+    setUnfolded(true); // to show the new one on the way back
     router.push({ pathname: '/trips/[id]/bookings/document/add', params: { id: trip.id } });
+  };
 
   return (
     <View style={{ gap: space.s }}>
@@ -58,12 +97,41 @@ export function PrivateDocuments() {
         <EmptyBlock message={t.empty} action={{ label: t.add, onPress: add }} />
       ) : (
         <View style={styles.panel}>
-          {documents.map((d, i) => {
+          {folds && (
+            <Pressable
+              testID="private-documents-fold"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: unfolded }}
+              onPress={() => setUnfolded((v) => !v)}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.bg }]}
+            >
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                {!unfolded && (
+                  <Text variant="ui" color={colors.inkSecondary} numberOfLines={1}>
+                    {documents.map((d) => documentName(d)).join(', ')}
+                  </Text>
+                )}
+                {!unfolded && short && (
+                  <View style={styles.warning}>
+                    <AlertIcon size={14} color={colors.attentionInk} />
+                    <Parts parts={short} warning />
+                  </View>
+                )}
+              </View>
+              <View style={unfolded && { transform: [{ rotate: '180deg' }] }}>
+                <ChevronDownIcon size={18} color={colors.inkMuted} />
+              </View>
+            </Pressable>
+          )}
+          {(folds && !unfolded ? [] : documents).map((d, i) => {
             const name = documentName(d);
             const who = audienceText(d);
+            const warning = validityWarning(d, trip, today);
             const meta = [
               d.issuer,
-              validityText(d),
+              !warning && validityText(d),
+              !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
               d.files.length > 0 && t.fileCount(d.files.length),
             ].filter((part): part is string => !!part);
             const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
@@ -71,7 +139,7 @@ export function PrivateDocuments() {
               <Pressable
                 key={d.id}
                 accessibilityRole="link"
-                accessibilityLabel={[name, who, ...meta].join(', ')}
+                accessibilityLabel={[name, who, ...meta, ...(warning ? [warning] : [])].join(', ')}
                 onPress={() =>
                   router.push({
                     pathname: '/trips/[id]/bookings/document/[documentId]',
@@ -80,7 +148,7 @@ export function PrivateDocuments() {
                 }
                 style={({ pressed }) => [
                   styles.row,
-                  i > 0 && styles.rule,
+                  (i > 0 || folds) && styles.rule,
                   pressed && { backgroundColor: colors.bg },
                 ]}
               >
@@ -99,11 +167,18 @@ export function PrivateDocuments() {
                       </Text>
                     </View>
                   </View>
-                  {meta.length > 0 && (
-                    <Text variant="ui" color={colors.inkSecondary}>
-                      {/* Each part isolated: an English insurer mustn't reorder a Hebrew date. */}
-                      {meta.map((part) => `\u2068${part}\u2069`).join(' · ')}
-                    </Text>
+                  {meta.length > 0 && <Parts parts={meta} />}
+                  {warning && (
+                    <View style={styles.warning}>
+                      <AlertIcon size={14} color={colors.attentionInk} />
+                      <Text
+                        variant="meta"
+                        color={colors.attentionInk}
+                        style={{ flexShrink: 1, fontFamily: font.semibold }}
+                      >
+                        {warning}
+                      </Text>
+                    </View>
                   )}
                 </View>
                 <ChevronRightIcon size={18} color={colors.inkMuted} />
@@ -160,5 +235,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: space.m - 4,
   },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
+  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: space.xs },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warningPart: { flexShrink: 1, fontFamily: font.semibold },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

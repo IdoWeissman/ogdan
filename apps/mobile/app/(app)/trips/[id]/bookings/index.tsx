@@ -41,6 +41,7 @@ import {
 } from '../../../../../src/lib/shared';
 import { useTrip } from '../../../../../src/lib/trip';
 import { useNow } from '../../../../../src/lib/useNow';
+import { lostAccess } from '../../../../../src/lib/errors';
 import { useMessages } from '../../../../../src/lib/language';
 import { useReduceMotion } from '../../../../../src/lib/useReduceMotion';
 import { colors, font, radius, space, text, TOUCH } from '../../../../../src/theme/tokens';
@@ -173,7 +174,7 @@ export default function BookingsScreen() {
         <Skeleton style={{ height: 280, borderRadius: radius.card }} />
       </>
     );
-  } else if (error || !data?.trip) {
+  } else if (!data?.trip || lostAccess(error)) {
     body = <ErrorBlock message={m.loadFailed} onRetry={() => void refetch()} />;
   } else if (data.trip.bookings.length === 0) {
     body = (

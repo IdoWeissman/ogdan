@@ -1,22 +1,45 @@
 import { useQuery } from '@apollo/client/react';
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
-import { ChevronRightIcon, LockIcon, PlusIcon, UsersIcon } from '../../components/Icons';
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  LockIcon,
+  PlusIcon,
+  UsersIcon,
+} from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import {
   audienceOf,
   audienceText,
   documentName,
   DOCUMENT_CODES,
+  endsSoonAfter,
+  firstDocuments,
+  foldedWarning,
   validityText,
+  validityWarning,
 } from '../../lib/documents';
+import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentDialog } from './PrivateDocumentDialog';
 import { PrivateDocumentsDocument } from './documentQueries';
 
 const LIST_TITLE = 'private-documents';
+const rowId = (documentId: string) => `private-document-${documentId}`;
+
+/** Each part on its own: an English insurer mustn't reorder a Hebrew date. */
+function Parts({ parts }: { parts: string[] }) {
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <bdi>{part}</bdi>
+    </Fragment>
+  ));
+}
 
 /**
  * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
@@ -33,6 +56,17 @@ export function PrivateDocuments() {
   });
   const documents = data?.trip?.privateDocuments;
   const open = params.get('document');
+  const today = todayIn(trip.timeZone);
+  // On a phone the list is one row until asked for: it would push today's bookings off the screen.
+  const [unfolded, setUnfolded] = useState(false);
+  // Closing a document goes back to its row, so the row has to be there.
+  if (open && !unfolded) setUnfolded(true);
+  const folds = (documents?.length ?? 0) > 1;
+  const short = foldedWarning(documents ?? [], trip, today);
+  // On a wider screen a long list starts with a few of them, for the same reason.
+  const [all, setAll] = useState(false);
+  const first = firstDocuments(documents ?? [], trip, today);
+  const long = first.size < (documents?.length ?? 0);
 
   /** The page's address with another document, or none, open; the bookings filter stays. */
   const search = (document: string | null, edit = false) => {
@@ -78,54 +112,110 @@ export function PrivateDocuments() {
           {add}
         </div>
       ) : (
-        <ul className="overflow-hidden rounded-card border border-border bg-surface">
-          {documents.map((d) => {
-            const meta = [
-              d.issuer,
-              validityText(d),
-              d.files.length > 0 && t.fileCount(d.files.length),
-            ].filter(Boolean);
-            const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
-            return (
-              <li key={d.id} className="border-t border-border first:border-t-0">
-                <Link
-                  to={{ search: search(d.id).toString() }}
-                  className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
-                  >
-                    {DOCUMENT_CODES[d.type]}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                      <span className="text-[15px] font-bold wrap-anywhere">
+        <div className="overflow-hidden rounded-card border border-border bg-surface">
+          {folds && (
+            <button
+              type="button"
+              aria-expanded={unfolded}
+              onClick={() => setUnfolded(!unfolded)}
+              className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2 sm:hidden"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[15px] font-bold">{t.documentCount(documents.length)}</span>
+                {!unfolded && (
+                  <span className="truncate text-[13px] text-ink-secondary">
+                    {documents.map((d, i) => (
+                      <Fragment key={d.id}>
+                        {i > 0 && ', '}
                         <bdi>{documentName(d)}</bdi>
-                      </span>
-                      <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
-                        <Who size={14} className="shrink-0" />
-                        <bdi>{audienceText(d)}</bdi>
-                      </span>
-                    </span>
-                    {meta.length > 0 && (
-                      <span className="text-[13px] text-ink-secondary wrap-anywhere">
-                        {/* Each part on its own: an English insurer mustn't reorder a Hebrew date. */}
-                        {meta.map((part, i) => (
-                          <Fragment key={i}>
-                            {i > 0 && ' · '}
-                            <bdi>{part}</bdi>
-                          </Fragment>
-                        ))}
-                      </span>
-                    )}
+                      </Fragment>
+                    ))}
                   </span>
-                  <ChevronRightIcon size={18} className="shrink-0 text-ink-muted" />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                )}
+                {!unfolded && short && (
+                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                    <AlertIcon size={14} className="shrink-0" />
+                    <span className="min-w-0 wrap-anywhere">
+                      <Parts parts={short} />
+                    </span>
+                  </span>
+                )}
+              </span>
+              <ChevronDownIcon
+                size={18}
+                className={`shrink-0 text-ink-muted motion-safe:transition-transform motion-safe:duration-200 ${unfolded ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+          <ul
+            className={
+              folds ? (unfolded ? 'max-sm:border-t max-sm:border-border' : 'max-sm:hidden') : ''
+            }
+          >
+            {documents.map((d) => {
+              const warning = validityWarning(d, trip, today);
+              const meta = [
+                d.issuer,
+                !warning && validityText(d),
+                !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
+                d.files.length > 0 && t.fileCount(d.files.length),
+              ].filter((part): part is string => !!part);
+              const Who = d.isMine && audienceOf(d) === 'ME' ? LockIcon : UsersIcon;
+              return (
+                <li
+                  key={d.id}
+                  className={`border-t border-border first:border-t-0 ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
+                >
+                  <Link
+                    id={rowId(d.id)}
+                    to={{ search: search(d.id).toString() }}
+                    className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
+                    >
+                      {DOCUMENT_CODES[d.type]}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span className="text-[15px] font-bold wrap-anywhere">
+                          <bdi>{documentName(d)}</bdi>
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                          <Who size={14} className="shrink-0" />
+                          <bdi>{audienceText(d)}</bdi>
+                        </span>
+                      </span>
+                      {meta.length > 0 && (
+                        <span className="text-[13px] text-ink-secondary wrap-anywhere">
+                          <Parts parts={meta} />
+                        </span>
+                      )}
+                      {warning && (
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                          <AlertIcon size={14} className="shrink-0" />
+                          {warning}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRightIcon size={18} className="shrink-0 text-ink-muted" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          {long && (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+              className="flex min-h-12 w-full items-center justify-center border-t border-border px-4 text-sm font-bold text-accent-strong hover:bg-accent-tint/40 focus-visible:-outline-offset-2 max-sm:hidden"
+            >
+              {all ? t.showFewer : t.showAll(documents.length)}
+            </button>
+          )}
+        </div>
       )}
       {open && (
         <PrivateDocumentDialog
@@ -135,7 +225,15 @@ export function PrivateDocuments() {
           onEdit={() => setParams(search(open, true), { replace: true })}
           onView={() => setParams(search(open), { replace: true })}
           onClose={() => setParams(search(null), { replace: true })}
-          returnFocus={() => document.getElementById(LIST_TITLE)}
+          onAdded={() => {
+            setAll(true); // so the new one shows
+            setParams(search(null), { replace: true });
+          }}
+          returnFocus={() => {
+            const row = document.getElementById(rowId(open));
+            // One opened by its address may be among those not shown yet.
+            return row?.getClientRects().length ? row : document.getElementById(LIST_TITLE);
+          }}
         />
       )}
     </section>

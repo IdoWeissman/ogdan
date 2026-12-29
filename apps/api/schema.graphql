@@ -304,7 +304,7 @@ type PrivateDocument {
   owner: User!
   "The viewer owns it, so they can change, share and delete it."
   isMine: Boolean!
-  "What it is, in its owner's words. Only OTHER has one."
+  "Its name in its owner's words, such as whose it is. OTHER always has one."
   title: String
   "Who issued it: the insurer, the country, the clinic."
   issuer: String

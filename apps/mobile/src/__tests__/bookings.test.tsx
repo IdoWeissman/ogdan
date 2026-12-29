@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import BookingsScreen, { BookingListDocument } from '../../app/(app)/trips/[id]/bookings/index';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import type { BookingListQuery, PrivateDocumentListQuery } from '../gql/graphql';
@@ -101,20 +101,39 @@ describe('Bookings', () => {
     expect(screen.getByText('Try again')).toBeTruthy();
   });
 
-  test('private documents: says who sees each one, also without bookings', async () => {
+  test('private documents: several are one row until it is tapped', async () => {
     const shared = {
       ...insurance,
       id: 'document-2',
       isMine: false,
+      validUntil: '2030-05-03',
       owner: { ...insurance.owner, id: 'user-2', name: 'Maya' },
     };
     await renderScreen(<BookingsScreen />, {
       inTrip: true,
       mocks: [bookings([]), tripDatesFit, documents([insurance, shared])],
     });
-    expect(await screen.findByText('Only you')).toBeTruthy();
+    const fold = await screen.findByRole('button', { name: /^2 documents/ });
+    expect(fold).toBeCollapsed();
+    expect(screen.getByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
+    // Whose it is: the viewer's own covers the trip.
     expect(screen.getByText('Shared by Maya')).toBeTruthy();
+    expect(screen.queryByText('Only you')).toBeNull();
     expect(screen.getByText('Add document')).toBeTruthy();
+
+    await fireEvent.press(fold);
+    expect(screen.getByText('Only you')).toBeTruthy();
+    expect(screen.getByText('Shared by Maya')).toBeTruthy();
+  });
+
+  test('private documents: warns when one ends before the trip', async () => {
+    const short = { ...insurance, validUntil: '2030-05-03' };
+    await renderScreen(<BookingsScreen />, {
+      inTrip: true,
+      mocks: [bookings([]), tripDatesFit, documents([short])],
+    });
+    expect(await screen.findByText('Ends May 3, 2030, before the trip does')).toBeTruthy();
+    expect(screen.queryByText('Until May 3, 2030')).toBeNull();
   });
 
   test('private documents: a failure leaves the bookings on screen', async () => {

@@ -286,6 +286,13 @@ appId: ${APP_ID}
     visible: 14° · Rain.*
     timeout: 30000
 - takeScreenshot: overview-${FONT}
+# During the trip the insurance is one tap away: the demo account's own policy, with its Call button.
+- scrollUntilVisible:
+    element: Call .*
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- takeScreenshot: overview-insurance-${FONT}
 - scrollUntilVisible:
     element: Waiting on the group
     direction: DOWN
@@ -476,7 +483,18 @@ appId: ${APP_ID}
 - runFlow: tab-bar.yaml
 - takeScreenshot: bookings-${FONT}
 
-# Private documents: the demo account's own insurance, with its number and who to call.
+# Private documents: one row until it is tapped, then the demo account's own insurance, with its
+# number and who to call.
+- scrollUntilVisible:
+    element:
+      id: private-documents-fold
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: private-documents-fold
+- waitForAnimationToEnd
+- takeScreenshot: private-documents-list-${FONT}
 - scrollUntilVisible:
     element: Travel insurance, Only you, Example Travel Cover.*
     direction: DOWN
@@ -530,7 +548,40 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: 'Filled in: Emergency phone.*'
     timeout: 30000
+# The calendar's month opens the years, so a passport's end is a few taps away.
+- scrollUntilVisible:
+    element: 'Valid until: .*'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: 'Valid until: .*'
+- tapOn:
+    id: choose-month
+- extendedWaitUntil:
+    visible: Later years
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: private-document-years-${FONT}
+- tapOn: Close
+# Choosing people brings their names into view, above Save.
+- scrollUntilVisible:
+    element: Some people
+    direction: DOWN
+    timeout: 30000
+- tapOn: Some people
+- extendedWaitUntil:
+    visible: Maya
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: private-document-people-${FONT}
+# What was filled in isn't saved, so leaving asks first.
 - tapOn: Cancel
+- extendedWaitUntil:
+    visible: Discard what you typed\?
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: private-document-discard-${FONT}
+- tapOn: Discard
 - tapOn: All bookings
 # The list is where it was left, scrolled down to that document.
 - scrollUntilVisible:

@@ -45,6 +45,20 @@ export function monthTitle(year: number, month: number) {
   }).format(new Date(Date.UTC(year, month, 1)));
 }
 
+/** The twelve months' short names, January first. */
+export const monthNames = () =>
+  Array.from({ length: 12 }, (_, m) =>
+    new Intl.DateTimeFormat(intlLocale(), { month: 'short', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(2023, m, 1)),
+    ),
+  );
+
+/** The page of twelve years that holds `year`; the pages meet at 2000, so they never shift. */
+export function yearPage(year: number) {
+  const start = 2000 + Math.floor((year - 2000) / 12) * 12;
+  return Array.from({ length: 12 }, (_, i) => start + i);
+}
+
 /** "Fri, Nov 20, 2026": the date field's trigger (rules §1.5). */
 export function longDate(iso: string) {
   return new Intl.DateTimeFormat(intlLocale(), {

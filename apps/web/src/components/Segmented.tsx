@@ -1,8 +1,16 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { optionForKey } from '../lib/rovingKeys';
 
 interface Option<T extends string> {
   value: T;
   label: string;
+}
+
+interface Box {
+  left: number;
+  width: number;
+  top: number;
+  height: number;
 }
 
 interface SegmentedProps<T extends string> {
@@ -33,18 +41,43 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const isTabs = kind === 'tabs';
   const track = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
   const selectedIndex = options.findIndex((o) => o.value === value);
   useLayoutEffect(() => {
     const el = track.current;
     if (!el) return;
     const measure = () => {
+      // With large text the segments don't fit side by side: they stack. Measured side by side.
+      el.style.flexDirection = 'row';
+      // By the segments, not scrollWidth: the highlight may still be on its way from a wider place.
+      const boxes = [...el.querySelectorAll('button')].map((b) => [
+        b.offsetLeft,
+        b.offsetLeft + b.offsetWidth,
+      ]);
+      const taken = Math.max(...boxes.flat()) - Math.min(...boxes.flat());
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      const room =
+        el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+      const overflows = el.clientWidth > 0 && taken > room + 1;
+      el.style.flexDirection = overflows ? 'column' : '';
       const button = el.querySelectorAll<HTMLButtonElement>('button')[selectedIndex];
       const next =
         button && button.offsetWidth
-          ? { left: button.offsetLeft, width: button.offsetWidth }
+          ? {
+              left: button.offsetLeft,
+              width: button.offsetWidth,
+              top: button.offsetTop,
+              height: button.offsetHeight,
+            }
           : null;
-      setBox((b) => (b?.left === next?.left && b?.width === next?.width ? b : next));
+      setBox((b) =>
+        b?.left === next?.left &&
+        b?.width === next?.width &&
+        b?.top === next?.top &&
+        b?.height === next?.height
+          ? b
+          : next,
+      );
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
@@ -54,23 +87,8 @@ export function Segmented<T extends string>({
     return () => observer.disconnect();
   }, [selectedIndex, options.length]);
   const onKeyDown = (e: KeyboardEvent, index: number) => {
-    const last = options.length - 1;
-    // Right to left (Hebrew), the next option is the one on the left.
     const rtl = track.current ? getComputedStyle(track.current).direction === 'rtl' : false;
-    const next =
-      e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') || e.key === 'ArrowDown'
-        ? index === last
-          ? 0
-          : index + 1
-        : e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') || e.key === 'ArrowUp'
-          ? index === 0
-            ? last
-            : index - 1
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? last
-              : null;
+    const next = optionForKey(e, index, options.length, rtl);
     if (next === null) return;
     e.preventDefault();
     onChange(options[next]!.value);
@@ -88,8 +106,13 @@ export function Segmented<T extends string>({
         <div
           data-testid="segmented-highlight"
           aria-hidden="true"
-          className="absolute inset-y-1 left-0 -z-10 rounded-control bg-surface shadow-segment motion-safe:transition-[transform,width] motion-safe:duration-(--duration-slide) motion-safe:ease-slide"
-          style={{ width: `${box.width}px`, transform: `translateX(${box.left}px)` }}
+          className="absolute left-0 -z-10 rounded-control bg-surface shadow-segment motion-safe:transition-[transform,width,top] motion-safe:duration-(--duration-slide) motion-safe:ease-slide"
+          style={{
+            width: `${box.width}px`,
+            transform: `translateX(${box.left}px)`,
+            top: `${box.top}px`,
+            height: `${box.height}px`,
+          }}
         />
       )}
       {options.map((o, i) => {
@@ -105,7 +128,7 @@ export function Segmented<T extends string>({
             disabled={disabled}
             onKeyDown={(e) => onKeyDown(e, i)}
             onClick={() => onChange(o.value)}
-            className={`min-h-11 flex-1 rounded-control px-3.5 text-sm whitespace-nowrap disabled:cursor-not-allowed ${
+            className={`min-h-11 flex-1 rounded-control px-3.5 text-sm max-[359px]:px-1.5 whitespace-nowrap disabled:cursor-not-allowed ${
               selected
                 ? `font-semibold text-ink ${box ? '' : 'bg-surface shadow-segment'}`
                 : `font-medium ${disabled ? 'text-ink-muted' : 'text-ink-secondary'}`

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, localToday, longDate, monthGrid, monthOf, monthTitle } from './calendar';
+import {
+  addMonths,
+  localToday,
+  longDate,
+  monthGrid,
+  monthNames,
+  monthOf,
+  monthTitle,
+  yearPage,
+} from './calendar';
 
 describe('calendar', () => {
   it('lays a month out in Sunday-first weeks', () => {
@@ -25,6 +34,14 @@ describe('calendar', () => {
       null,
     ]);
     expect(weeks.every((w) => w.length === 7)).toBe(true);
+  });
+
+  it('pages the years by twelve', () => {
+    expect(yearPage(2026)).toEqual(Array.from({ length: 12 }, (_, i) => 2024 + i));
+    expect(yearPage(2036)[0]).toBe(2036);
+    expect(yearPage(1999)).toContain(1999);
+    expect(monthNames()).toHaveLength(12);
+    expect(monthNames()[3]).toBe('Apr');
   });
 
   it('knows leap years', () => {

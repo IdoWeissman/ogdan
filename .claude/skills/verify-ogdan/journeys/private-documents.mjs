@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Private documents: choose a type, fill it in from an insurance policy, check that nobody else on the trip can
-// see it (the API as Maya), share it with her, switch back to private, then delete it. Ends with
-// the section and the form in Hebrew.
+// see it (the API as Maya), share it with her, switch back to private, then delete it. On the way:
+// what an expired one says, Back asking before it drops what was typed, the calendar's years, the
+// insurance on the Overview and a lost connection. Ends with the section and the form in Hebrew.
 // Usage: node .claude/skills/verify-ogdan/journeys/private-documents.mjs [mobile|desktop]
 import { fillFromPolicy } from '../../../../scripts/qa-lib.mjs';
 import { openSession } from '../scripts/session.mjs';
@@ -47,17 +48,60 @@ try {
     if (got !== want) throw new Error(`${what}: ${got}, expected ${want}`);
   };
 
+  await page.goto(`${s.base}/trips/${tripId}/overview`);
+  const onOverview = page.getByRole('region', { name: 'Insurance' });
+  await onOverview.scrollIntoViewIfNeeded();
+  check(
+    'who to call, on the Overview',
+    await onOverview.getByRole('link', { name: 'Call +1 202 555 0143' }).getAttribute('href'),
+    'tel:+12025550143',
+  );
+  await s.shot('00-overview');
+  const callAt = await onOverview.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const dayAt = await page
+    .getByRole('heading', { name: 'Today', exact: true })
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  check('the insurance comes before the day', callAt < dayAt, true);
+
   await page.goto(`${s.base}/trips/${tripId}/bookings`);
   const section = page.getByRole('region', { name: 'Private documents' });
+  // On a phone the list is one row, so today's bookings stay on the first screen.
+  const fold = section.getByRole('button', { name: /^\d+ documents/ });
+  if (viewport === 'mobile') {
+    await fold.waitFor();
+    check('the list starts folded', await section.getByText('Example Travel Cover').isVisible(), false);
+    const day = await page.locator('h2[id^="bk-day-"]').first().boundingBox();
+    check('a booking day is on the first screen', day.y < 700, true);
+    check('the warning says whose it is', await fold.getByText('Shared by Maya').count(), 1);
+    await s.shot('01-folded');
+    await fold.click();
+  }
   await section.getByText('Example Travel Cover').waitFor();
+  await section.getByText(/^Ends .*, before the trip does$/).filter({ visible: true }).waitFor();
   await s.shot('01-section');
+  if (viewport === 'desktop') {
+    const rows = section.getByRole('listitem');
+    check('a wide screen starts with four', await rows.count(), 4);
+    await section.getByRole('button', { name: 'Show all 6' }).click();
+    check('and shows the rest', await rows.count(), 6);
+    await section.getByText('Soon after the trip').waitFor();
+    await s.shot('01-all');
+    await section.getByRole('button', { name: 'Show fewer' }).click();
+  }
 
   await section.getByRole('button', { name: 'Add document' }).click();
   const form = page.getByRole('dialog', { name: 'Add document' });
   check('Save waits for something', await form.getByRole('button', { name: 'Save' }).isDisabled(), true);
   check('fields wait for a type', await form.getByLabel('Insurer').count(), 0);
   await s.shot('02-choose-type');
-  await form.getByRole('radio', { name: 'Visa or entry permit' }).click();
+  await form.getByRole('radio', { name: 'Travel insurance' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  check(
+    'arrow keys choose a type',
+    await form.getByRole('radio', { name: 'Visa or entry permit' }).isChecked(),
+    true,
+  );
   check('a visa asks for the embassy', await form.getByLabel('Embassy phone').count(), 1);
 
   // The policy names its insurer, number and dates; its phone has no label Ogdan trusts.
@@ -83,9 +127,75 @@ try {
   }
   await form.getByRole('button', { name: 'Remove policy.pdf' }).click();
 
+  // Another type never takes the insurer for a country, and choosing insurance again brings it back.
+  await form.getByRole('radio', { name: 'Passport or ID' }).click();
+  check('no insurer as a country', await value('Issuing country'), '');
+  await form.getByText(/^Removed: Insurer/).waitFor();
+  await s.shot('02-type-changed');
+  await form.getByRole('radio', { name: 'Travel insurance' }).click();
+  check('the insurer is back', await value('Insurer'), 'Example Travel Cover');
+
+  await page.goBack();
+  await s.shot('02-back-asks');
+  await form.getByRole('button', { name: 'Keep editing' }).click();
+  check('Back kept what was typed', await value('Insurer'), 'Example Travel Cover');
+
+  // Last year, by its month and year: expired.
+  const lastYear = String(new Date().getFullYear() - 1);
+  await form.getByLabel('Valid from', { exact: true }).click();
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await form.getByLabel('Valid until', { exact: true }).click();
+  await page.getByRole('combobox', { name: /year/i }).click();
+  await s.shot('02-years');
+  check(
+    'a year to come is in view',
+    await page
+      .getByRole('option', { name: String(new Date().getFullYear() + 2) })
+      .evaluate((el) => {
+        const list = el.parentElement.closest('[data-radix-select-viewport]').getBoundingClientRect();
+        return el.getBoundingClientRect().bottom <= list.bottom + 1;
+      }),
+    true,
+  );
+  await page.getByRole('option', { name: lastYear }).click();
+  await page.getByRole('combobox', { name: /month/i }).click();
+  await page.getByRole('option', { name: 'April' }).click();
+  await s.shot('02-month');
+  await page.getByRole('button', { name: new RegExp(`April 9th, ${lastYear}`) }).click();
+  await form.getByText(`Expired Apr 9, ${lastYear}`).waitFor();
+  await form.getByText(`Expired Apr 9, ${lastYear}`).scrollIntoViewIfNeeded();
+  await s.shot('02-expired');
+  check(
+    'the date is read out',
+    await form.getByLabel('Valid until', { exact: true }).evaluate((el) =>
+      el.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id)?.textContent).join(' '),
+    ),
+    new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Number(lastYear), 3, 9)),
+  );
+
   await form.getByLabel('Insurer').fill(`Cover ${number}`);
   await form.getByLabel('Policy number').fill(number);
-  await form.getByLabel('Emergency phone').fill('+1 202 555 0100');
+  const phone = form.getByLabel('Emergency phone');
+  await phone.fill('call my agent Dana');
+  await phone.blur();
+  await phone.scrollIntoViewIfNeeded();
+  await s.shot('02-not-a-phone');
+  check('words are no phone', await phone.getAttribute('aria-invalid'), 'true');
+  await phone.fill('0501234567');
+  await phone.blur();
+  await form.getByText(/^No country code\. Start with/).waitFor();
+  await s.shot('02-no-country-code');
+  await phone.fill('+1 202 555 0100');
+  await form.locator('input[type=file]').setInputFiles({
+    name: 'policy.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not a policy'),
+  });
+  await form.getByText(/^policy\.txt: Only PDF/).waitFor();
+  check('a file it cannot store is left out', await form.getByRole('button', { name: 'Remove policy.txt' }).count(), 0);
+  await form.getByText(/^policy\.txt: Only PDF/).scrollIntoViewIfNeeded();
+  await s.shot('02-file-refused');
+  await form.getByLabel('Name (optional)').fill('Family');
   await form.locator('input[type=file]').setInputFiles({
     name: 'policy.pdf',
     mimeType: 'application/pdf',
@@ -94,14 +204,30 @@ try {
   await s.shot('02-form');
   await form.getByRole('radio', { name: 'Only me' }).scrollIntoViewIfNeeded();
   await s.shot('03-form-who-sees');
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
   await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('alert').waitFor();
+  await page.waitForTimeout(1000); // the refresh that follows fails too
+  await s.shot('03-save-failed');
+  check('a failed save keeps the form', await value('Policy number'), number);
+  await page.unroute('**/graphql');
+  await page.route('**/graphql', async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.continue().catch(() => undefined); // let through already, once unrouted
+  });
+  await form.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('button', { name: 'Saving…' }).waitFor();
+  check('the fields are off while it saves', await form.getByLabel('Insurer').isDisabled(), true);
+  await s.shot('03-saving');
   await form.waitFor({ state: 'detached' });
+  await page.unroute('**/graphql');
   check('file saved', (await mine()).files[0].fileName, 'policy.pdf');
   check('Maya sees it while private', await mayaSees(), false);
 
   await section.getByRole('link', { name: new RegExp(number) }).click();
-  const details = page.getByRole('dialog', { name: 'Travel insurance' });
+  const details = page.getByRole('dialog', { name: 'Travel insurance · Family', exact: true });
   await details.getByText('policy.pdf').waitFor();
+  check('says it expired', await details.getByText(/^Expired Apr 9/).count(), 1);
   await s.shot('04-details');
   check(
     'call link',
@@ -118,10 +244,16 @@ try {
   const edit = page.getByRole('dialog', { name: 'Edit document' });
   await edit.getByRole('radio', { name: 'Some people' }).click();
   check('Save waits for a person', await edit.getByRole('button', { name: 'Save' }).isDisabled(), true);
-  await edit.getByRole('button', { name: 'Maya' }).click();
+  const maya = edit.getByRole('button', { name: 'Maya' });
+  const footer = await edit.getByRole('button', { name: 'Save' }).boundingBox();
+  const names = await maya.boundingBox();
+  check('the names are in view', names.y + names.height <= footer.y, true);
+  await maya.click();
   await s.shot('05-share-with-some');
   await edit.getByRole('button', { name: 'Save' }).click();
   await details.getByText('You, Maya').waitFor();
+  await page.getByText(/^Saved\. It’s now shared with .*Maya/).waitFor();
+  await s.shot('05-shared');
   check('Maya sees it once shared', await mayaSees(), true);
 
   await details.getByRole('button', { name: 'Edit document' }).click();
@@ -131,14 +263,46 @@ try {
   check('Maya sees it after switching back', await mayaSees(), false);
 
   await details.getByRole('button', { name: 'Delete document' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Delete this document?' });
+  const confirm = page.getByRole('dialog', { name: `Delete Travel insurance · Family, Cover ${number}?` });
+  check('says what goes', await confirm.getByText(/details and 1 file are deleted/).count(), 1);
   await s.shot('06-delete');
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
+  await confirm.getByRole('button', { name: 'Delete document' }).click();
+  await confirm.getByRole('alert').waitFor();
+  check(
+    'a failed delete keeps the focus',
+    await page.evaluate(() => document.activeElement?.textContent),
+    'Delete document',
+  );
+  await page.unroute('**/graphql');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await details.getByRole('button', { name: 'Delete document' }).click();
+  check('an old error is gone', await confirm.getByRole('alert').count(), 0);
   await confirm.getByRole('button', { name: 'Delete document' }).click();
   await details.waitFor({ state: 'detached' });
   check('deleted', (await mine()) === undefined, true);
 
+  // No answer from the API is a connection to retry, not a session that ended.
+  await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.reload();
+  await page.getByText(/^Couldn't reach Ogdan/).waitFor();
+  await s.shot('06-offline');
+  await page.unroute('**/graphql');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  if (viewport === 'mobile') await fold.click();
+  await section.getByText('Example Travel Cover').waitFor();
+
+  await page.goto(`${s.base}/trips/${tripId}/overview?lang=he`);
+  await page.getByRole('region', { name: 'ביטוח' }).scrollIntoViewIfNeeded();
+  await s.shot('07-hebrew-overview');
   await page.goto(`${s.base}/trips/${tripId}/bookings?lang=he`);
-  await page.getByRole('region', { name: 'מסמכים פרטיים' }).getByText('Example Travel Cover').waitFor();
+  const hebrew = page.getByRole('region', { name: 'מסמכים פרטיים' });
+  if (viewport === 'mobile') {
+    await hebrew.getByRole('button', { name: /מסמכים/ }).last().waitFor();
+    await s.shot('07-hebrew-folded');
+    await hebrew.getByRole('button', { name: /^\d+ מסמכים/ }).click();
+  }
+  await hebrew.getByText('Example Travel Cover').waitFor();
   check('right to left', await page.evaluate(() => document.documentElement.dir), 'rtl');
   await s.shot('07-hebrew');
   await page.getByRole('link', { name: /Example Travel Cover/ }).click();
@@ -157,6 +321,7 @@ try {
   if (left) await s.gql('mutation($id: ID!) { deletePrivateDocument(id: $id) }', { id: left.id });
 }
 const { dir, problems } = await s.close(verdict);
-if (problems.length) verdict = 'fail';
+// The lost connection above is on purpose, and the browser reports it.
+if (problems.some((p) => !/status of 503/.test(p))) verdict = 'fail';
 console.log(verdict === 'pass' ? 'PASS' : 'FAIL', dir, problems);
 process.exit(verdict === 'pass' ? 0 : 1);

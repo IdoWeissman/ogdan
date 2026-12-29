@@ -427,7 +427,7 @@ model PrivateDocument {
   tripId        String              @db.Uuid
   ownerId       String              @db.Uuid
   type          PrivateDocumentType
-  /// What it is, in its owner's words. Only for OTHER. Encrypted, like every text here (ADR 0005).
+  /// What it is, in its owner's words. OTHER always has one. Encrypted, like every text here (ADR 0005).
   title         String?
   /// Who issued it: the insurer, the country, the clinic.
   issuer        String?

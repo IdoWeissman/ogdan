@@ -1,10 +1,11 @@
+import type { MockLink } from '@apollo/client/testing';
 import { MockedProvider } from '@apollo/client/testing/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import type { TripContext } from '../../lib/trip';
-import type { PrivateDocumentFull } from './documentQueries';
+import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from './documentQueries';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 
 // jsdom lacks these.
@@ -20,6 +21,9 @@ beforeAll(() => {
 const context = {
   trip: {
     id: 't1',
+    timeZone: 'Europe/Lisbon',
+    startDate: '2030-05-01',
+    endDate: '2030-05-05',
     members: [{ role: 'OWNER', user: { id: 'u1', name: 'Noa', email: 'noa@example.com' } }],
   },
   viewerId: 'u1',
@@ -37,6 +41,50 @@ const policy = {
   files: [{ id: 'f1', fileName: 'policy.pdf', mimeType: 'application/pdf', sizeBytes: 900 }],
 } as unknown as PrivateDocumentFull;
 
+/** The form over the page it was opened from, so Back has somewhere to go. */
+function open(mocks: MockLink.MockedResponse[] = []) {
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Outlet context={context} />,
+        children: [
+          { path: '/', element: 'The page before' },
+          {
+            path: '/form',
+            element: <PrivateDocumentForm document={policy} onClose={vi.fn()} onSaved={vi.fn()} />,
+          },
+        ],
+      },
+    ],
+    { initialEntries: ['/', '/form'] },
+  );
+  const { container } = render(
+    <MockedProvider mocks={mocks}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </MockedProvider>,
+  );
+  return { container, back: () => act(() => router.navigate(-1)) };
+}
+
+it('asks before Back throws away what was typed', async () => {
+  const { back } = open();
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Typed' } });
+  await back();
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+  expect(screen.getByLabelText<HTMLInputElement>('Insurer').value).toBe('Typed');
+  await back();
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(await screen.findByText('The page before')).toBeTruthy();
+});
+
+it('goes Back at once when nothing was typed', async () => {
+  const { back } = open();
+  await back();
+  expect(await screen.findByText('The page before')).toBeTruthy();
+});
+
 it('brings what a file filled in into view', async () => {
   const scrollIntoView = vi.fn();
   Element.prototype.scrollIntoView = scrollIntoView;
@@ -52,27 +100,85 @@ it('brings what a file filled in into view', async () => {
       tooLargeForAi: false,
     }),
   );
-  render(
-    <MockedProvider mocks={[]}>
-      <ToastProvider>
-        <MemoryRouter>
-          <Routes>
-            <Route element={<Outlet context={context} />}>
-              <Route
-                index
-                element={
-                  <PrivateDocumentForm document={policy} onClose={vi.fn()} onSaved={vi.fn()} />
-                }
-              />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </ToastProvider>
-    </MockedProvider>,
-  );
+  open();
   expect(scrollIntoView).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Fill in from this file' }));
   const result = await screen.findByText(/^Filled in: Insurer/);
   // The scroll follows in an effect, which can run just after the text appears.
   await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(result.parentElement));
+});
+
+it("says when the emergency phone isn't a number, once it is typed", () => {
+  open();
+  const phone = screen.getByLabelText('Emergency phone');
+  fireEvent.focus(phone);
+  fireEvent.change(phone, { target: { value: 'call my agent' } });
+  expect(phone).not.toHaveAttribute('aria-invalid');
+  fireEvent.blur(phone);
+  expect(phone).toHaveAttribute('aria-invalid', 'true');
+  expect(phone).toHaveAccessibleDescription(/^This isn’t a phone number/);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+});
+
+it('warns about a missing country code once the number is typed, and still saves', () => {
+  open();
+  const phone = screen.getByLabelText('Emergency phone');
+  fireEvent.focus(phone);
+  fireEvent.change(phone, { target: { value: '03-555-0143' } });
+  expect(phone).toHaveAccessibleDescription(/^With the country code/);
+  fireEvent.blur(phone);
+  expect(phone).toHaveAccessibleDescription(/^No country code/);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('takes nothing more while it saves, gives the fields back when that fails, and keeps the focus', async () => {
+  open([
+    {
+      request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+      error: new Error('offline'),
+      delay: 50,
+    },
+  ]);
+  const insurer = screen.getByLabelText('Insurer');
+  fireEvent.change(insurer, { target: { value: 'Typed' } });
+  insurer.focus();
+  fireEvent.submit(insurer.closest('form')!);
+  expect(insurer).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Saving…' })).toHaveFocus();
+  await screen.findByRole('alert');
+  expect(insurer).toBeEnabled();
+  expect(insurer).toHaveValue('Typed');
+});
+
+it('moves through the types with the arrow keys, as one tab stop', () => {
+  open();
+  const insurance = screen.getByRole('radio', { name: 'Travel insurance' });
+  fireEvent.keyDown(insurance, { key: 'ArrowRight' });
+  const passport = screen.getByRole('radio', { name: 'Passport or ID' });
+  expect(passport).toBeChecked();
+  expect(passport).toHaveFocus();
+  expect(
+    screen
+      .getAllByRole('radio')
+      .filter((r) => r.closest('[aria-label="What is it?"]') && r.tabIndex === 0),
+  ).toEqual([passport]);
+});
+
+it('says at once that a file cannot be stored, and leaves it out', () => {
+  const { container } = open();
+  const input = container.querySelector('input[type=file]')!;
+  fireEvent.change(input, {
+    target: { files: [new File(['x'], 'note.txt', { type: 'text/plain' })] },
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(/^note\.txt: Only PDF/);
+  expect(screen.queryByRole('button', { name: 'Remove note.txt' })).toBeNull();
+});
+
+it('keeps the keyboard focus on the button while a file is read', () => {
+  vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
+  open();
+  const button = screen.getByRole('button', { name: 'Fill in from this file' });
+  button.focus();
+  fireEvent.click(button);
+  expect(screen.getByRole('button', { name: 'Reading the file…' })).toHaveFocus();
 });

@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-n
 import { Button } from '../../../../../../src/components/Button';
 import { CodePlate } from '../../../../../../src/components/CodePlate';
 import { FileChip } from '../../../../../../src/components/FileChip';
-import { ChevronLeftIcon, PhoneIcon } from '../../../../../../src/components/Icons';
+import { AlertIcon, ChevronLeftIcon, PhoneIcon } from '../../../../../../src/components/Icons';
 import { ConfirmSheet } from '../../../../../../src/components/Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
 import { Text } from '../../../../../../src/components/Text';
@@ -17,14 +17,18 @@ import {
   type PrivateDocumentFull,
 } from '../../../../../../src/lib/documentQueries';
 import { messageFromError } from '../../../../../../src/lib/errors';
+import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
-  audienceOf,
-  audienceText,
+  audienceDetails,
+  deleteQuestion,
   documentName,
   fileSize,
-  telHref,
+  endsSoonAfter,
+  lacksCountryCode,
+  phoneToCall,
   validityText,
+  validityWarning,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
@@ -92,8 +96,11 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [remove, { loading: deleting }] = useMutation(DeletePrivateDocumentDocument);
-  const tel = telHref(d.phone);
+  const tel = phoneToCall(d.phone);
+  const who = audienceDetails(d);
   const validity = validityText(d);
+  const today = todayIn(trip.timeZone);
+  const warning = validityWarning(d, trip, today);
 
   /** A file's link lasts 5 minutes and this screen can stay open for longer: ask for a new one. */
   async function openFile(id: string) {
@@ -139,7 +146,10 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
           <Text variant="meta" color={colors.inkMuted}>
             {words.number}
           </Text>
-          <CodePlate code={d.number} large />
+          <CodePlate code={d.number} label={words.number} large />
+          <Text variant="meta" color={colors.inkMuted}>
+            {t.holdToCopy}
+          </Text>
         </View>
       )}
       {tel && (
@@ -148,27 +158,62 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
             {words.phone}
           </Text>
           <Button
-            label={t.call(d.phone!)}
+            label={t.call(tel.number)}
             icon={<PhoneIcon size={18} color={colors.surface} />}
             accessibilityRole="link"
             onPress={() =>
-              void Linking.openURL(tel).catch(() => toast(t.callFailed(d.phone!), 'error'))
+              void Linking.openURL(tel.href).catch(() => toast(t.callFailed(tel.number), 'error'))
             }
           />
+          {/* A second number or a note beside it, which Call leaves out. */}
+          {tel.number !== d.phone!.trim() && (
+            <Text variant="ui" color={colors.inkSecondary} selectable>
+              {/* Left to right in Hebrew too, or the groups of a number swap places. */}
+              {`\u2066${d.phone}\u2069`}
+            </Text>
+          )}
+          {lacksCountryCode(d.phone) && (
+            <View style={styles.warning}>
+              <AlertIcon size={14} color={colors.attentionInk} />
+              <Text
+                variant="meta"
+                color={colors.attentionInk}
+                style={{ flex: 1, fontFamily: font.semibold }}
+              >
+                {t.mayNotCall}
+              </Text>
+            </View>
+          )}
         </View>
       )}
 
       <View style={[styles.card, { gap: space.m - 4 }]}>
         {d.phone && !tel && <Fact label={words.phone}>{d.phone}</Fact>}
         {d.issuer && <Fact label={words.issuer}>{d.issuer}</Fact>}
-        {validity && <Fact label={t.valid}>{validity}</Fact>}
+        {validity && (
+          <View style={{ gap: space.xs }}>
+            <Fact label={t.valid}>{validity}</Fact>
+            {warning && (
+              <View style={styles.warning}>
+                <AlertIcon size={16} color={colors.attentionInk} />
+                <Text
+                  variant="ui"
+                  color={colors.attentionInk}
+                  style={{ flex: 1, fontFamily: font.semibold }}
+                >
+                  {warning}
+                </Text>
+              </View>
+            )}
+            {endsSoonAfter(d, trip, today) && (
+              <Text variant="ui" color={colors.inkSecondary}>
+                {t.soonAfterNote}
+              </Text>
+            )}
+          </View>
+        )}
         {d.notes && <Fact label={t.notes}>{d.notes}</Fact>}
-        <Fact label={t.whoSees}>
-          {/* By name, so the owner can check who it reached. */}
-          {d.isMine && audienceOf(d) === 'SOME'
-            ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-            : audienceText(d)}
-        </Fact>
+        <Fact label={who.label}>{who.value}</Fact>
       </View>
 
       {(d.files.length > 0 || d.isMine) && (
@@ -225,8 +270,7 @@ function Details({ document: d, onGone }: { document: PrivateDocumentFull; onGon
       )}
       {confirming && (
         <ConfirmSheet
-          title={t.deleteTitle}
-          body={t.deleteBody}
+          {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
           error={failed}
@@ -269,5 +313,6 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
 });
