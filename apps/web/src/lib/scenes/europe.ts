@@ -1,4 +1,6 @@
 import {
+  tidy,
+  clockHands,
   arches,
   at,
   balloonFlight,
@@ -11,6 +13,7 @@ import {
   dots,
   ferry,
   grove,
+  grid,
   ground,
   hills,
   land,
@@ -37,16 +40,16 @@ const COPPER = '#6fb3a0';
 export const lisbon: Scene = (s) => {
   const { k } = s;
   const red = k.tone('#c94f35');
-  // the 25 de Abril bridge comes in from the left, over the river
+  // the 25 de Abril bridge comes in from the left, over the river, with a tower in view on a phone
   const deck = 176;
-  const cables = `M-420 ${deck}Q-330 164 -250 132Q-145 206 -40 132Q30 164 78 ${deck}`;
+  const cables = `M-356 ${deck}Q-266 164 -186 132Q-81 206 24 132Q60 156 100 ${deck}`;
   const hangers = range(16).map((i) => {
     const t = (i + 1) / 17;
     const y = (1 - t) ** 2 * 132 + 2 * t * (1 - t) * 206 + t * t * 132;
-    const x = -250 + t * 210;
+    const x = -186 + t * 210;
     return [x, y, x, deck] as const;
   });
-  const towers = [-250, -40].flatMap((x) => [
+  const towers = [-186, 24].flatMap((x) => [
     [x - 6, 128, 3.5, SHORE - 128] as const,
     [x + 2.5, 128, 3.5, SHORE - 128] as const,
     ...[136, 150, 164, 188].map((y) => [x - 6, y, 12, 3] as const),
@@ -54,7 +57,7 @@ export const lisbon: Scene = (s) => {
   // Alfama climbs the hill to the castle
   const height = (x: number) =>
     56 * Math.exp(-(((x - 282) / 95) ** 2)) +
-    34 * Math.exp(-(((x - 470) / 90) ** 2)) +
+    34 * Math.exp(-(((x - 520) / 90) ** 2)) +
     44 * Math.exp(-(((x - 680) / 110) ** 2)) +
     30 * Math.exp(-(((x - 900) / 90) ** 2)) +
     16 * Math.min(1, Math.max(0, (x - 40) / 70));
@@ -89,7 +92,6 @@ export const lisbon: Scene = (s) => {
       }
       x += w;
     }
-    const tidy = (d: string) => d.replace(/\d+\.\d{2,}/g, (v) => Number(v).toFixed(1));
     return (
       walls.map((list, i) => boxes(list, k.walls[i]!)).join('') +
       roofs.map((d, i) => path(tidy(d), k.roofs[i]!)).join('') +
@@ -127,7 +129,7 @@ export const lisbon: Scene = (s) => {
     dots([[-386.5, 132, 2.6]], k.walls[0]) +
     line(cables, red, 2) +
     lines(hangers, red, 0.8) +
-    boxes([...towers, [-420, deck - 2, 500, 4.5]], red) +
+    boxes([...towers, [-356, deck - 2, 456, 4.5]], red) +
     land(s, k.hill, (x) => (x < 34 ? -20 : height(x))) +
     boxes(
       castle.map(([x, w, h]) => [x, base - h, w, h + 4]),
@@ -149,7 +151,7 @@ export const lisbon: Scene = (s) => {
     houses.join('') +
     water(s) +
     box(38, SHORE - 1, s.x1 - 38, 3, k.tone('#e0bd8a')) +
-    sailboat(s, 14) +
+    sailboat(s, -60) +
     sailboat(s, -150, SHORE - 2, 1.2);
   return { still, mover: { svg: tram(s, 136, SHORE, '#f7c02f'), from: [-94, 0] } };
 };
@@ -306,7 +308,7 @@ export const rome: Scene = (s) => {
       edge,
       1.5,
     ) +
-    pine(388, 214, 1.05);
+    pine(462, 214, 1.05);
   return { still, mover: { svg: birds(s, 168, 134), from: [-90, 10] } };
 };
 
@@ -689,7 +691,6 @@ export const amsterdam: Scene = (s) => {
       for (let c = 0; c < 3; c++) windows.push([x + ((c + 0.5) * w) / 3 - 2, line, 4, 7.5]);
     doors.push([x + w / 2 - 2.5, SHORE - 11, 5, 11]);
   };
-  const tidy = (d: string) => d.replace(/-?\d+\.\d{2,}/g, (v) => Number(v).toFixed(1));
   for (let x = 0; x < 272; x += 24) house(x, 23.5);
   for (let x = 412; x < s.x1; x += 24) house(x, 23.5);
   for (let x = -24; x > s.x0 - 24; x -= 24) house(x, 23.5);
@@ -957,7 +958,7 @@ export const budapest: Scene = (s) => {
   const stone = k.lit('#f0dcb8');
   const dark = k.tone('#a98257');
   const roof = k.lit('#a5503c');
-  const X = 306;
+  const X = 298;
   const bays = range(28).map((i) => X - 82 + i * 6);
   const still =
     hills(s, k.far, 40, 2.6) +
@@ -1318,4 +1319,214 @@ export const istanbul: Scene = (s) => {
     grove(s, 224, 392, 207, 5, k.hill) +
     water(s);
   return { still, mover: { svg: ferry(s, 120, '#1f4c57', '#e2a13a'), from: [-96, 0] } };
+};
+
+export const dublin: Scene = (s) => {
+  const { k } = s;
+  const white = k.lit('#f7faf9');
+  const stone = k.lit('#ddd5c2');
+  const D = 118;
+  // the pylon of the Samuel Beckett Bridge leans back like a harp
+  const pylon = (t: number) => [350 - 62 * t + 58 * t * t, 194 - 136 * t] as const;
+  const deck = 193;
+  const still =
+    hills(s, k.far, 26, 1.2) +
+    buildings(s, {
+      seed: 300,
+      w: [17, 23],
+      h: [28, 40],
+      roof: 'flat',
+      walls: ['#b8604a', '#a9523f', '#c97a5c', '#e3c9a0'].map(k.tone),
+      gaps: [[56, 182]],
+    }) +
+    // the Custom House
+    boxes(
+      [
+        [D - 58, 178, 116, 29],
+        [D - 12, 154, 24, 26],
+      ],
+      stone,
+    ) +
+    poly(
+      [
+        [D - 20, 179],
+        [D, 168],
+        [D + 20, 179],
+      ],
+      k.lit('#efe8d8'),
+    ) +
+    boxes(
+      [
+        [D - 60, 176, 120, 3],
+        ...[-17, -10, -3, 4, 11, 16].map((d) => [D + d, 180, 2, 26] as const),
+      ],
+      k.lit('#efe8d8'),
+    ) +
+    boxes(
+      [...grid(D - 53, 184, 4, 2, 8.6, 11, 4, 6.5), ...grid(D + 24, 184, 4, 2, 8.6, 11, 4, 6.5)],
+      k.window,
+      0.85,
+    ) +
+    boxes([[D - 9, 143, 18, 12]], stone) +
+    dome(D, 144, 11, 18, k.lit(COPPER)) +
+    boxes([[D - 1.5, 119, 3, 9]], k.lit(COPPER)) +
+    grove(s, s.x0, 54, 207, 6, k.hill) +
+    water(s) +
+    // the bridge
+    lines(
+      range(17).map((i) => {
+        const [x, y] = pylon(0.34 + i * 0.041);
+        return [x, y, 226 + i * 5.6, deck];
+      }),
+      white,
+      0.8,
+    ) +
+    lines(
+      [0.55, 0.75, 0.97].map((t, i) => [...pylon(t), 386 - i * 6, deck] as const),
+      white,
+      1.4,
+    ) +
+    line(
+      `M${range(21)
+        .map((i) =>
+          pylon(i / 20)
+            .map((v) => v.toFixed(1))
+            .join(' '),
+        )
+        .join('L')}`,
+      white,
+      5,
+    ) +
+    boxes([[210, deck, s.x1 - 210, 5]], white) +
+    boxes(
+      [
+        [340, deck + 4, 20, 14],
+        [214, deck + 4, 8, 14],
+      ],
+      k.tone('#a9b8bb'),
+    );
+  return { still, mover: { svg: ferry(s, 116, '#2f6f5c', '#e2b64a'), from: [-100, 0] } };
+};
+
+export const munich: Scene = (s) => {
+  const { k } = s;
+  const brick = k.lit('#c9785a');
+  const light = k.lit('#e3a384');
+  const copper = k.lit(COPPER);
+  const stone = k.lit('#d9ccb0');
+  const T = 124;
+  const tower = (x: number) =>
+    boxes([[x - 11, 92, 22, 115]], brick) +
+    boxes(
+      [
+        [x - 12, 90, 24, 3],
+        [x - 11, 112, 22, 2],
+        [x - 11, 134, 22, 2],
+        [x - 11, 158, 22, 2],
+      ],
+      light,
+    ) +
+    path(
+      `M${x - 11} 91Q${x - 14} 78 ${x - 6} 72Q${x - 2} 69 ${x - 1.5} 63H${x + 1.5}Q${x + 2} 69 ${x + 6} 72Q${x + 14} 78 ${x + 11} 91Z`,
+      copper,
+    ) +
+    dots([[x, 61, 2.2]], k.lit('#e2b64a')) +
+    box(x - 0.5, 52, 1, 8, k.lit('#e2b64a')) +
+    dots([[x, 102, 5.5]], k.lit('#fbf6ea')) +
+    clockHands(s, x, 102) +
+    arches(
+      [
+        [x - 4, 131, 4, 13],
+        [x + 4, 131, 4, 13],
+        [x - 4, 155, 4, 14],
+        [x + 4, 155, 4, 14],
+        [x, 186, 6, 20],
+      ],
+      k.night ? k.window : k.tone('#6d3f30'),
+    );
+  const peaks = range(Math.ceil((s.x1 - s.x0) / 62) + 1).map(
+    (i) => [s.x0 + i * 62, 134 + ((i * 17) % 23)] as const,
+  );
+  const still =
+    // the Alps on a clear horizon
+    poly(
+      [
+        [s.x0, SHORE],
+        ...peaks.flatMap(
+          ([x, y]) =>
+            [
+              [x, y],
+              [x + 31, y + 22],
+            ] as const,
+        ),
+        [s.x1, SHORE],
+      ],
+      k.far,
+    ) +
+    path(peaks.map(([x, y]) => `M${x} ${y}l-10 9l7 -1l4 4l6 -4l6 1z`).join(''), k.tone('#f4f8f7')) +
+    buildings(s, {
+      seed: 304,
+      w: [20, 30],
+      h: [22, 38],
+      roof: 'gable',
+      walls: ['#f3d093', '#f8e2c0', '#e9b8a0', '#dfe6d2'].map(k.tone),
+      gaps: [
+        [62, 188],
+        [268, 376],
+      ],
+    }) +
+    // the New Town Hall
+    boxes(
+      [
+        [T - 58, 176, 116, 31],
+        [T - 8, 142, 16, 40],
+      ],
+      stone,
+    ) +
+    spires(
+      [[T, 143, 8, 24], ...[-54, -36, -18, 18, 36, 54].map((d) => [T + d, 177, 4, 13] as const)],
+      stone,
+    ) +
+    boxes(
+      [
+        [T - 60, 174, 120, 2.6],
+        [T - 10, 141, 20, 2.4],
+      ],
+      k.lit('#efe6d0'),
+    ) +
+    dots([[T, 151, 4]], k.lit('#fbf6ea')) +
+    arches(
+      [
+        ...range(12).map((i) => [T - 52 + i * 9.45, 205, 6, 11] as const),
+        ...range(12).map((i) => [T - 52 + i * 9.45, 189, 4, 9] as const),
+        [T, 172, 6, 13] as const,
+      ],
+      k.night ? k.window : k.tone('#8f7f62'),
+    ) +
+    // the Frauenkirche
+    boxes([[318, 156, 56, 51]], brick) +
+    poly(
+      [
+        [314, 158],
+        [326, 128],
+        [376, 128],
+        [376, 158],
+      ],
+      k.lit('#b5482f'),
+    ) +
+    arches(
+      [
+        [350, 200, 6, 32],
+        [364, 200, 6, 32],
+      ],
+      k.night ? k.window : k.tone('#6d3f30'),
+    ) +
+    boxes([[284, 144, 40, 63]], brick) +
+    arches([[304, 207, 10, 24]], k.tone('#6d3f30')) +
+    tower(283) +
+    tower(325) +
+    grove(s, s.x0, 62, 207, 7, k.hill) +
+    grove(s, 192, 268, 207, 6, k.hill) +
+    ground(s, k.tone('#b8b5a4'), 206);
+  return { still, mover: { svg: tram(s, 196, SHORE + 2, '#2f6fa8'), from: [-110, 0] } };
 };

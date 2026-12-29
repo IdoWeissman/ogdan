@@ -7,6 +7,7 @@ import {
   drawScene,
   FALL,
   firstPicture,
+  fitTo,
   LEAN,
   MARGIN,
   settled,
@@ -111,6 +112,7 @@ function ScenePicture({
         condition,
         before: Math.max(0, Math.ceil(width) - BLOCK),
         mirrored: I18nManager.isRTL,
+        fit: fitTo(width),
       }),
     [scene, light, condition, width],
   );

@@ -11,7 +11,10 @@ import {
   type Scene,
   type Stage,
 } from './draw';
+import * as americas from './americas';
+import * as asia from './asia';
 import * as europe from './europe';
+import * as mediterranean from './mediterranean';
 import { colorsFor, isWet, type Colors, type Light } from './palette';
 import type { SceneId } from './places';
 import * as world from './world';
@@ -22,7 +25,13 @@ export { BLOCK, SCENE_HEIGHT, TEXT } from './draw';
 export type { Light } from './palette';
 export * from './pictures';
 
-const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
+const SCENES: Record<SceneId, Scene> = {
+  ...americas,
+  ...asia,
+  ...europe,
+  ...mediterranean,
+  ...world,
+};
 export const ALL_SCENES = Object.keys(SCENES) as SceneId[];
 
 export interface SceneRequest {
@@ -35,7 +44,12 @@ export interface SceneRequest {
   after?: number;
   /** Hebrew reads from the right, so the landmark moves to the left. */
   mirrored?: boolean;
+  /** Under 1, the picture is drawn smaller, so that its whole block fits (see `fitTo`). */
+  fit?: number;
 }
+
+/** How much smaller the picture is on a screen narrower than its block, so nothing is cut off. */
+export const fitTo = (width: number) => Math.min(1, width / BLOCK);
 
 export interface Drawing {
   /** Each layer is a whole <svg>, listed from the back to the front. Stars twinkle, clouds drift. */
@@ -62,8 +76,8 @@ export const MARGIN = 32;
 /** Rain leans this far sideways over one `FALL`. */
 export const LEAN = 14.4;
 
-const svg = (from: number, width: number, height: number, content: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${from} ${SCENE_HEIGHT - height} ${width} ${height}">${content}</svg>`;
+const svg = (from: number, width: number, height: number, content: string, fit = 1) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width * fit}" height="${height * fit}" viewBox="${from} ${SCENE_HEIGHT - height} ${width} ${height}">${content}</svg>`;
 
 /** The sun or the moon, in the corner past the end of a long headline, or low by the horizon. */
 function heavens(k: Colors, light: Light): string {
@@ -164,6 +178,7 @@ export function drawScene({
   before = 0,
   after = 0,
   mirrored = false,
+  fit = 1,
 }: SceneRequest): Drawing {
   const k = colorsFor(light, condition);
   const x0 = -before;
@@ -178,12 +193,14 @@ export function drawScene({
   };
   // Mirrored, the block's right edge becomes its left one, so the drawing runs the other way round.
   const width = x1 - x0;
+  // clouds and rain, drawn with a margin, fill the sky at any size
   const frame = (content: string, margin = 0) =>
     svg(
       (mirrored ? BLOCK - x1 : x0) - margin,
       width + 2 * margin,
       CANVAS_HEIGHT,
       mirrored ? flip(content, BLOCK / 2) : content,
+      margin ? 1 : fit,
     );
   // a sun or a starry night says the weather is fine, so it waits until that's known
   const clear = condition === 'CLEAR';

@@ -1,10 +1,13 @@
 import {
+  tidy,
   arches,
   balloonFlight,
   birds,
   box,
   boxes,
   buildings,
+  cabin,
+  camel,
   dome,
   dots,
   ferry,
@@ -14,7 +17,10 @@ import {
   land,
   line,
   lines,
+  longtail,
+  merlons,
   pagoda,
+  palm,
   path,
   poly,
   random,
@@ -352,9 +358,8 @@ export const bangkok: Scene = (s) => {
         stone,
       ) +
       path(
-        `M${x - w * 0.62} ${base - h * 0.4}C${x - w * 0.66} ${base - h * 0.7} ${x - w * 0.4} ${base - h * 0.86} ${x} ${base - h * 0.93}C${x + w * 0.4} ${base - h * 0.86} ${x + w * 0.66} ${base - h * 0.7} ${x + w * 0.62} ${base - h * 0.4}Z`.replace(
-          /\d+\.\d{2,}/g,
-          (v) => Number(v).toFixed(1),
+        tidy(
+          `M${x - w * 0.62} ${base - h * 0.4}C${x - w * 0.66} ${base - h * 0.7} ${x - w * 0.4} ${base - h * 0.86} ${x} ${base - h * 0.93}C${x + w * 0.4} ${base - h * 0.86} ${x + w * 0.66} ${base - h * 0.7} ${x + w * 0.62} ${base - h * 0.4}Z`,
         ),
         stone,
       ) +
@@ -375,17 +380,6 @@ export const bangkok: Scene = (s) => {
       spires([[x, base - h * 0.92, 1.2, h * 0.1]], gold)
     );
   };
-  const boat =
-    path('M168 201q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z', k.tone('#7a4b2a')) +
-    path('M184 194q16 -8 34 0v2h-34z', k.tone('#e2574c')) +
-    lines(
-      [
-        [187, 195, 187, 203],
-        [215, 195, 215, 203],
-      ],
-      k.tone('#7a4b2a'),
-      1.2,
-    );
   const wat = (x: number, w: number) =>
     boxes([[x, 184, w, 22]], k.walls[0]) +
     spires([[x + w / 2, 186, w * 0.62, 26]], k.tone('#c9552f')) +
@@ -411,12 +405,12 @@ export const bangkok: Scene = (s) => {
     wat(150, 44) +
     wat(440, 56) +
     wat(-120, 56) +
-    prang(286, 206, 70) +
-    prang(378, 206, 70) +
-    prang(332, 206, 158) +
+    prang(274, 206, 70) +
+    prang(366, 206, 70) +
+    prang(320, 206, 158) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, stone);
-  return { still, mover: { svg: boat, from: [-90, 0] } };
+  return { still, mover: { svg: longtail(s, 168), from: [-90, 0] } };
 };
 
 export const sydney: Scene = (s) => {
@@ -424,27 +418,25 @@ export const sydney: Scene = (s) => {
   const steel = k.tone('#5d7680');
   const white = k.lit('#fffaf0');
   const shade = k.tone('#c9d2cf');
-  const arch = (x: number, h: number) => 188 - h * (1 - ((x - 80) / 118) ** 2);
-  const ribs = range(19).map((i) => -20 + i * 11);
+  const arch = (x: number, h: number) => 188 - h * (1 - ((x - 95.5) / 98) ** 2);
+  const ribs = range(16).map((i) => 13 + i * 11);
   // the Opera House shells, each a sail with its dark mouth
   const shell = (x: number, w: number, h: number) =>
     path(
-      `M${x} 194Q${x + w * 0.1} ${194 - h * 0.7} ${x + w} ${194 - h}Q${x + w * 0.86} ${194 - h * 0.4} ${x + w * 0.98} 194Z`.replace(
-        /\d+\.\d{2,}/g,
-        (v) => Number(v).toFixed(1),
+      tidy(
+        `M${x} 194Q${x + w * 0.1} ${194 - h * 0.7} ${x + w} ${194 - h}Q${x + w * 0.86} ${194 - h * 0.4} ${x + w * 0.98} 194Z`,
       ),
       white,
     ) +
     path(
-      `M${x + w} ${194 - h}Q${x + w * 0.86} ${194 - h * 0.4} ${x + w * 0.98} 194H${x + w * 0.78}Q${x + w * 0.74} ${194 - h * 0.5} ${x + w} ${194 - h}Z`.replace(
-        /\d+\.\d{2,}/g,
-        (v) => Number(v).toFixed(1),
+      tidy(
+        `M${x + w} ${194 - h}Q${x + w * 0.86} ${194 - h * 0.4} ${x + w * 0.98} 194H${x + w * 0.78}Q${x + w * 0.74} ${194 - h * 0.5} ${x + w} ${194 - h}Z`,
       ),
       shade,
     );
   const still =
     hills(s, k.far, 14, 0.9) +
-    buildings(s, { seed: 55, w: [14, 26], h: [18, 52], roof: 'flat', gaps: [[-60, 236]] }) +
+    buildings(s, { seed: 55, w: [14, 26], h: [18, 52], roof: 'flat', gaps: [[-60, 392]] }) +
     // the Harbour Bridge
     line(`M${ribs.map((x) => `${x} ${Math.round(arch(x, 62))}`).join('L')}`, steel, 3) +
     line(`M${ribs.map((x) => `${x} ${Math.round(arch(x, 48))}`).join('L')}`, steel, 2) +
@@ -462,14 +454,14 @@ export const sydney: Scene = (s) => {
     boxes([[-80, 184, 324, 4]], steel) +
     boxes(
       [
-        [-34, 158, 12, 50],
+        [1, 158, 12, 50],
         [182, 158, 12, 50],
       ],
       k.tone('#d8c19a'),
     ) +
     boxes(
       [
-        [-36, 156, 16, 3],
+        [-1, 156, 16, 3],
         [180, 156, 16, 3],
       ],
       k.tone('#c3a87c'),
@@ -477,20 +469,20 @@ export const sydney: Scene = (s) => {
     water(s) +
     // Bennelong Point
     s.asBuilt(
-      310,
-      boxes([[226, 194, 168, 16]], k.tone('#d9b48e')) +
+      302,
+      boxes([[218, 194, 168, 16]], k.tone('#d9b48e')) +
         boxes(
           [
-            [226, 194, 168, 3],
-            [234, 201, 152, 2],
+            [218, 194, 168, 3],
+            [226, 201, 152, 2],
           ],
           k.tone('#f0d3b0'),
         ) +
-        shell(238, 40, 40) +
-        shell(258, 50, 66) +
-        shell(284, 58, 94) +
-        shell(336, 24, 34) +
-        shell(346, 40, 54),
+        shell(230, 40, 40) +
+        shell(250, 50, 66) +
+        shell(276, 58, 94) +
+        shell(328, 24, 34) +
+        shell(338, 40, 54),
     ) +
     sailboat(s, 30, SHORE, 0.7);
   return { still, mover: { svg: sailboat(s, 150, SHORE - 3, 1.4), from: [-90, 0] } };
@@ -753,27 +745,6 @@ export const oldCity: Scene = (s) => {
   const pale = k.lit('#f3dcae');
   const shade = k.tone('#9a6d42');
   const X = 326;
-  const palm = (x: number, h: number) =>
-    line(`M${x} 210q3 ${-h / 2} 1 ${-h}`, k.tone('#7a4b2a'), 3) +
-    line(
-      [
-        [-15, 6],
-        [-13, -5],
-        [-5, -11],
-        [6, -11],
-        [14, -4],
-        [15, 7],
-      ]
-        .map(
-          ([a, b]) =>
-            `M${x + 1} ${210 - h}q${(a! * 0.5).toFixed(1)} ${(b! - 6) * 0.7} ${a} ${b! + 3}`,
-        )
-        .join(''),
-      k.tone('#3f8a6a'),
-      2.6,
-    );
-  const merlons = (from: number, to: number, y: number) =>
-    range(Math.floor((to - from) / 8)).map((i) => [from + 1 + i * 8, y - 5, 5, 6] as const);
   const walls = [k.walls[1], k.walls[2], k.tone('#ecd2a2'), k.walls[0]];
   const still =
     hills(s, k.tone('#d9b98a'), 34, 1.1) +
@@ -813,11 +784,11 @@ export const oldCity: Scene = (s) => {
       stone,
       2,
     ) +
-    palm(258, 52) +
-    palm(240, 38) +
-    palm(388, 46) +
-    palm(70, 40) +
-    palm(-60, 50) +
+    palm(s, 258, 52) +
+    palm(s, 240, 38) +
+    palm(s, 416, 46) +
+    palm(s, 70, 40) +
+    palm(s, -60, 50) +
     ground(s, k.tone('#e8cb98'), 209);
   return { still, mover: { svg: birds(s, 196, 132), from: [-90, 10] } };
 };
@@ -887,9 +858,8 @@ export const beach: Scene = (s) => {
     const X = x + lean;
     const Y = y - h;
     const frond = ([a, b]: readonly [number, number]) =>
-      `M${X} ${Y}Q${X + a * 0.5 * size} ${Y + (b - 16) * 0.9 * size} ${X + a * size} ${Y + b * size}Q${X + a * 0.5 * size} ${Y + (b - 7) * 0.6 * size} ${X} ${Y}Z`.replace(
-        /\d+\.\d{2,}/g,
-        (v) => Number(v).toFixed(1),
+      tidy(
+        `M${X} ${Y}Q${X + a * 0.5 * size} ${Y + (b - 16) * 0.9 * size} ${X + a * size} ${Y + b * size}Q${X + a * 0.5 * size} ${Y + (b - 7) * 0.6 * size} ${X} ${Y}Z`,
       );
     return (
       line(
@@ -961,17 +931,6 @@ export const beach: Scene = (s) => {
     path('M214 217l26 -5l12 -9l2 3l-11 10l-29 5z', k.tone('#006d78'));
   return { still, mover: { svg: sailboat(s, 150, 166, 1.2), from: [-90, 0] } };
 };
-
-const cabin = (s: Stage, x: number, y: number) =>
-  lines([[x, y, x, y + 7]], s.k.tone('#37626b'), 1.4) +
-  box(x - 8, y + 7, 16, 11, s.k.lit('#d9482b')) +
-  boxes(
-    [
-      [x - 6, y + 9, 5, 4.5],
-      [x + 1, y + 9, 5, 4.5],
-    ],
-    s.k.night ? s.k.window : s.k.tone('#e6f1ee'),
-  );
 
 export const mountains: Scene = (s) => {
   const { k } = s;
@@ -1084,8 +1043,6 @@ export const desert: Scene = (s) => {
       ],
       top,
     );
-  const camel = (x: number, y: number) =>
-    `M${x} ${y}v-12q2 -6 6 -5q3 -8 7 0q3 -7 7 0q4 2 5 4l4 -1l2 -9l6 0v3l-4 1l-2 9l-6 3l-1 7h-2l-1 -8h-16l-2 8z`;
   const still =
     mesa(44, 58, 144) +
     mesa(276, 72, 128) +
@@ -1094,10 +1051,7 @@ export const desert: Scene = (s) => {
     ground(s, rock, 180) +
     land(s, k.tone('#e59a5e'), (x) => 26 + 9 * Math.sin(x / 62)) +
     path(
-      [262, 304, 346]
-        .map((x) => camel(x, 188 - 9 * Math.sin((x + 12) / 62) - 2))
-        .join('')
-        .replace(/\d+\.\d{2,}/g, (v) => Number(v).toFixed(1)),
+      tidy([262, 304, 346].map((x) => camel(x, 188 - 9 * Math.sin((x + 12) / 62) - 2)).join('')),
       k.tone('#5b2f22'),
     ) +
     land(s, k.tone('#f0b673'), (x) => 10 + 12 * Math.sin(x / 85 + 2)) +

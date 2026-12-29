@@ -14,8 +14,8 @@ Sign in, land on Your trips, press **New trip**, fill the form, press **Create t
 - `getByLabel('Trip name').fill(...)`; `getByRole('combobox', { name: 'Destination' }).fill(...)`.
 - Dates are calendar popovers, not text inputs: click `getByLabel('Start date')`, then `getByRole('button', { name: 'Today', exact: true })`; click `getByLabel('End date')`, then a day button in the grid. Days before the start are disabled.
 - Currency is a select: click `getByLabel('Currency')`, then `getByRole('option', { name: /^EUR/ })` (options read "EUR · Euro"). Picking a destination can change it.
-- Proof: the trip in `s.gql('{ trips { id name currency } }')`. Delete it afterwards (`deleteTrip`, owner only) so the demo account keeps one trip.
+- Proof: the trip in `s.gql('{ trips { id name currency } }')`. Delete it afterwards (`deleteTrip`, owner only) so the demo account keeps its own two trips.
 
 ## Gotchas
 - Destination is required. Its suggestions come from Open-Meteo's geocoding API; without internet none appear, but typed text is accepted. Don't press Escape to close the list: it closes the dialog.
-- The seeded demo account has one trip, "Lisbon with the crew", happening now; journeys that pick `trips[0]` rely on that.
+- The seeded demo account has two trips: "Lisbon with the crew", happening now, and "Tel Aviv weekend", about three months ahead. `trips[0]` is Lisbon, and journeys that pick it rely on that.

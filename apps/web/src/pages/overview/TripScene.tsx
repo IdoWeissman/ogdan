@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type RefObject,
 } from 'react';
@@ -16,7 +17,15 @@ import {
   StormIcon,
   SunIcon,
 } from '../../components/Icons';
-import { drawScene, firstPicture, settled, withPicture, type SceneProps } from '../../lib/scenes';
+import {
+  BLOCK,
+  drawScene,
+  firstPicture,
+  fitTo,
+  settled,
+  withPicture,
+  type SceneProps,
+} from '../../lib/scenes';
 import { isRtl } from '../../lib/i18n/locale';
 import { useLocale } from '../../lib/language';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -27,6 +36,18 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
  */
 const NARROW = { before: 640, after: 0 };
 const WIDE = { before: 1600, after: 900 };
+
+const onResize = (changed: () => void) => {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+};
+/** Only a page narrower than the block redraws as it is resized. */
+const useFit = () =>
+  fitTo(
+    useSyncExternalStore(onResize, () =>
+      Math.min(document.documentElement.clientWidth || BLOCK, BLOCK),
+    ),
+  );
 
 /**
  * The drawn destination behind the overview's header: sky, landmark and weather (rules §2 · 10).
@@ -87,9 +108,10 @@ function ScenePicture({
   }, [openedAt]);
   const mirrored = isRtl(useLocale());
   const reach = useMediaQuery('(min-width: 1024px)') ? WIDE : NARROW;
+  const fit = useFit();
   const drawn = useMemo(
-    () => drawScene({ scene, light, condition, mirrored, ...reach }),
-    [scene, light, condition, mirrored, reach],
+    () => drawScene({ scene, light, condition, mirrored, fit, ...reach }),
+    [scene, light, condition, mirrored, fit, reach],
   );
   const arrives = 'motion-safe:animate-arrive';
   const falls = condition === 'SNOW' ? 'motion-safe:animate-snow' : 'motion-safe:animate-rain';

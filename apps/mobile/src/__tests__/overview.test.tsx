@@ -1,5 +1,6 @@
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 import { screen } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import OverviewScreen, {
   DayAgendaDocument,
   TripOverviewDocument,
@@ -111,6 +112,25 @@ describe('Overview', () => {
     expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
     expect(screen.queryByText(/°/)).toBeNull();
     expect(screen.getByTestId('trip-scene', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('scene: a narrow phone shows the whole picture, smaller', async () => {
+    const window = { width: 312, height: 640, scale: 2, fontScale: 1 };
+    const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+    try {
+      await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, emptyAgenda, failing(TripWeatherDocument, { id: trip.id }), tripDatesFit],
+      });
+      expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+      const scene = screen.getByTestId('trip-scene', { includeHiddenElements: true });
+      const widths = scene
+        .queryAll((node) => node.type === 'RNSVGSvgView' || node.type === 'RNSVGSvgViewAndroid')
+        .map((svg) => Number(svg.props.bbWidth));
+      expect(new Set(widths)).toEqual(new Set([312]));
+    } finally {
+      dimensions.mockRestore();
+    }
   });
 
   test('insurance: who to call, during the trip only', async () => {
