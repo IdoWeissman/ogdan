@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Writes a Maestro flow that screenshots the phone app screens a pull request changed, for the
- * Mobile smoke test (apps/mobile/.maestro/ci.sh runs it on the emulator after the smoke flow).
+ * Mobile smoke test (apps/mobile/.maestro/ci.sh runs it on an emulator of its own).
  *
  *   node scripts/pr-screenshots-app.mjs --pr 85 --flow pr-screens.yaml
  *

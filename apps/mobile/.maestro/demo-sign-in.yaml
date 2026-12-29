@@ -1,0 +1,28 @@
+# From the sign-in screen to Your trips, with the demo account, closing the "new version" dialog.
+appId: ${APP_ID}
+---
+# At 1.6x the demo button sits on the bottom edge of the screen (the form scrolls), so scroll it fully
+# into view before tapping it.
+- scrollUntilVisible:
+    element: Explore with the demo account
+    direction: DOWN
+    timeout: 30000
+- tapOn: Explore with the demo account
+
+# Your trips
+- extendedWaitUntil:
+    visible:
+      id: update-dialog
+    timeout: 30000
+- takeScreenshot: update-available-${FONT}
+- tapOn:
+    id: dismiss-update
+- assertNotVisible:
+    id: update-dialog
+- extendedWaitUntil:
+    visible: Your trips
+    timeout: 30000
+- extendedWaitUntil:
+    visible: Lisbon with the crew.*
+    timeout: 30000
+- takeScreenshot: trips-${FONT}
