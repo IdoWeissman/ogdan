@@ -22,11 +22,11 @@ const en = {
       STORM: 'Thunderstorms',
     },
     clearNight: 'Clear',
-    now: (degrees: number, condition: string) => `${degrees}° · ${condition}`,
-    until: (degrees: number, condition: string, time: string) =>
-      `${degrees}° · ${condition} until ${time}`,
-    forecast: (day: string, degrees: number, condition: string) =>
-      `${day}: ${degrees}° · ${condition}`,
+    now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
+    until: (degrees: string, condition: string, time: string) =>
+      `${degrees} · ${condition} until ${time}`,
+    forecast: (day: string, degrees: string, condition: string) =>
+      `${day}: ${degrees} · ${condition}`,
   },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
@@ -220,11 +220,11 @@ const he: Translation<typeof en> = {
       STORM: 'סופות רעמים',
     },
     clearNight: 'בהיר',
-    now: (degrees: number, condition: string) => `${degrees}° · ${condition}`,
-    until: (degrees: number, condition: string, time: string) =>
-      `${degrees}° · ${condition} עד ${time}`,
-    forecast: (day: string, degrees: number, condition: string) =>
-      `${day}: ${degrees}° · ${condition}`,
+    now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
+    until: (degrees: string, condition: string, time: string) =>
+      `${degrees} · ${condition} עד ${time}`,
+    forecast: (day: string, degrees: string, condition: string) =>
+      `${day}: ${degrees} · ${condition}`,
   },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',

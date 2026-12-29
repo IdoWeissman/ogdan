@@ -25,72 +25,142 @@ export type SceneId =
   | 'mountains'
   | 'desert';
 
-/** Cities with a drawing of their own: their names in English, Hebrew and their own language. */
-const CITIES: readonly { scene: SceneId; zone: string; names: readonly string[] }[] = [
-  { scene: 'lisbon', zone: 'Europe/Lisbon', names: ['lisbon', 'lisboa', 'ליסבון'] },
-  { scene: 'paris', zone: 'Europe/Paris', names: ['paris', 'פריז', 'פריס'] },
-  { scene: 'rome', zone: 'Europe/Rome', names: ['rome', 'roma', 'רומא'] },
-  { scene: 'london', zone: 'Europe/London', names: ['london', 'לונדון'] },
-  { scene: 'athens', zone: 'Europe/Athens', names: ['athens', 'athina', 'αθήνα', 'אתונה'] },
-  { scene: 'barcelona', zone: 'Europe/Madrid', names: ['barcelona', 'ברצלונה'] },
-  { scene: 'amsterdam', zone: 'Europe/Amsterdam', names: ['amsterdam', 'אמסטרדם'] },
-  { scene: 'prague', zone: 'Europe/Prague', names: ['prague', 'praha', 'פראג'] },
-  { scene: 'berlin', zone: 'Europe/Berlin', names: ['berlin', 'ברלין'] },
-  { scene: 'budapest', zone: 'Europe/Budapest', names: ['budapest', 'בודפשט'] },
-  { scene: 'vienna', zone: 'Europe/Vienna', names: ['vienna', 'wien', 'וינה'] },
-  { scene: 'venice', zone: 'Europe/Rome', names: ['venice', 'venezia', 'ונציה'] },
-  { scene: 'istanbul', zone: 'Europe/Istanbul', names: ['istanbul', 'איסטנבול'] },
+interface City {
+  scene: SceneId;
+  zone: string;
+  names: readonly string[];
+  countries: readonly string[];
+}
+
+/**
+ * Cities with a drawing of their own: their names in English, Hebrew and their own language. A
+ * country's first city here also stands for the whole country.
+ */
+const CITIES: readonly City[] = [
+  {
+    scene: 'lisbon',
+    zone: 'Europe/Lisbon',
+    names: ['lisbon', 'lisboa', 'ליסבון'],
+    countries: ['portugal', 'פורטוגל'],
+  },
+  {
+    scene: 'paris',
+    zone: 'Europe/Paris',
+    names: ['paris', 'פריז', 'פריס'],
+    countries: ['france', 'צרפת'],
+  },
+  {
+    scene: 'rome',
+    zone: 'Europe/Rome',
+    names: ['rome', 'roma', 'רומא'],
+    countries: ['italy', 'איטליה'],
+  },
+  {
+    scene: 'london',
+    zone: 'Europe/London',
+    names: ['london', 'לונדון'],
+    countries: [
+      'united kingdom',
+      'england',
+      'uk',
+      'great britain',
+      'אנגליה',
+      'בריטניה',
+      'הממלכה המאוחדת',
+    ],
+  },
+  {
+    scene: 'athens',
+    zone: 'Europe/Athens',
+    names: ['athens', 'athina', 'αθήνα', 'אתונה'],
+    countries: ['greece', 'יוון'],
+  },
+  {
+    scene: 'barcelona',
+    zone: 'Europe/Madrid',
+    names: ['barcelona', 'ברצלונה'],
+    countries: ['spain', 'ספרד'],
+  },
+  {
+    scene: 'amsterdam',
+    zone: 'Europe/Amsterdam',
+    names: ['amsterdam', 'אמסטרדם'],
+    countries: ['netherlands', 'the netherlands', 'holland', 'הולנד'],
+  },
+  {
+    scene: 'prague',
+    zone: 'Europe/Prague',
+    names: ['prague', 'praha', 'פראג'],
+    countries: ['czechia', 'czech republic', "צ'כיה"],
+  },
+  {
+    scene: 'berlin',
+    zone: 'Europe/Berlin',
+    names: ['berlin', 'ברלין'],
+    countries: ['germany', 'גרמניה'],
+  },
+  {
+    scene: 'budapest',
+    zone: 'Europe/Budapest',
+    names: ['budapest', 'בודפשט'],
+    countries: ['hungary', 'הונגריה'],
+  },
+  {
+    scene: 'vienna',
+    zone: 'Europe/Vienna',
+    names: ['vienna', 'wien', 'וינה'],
+    countries: ['austria', 'אוסטריה'],
+  },
+  {
+    scene: 'venice',
+    zone: 'Europe/Rome',
+    names: ['venice', 'venezia', 'ונציה'],
+    countries: ['italy', 'איטליה'],
+  },
+  {
+    scene: 'istanbul',
+    zone: 'Europe/Istanbul',
+    names: ['istanbul', 'איסטנבול'],
+    countries: ['turkey', 'türkiye', 'טורקיה'],
+  },
   {
     scene: 'newYork',
     zone: 'America/New_York',
     names: ['new york', 'nyc', 'manhattan', 'brooklyn', 'ניו יורק'],
+    countries: ['united states', 'usa', 'us', 'ארצות הברית', 'ארה"ב'],
   },
-  { scene: 'tokyo', zone: 'Asia/Tokyo', names: ['tokyo', '東京', 'טוקיו'] },
-  { scene: 'dubai', zone: 'Asia/Dubai', names: ['dubai', 'דובאי'] },
-  { scene: 'bangkok', zone: 'Asia/Bangkok', names: ['bangkok', 'בנגקוק'] },
-  { scene: 'sydney', zone: 'Australia/Sydney', names: ['sydney', 'סידני'] },
-  { scene: 'singapore', zone: 'Asia/Singapore', names: ['singapore', 'סינגפור'] },
-  { scene: 'sanFrancisco', zone: 'America/Los_Angeles', names: ['san francisco', 'סן פרנסיסקו'] },
+  {
+    scene: 'tokyo',
+    zone: 'Asia/Tokyo',
+    names: ['tokyo', '東京', 'טוקיו'],
+    countries: ['japan', 'יפן'],
+  },
+  {
+    scene: 'dubai',
+    zone: 'Asia/Dubai',
+    names: ['dubai', 'דובאי'],
+    countries: ['united arab emirates', 'uae', 'איחוד האמירויות'],
+  },
+  {
+    scene: 'bangkok',
+    zone: 'Asia/Bangkok',
+    names: ['bangkok', 'בנגקוק'],
+    countries: ['thailand', 'תאילנד'],
+  },
+  {
+    scene: 'sydney',
+    zone: 'Australia/Sydney',
+    names: ['sydney', 'סידני'],
+    countries: ['australia', 'אוסטרליה'],
+  },
+  { scene: 'singapore', zone: 'Asia/Singapore', names: ['singapore', 'סינגפור'], countries: [] },
+  {
+    scene: 'sanFrancisco',
+    zone: 'America/Los_Angeles',
+    names: ['san francisco', 'סן פרנסיסקו'],
+    countries: ['united states', 'usa', 'us', 'ארצות הברית', 'ארה"ב'],
+  },
 ];
-
-/** A trip to a whole country shows its best known city, when that has a drawing. */
-const COUNTRIES: Readonly<Record<string, SceneId>> = {
-  portugal: 'lisbon',
-  פורטוגל: 'lisbon',
-  france: 'paris',
-  צרפת: 'paris',
-  italy: 'rome',
-  איטליה: 'rome',
-  england: 'london',
-  'united kingdom': 'london',
-  uk: 'london',
-  אנגליה: 'london',
-  בריטניה: 'london',
-  greece: 'athens',
-  יוון: 'athens',
-  netherlands: 'amsterdam',
-  'the netherlands': 'amsterdam',
-  holland: 'amsterdam',
-  הולנד: 'amsterdam',
-  'czech republic': 'prague',
-  czechia: 'prague',
-  "צ'כיה": 'prague',
-  germany: 'berlin',
-  גרמניה: 'berlin',
-  hungary: 'budapest',
-  הונגריה: 'budapest',
-  austria: 'vienna',
-  אוסטריה: 'vienna',
-  turkey: 'istanbul',
-  türkiye: 'istanbul',
-  טורקיה: 'istanbul',
-  japan: 'tokyo',
-  יפן: 'tokyo',
-  thailand: 'bangkok',
-  תאילנד: 'bangkok',
-  'united arab emirates': 'dubai',
-  uae: 'dubai',
-};
 
 /** Everywhere else gets the kind of place it is. The first list with a match wins. */
 const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
@@ -363,16 +433,30 @@ function first<T extends { names: readonly string[] }>(text: string, list: reado
 }
 
 /**
- * The scene for a trip's destination ("Lisbon, Portugal"). A city's own scene also needs the
- * trip's time zone to fit, so Paris in Texas doesn't get the Eiffel Tower; "UTC" means unknown.
+ * The scene for a trip's destination ("Lisbon, Portugal"). A city's name isn't enough, or Paris in
+ * Texas would get the Eiffel Tower: its country is named too, the trip is in its time zone ("UTC"
+ * means unknown), or the name is all there is. A typed destination keeps the organiser's own time
+ * zone, so the zone alone can't rule a city out.
  */
 export function sceneFor(destination: string, timeZone: string): SceneId {
   const text = plain(destination);
+  // "Buffalo, New York" is in the state, not the city
+  const place = plain(destination.split(',')[0]!);
+  const rest = plain(destination.split(',').slice(1).join(','));
   const own = first(
-    text,
-    CITIES.filter((c) => timeZone === 'UTC' || c.zone === timeZone),
+    place,
+    CITIES.filter(
+      (c) =>
+        timeZone === 'UTC' ||
+        c.zone === timeZone ||
+        c.countries.some((name) => position(rest, name) >= 0) ||
+        c.names.some((name) => plain(name) === text),
+    ),
   );
   if (own) return own.scene;
-  if (Object.hasOwn(COUNTRIES, text)) return COUNTRIES[text]!;
-  return KINDS.find((kind) => first(text, [kind]))?.scene ?? 'town';
+  const country = CITIES.find((c) => c.countries.some((name) => plain(name) === text));
+  if (country) return country.scene;
+  // the state isn't an island
+  const kind = text.replace('rhode island', '');
+  return KINDS.find((k) => first(kind, [k]))?.scene ?? 'town';
 }

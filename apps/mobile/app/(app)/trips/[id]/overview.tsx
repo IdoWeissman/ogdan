@@ -267,7 +267,8 @@ export default function OverviewScreen() {
     pollInterval: WEATHER_EVERY_MS,
   });
   const weather = weatherQuery.data?.trip?.weather ?? null;
-  const light = lightAt(nowHHMM(trip.timeZone, new Date(nowMs)), weather);
+  const time = nowHHMM(trip.timeZone, new Date(nowMs));
+  const light = lightAt(time, weather);
   const onSky = light === 'night' ? colors.surface : colors.ink;
 
   const refetchTripDates = useRefetchTripDates();
@@ -290,7 +291,13 @@ export default function OverviewScreen() {
         light={light}
         condition={weather?.condition ?? null}
       />
-      <Text variant="headline" accessibilityRole="header" numberOfLines={1} color={onSky}>
+      <Text
+        variant="headline"
+        accessibilityRole="header"
+        numberOfLines={2}
+        color={onSky}
+        style={styles.heroTitle}
+      >
         {title}
       </Text>
       <Text variant="ui" color={onSky} style={styles.heroStatus}>
@@ -300,7 +307,7 @@ export default function OverviewScreen() {
         <View style={styles.weather}>
           <WeatherIcon condition={weather.condition} night={light === 'night'} color={onSky} />
           <Text variant="ui" color={onSky} style={{ flexShrink: 1, fontFamily: font.bold }}>
-            {weatherText(weather, today, light)}
+            {weatherText(weather, today, time, light)}
           </Text>
         </View>
       )}
@@ -1043,8 +1050,11 @@ const styles = StyleSheet.create({
     paddingBottom: 118,
     gap: space.xs,
   },
+  // the end of the line is the moon's, as white as the text at night
+  heroTitle: { paddingEnd: 36 },
+  // clear of the landmark
   heroStatus: { maxWidth: 250 },
-  weather: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  weather: { flexDirection: 'row', alignItems: 'center', gap: space.s, maxWidth: 250 },
   content: { padding: space.m, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   strip: {
     flexDirection: 'row',

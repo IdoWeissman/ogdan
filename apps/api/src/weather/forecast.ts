@@ -68,7 +68,25 @@ export function pickPlace(results: GeoResult[], destination: string, timeZone: s
   const country = (r: GeoResult) =>
     !!r.country && destination.toLowerCase().includes(r.country.toLowerCase());
   const near = results.filter((r) => r.timezone === timeZone);
-  return near.find(country) ?? near[0] ?? results.find(country) ?? null;
+  // A typed destination keeps the organiser's own time zone, so a country that's named counts for
+  // more. A bare name is the best known place of that name.
+  return (
+    near.find(country) ??
+    results.find(country) ??
+    near[0] ??
+    (destination.includes(',') ? null : results[0]) ??
+    null
+  );
+}
+
+/**
+ * "07:20" from "2026-11-16T07:20". Where the sun doesn't set, Open-Meteo gives midnight to midnight
+ * (kept as "00:00" to "24:00"); where it doesn't rise, the same midnight twice.
+ */
+function sunTimes(rise: string, set: string) {
+  const [sunrise, sunset] = [rise.slice(11, 16), set.slice(11, 16)];
+  const allDay = sunrise === sunset && set > rise;
+  return { sunrise, sunset: allDay ? '24:00' : sunset };
 }
 
 export function toForecast(body: ForecastBody): Forecast {
@@ -86,8 +104,7 @@ export function toForecast(body: ForecastBody): Forecast {
       date,
       high: Math.round(daily.temperature_2m_max[i]!),
       condition: conditionOf(daily.weather_code[i]!),
-      sunrise: daily.sunrise[i]!.slice(11, 16),
-      sunset: daily.sunset[i]!.slice(11, 16),
+      ...sunTimes(daily.sunrise[i]!, daily.sunset[i]!),
     })),
   };
 }
@@ -105,8 +122,11 @@ export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
   };
 
   const findPlace = async (destination: string, timeZone: string) => {
-    // "Lisbon, Portugal" searches for "Lisbon"; the API matches names, not "name, country".
-    const name = destination.split(',')[0]!.trim().slice(0, 60);
+    // "Lisbon, Portugal" and "Lisbon & Porto" search for "Lisbon": the API matches one name.
+    const name = destination
+      .split(/,|&|\+|\/|\band\b/i)[0]!
+      .trim()
+      .slice(0, 60);
     if (name.length < 2) return null;
     const language = /[\u0590-\u05FF]/.test(name) ? 'he' : 'en';
     const body = (await getJson(GEOCODING, { name, language, count: '10', format: 'json' })) as {

@@ -1,6 +1,9 @@
 import type { Light } from './palette';
 
-/** Sunrise and sunset at the destination, "HH:MM". */
+/**
+ * Sunrise and sunset at the destination, "HH:MM". The same time twice: the sun doesn't rise.
+ * "00:00" to "24:00": it doesn't set.
+ */
 export interface SunTimes {
   sunrise: string;
   sunset: string;
@@ -21,8 +24,9 @@ export function lightAt(now: string, sun: SunTimes | null): Light {
   const t = minutes(now);
   const up = minutes(sunrise);
   const down = minutes(sunset);
-  // In a far north summer the sun sets after midnight, or never: "sunset" is then before "sunrise".
-  if (down <= up) return t >= up || t < down ? 'day' : 'night';
+  if (down === up) return 'night';
+  // In a far north summer the sun sets after midnight: "sunset" is then before "sunrise".
+  if (down < up) return t >= up || t < down ? 'day' : 'night';
   if (t < up || t >= down + AFTER_SUNSET) return 'night';
   if (t >= down - BEFORE_SUNSET) return 'sunset';
   return t < up + MORNING ? 'morning' : 'day';

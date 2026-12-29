@@ -10,6 +10,7 @@ import {
   SunIcon,
 } from '../../components/Icons';
 import { drawScene, type Light, type SceneId } from '../../lib/scenes';
+import { isRtl } from '../../lib/i18n/locale';
 import { useLocale } from '../../lib/language';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 
@@ -30,7 +31,7 @@ export function TripScene({
   light: Light;
   condition: WeatherCondition | null;
 }) {
-  const mirrored = useLocale() === 'he';
+  const mirrored = isRtl(useLocale());
   const reach = useMediaQuery('(min-width: 1024px)') ? WIDE : NARROW;
   const drawn = useMemo(
     () => drawScene({ scene, light, condition, mirrored, ...reach }),

@@ -15,9 +15,9 @@ import { colorsFor, isClear, isWet, type Colors, type Light } from './palette';
 import type { SceneId } from './places';
 import * as world from './world';
 
-export { lightAt, type SunTimes } from './light';
+export { lightAt } from './light';
 export { sceneFor, type SceneId } from './places';
-export { BLOCK, SCENE_HEIGHT } from './draw';
+export { BLOCK } from './draw';
 export type { Light } from './palette';
 
 const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
@@ -43,8 +43,6 @@ export interface Drawing {
   /** One tile of rain or snow taller than the scene by `FALL`, so it can loop. */
   falling: string | null;
   sky: readonly [string, string];
-  /** Text on the sky is white at night and ink otherwise. */
-  dark: boolean;
 }
 
 /** The sky goes on above the scene, for a heading that wraps or grows with the phone's text size. */
@@ -99,7 +97,13 @@ function clouds(k: Colors, condition: WeatherCondition | null, x0: number, x1: n
     .join('');
 }
 
-function falling(condition: WeatherCondition | null, x0: number, x1: number): string | null {
+function falling(
+  condition: WeatherCondition | null,
+  night: boolean,
+  x0: number,
+  x1: number,
+): string | null {
+  // fainter at night: white on dark, it would hide the white text it falls behind
   const snow = condition === 'SNOW';
   if (!snow && !isWet(condition)) return null;
   const next = random(14);
@@ -118,8 +122,8 @@ function falling(condition: WeatherCondition | null, x0: number, x1: number): st
     }
   }
   const content = snow
-    ? path(d, '#ffffff', 0.9)
-    : `<path d="${d}" fill="none" stroke="#f2f7f7" stroke-width="1.3" stroke-linecap="round" opacity=".45"/>`;
+    ? path(d, '#ffffff', night ? 0.4 : 0.9)
+    : `<path d="${d}" fill="none" stroke="#f2f7f7" stroke-width="1.3" stroke-linecap="round" opacity="${night ? 0.25 : 0.45}"/>`;
   return svg(x0, width, CANVAS_HEIGHT + FALL, content);
 }
 
@@ -157,8 +161,7 @@ export function drawScene({
     heavens: clear ? frame(heavens(k, light)) : null,
     clouds: clear && k.night ? null : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
     scene: frame(SCENES[scene](stage)),
-    falling: falling(condition, x0 - MARGIN, x1 + MARGIN),
+    falling: falling(condition, k.night, x0 - MARGIN, x1 + MARGIN),
     sky: k.sky,
-    dark: k.night,
   };
 }

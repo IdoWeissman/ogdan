@@ -1,14 +1,6 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
-  I18nManager,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { Animated, Easing, I18nManager, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import {
   BLOCK,
@@ -19,6 +11,7 @@ import {
   type Light,
   type SceneId,
 } from '../../../web/src/lib/scenes';
+import { useMotionAllowed } from '../lib/useReduceMotion';
 import type { WeatherCondition } from '../gql/graphql';
 import { CloudIcon, FogIcon, MoonIcon, RainIcon, SnowIcon, StormIcon, SunIcon } from './Icons';
 
@@ -42,24 +35,6 @@ function useLoop(on: boolean, duration: number, back = false) {
     };
   }, [on, duration, back, value]);
   return value;
-}
-
-/** Like `useReduceMotion`, but re-renders: a loop has no next start to read the setting at. */
-function useMotionAllowed() {
-  const [allowed, setAllowed] = useState(false);
-  const live = useRef(true);
-  useEffect(() => {
-    live.current = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (live.current) setAllowed(!on);
-    });
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (on) => setAllowed(!on));
-    return () => {
-      live.current = false;
-      sub?.remove();
-    };
-  }, []);
-  return allowed;
 }
 
 /**

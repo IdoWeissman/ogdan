@@ -5,6 +5,7 @@ import {
   demoWeather,
   openMeteo,
   pickPlace,
+  toForecast,
   tripWeather,
   type Forecast,
 } from '../src/weather/forecast.js';
@@ -88,8 +89,37 @@ describe('pickPlace', () => {
   it("takes the place in the trip's time zone, then in its country", () => {
     expect(pickPlace([france, texas], 'Paris, United States', 'America/Chicago')).toBe(texas);
     expect(pickPlace([texas, france], 'Paris, France', 'Europe/London')).toBe(france);
-    expect(pickPlace([texas], 'Paris', 'Europe/Paris')).toBeNull();
+    // typed in Chicago: the zone is the organiser's own
+    expect(pickPlace([texas, france], 'Paris, France', 'America/Chicago')).toBe(france);
+    expect(pickPlace([france, texas], 'Paris', 'Asia/Jerusalem')).toBe(france);
+    expect(pickPlace([texas], 'Paris, France', 'Europe/Paris')).toBeNull();
     expect(pickPlace([france, texas], 'Paris', 'UTC')).toBe(france);
+  });
+});
+
+describe('toForecast', () => {
+  const sun = (sunrise: string, sunset: string) =>
+    toForecast({
+      current: { temperature_2m: 0, weather_code: 0 },
+      hourly: { time: [], weather_code: [] },
+      daily: {
+        time: ['2026-12-29'],
+        weather_code: [0],
+        temperature_2m_max: [0],
+        sunrise: [sunrise],
+        sunset: [sunset],
+      },
+    }).days[0];
+
+  it('tells a day without a sunrise from one without a sunset', () => {
+    expect(sun('2026-12-29T00:00', '2026-12-29T00:00')).toMatchObject({
+      sunrise: '00:00',
+      sunset: '00:00',
+    });
+    expect(sun('2026-12-29T00:00', '2026-12-30T00:00')).toMatchObject({
+      sunrise: '00:00',
+      sunset: '24:00',
+    });
   });
 });
 

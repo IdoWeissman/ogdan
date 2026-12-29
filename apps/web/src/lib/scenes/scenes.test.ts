@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { WeatherCondition } from '../../gql/graphql';
-import { drawScene, lightAt, sceneFor, type Light } from './index';
+import { drawScene, FALL, LEAN, lightAt, MARGIN, sceneFor, type Light } from './index';
 
 describe('sceneFor', () => {
   it.each([
@@ -12,10 +13,16 @@ describe('sceneFor', () => {
     // a country on its own is known by its capital
     ['Japan', 'Asia/Tokyo', 'tokyo'],
     ['יוון', 'Europe/Athens', 'athens'],
+    ['Spain', 'Europe/Madrid', 'barcelona'],
+    // typed, so the trip kept the organiser's own time zone
+    ['Paris, France', 'Asia/Jerusalem', 'paris'],
+    ['paris', 'Asia/Jerusalem', 'paris'],
     // another place with the name, or the name inside a word
     ['Paris, Texas', 'America/Chicago', 'town'],
     ['Romania', 'Europe/Bucharest', 'town'],
     ['Nice, France', 'Europe/Paris', 'town'],
+    ['Buffalo, New York', 'America/New_York', 'town'],
+    ['Providence, Rhode Island', 'America/New_York', 'town'],
     // the kind of place it is
     ['Koh Samui, Thailand', 'Asia/Bangkok', 'beach'],
     ['Bansko, Bulgaria', 'Europe/Sofia', 'mountains'],
@@ -42,6 +49,12 @@ describe('lightAt', () => {
   it('goes by usual hours when the sun times are unknown', () => {
     expect(lightAt('12:00', null)).toBe('day');
     expect(lightAt('23:00', null)).toBe('night');
+  });
+
+  it('is night all day in the polar night, and never in the midnight sun', () => {
+    expect(lightAt('12:00', { sunrise: '00:00', sunset: '00:00' })).toBe('night');
+    expect(lightAt('13:00', { sunrise: '00:00', sunset: '24:00' })).toBe('day');
+    expect(lightAt('23:30', { sunrise: '00:00', sunset: '24:00' })).toBe('sunset');
   });
 
   it('stays day when the sun sets after midnight', () => {
@@ -79,11 +92,11 @@ describe('drawScene', () => {
   it('keeps the text readable on every sky (4.5:1)', () => {
     for (const light of LIGHTS)
       for (const condition of CONDITIONS) {
-        const { sky, dark } = drawScene({ scene: 'town', light, condition });
+        const { sky } = drawScene({ scene: 'town', light, condition });
         // surface and ink, as in styles.css
         for (const color of sky)
           expect(
-            contrast(dark ? '#ffffff' : '#10191b', color),
+            contrast(light === 'night' ? '#ffffff' : '#10191b', color),
             `${light} ${condition}`,
           ).toBeGreaterThan(4.5);
       }
@@ -94,6 +107,13 @@ describe('drawScene', () => {
       (condition) => drawScene({ scene: 'city', light: 'day', condition }).falling,
     );
     expect(falls).toEqual(['RAIN', 'SNOW', 'STORM']);
+  });
+
+  it('loops by the same distances as the CSS', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toContain(`transform: translate(-${LEAN}px, ${FALL}px);`);
+    expect(css).toContain(`transform: translateY(${FALL}px);`);
+    expect(css).toContain(`margin-inline-end: -${MARGIN}px;`);
   });
 
   it('twinkles only on clear nights', () => {

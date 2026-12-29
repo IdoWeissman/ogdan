@@ -201,7 +201,8 @@ export function OverviewPage() {
     pollInterval: WEATHER_EVERY_MS,
   });
   const weather = weatherData?.trip?.weather ?? null;
-  const light = lightAt(nowHHMM(trip.timeZone, new Date(nowMs)), weather);
+  const time = nowHHMM(trip.timeZone, new Date(nowMs));
+  const light = lightAt(time, weather);
   const dark = light === 'night';
 
   // On phones the first screen belongs to the day: the day as the headline, one row of the two
@@ -221,16 +222,17 @@ export function OverviewPage() {
       <div
         className={`flex min-w-0 flex-col gap-1 self-stretch ${canEdit ? 'min-h-[188px] @min-[952px]:min-h-0' : ''}`}
       >
-        <h1 className="truncate text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
+        {/* the end of the line is the moon's, as white as the text at night */}
+        <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
           {title}
         </h1>
-        <p className="max-w-[250px] sm:max-w-md text-sm md:text-body ">
+        <p className="max-w-[250px] text-sm sm:max-w-md md:text-body">
           <bdi>{status}</bdi>
         </p>
         {weather && (
           <p className="flex items-center gap-1.5 text-sm font-bold md:text-body">
             <WeatherIcon condition={weather.condition} night={dark} />
-            <bdi>{weatherText(weather, today, light)}</bdi>
+            <bdi>{weatherText(weather, today, time, light)}</bdi>
           </p>
         )}
       </div>

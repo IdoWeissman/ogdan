@@ -41,7 +41,7 @@ try {
     ['02-sunny', '12:00', { condition: 'CLEAR', temperature: 18, until: null }, /18° · Sunny/],
     ['03-sunset', '17:30', { condition: 'CLEAR', temperature: 17, until: null }, /17° · Sunny/],
     ['04-clear-night', '22:00', { condition: 'CLEAR', temperature: 11, until: null }, /11° · Clear/],
-    ['05-snow', '10:00', { condition: 'SNOW', temperature: -1, until: null }, /-1° · Snow/],
+    ['05-snow', '10:00', { condition: 'SNOW', temperature: -1, until: null }, /−1°.? · Snow/],
   ];
   for (const [name, time, weather, text] of skies) {
     answer = weather;
