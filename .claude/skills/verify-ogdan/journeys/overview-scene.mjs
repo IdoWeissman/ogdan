@@ -53,6 +53,8 @@ try {
     ['03-sunset', '17:30', { condition: 'CLEAR', temperature: 17, until: null }, /17° · Sunny/],
     ['04-clear-night', '22:00', { condition: 'CLEAR', temperature: 11, until: null }, /11° · Clear/],
     ['05-snow', '10:00', { condition: 'SNOW', temperature: -1, until: null }, /−1°.? · Snow/],
+    ['05-storm', '10:00', { condition: 'STORM', temperature: 16, until: null }, /16° · Thunderstorms/],
+    ['05-fog', '10:00', { condition: 'FOG', temperature: 8, until: null }, /8° · Foggy/],
   ];
   for (const [name, time, weather, text] of skies) {
     answer = weather;
@@ -68,6 +70,20 @@ try {
   await page.goto(`${url}?lang=he`);
   await page.getByText(/שמשי, גשם מ-15:00/).waitFor();
   await page.getByText('היתרה שלך').first().waitFor();
+  // the name, then the date: in Hebrew they used to swap ("29 · Ido")
+  const [name, date] = await page.evaluate(() => {
+    const node = document.querySelector('.scene-text p bdi').firstChild;
+    return ['Ido', String(new Date().getUTCDate())]
+      .map((word) => node.data.indexOf(word))
+      .filter((at) => at >= 0)
+      .map((at) => {
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        return range.getBoundingClientRect().left;
+      });
+  });
+  check(name > date, 'in Hebrew the date reads before the name');
   await s.shot('06-hebrew');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

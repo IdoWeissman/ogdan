@@ -2,6 +2,29 @@
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 
+/** A name or a date that keeps its own direction, so a Hebrew line around it stays in order. */
+export const isolated = (text: string) => `\u2068${text}\u2069`;
+
+/**
+ * A line that may begin with a name in the other script, but reads in the app's direction. Phones
+ * and dir="auto" would take the direction from that first name.
+ */
+export const inAppDirection = (text: string) => {
+  const hebrewFirst = /^[\u0590-\u05FF]/.test(text);
+  if (getLocale() === 'he') return hebrewFirst ? text : `\u200f${text}`;
+  return hebrewFirst ? `\u200e${text}` : text;
+};
+
+const unbroken = (text: string) => (text.length <= 20 ? text.replace(/ /g, '\u00a0') : text);
+/**
+ * One part of a line whose parts are split by " · ": in order in Hebrew, and on one line when short.
+ * A long place breaks after its comma: "San Francisco, / United States".
+ */
+export const linePart = (text: string) => {
+  const part = text.length <= 20 ? unbroken(text) : text.split(', ').map(unbroken).join(', ');
+  return getLocale() === 'he' ? isolated(part) : part;
+};
+
 const month = () =>
   new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
 

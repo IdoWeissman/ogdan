@@ -169,6 +169,7 @@ function ScenePicture({
           ],
         }}
       />
+      {drawn.mist && <Layer xml={drawn.mist} />}
       {drawn.falling && (
         <Layer
           xml={drawn.falling}

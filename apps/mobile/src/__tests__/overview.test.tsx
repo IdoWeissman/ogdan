@@ -99,7 +99,7 @@ describe('Overview', () => {
       inTrip: true,
       mocks: [overview, emptyAgenda, weather, tripDatesFit],
     });
-    expect(await screen.findByText('Wed, May 1: 21° · Rain')).toBeTruthy();
+    expect(await screen.findByText('Wed, May 1: high 21° · Rain')).toBeTruthy();
     expect(screen.getByTestId('trip-scene', { includeHiddenElements: true })).toBeTruthy();
   });
 

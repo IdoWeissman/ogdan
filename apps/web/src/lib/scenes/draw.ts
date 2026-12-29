@@ -1,4 +1,4 @@
-import type { Colors } from './palette';
+import { mix, type Colors } from './palette';
 
 /**
  * Small helpers that write a scene as SVG text. The website puts the text in the page and the
@@ -128,12 +128,22 @@ function row(
   }
 }
 
+type RoofShape = 'flat' | 'gable' | 'mansard' | 'hip';
+/** Snow on the upper part of a roof standing on `y`; the eaves keep their colour. */
+export const snowOnRoof = (roof: RoofShape, x: number, y: number, w: number) => {
+  if (roof === 'flat') return `M${n(x)} ${n(y)}h${n(w)}v2.500h${n(-w)}z`;
+  if (roof === 'gable')
+    return `M${n(x + w * 0.16)} ${n(y - w * 0.096)}L${n(x + w / 2)} ${n(y - w * 0.3)}L${n(x + w * 0.84)} ${n(y - w * 0.096)}Z`;
+  const [low, high, slope] = roof === 'mansard' ? [3, 9, 2] : [2, 5.5, 2.5];
+  return `M${n(x + 3 - slope)} ${n(y - low)}l${slope} ${n(low - high)}h${n(w - 6)}l${slope} ${n(high - low)}Z`;
+};
+
 interface RowOptions {
   seed: number;
   base?: number;
   w: readonly [number, number];
   h: readonly [number, number];
-  roof: 'flat' | 'gable' | 'mansard' | 'hip';
+  roof: RoofShape;
   walls?: readonly string[];
   roofs?: readonly string[];
   windows?: boolean;
@@ -150,6 +160,7 @@ export function buildings(s: Stage, o: RowOptions): string {
   const walls = wallColors.map((): Box[] => []);
   const roofs = roofColors.map(() => '');
   const windows: Box[] = [];
+  let snow = '';
   row(
     s,
     o.seed,
@@ -166,6 +177,8 @@ export function buildings(s: Stage, o: RowOptions): string {
           `M${n(x - 0.5)} ${n(y)}L${n(x + w / 2)} ${n(y - w * 0.3)}L${n(x + w + 0.5)} ${n(y)}Z`;
       if (o.roof === 'mansard') roofs[roof] += `M${n(x)} ${n(y)}l3 -9h${n(w - 6)}l3 9Z`;
       if (o.roof === 'hip') roofs[roof] += `M${n(x - 1)} ${n(y)}l4 -5.5h${n(w - 6)}l4 5.500Z`;
+      // a far row melts into the night sky, so its snow would float
+      if (k.snow && !(k.night && o.windows === false)) snow += snowOnRoof(o.roof, x, y, w);
       if (o.windows === false) return;
       const columns = Math.max(1, Math.floor((w - 3) / 6));
       for (let line = y + 4; line < base - 5; line += 7.5)
@@ -177,15 +190,19 @@ export function buildings(s: Stage, o: RowOptions): string {
   return (
     walls.map((list, i) => boxes(list, wallColors[i]!)).join('') +
     roofs.map((d, i) => path(d, roofColors[i]!)).join('') +
+    path(snow, k.snow ?? '') +
     boxes(windows, k.window, k.night ? 0.9 : 0.8)
   );
 }
+
+/** The colour of ground that snow lies on. */
+const snowed = (s: Stage, fill: string) => (s.k.snow ? mix(fill, s.k.snow, 0.7) : fill);
 
 /** Rolling ground from side to side: `height(x)` above the shore. */
 export function land(s: Stage, fill: string, height: (x: number) => number, base = SHORE): string {
   let d = `M${s.x0} ${SCENE_HEIGHT}`;
   for (let x = s.x0; x <= s.x1 + 12; x += 12) d += `L${n(x)} ${n(base - height(x))}`;
-  return path(`${d}L${s.x1 + 12} ${SCENE_HEIGHT}Z`, fill);
+  return path(`${d}L${s.x1 + 12} ${SCENE_HEIGHT}Z`, snowed(s, fill));
 }
 export const hills = (s: Stage, fill = s.k.far, size = 26, phase = 0) =>
   land(
@@ -195,6 +212,9 @@ export const hills = (s: Stage, fill = s.k.far, size = 26, phase = 0) =>
   );
 
 export const ground = (s: Stage, fill: string, y = SHORE) =>
+  box(s.x0, y, s.x1 - s.x0, SCENE_HEIGHT - y, snowed(s, fill));
+/** Open water from `y` down, which no snow lies on. */
+export const sea = (s: Stage, fill: string, y: number) =>
   box(s.x0, y, s.x1 - s.x0, SCENE_HEIGHT - y, fill);
 export function water(s: Stage, y = SHORE): string {
   const glints: Box[] = [];
@@ -204,16 +224,24 @@ export function water(s: Stage, y = SHORE): string {
     (r) => 22 + r() * 34,
     (x, _w, r) => glints.push([x, y + 4 + r() * (SCENE_HEIGHT - y - 6), 8 + r() * 18, 1.3]),
   );
-  return ground(s, s.k.water, y) + boxes(glints, s.k.glint, 0.5);
+  return sea(s, s.k.water, y) + boxes(glints, s.k.glint, 0.5);
 }
 /** A row of trees from `from` to `to`. */
-export const grove = (from: number, to: number, y: number, r: number, fill: string) =>
-  dots(
-    range(Math.ceil((to - from) / (r * 1.3))).map(
-      (i) => [from + i * r * 1.3, y - (i % 2) * 2, r + (i % 3)] as const,
-    ),
-    fill,
+export const grove = (s: Stage, from: number, to: number, y: number, r: number, fill: string) => {
+  const crowns = range(Math.ceil((to - from) / (r * 1.3))).map(
+    (i) => [from + i * r * 1.3, y - (i % 2) * 2, r + (i % 3)] as const,
   );
+  const snow = s.k.snow;
+  return (
+    dots(crowns, fill) +
+    (snow
+      ? dots(
+          crowns.map(([x, top, size]) => [x, top - size * 0.42, size * 0.5]),
+          snow,
+        )
+      : '')
+  );
+};
 export const sailboat = (s: Stage, x: number, y = SHORE + 9, size = 1) =>
   path(
     `M${n(x - 11 * size)} ${n(y)}h${n(22 * size)}l${n(-4 * size)} ${n(5 * size)}h${n(-14 * size)}z`,
@@ -293,6 +321,16 @@ export const balloon = (s: Stage, x: number, y: number, size = 1) => {
     box(x - r * 0.25, bottom + r * 0.4, r * 0.5, r * 0.4, s.k.tone('#7a4b2a'))
   );
 };
+
+/** A balloon that comes in from `from`; in rain it stays down and birds come instead. */
+export const balloonFlight = (
+  s: Stage,
+  x: number,
+  y: number,
+  size: number,
+  from: Mover['from'],
+): Mover =>
+  s.k.wet ? { svg: birds(s, x, y + 6), from: [-70, 10] } : { svg: balloon(s, x, y, size), from };
 
 /** A pagoda standing on `base`, a little smaller with every floor. */
 export const pagoda = (s: Stage, x: number, base = 209) => {

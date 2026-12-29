@@ -20,7 +20,14 @@ import { OutsideTripBookings, useRefetchTripDates } from '../../../../src/compon
 import { graphql } from '../../../../src/gql';
 import type { DayAgendaQuery, TripOverviewQuery } from '../../../../src/gql/graphql';
 import { PrivateDocumentListDocument } from '../../../../src/lib/documentQueries';
-import { formatMoney, nowHHMM, todayIn, toNumber } from '../../../../src/lib/format';
+import {
+  formatMoney,
+  inAppDirection,
+  linePart,
+  nowHHMM,
+  todayIn,
+  toNumber,
+} from '../../../../src/lib/format';
 import { useMessages } from '../../../../src/lib/language';
 import { intlLocale } from '../../../../../web/src/lib/i18n/locale';
 import type { Messages } from '../../../../../web/src/lib/i18n/messages';
@@ -261,10 +268,10 @@ export default function OverviewScreen() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${monthDay(utcDay(today))} · ${trip.destination}`
+      ? `${hello} · ${linePart(monthDay(utcDay(today)))} · ${linePart(trip.destination)}`
       : phase === 'before'
-        ? o.starts(inDays(today, startDate), tripDays, trip.destination)
-        : o.ended(tripDays, trip.destination);
+        ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
+        : o.ended(tripDays, linePart(trip.destination));
 
   // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
   const weatherQuery = useQuery(TripWeatherDocument, {
@@ -426,7 +433,7 @@ export default function OverviewScreen() {
           <View style={styles.strip} accessible>
             <BellIcon size={18} color={colors.signalInk} />
             <Text variant="ui" style={{ flex: 1, fontFamily: font.bold }}>
-              {strip.title} · {reminderWhen(strip, trip.timeZone, nowMs)}.
+              {inAppDirection(`${strip.title} · ${reminderWhen(strip, trip.timeZone, nowMs)}.`)}
             </Text>
           </View>
         )}
@@ -674,7 +681,7 @@ function BookingBoard({
             ) : null}
             {reminder && (
               <Text variant="ui" color={colors.surface}>
-                {reminder.title} · {reminder.when}
+                {inAppDirection(`${reminder.title} · ${reminder.when}`)}
               </Text>
             )}
           </View>

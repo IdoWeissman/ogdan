@@ -23,14 +23,14 @@ describe('weatherText', () => {
   it("isn't sunny at night, unless it is a forecast for the day", () => {
     const clear: Weather = { ...rain, condition: 'CLEAR', until: null };
     expect(weatherText(clear, '2026-11-16', '09:20', 'night')).toBe('14° · Clear');
-    expect(weatherText(clear, '2026-11-12', '09:20', 'night')).toBe('Mon, Nov 16: 14° · Sunny');
+    expect(weatherText(clear, '2026-11-12', '09:20', 'night')).toBe('Mon, Nov 16: high 14° · Sunny');
   });
 
   it('says what comes next when that is the news', () => {
     const at = (w: Partial<Weather>) =>
       weatherText({ ...rain, ...w }, '2026-11-16', '09:20', 'day');
     expect(at({ condition: 'CLEAR', next: 'RAIN' })).toBe('14° · Sunny, rain from 15:00');
-    expect(at({ next: 'STORM' })).toBe('14° · Rain, thunderstorms from 15:00');
+    expect(at({ next: 'STORM' })).toBe('14° · Rain, storms from 15:00');
     expect(at({ condition: 'CLOUDY' })).toBe('14° · Cloudy, sunny from 15:00');
     expect(at({ condition: 'CLOUDY', until: '19:00' })).toBe('14° · Cloudy, clear from 19:00');
     setLocale('he');

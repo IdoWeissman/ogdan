@@ -1,6 +1,6 @@
 import {
   arches,
-  balloon,
+  balloonFlight,
   birds,
   box,
   boxes,
@@ -20,6 +20,7 @@ import {
   random,
   range,
   sailboat,
+  sea,
   SHORE,
   spires,
   water,
@@ -404,7 +405,7 @@ export const bangkok: Scene = (s) => {
       windows: false,
     }) +
     buildings(s, { seed: 45, w: [18, 28], h: [12, 24], roof: 'hip', gaps: [[60, 390]] }) +
-    grove(s.x0, s.x1, 206, 6, k.hill) +
+    grove(s, s.x0, s.x1, 206, 6, k.hill) +
     wat(76, 56) +
     wat(150, 44) +
     wat(440, 56) +
@@ -530,7 +531,7 @@ export const singapore: Scene = (s) => {
     tree(172, 64, 19) +
     tree(204, 44, 14) +
     line('M142 172Q172 182 204 174', k.tone('#e2b64a'), 1.6) +
-    grove(118, 232, 206, 6, k.hill) +
+    grove(s, 118, 232, 206, 6, k.hill) +
     // Marina Bay Sands: three towers and the ship across their tops
     range(3)
       .map((i) => {
@@ -567,7 +568,7 @@ export const singapore: Scene = (s) => {
       pale,
     ) +
     box(X - 70, 119, 149, 2.5, k.tone('#5f8a92')) +
-    grove(X - 54, X + 66, 118, 2.6, k.tone('#4f9484')) +
+    grove(s, X - 54, X + 66, 118, 2.6, k.tone('#4f9484')) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.walls[0]) +
     dome(74, 207, 16, 16, k.lit('#cfe0e2')) +
@@ -683,9 +684,9 @@ export const town: Scene = (s) => {
       ],
     }) +
     [230, 372, 470, -90].map((x, i) => tree(x, i % 2 ? 11 : 13)).join('') +
-    grove(s.x0, s.x1, 212, 6, k.tone('#5f9c80')) +
+    grove(s, s.x0, s.x1, 212, 6, k.tone('#5f9c80')) +
     ground(s, k.tone('#7fb08e'), 213);
-  return { still, mover: { svg: balloon(s, 324, 106, 1.5), from: [-30, 34] } };
+  return { still, mover: balloonFlight(s, 324, 106, 1.5, [-30, 34]) };
 };
 
 /** Towns of East Asia: tiled hip roofs, pines and a pagoda under misty hills. */
@@ -931,7 +932,7 @@ export const beach: Scene = (s) => {
         24 * Math.exp(-(((x - 620) / 90) ** 2)),
       162,
     ) +
-    ground(s, k.tone('#2f9fb0'), 156) +
+    sea(s, k.tone('#2f9fb0'), 156) +
     box(s.x0, 156, s.x1 - s.x0, 2.5, k.glint, 0.6) +
     land(s, k.tone('#a9dfdc'), shoreline(18)) +
     land(s, k.tone('#f6d9a6'), shoreline(12)) +
@@ -940,8 +941,12 @@ export const beach: Scene = (s) => {
     palm(-120, 214, 80, 0.95, 20) +
     palm(560, 214, 84, 1, 18) +
     line('M205 218L198 178', k.walls[0], 2.5) +
-    path('M172 186Q178 164 197 166Q219 164 226 178Z', k.lit('#d2683f')) +
-    path('M189 182Q190 167 197 166Q207 168 210 180Z', k.walls[0]) +
+    // the parasol, closed when nobody sits under it
+    (k.wet || k.snow
+      ? path('M196 166L193 199Q200 204 206 197Z', k.lit('#d2683f')) +
+        path('M196 166L198 202Q201 202 203 200Z', k.walls[0])
+      : path('M172 186Q178 164 197 166Q219 164 226 178Z', k.lit('#d2683f')) +
+        path('M189 182Q190 167 197 166Q207 168 210 180Z', k.walls[0])) +
     path('M214 217l26 -5l12 -9l2 3l-11 10l-29 5z', k.tone('#006d78'));
   return { still, mover: { svg: sailboat(s, 150, 166, 1.2), from: [-90, 0] } };
 };
@@ -1086,5 +1091,5 @@ export const desert: Scene = (s) => {
     ) +
     land(s, k.tone('#f0b673'), (x) => 10 + 12 * Math.sin(x / 85 + 2)) +
     land(s, k.tone('#d98a52'), (x) => -4 + 12 * Math.sin(x / 95 + 4.6));
-  return { still, mover: { svg: balloon(s, 196, 134, 1.1), from: [-60, 16] } };
+  return { still, mover: balloonFlight(s, 196, 134, 1.1, [-60, 16]) };
 };

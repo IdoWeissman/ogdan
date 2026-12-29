@@ -40,11 +40,14 @@ export interface SceneRequest {
 export interface Drawing {
   /** Each layer is a whole <svg>, listed from the back to the front. Stars twinkle, clouds drift. */
   stars: string | null;
+  /** The sun or the moon; in a storm, lightning. */
   heavens: string | null;
   clouds: string | null;
   scene: string;
   /** Comes in from `from` when the scene opens. */
   mover: Mover;
+  /** Bands of fog in front of everything drawn, below the text. */
+  mist: string | null;
   /** One tile of rain or snow taller than the scene by `FALL`, so it can loop. */
   falling: string | null;
   sky: readonly [string, string];
@@ -72,6 +75,28 @@ function heavens(k: Colors, light: Light): string {
   const [x, y, r] =
     light === 'day' ? [366, 24, 13] : light === 'morning' ? [232, 134, 14] : [200, 142, 18];
   return dots([[x, y, r * 2.2]], k.sun, 0.3) + dots([[x, y, r]], k.sun);
+}
+
+/** One still bolt where the moon would be, past the end of the headline. It never flashes. */
+const lightning = (k: Colors) => path('M371 28L359 60h9l-7 29l20 -38h-10l9 -23z', k.sun);
+
+/** Long flat bands, thicker towards the ground, that leave the text and the tall landmarks clear. */
+function mist(k: Colors, x0: number, x1: number): string {
+  const next = random(21);
+  let d = '';
+  for (const [y, height] of [
+    [126, 7],
+    [146, 9],
+    [167, 11],
+    [189, 13],
+  ] as const)
+    for (let x = x0 - next() * 120; x < x1;) {
+      const w = 110 + next() * 150;
+      const r = height / 2;
+      d += `M${x.toFixed(0)} ${y}h${w.toFixed(0)}a${r} ${r} 0 0 1 0 ${height}h-${w.toFixed(0)}a${r} ${r} 0 0 1 0 -${height}z`;
+      x += w + 24 + next() * 50;
+    }
+  return path(d, k.cloud, k.night ? 0.5 : 0.62);
 }
 
 /** Stars keep clear of the text, on the left of the block. */
@@ -162,16 +187,22 @@ export function drawScene({
     );
   // a sun or a starry night says the weather is fine, so it waits until that's known
   const clear = condition === 'CLEAR';
+  const storm = condition === 'STORM';
   const { still, mover } = SCENES[scene](stage);
   return {
     stars: clear && k.night ? frame(stars(k, x0, x1)) : null,
-    heavens: clear ? frame(heavens(k, light)) : null,
-    clouds: clear && k.night ? null : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
+    heavens: clear ? frame(heavens(k, light)) : storm ? frame(lightning(k)) : null,
+    // fog has no edges in the sky: it lies in bands over the scene
+    clouds:
+      (clear && k.night) || condition === 'FOG'
+        ? null
+        : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
     scene: frame(still),
     mover: {
       svg: frame(mover.svg),
       from: [mirrored ? -mover.from[0] : mover.from[0], mover.from[1]],
     },
+    mist: condition === 'FOG' ? frame(mist(k, x0, x1)) : null,
     falling: falling(condition, k.night, x0 - MARGIN, x1 + MARGIN),
     sky: k.sky,
   };

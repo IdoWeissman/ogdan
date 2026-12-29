@@ -15,8 +15,10 @@ import {
   TEXT,
   withPicture,
   type Light,
+  type SceneId,
 } from './index';
 import { highest } from './outline';
+import { mix } from './palette';
 
 describe('sceneFor', () => {
   it.each([
@@ -148,6 +150,45 @@ describe('drawScene', () => {
       const drawn = drawScene({ scene: 'city', light, condition: null });
       expect([drawn.heavens, drawn.stars]).toEqual([null, null]);
     }
+  });
+
+  it('keeps the text readable on the clouds behind it (4.5:1)', () => {
+    for (const condition of ['CLOUDY', 'RAIN', 'SNOW', 'STORM'] as const)
+      for (const light of ['day', 'night'] as const) {
+        const { sky, clouds } = drawScene({ scene: 'town', light, condition });
+        const cloud = /fill="(#\w{6})" opacity="0.6"/.exec(clouds!)![1]!;
+        expect(
+          contrast(light === 'night' ? '#ffffff' : '#10191b', mix(sky[0], cloud, 0.6)),
+          `${light} ${condition}`,
+        ).toBeGreaterThan(4.5);
+      }
+  });
+
+  it('draws bad weather as what it is', () => {
+    const at = (condition: WeatherCondition, scene: SceneId = 'town') =>
+      drawScene({ scene, light: 'day', condition });
+    // lightning and a darker sky in a storm, not only more rain
+    expect(at('STORM').heavens).not.toBeNull();
+    expect(at('RAIN').heavens).toBeNull();
+    expect(at('STORM').sky).not.toEqual(at('RAIN').sky);
+    // fog lies over the scene and has no clouds with edges
+    expect(CONDITIONS.filter((c) => c && at(c).mist)).toEqual(['FOG']);
+    expect(at('FOG').clouds).toBeNull();
+    // snow lies on the roofs
+    expect(at('SNOW').scene).toContain('#fbfdfd');
+    expect(at('CLOUDY').scene).not.toContain('#fbfdfd');
+    // no open parasol and no balloon in the rain
+    expect(at('RAIN', 'beach').scene).not.toBe(at('CLOUDY', 'beach').scene);
+    expect(at('STORM').mover.svg).not.toBe(at('CLOUDY').mover.svg);
+    expect(at('STORM').mover.from).toEqual([-70, 10]);
+  });
+
+  it('keeps fog and lightning off the text', () => {
+    const wide = { scene: 'town', light: 'day', before: 1600, after: 900 } as const;
+    const { mist } = drawScene({ ...wide, condition: 'FOG' });
+    expect(highest(mist!, TEXT.right).y).toBeGreaterThanOrEqual(TEXT.y);
+    const { heavens } = drawScene({ ...wide, condition: 'STORM' });
+    expect(highest(heavens!, BLOCK - 36).y).toBe(Infinity);
   });
 
   it('has something falling only in rain, storms and snow', () => {

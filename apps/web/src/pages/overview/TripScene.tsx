@@ -99,6 +99,7 @@ function ScenePicture({
     [drawn.clouds, `moves ${arrives}`, [-24, 0]],
     [drawn.scene, ''],
     [drawn.mover.svg, arrives, drawn.mover.from],
+    [drawn.mist, ''],
     [drawn.falling, `moves ${news ? falls : ''}`],
   ] as const;
   return (

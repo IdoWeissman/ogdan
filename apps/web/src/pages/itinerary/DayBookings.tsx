@@ -8,14 +8,12 @@ import {
   localTime,
   type LiveState,
 } from '../../lib/bookings';
+import { isolated } from '../../lib/format';
 import type { Day } from './queries';
 import { useMessages } from '../../lib/language';
 import { DirectionsLink } from './DirectionsLink';
 import { StatePill } from './StatePill';
 import type { DayBookingEntry } from './timeline';
-
-/** A name inside a sentence keeps its own direction (plain text can't carry a <bdi>). */
-const isolate = (name: string) => `\u2068${name}\u2069`;
 
 /** Plan-teal stay strip at the top of a day, two when it moves between stays (rules §2 · 03). */
 export function StayStrips({ day }: { day: Day }) {
@@ -45,10 +43,10 @@ function StayStrip({ stay, day }: { stay: NonNullable<Day['stay']>; day: Day }) 
       <span className="sr-only">{t.stay}</span>
       <span className="min-w-0 break-words">
         {stay.isCheckIn && !checkInPlanned
-          ? t.checkIn(localTime(stay.booking.startLocal) ?? '', isolate(stay.booking.title))
+          ? t.checkIn(localTime(stay.booking.startLocal) ?? '', isolated(stay.booking.title))
           : stay.isCheckOut
-            ? t.checkOut(localTime(stay.booking.endLocal) ?? '', isolate(stay.booking.title))
-            : t.night(Math.max(stay.night, 1), stay.nights, isolate(stay.booking.title))}
+            ? t.checkOut(localTime(stay.booking.endLocal) ?? '', isolated(stay.booking.title))
+            : t.night(Math.max(stay.night, 1), stay.nights, isolated(stay.booking.title))}
       </span>
     </Link>
   );
@@ -75,7 +73,7 @@ export function CarStrip({ day }: { day: Day }) {
       </span>
       <span className="sr-only">{t.car}</span>
       <span className="min-w-0 break-words">
-        {t.carDay(car.day, car.days, isolate(car.booking.title), returns)}
+        {t.carDay(car.day, car.days, isolated(car.booking.title), returns)}
       </span>
     </Link>
   );

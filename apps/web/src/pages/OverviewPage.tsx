@@ -39,7 +39,7 @@ import {
 } from '../lib/bookings';
 import { activityDirections } from '../lib/activityForm';
 import { budgetLine, myBudgetLine } from '../lib/budget';
-import { formatMoney, nowHHMM, todayIn, toNumber } from '../lib/format';
+import { formatMoney, inAppDirection, linePart, nowHHMM, todayIn, toNumber } from '../lib/format';
 import { intlLocale } from '../lib/i18n/locale';
 import { messagesFor, type Messages } from '../lib/i18n/messages';
 import { asksWho } from '../lib/joining';
@@ -189,10 +189,10 @@ export function OverviewPage() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${monthDay(utcDay(today))} · ${trip.destination}`
+      ? `${hello} · ${linePart(monthDay(utcDay(today)))} · ${linePart(trip.destination)}`
       : phase === 'before'
-        ? o.starts(inDays(today, startDate), tripDays, trip.destination)
-        : o.ended(tripDays, trip.destination);
+        ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
+        : o.ended(tripDays, linePart(trip.destination));
 
   // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
   const { data: weatherData } = useQuery(TripWeatherDocument, {
@@ -222,7 +222,7 @@ export function OverviewPage() {
         condition={weather?.condition ?? null}
       />
       <div
-        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px]' : 'min-h-[183px] pb-[76px]'}`}
+        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px] max-[359px]:min-h-[254px]' : 'min-h-[183px] pb-[76px] max-[359px]:min-h-[242px]'}`}
       >
         {/* the end of the line is the moon's, as white as the text at night */}
         <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
@@ -477,7 +477,9 @@ export function OverviewPage() {
               <BellIcon size={18} className="mt-0.5 shrink-0 text-signal-ink" />
               <span className="text-sm" dir="auto">
                 <strong>
-                  {stripReminder.title} · {reminderWhen(stripReminder, trip.timeZone, nowMs)}.
+                  {inAppDirection(
+                    `${stripReminder.title} · ${reminderWhen(stripReminder, trip.timeZone, nowMs)}.`,
+                  )}
                 </strong>{' '}
                 {stripReminder.body}
               </span>
@@ -773,7 +775,7 @@ function ReminderLine({ reminder }: { reminder: BoardReminder }) {
   return (
     <span className="flex items-center gap-1.5 text-sm font-bold text-white" dir="auto">
       <BellIcon size={16} className="shrink-0 text-sign-ink-soft" />
-      {reminder.title} · {reminder.when}
+      {inAppDirection(`${reminder.title} · ${reminder.when}`)}
     </span>
   );
 }

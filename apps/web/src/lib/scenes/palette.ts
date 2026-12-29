@@ -2,7 +2,7 @@ import type { WeatherCondition } from '../../gql/graphql';
 
 /** The time of day at the destination, as the sky shows it. */
 export type Light = 'morning' | 'day' | 'sunset' | 'night';
-type Sky = Light | 'cloudy' | 'rain';
+type Sky = Light | 'cloudy' | 'fog' | 'rain' | 'storm';
 
 /**
  * The colours of the drawn destination scenes (rules §2 · 10 · Scene). They are illustration, like
@@ -95,6 +95,30 @@ const SKIES: Record<Sky, Palette> = {
     cloud: '#73909a',
     sun: '#ffffff',
   },
+  fog: {
+    sky: ['#ccd6d6', '#e6eae5'],
+    far: '#c3d0d0',
+    hill: '#a3b7b3',
+    water: '#9ab0b4',
+    glint: '#d5dfde',
+    walls: ['#f1f2ee', '#ebe4d8', '#e3d6ca', '#e3e9e6'],
+    roofs: ['#c39a88', '#b78f80'],
+    window: '#a3b3b5',
+    cloud: '#ffffff',
+    sun: '#ffffff',
+  },
+  storm: {
+    sky: ['#829aa1', '#b3c2c2'],
+    far: '#74909a',
+    hill: '#456669',
+    water: '#35606b',
+    glint: '#8fb0b6',
+    walls: ['#c3ccca', '#bdb6a7', '#b5a396', '#aebdbc'],
+    roofs: ['#834f42', '#74463a'],
+    window: '#ffdf9a',
+    cloud: '#6a8590',
+    sun: '#ffe9a6',
+  },
 };
 
 /** What each sky does to a colour picked for daylight: the colour it leans to, and how far. */
@@ -105,6 +129,8 @@ const CAST: Record<Sky, readonly [string, number]> = {
   night: ['#0d3f4c', 0.66],
   cloudy: ['#b9c6c4', 0.15],
   rain: ['#6d858b', 0.35],
+  fog: ['#d3dcda', 0.5],
+  storm: ['#50686f', 0.42],
 };
 /** At night the landmark is floodlit: it leans to lamplight instead. */
 const FLOODLIT = ['#e0a457', 0.55] as const;
@@ -126,19 +152,35 @@ export interface Colors extends Palette {
   tone: (day: string) => string;
   /** The same for a landmark, which is floodlit at night. */
   lit: (day: string) => string;
+  /** Rain or a storm: what people put away in it is put away. */
+  wet: boolean;
+  /** The colour of the snow lying on roofs, trees and ground, or null when there is none. */
+  snow: string | null;
 }
 
 const WET: readonly WeatherCondition[] = ['RAIN', 'STORM'];
 
 export const isWet = (c: WeatherCondition | null) => c !== null && WET.includes(c);
-/** Unknown weather keeps the light's own colours; only a known clear sky gets a sun, moon or stars. */
-export const isClear = (c: WeatherCondition | null) => c === null || c === 'CLEAR';
+/** By day bad weather changes the whole picture. Unknown weather keeps the light's own colours. */
+const DAY_SKY: Record<WeatherCondition, Sky | null> = {
+  CLEAR: null,
+  CLOUDY: 'cloudy',
+  SNOW: 'cloudy',
+  FOG: 'fog',
+  RAIN: 'rain',
+  STORM: 'storm',
+};
 
 export function colorsFor(light: Light, condition: WeatherCondition | null): Colors {
-  // At night bad weather only hides the stars; by day it changes the whole picture.
-  const sky: Sky =
-    light === 'night' || isClear(condition) ? light : isWet(condition) ? 'rain' : 'cloudy';
-  const night = sky === 'night';
+  const night = light === 'night';
+  const sky = (!night && condition && DAY_SKY[condition]) || light;
   const tone = (day: string) => mix(day, ...CAST[sky]);
-  return { ...SKIES[sky], night, tone, lit: night ? (day) => mix(day, ...FLOODLIT) : tone };
+  return {
+    ...SKIES[sky],
+    night,
+    tone,
+    lit: night ? (day) => mix(day, ...FLOODLIT) : tone,
+    wet: isWet(condition),
+    snow: condition === 'SNOW' ? (night ? '#8fadb5' : '#fbfdfd') : null,
+  };
 }

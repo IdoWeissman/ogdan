@@ -29,7 +29,7 @@ const en = {
       FOG: 'fog',
       RAIN: 'rain',
       SNOW: 'snow',
-      STORM: 'thunderstorms',
+      STORM: 'storms',
     },
     clearNightLater: 'clear',
     now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
@@ -38,7 +38,7 @@ const en = {
     then: (degrees: string, condition: string, next: string, time: string) =>
       `${degrees} · ${condition}, ${next} from ${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
-      `${day}: ${degrees} · ${condition}`,
+      `${day}: high ${degrees} · ${condition}`,
   },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
@@ -216,7 +216,7 @@ const he: Translation<typeof en> = {
   morning: 'בוקר טוב',
   afternoon: 'צהריים טובים',
   evening: 'ערב טוב',
-  hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}` : greeting),
+  hello: (greeting: string, name: string) => (name ? `${greeting}, \u2068${name}\u2069` : greeting),
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · יום ${n} מתוך ${of}`,
   starts: (when: string, days: number, place: string) =>
     `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
@@ -247,7 +247,7 @@ const he: Translation<typeof en> = {
     then: (degrees: string, condition: string, next: string, time: string) =>
       `${degrees} · ${condition}, ${next} מ-${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
-      `${day}: ${degrees} · ${condition}`,
+      `${day}: עד ${degrees} · ${condition}`,
   },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',

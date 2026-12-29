@@ -1,7 +1,7 @@
 import {
   arches,
   at,
-  balloon,
+  balloonFlight,
   birds,
   box,
   boxes,
@@ -63,6 +63,7 @@ export const lisbon: Scene = (s) => {
     const level = 0.8 - tier * 0.2;
     const walls = k.walls.map(() => [] as [number, number, number, number][]);
     const roofs = ['', ''];
+    let snow = '';
     const windows: [number, number, number, number][] = [];
     for (let x = 44 + r() * 12; x < s.x1;) {
       const w = 13 + r() * 13;
@@ -71,10 +72,15 @@ export const lisbon: Scene = (s) => {
       const y = SHORE + 1 - top - h;
       if (top >= 4 || tier === 4) {
         at(walls, r() * 4).push([x, y, w, h + 8]);
-        roofs[r() < 0.5 ? 0 : 1] +=
-          r() < 0.55
-            ? `M${x - 1} ${y}l${w / 2 + 1} -6l${w / 2 + 1} 6Z`
-            : `M${x - 1} ${y}l3 -4.500h${w - 4}l3 4.500Z`;
+        const color = r() < 0.5 ? 0 : 1;
+        const gable = r() < 0.55;
+        if (k.snow)
+          snow += gable
+            ? `M${x + w * 0.2} ${y - 2.4}l${w * 0.3} -3.6l${w * 0.3} 3.6Z`
+            : `M${x + 0.5} ${y - 1.5}l1.500 -3h${w - 4}l1.500 3Z`;
+        roofs[color] += gable
+          ? `M${x - 1} ${y}l${w / 2 + 1} -6l${w / 2 + 1} 6Z`
+          : `M${x - 1} ${y}l3 -4.500h${w - 4}l3 4.500Z`;
         const across = w > 19 ? 3 : 2;
         for (let line = y + 3; line < y + h - 4; line += 7)
           for (let c = 0; c < across; c++)
@@ -87,6 +93,7 @@ export const lisbon: Scene = (s) => {
     return (
       walls.map((list, i) => boxes(list, k.walls[i]!)).join('') +
       roofs.map((d, i) => path(tidy(d), k.roofs[i]!)).join('') +
+      path(tidy(snow), k.snow ?? '') +
       boxes(windows, k.window)
     );
   });
@@ -191,8 +198,8 @@ export const paris: Scene = (s) => {
       roofs: [slate, k.tone('#6d8a94')],
       gaps: [[262, 412]],
     }) +
-    grove(252, 300, 202, 9, k.hill) +
-    grove(374, 420, 202, 9, k.hill) +
+    grove(s, 252, 300, 202, 9, k.hill) +
+    grove(s, 374, 420, 202, 9, k.hill) +
     path(leg(-1) + leg(1), iron) +
     line(`M${X - 19} 205Q${X} 166 ${X + 19} 205`, iron, 2.5) +
     boxes(
@@ -219,7 +226,7 @@ export const paris: Scene = (s) => {
         .join(''),
       k.walls[2],
     );
-  return { still, mover: { svg: balloon(s, 214, 131, 0.95), from: [-64, 14] } };
+  return { still, mover: balloonFlight(s, 214, 131, 0.95, [-64, 14]) };
 };
 
 export const rome: Scene = (s) => {
@@ -636,8 +643,8 @@ export const barcelona: Scene = (s) => {
       ],
       dark,
     ) +
-    grove(s.x0, 270, 206, 7, k.hill) +
-    grove(388, s.x1, 206, 7, k.hill) +
+    grove(s, s.x0, 270, 206, 7, k.hill) +
+    grove(s, 388, s.x1, 206, 7, k.hill) +
     ground(s, k.tone('#e7d3a8'), 207);
   return { still, mover: { svg: birds(s, 206, 134), from: [-90, 10] } };
 };
@@ -702,12 +709,12 @@ export const amsterdam: Scene = (s) => {
   const sails = [28, 118, 208, 298].map(sail);
   const reed = k.lit('#8a6242');
   const still =
-    grove(s.x0, s.x1, 200, 9, k.far) +
+    grove(s, s.x0, s.x1, 200, 9, k.far) +
     bodies.map((d, i) => path(tidy(d), brick[i]!)).join('') +
     path(tidy(trim), white) +
     boxes(windows, k.night ? k.window : white, k.night ? 0.9 : 1) +
     boxes(doors, k.tone('#1f4c57')) +
-    grove(276, 404, 204, 8, k.hill) +
+    grove(s, 276, 404, 204, 8, k.hill) +
     // the windmill
     poly(
       [
@@ -828,7 +835,7 @@ export const prague: Scene = (s) => {
       roof: 'gable',
       roofs: [roof, k.tone('#b5502f')],
     }) +
-    grove(s.x0, s.x1, 200, 5, k.hill) +
+    grove(s, s.x0, s.x1, 200, 5, k.hill) +
     water(s, 200) +
     // the Charles Bridge and its tower
     boxes([[s.x0, 194, s.x1 - s.x0, 7]], stone) +
@@ -919,8 +926,8 @@ export const berlin: Scene = (s) => {
         [326, 350],
       ],
     }) +
-    grove(G - 96, G - 50, 204, 9, k.hill) +
-    grove(G + 52, G + 92, 204, 9, k.hill) +
+    grove(s, G - 96, G - 50, 204, 9, k.hill) +
+    grove(s, G + 52, G + 92, 204, 9, k.hill) +
     // the Brandenburg Gate
     boxes(
       [
@@ -1088,7 +1095,7 @@ export const vienna: Scene = (s) => {
         [236, 372],
       ],
     }) +
-    grove(C - 60, C + 58, 205, 7, k.hill) +
+    grove(s, C - 60, C + 58, 205, 7, k.hill) +
     // St Stephen's Cathedral
     boxes([[244, 164, 90, 44]], stone) +
     poly(
@@ -1322,7 +1329,7 @@ export const istanbul: Scene = (s) => {
       ],
       k.night ? k.window : dark,
     ) +
-    grove(224, 392, 207, 5, k.hill) +
+    grove(s, 224, 392, 207, 5, k.hill) +
     water(s);
   return { still, mover: { svg: ferry(s, 120, '#1f4c57', '#e2a13a'), from: [-96, 0] } };
 };
