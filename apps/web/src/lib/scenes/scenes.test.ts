@@ -9,7 +9,11 @@ import {
   lightAt,
   MARGIN,
   sceneFor,
+  BLOCK,
+  firstPicture,
+  settled,
   TEXT,
+  withPicture,
   type Light,
 } from './index';
 import { highest } from './outline';
@@ -42,6 +46,11 @@ describe('sceneFor', () => {
     ['האנוי, וייטנאם', 'Asia/Jerusalem', 'eastAsia'],
     ['Cairo, Egypt', 'Africa/Cairo', 'oldCity'],
     ['ירושלים', 'Asia/Jerusalem', 'oldCity'],
+    ['קטאר', 'Asia/Qatar', 'oldCity'],
+    ['Jerusalem and Haifa', 'Asia/Jerusalem', 'oldCity'],
+    ['Jordan, Minnesota', 'America/Chicago', 'town'],
+    ['Cairo, Illinois', 'America/Chicago', 'town'],
+    ['China Grove, North Carolina', 'America/New_York', 'town'],
     // typed at home: the organiser's own time zone says nothing about the place
     ['Krakow', 'Asia/Jerusalem', 'town'],
     ['תל־אביב', 'Asia/Jerusalem', 'city'],
@@ -153,6 +162,8 @@ describe('drawScene', () => {
     expect(css).toContain(`transform: translate(-${LEAN}px, ${FALL}px);`);
     expect(css).toContain(`transform: translateY(${FALL}px);`);
     expect(css).toContain(`margin-inline-end: -${MARGIN}px;`);
+    // the text's end, on the narrowest layout's 16px margins
+    expect(css).toContain(`min(100% - ${BLOCK - TEXT.right - 16}px, 28rem)`);
   });
 
   it('twinkles only on clear nights', () => {
@@ -173,5 +184,31 @@ describe('drawScene', () => {
     // the whole scene, then Big Ben back
     expect(drawn.scene.match(/scale\(-1 1\)/g)).toHaveLength(2);
     expect(drawn.scene).toContain('viewBox="0 ');
+  });
+});
+
+describe('the pictures of a scene', () => {
+  const plain = { scene: 'paris', light: 'day', condition: null } as const;
+
+  it('puts a new one on top, and keeps the list when nothing changed', () => {
+    const one = firstPicture(plain);
+    expect(withPicture(one, { ...plain })).toBe(one);
+    const two = withPicture(one, { ...plain, condition: 'RAIN' });
+    expect(two.map((p) => [p.id, p.news])).toEqual([
+      [0, true],
+      [1, true],
+    ]);
+    expect(withPicture(two, { ...plain, condition: 'RAIN', light: 'sunset' }).at(-1)!.news).toBe(
+      false,
+    );
+  });
+
+  it('drops only what a picture covers when changes come quickly', () => {
+    const back = withPicture(
+      withPicture(firstPicture(plain), { ...plain, condition: 'RAIN' }),
+      plain,
+    );
+    expect(settled(back, 1).map((p) => p.id)).toEqual([1, 2]);
+    expect(settled(back, 2).map((p) => p.id)).toEqual([2]);
   });
 });

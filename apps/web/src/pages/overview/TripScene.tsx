@@ -1,4 +1,11 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
 import type { WeatherCondition } from '../../gql/graphql';
 import {
   CloudIcon,
@@ -9,7 +16,7 @@ import {
   StormIcon,
   SunIcon,
 } from '../../components/Icons';
-import { drawScene, type Light, type SceneId } from '../../lib/scenes';
+import { drawScene, firstPicture, settled, withPicture, type SceneProps } from '../../lib/scenes';
 import { isRtl } from '../../lib/i18n/locale';
 import { useLocale } from '../../lib/language';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -21,66 +28,82 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 const NARROW = { before: 640, after: 0 };
 const WIDE = { before: 1600, after: 900 };
 
-interface SceneProps {
-  scene: SceneId;
-  light: Light;
-  condition: WeatherCondition | null;
-}
-
 /**
  * The drawn destination behind the overview's header: sky, landmark and weather (rules §2 · 10).
  * When the weather's answer changes the picture, the new one fades in over the old.
  */
-export function TripScene(props: SceneProps) {
-  const key = `${props.scene} ${props.light} ${props.condition}`;
-  const [shown, setShown] = useState<{ key: string; props: SceneProps }[]>([{ key, props }]);
-  if (shown.at(-1)!.key !== key) setShown([shown.at(-1)!, { key, props }]);
+export function TripScene({ scene, light, condition }: SceneProps) {
+  const still = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [shown, setShown] = useState(() => firstPicture({ scene, light, condition }));
+  const now = withPicture(shown, { scene, light, condition });
+  if (now !== shown) setShown(still ? now.slice(-1) : now);
+  const openedAt = useRef(0);
+  useLayoutEffect(() => {
+    openedAt.current = performance.now();
+  }, []);
   return (
     <div
       aria-hidden="true"
       data-testid="trip-scene"
-      data-scene={props.scene}
+      data-scene={scene}
       className="scene pointer-events-none"
     >
-      {shown.map((s, i) => (
-        <Picture
-          key={s.key}
-          {...s.props}
+      {shown.map(({ id, props, news }, i) => (
+        <ScenePicture
+          key={id}
+          {...props}
+          news={news}
           fades={i > 0}
-          onShown={() => setShown((now) => now.slice(-1))}
+          openedAt={openedAt}
+          onShown={() => setShown((all) => settled(all, id))}
         />
       ))}
     </div>
   );
 }
 
-function Picture({
+function ScenePicture({
   scene,
   light,
   condition,
+  news,
   fades,
+  openedAt,
   onShown,
-}: SceneProps & { fades: boolean; onShown: () => void }) {
+}: SceneProps & {
+  news: boolean;
+  fades: boolean;
+  openedAt: RefObject<number>;
+  onShown: () => void;
+}) {
+  const picture = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // the first picture runs before `openedAt` is known, and is on time
+    if (openedAt.current)
+      picture.current?.style.setProperty(
+        '--late',
+        `${Math.round(openedAt.current - performance.now())}ms`,
+      );
+  }, [openedAt]);
   const mirrored = isRtl(useLocale());
   const reach = useMediaQuery('(min-width: 1024px)') ? WIDE : NARROW;
   const drawn = useMemo(
     () => drawScene({ scene, light, condition, mirrored, ...reach }),
     [scene, light, condition, mirrored, reach],
   );
-  const arrives = 'motion-safe:animate-drift';
+  const arrives = 'motion-safe:animate-arrive';
+  const falls = condition === 'SNOW' ? 'motion-safe:animate-snow' : 'motion-safe:animate-rain';
   const layers = [
-    [drawn.stars, 'motion-safe:animate-twinkle'],
+    [drawn.stars, news ? 'motion-safe:animate-twinkle' : ''],
     [drawn.heavens, ''],
     [drawn.clouds, `moves ${arrives}`, [-24, 0]],
     [drawn.scene, ''],
     [drawn.mover.svg, arrives, drawn.mover.from],
-    [
-      drawn.falling,
-      condition === 'SNOW' ? 'moves motion-safe:animate-snow' : 'moves motion-safe:animate-rain',
-    ],
+    [drawn.falling, `moves ${news ? falls : ''}`],
   ] as const;
   return (
     <div
+      ref={picture}
       className={`absolute inset-0 ${fades ? 'motion-safe:animate-fade-in' : ''}`}
       onAnimationEnd={(e) => {
         if (fades && e.target === e.currentTarget) onShown();
@@ -101,7 +124,12 @@ function Picture({
               className={`scene-layer ${motion}`}
               style={
                 from &&
-                ({ '--from-x': `${from[0]}px`, '--from-y': `${from[1]}px` } as CSSProperties)
+                ({
+                  '--from-x': `${from[0]}px`,
+                  '--from-y': `${from[1]}px`,
+                  // goes on from where the last picture was
+                  animationDelay: 'var(--late, 0s)',
+                } as CSSProperties)
               }
               dangerouslySetInnerHTML={{ __html: svg }}
             />

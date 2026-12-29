@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadEnv } from '../src/config.js';
+import type { WeatherCondition } from '../src/graphql/__generated__/resolvers-types.js';
 import {
   conditionOf,
   demoWeather,
@@ -40,6 +41,21 @@ describe('tripWeather', () => {
       sunrise: '07:12',
       sunset: '17:22',
     });
+  });
+
+  it('names what lasts, not an odd hour on the way to it', () => {
+    const then = (...conditions: WeatherCondition[]) => {
+      const hours = conditions.map((condition, i) => ({
+        time: `2026-11-16T${10 + i}:00`,
+        condition,
+      }));
+      const w = tripWeather({ ...forecast, hours }, trip, '2026-11-16T09:20')!;
+      return [w.until, w.next];
+    };
+    expect(then('CLOUDY', 'STORM', 'STORM')).toEqual(['11:00', 'STORM']);
+    expect(then('STORM', 'CLEAR', 'CLEAR')).toEqual(['11:00', 'CLEAR']);
+    expect(then('CLOUDY', 'CLEAR')).toEqual(['10:00', 'CLOUDY']);
+    expect(then('CLOUDY', 'STORM')).toEqual([null, null]);
   });
 
   it('names no time once nothing changes for the rest of the day', () => {

@@ -149,7 +149,7 @@
       transform: translateY(80px);
     }
   }
-  --animate-drift: scene-arrive 5s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-arrive: scene-arrive 5s cubic-bezier(0.5, 1, 0.89, 1);
   @keyframes scene-arrive {
     from {
       transform: translate(var(--from-x), var(--from-y));

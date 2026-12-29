@@ -18,8 +18,9 @@ import * as world from './world';
 
 export { lightAt } from './light';
 export { sceneFor, type SceneId } from './places';
-export { BLOCK, TEXT } from './draw';
+export { BLOCK, SCENE_HEIGHT, TEXT } from './draw';
 export type { Light } from './palette';
+export * from './pictures';
 
 const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
 export const ALL_SCENES = Object.keys(SCENES) as SceneId[];
@@ -126,7 +127,7 @@ function falling(
     }
   }
   const content = snow
-    ? path(d, '#ffffff', night ? 0.3 : 0.9)
+    ? path(d, '#ffffff', night ? 0.22 : 0.9)
     : `<path d="${d}" fill="none" stroke="#f2f7f7" stroke-width="1.3" stroke-linecap="round" opacity="${night ? 0.25 : 0.45}"/>`;
   return svg(x0, width, CANVAS_HEIGHT + FALL, content);
 }

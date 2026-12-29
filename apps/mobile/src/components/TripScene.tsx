@@ -6,10 +6,12 @@ import {
   BLOCK,
   drawScene,
   FALL,
+  firstPicture,
   LEAN,
   MARGIN,
-  type Light,
-  type SceneId,
+  settled,
+  withPicture,
+  type SceneProps,
 } from '../../../web/src/lib/scenes';
 import { motion } from '../theme/tokens';
 import { useMotionAllowed } from '../lib/useReduceMotion';
@@ -22,12 +24,16 @@ const SETTLE = Easing.out(Easing.quad);
 
 /**
  * Each run goes 0 → 1 and rests at 1; the last one slows down. Native driver: no work in JS.
- * Without motion it is at rest from the start.
+ * Without motion it goes straight to rest; until that's known (null) it waits at the start.
  */
-function useRuns(on: boolean, linearRuns: number, runMs: number, lastMs: number) {
-  const [value] = useState(() => new Animated.Value(1));
+function useRuns(moves: boolean | null, linearRuns: number, runMs: number, lastMs: number) {
+  const [value] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    if (!on) return;
+    if (moves === null) return;
+    if (!moves) {
+      value.setValue(1);
+      return;
+    }
     const run = (duration: number, easing: (t: number) => number) =>
       Animated.sequence([
         Animated.timing(value, { toValue: 0, duration: 0, useNativeDriver: true }),
@@ -38,29 +44,25 @@ function useRuns(on: boolean, linearRuns: number, runMs: number, lastMs: number)
       run(lastMs, SETTLE),
     ]);
     all.start();
-    return () => {
-      all.stop();
-      value.setValue(1);
-    };
-  }, [on, linearRuns, runMs, lastMs, value]);
+    return () => all.stop();
+  }, [moves, linearRuns, runMs, lastMs, value]);
   return value;
-}
-
-interface SceneProps {
-  scene: SceneId;
-  light: Light;
-  condition: WeatherCondition | null;
 }
 
 /**
  * The drawn destination behind the overview's header: sky, landmark and weather (rules §2 · 10),
  * the same drawings as the web's. It fills its parent and stands on the parent's bottom, so the
- * sky grows with the text.
+ * sky grows with the text. When the weather's answer changes the picture, the new one fades in.
  */
-export function TripScene(props: SceneProps) {
-  const key = `${props.scene} ${props.light} ${props.condition}`;
-  const [shown, setShown] = useState<{ key: string; props: SceneProps }[]>([{ key, props }]);
-  if (shown.at(-1)!.key !== key) setShown([shown.at(-1)!, { key, props }]);
+export function TripScene({ scene, light, condition }: SceneProps) {
+  const allowed = useMotionAllowed();
+  const focused = useIsFocused();
+  const moves = allowed && focused;
+  const [shown, setShown] = useState(() => firstPicture({ scene, light, condition }));
+  const now = withPicture(shown, { scene, light, condition });
+  if (now !== shown) setShown(moves ? now : now.slice(-1));
+  // one for all pictures, so a new one goes on from where the last one was
+  const arrive = useRuns(moves, 0, 0, MOVES_MS);
   return (
     <View
       testID="trip-scene"
@@ -69,25 +71,37 @@ export function TripScene(props: SceneProps) {
       importantForAccessibility="no-hide-descendants"
       style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
     >
-      {shown.map((s, i) => (
-        <Picture
-          key={s.key}
-          {...s.props}
+      {shown.map(({ id, props, news }, i) => (
+        <ScenePicture
+          key={id}
+          {...props}
+          moves={moves}
+          news={news}
+          arrive={arrive}
           fades={i > 0}
-          onShown={() => setShown((now) => now.slice(-1))}
+          onShown={() => setShown((all) => settled(all, id))}
         />
       ))}
     </View>
   );
 }
 
-function Picture({
+function ScenePicture({
   scene,
   light,
   condition,
+  moves,
+  news,
+  arrive,
   fades,
   onShown,
-}: SceneProps & { fades: boolean; onShown: () => void }) {
+}: SceneProps & {
+  moves: boolean | null;
+  news: boolean;
+  arrive: Animated.Value;
+  fades: boolean;
+  onShown: () => void;
+}) {
   const { width } = useWindowDimensions();
   const drawn = useMemo(
     () =>
@@ -100,14 +114,11 @@ function Picture({
       }),
     [scene, light, condition, width],
   );
-  const focused = useIsFocused();
-  const moves = useMotionAllowed() && focused;
   const snow = condition === 'SNOW';
-  const arrive = useRuns(moves, 0, 0, MOVES_MS);
-  // one tile of rain every 0.9s, then a slow last one
-  const rain = useRuns(moves && !!drawn.falling && !snow, 3, 900, 1800);
-  const twinkle = useRuns(moves && !!drawn.stars, 1, MOVES_MS / 2, MOVES_MS / 2);
-  const fall = snow ? arrive : rain;
+  const falls = moves && news && !!drawn.falling;
+  // three tiles of rain at full speed, then a slow last one
+  const fall = useRuns(falls, snow ? 0 : 3, 900, snow ? MOVES_MS : 1800);
+  const twinkle = useRuns(moves && news && !!drawn.stars, 1, MOVES_MS / 2, MOVES_MS / 2);
   const from = (start: number) =>
     arrive.interpolate({ inputRange: [0, 1], outputRange: [start, 0] });
 
@@ -115,11 +126,6 @@ function Picture({
   const shown = useEffectEvent(onShown);
   useEffect(() => {
     if (!fades) return;
-    if (!moves) {
-      opacity.setValue(1);
-      shown();
-      return;
-    }
     const fade = Animated.timing(opacity, {
       toValue: 1,
       duration: motion.slide.duration,
@@ -127,9 +133,7 @@ function Picture({
     });
     fade.start(({ finished }) => finished && shown());
     return () => fade.stop();
-    // the picture fades in once, whatever the motion setting does later
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fades, opacity]);
 
   return (
     <Animated.View

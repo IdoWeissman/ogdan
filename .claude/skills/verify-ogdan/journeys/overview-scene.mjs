@@ -30,6 +30,12 @@ try {
   const still = await page.evaluate(
     () => document.getAnimations().filter((a) => a.effect.target?.closest('.scene')).length,
   );
+  const gap = await page.evaluate(
+    () =>
+      document.querySelector('.scene').getBoundingClientRect().bottom -
+      document.querySelector('.scene-text > :last-child').getBoundingClientRect().bottom,
+  );
+  check(gap >= 118, `the text ends ${gap}px above the scene's bottom, on the drawing`);
   check(still === 0, 'the scene still moves after five seconds');
 
   // Other skies: the browser's clock moves, and the forecast's answer is swapped on its way in.

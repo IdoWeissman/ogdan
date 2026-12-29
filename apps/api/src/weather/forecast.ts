@@ -216,7 +216,10 @@ function change(forecast: Forecast, nowLocal: string) {
   const today = forecast.hours.filter((h) => h.time.slice(0, 10) === nowLocal.slice(0, 10));
   const later = today.filter((h) => h.time > nowLocal);
   const other = (i: number) => later[i]!.condition !== forecast.now.condition;
-  const i = later.findIndex((_, n) => n + 1 < later.length && other(n) && other(n + 1));
+  const dry = (i: number) => ['CLEAR', 'CLOUDY'].includes(later[i]!.condition);
+  const lasts = (i: number) =>
+    later[i]!.condition === later[i + 1]!.condition || (dry(i) && dry(i + 1));
+  const i = later.findIndex((_, n) => n + 1 < later.length && other(n) && other(n + 1) && lasts(n));
   if (i < 0) return { until: null, next: null };
   return { until: later[i]!.time.slice(11, 16), next: later[i]!.condition };
 }

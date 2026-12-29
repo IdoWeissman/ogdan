@@ -131,7 +131,7 @@ export interface Colors extends Palette {
 const WET: readonly WeatherCondition[] = ['RAIN', 'STORM'];
 
 export const isWet = (c: WeatherCondition | null) => c !== null && WET.includes(c);
-/** Sun, moon and stars show in a clear sky, and when the weather isn't known. */
+/** Unknown weather keeps the light's own colours; only a known clear sky gets a sun, moon or stars. */
 export const isClear = (c: WeatherCondition | null) => c === null || c === 'CLEAR';
 
 export function colorsFor(light: Light, condition: WeatherCondition | null): Colors {

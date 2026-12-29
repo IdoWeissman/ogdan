@@ -399,15 +399,32 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'תל אביב',
     ],
   },
+];
+
+/** Parts of the world with a town of their own. */
+const REGIONS: readonly {
+  scene: SceneId;
+  countries: readonly string[];
+  cities: readonly string[];
+}[] = [
   {
     scene: 'eastAsia',
-    names: [
+    countries: [
       'japan',
       'china',
       'south korea',
       'korea',
       'taiwan',
       'vietnam',
+      'יפן',
+      'סין',
+      'קוריאה',
+      'דרום קוריאה',
+      'טאיוואן',
+      'וייטנאם',
+      'ויאטנם',
+    ],
+    cities: [
       'kyoto',
       'nara',
       'hiroshima',
@@ -420,13 +437,6 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'suzhou',
       'hanoi',
       'hoi an',
-      'יפן',
-      'סין',
-      'קוריאה',
-      'דרום קוריאה',
-      'טאיוואן',
-      'וייטנאם',
-      'ויאטנם',
       'קיוטו',
       'הירושימה',
       'האנוי',
@@ -435,7 +445,7 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
   },
   {
     scene: 'oldCity',
-    names: [
+    countries: [
       'israel',
       'egypt',
       'jordan',
@@ -448,6 +458,22 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'qatar',
       'kuwait',
       'bahrain',
+      'ישראל',
+      'מצרים',
+      'ירדן',
+      'מרוקו',
+      'תוניסיה',
+      "אלג'יריה",
+      'לבנון',
+      'ערב הסעודית',
+      'סעודיה',
+      'עומאן',
+      'קטאר',
+      'קטר',
+      'כווית',
+      'בחריין',
+    ],
+    cities: [
       'jerusalem',
       'haifa',
       'nazareth',
@@ -461,11 +487,6 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'casablanca',
       'tunis',
       'muscat',
-      'ישראל',
-      'מצרים',
-      'ירדן',
-      'מרוקו',
-      'תוניסיה',
       'ירושלים',
       'חיפה',
       'נצרת',
@@ -516,6 +537,24 @@ function first<T extends { names: readonly string[] }>(text: string, list: reado
 }
 
 /**
+ * The region whose country ends the destination ("Kyoto, Japan"), or whose places are all it names
+ * ("Jerusalem"). Jordan in Minnesota and Cairo in Illinois are in neither.
+ */
+function regionOf(destination: string): SceneId | undefined {
+  const parts = destination
+    .split(/,|&|\+|\/|\band\b/i)
+    .map(plain)
+    .filter(Boolean);
+  const last = parts.at(-1);
+  return REGIONS.find(
+    ({ countries, cities }) =>
+      last &&
+      (countries.includes(last) ||
+        parts.every((part) => countries.includes(part) || cities.includes(part))),
+  )?.scene;
+}
+
+/**
  * The scene for a trip's destination ("Lisbon, Portugal"). A city's name isn't enough, or Paris in
  * Texas would get the Eiffel Tower: its country is named too, the trip is in its time zone ("UTC"
  * means unknown), or the name is all there is. A typed destination keeps the organiser's own time
@@ -541,5 +580,5 @@ export function sceneFor(destination: string, timeZone: string): SceneId {
   if (country) return country.scene;
   // the state isn't an island
   const kind = text.replace('rhode island', '');
-  return KINDS.find((k) => first(kind, [k]))?.scene ?? 'town';
+  return KINDS.find((k) => first(kind, [k]))?.scene ?? regionOf(destination) ?? 'town';
 }
