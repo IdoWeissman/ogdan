@@ -2,7 +2,8 @@ import { filesToDelete } from '../../documents/service.js';
 import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, forbidden, requireTripRole, requireViewer } from '../errors.js';
-import { isValidZone } from '../../lib/time.js';
+import { dateKey, daysBetween, instantToLocal, isValidZone } from '../../lib/time.js';
+import { DAYS_AHEAD, tripWeather } from '../../weather/forecast.js';
 import { publishTripEvent } from '../pubsub.js';
 import { searchPlaces } from '../../places/search.js';
 
@@ -138,6 +139,19 @@ export const tripResolvers: Resolvers = {
       ctx.db.tripMember.findMany({ where: { tripId: trip.id }, orderBy: { joinedAt: 'asc' } }),
     days: (trip, _a, ctx) =>
       ctx.db.day.findMany({ where: { tripId: trip.id }, orderBy: { position: 'asc' } }),
+    weather: async (trip, _a, ctx) => {
+      const now = instantToLocal(new Date(), trip.timeZone);
+      const [start, end] = [dateKey(trip.startDate), dateKey(trip.endDate)];
+      const today = now.slice(0, 10);
+      if (today > end || daysBetween(today, start) > DAYS_AHEAD) return null;
+      try {
+        const forecast = await ctx.weather.forecast(trip.destination, trip.timeZone);
+        return forecast && tripWeather(forecast, { startDate: start, endDate: end }, now);
+      } catch (err) {
+        console.warn('Weather lookup failed:', err instanceof Error ? err.message : err);
+        return null;
+      }
+    },
     // Removed plans are kept only for Undo, never listed.
     proposals: (trip, { status }, ctx) =>
       status === 'REMOVED'

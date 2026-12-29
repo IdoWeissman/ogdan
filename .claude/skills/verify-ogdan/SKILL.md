@@ -19,7 +19,7 @@ You prove a feature by using the website the way a person would: sign in, click 
    - Another database: export `DATABASE_URL` first. Never read `.env` files.
 2. App: `.claude/skills/verify-ogdan/scripts/up.sh`. It installs dependencies if missing, generates the Prisma client and GraphQL types, migrates, seeds the demo account, starts the API and the website, and waits until the sign-in page and `/graphql` both answer through port 5173. Ready prints `Ogdan is up`. Logs and PID files are in `qa-output/verify/run/`. It takes about 30 seconds from an installed checkout.
 
-`up.sh` sets defaults the app needs to start without outside services: `JWT_SECRET` (a throwaway), `STORAGE_DRIVER=memory` (uploaded files live in memory; the app's own default is S3) and `PLACES_DRIVER=demo` (place details from fixed data, on branches whose API has that driver) and `ASSISTANT_DRIVER=demo` (the trip assistant's prepared answers). Override any of them by exporting it first. Destination suggestions in the New trip dialog come straight from Open-Meteo's geocoding API: in a sandbox without internet they never appear, but typed text is accepted.
+`up.sh` sets defaults the app needs to start without outside services: `JWT_SECRET` (a throwaway), `STORAGE_DRIVER=memory` (uploaded files live in memory; the app's own default is S3) and `PLACES_DRIVER=demo` (place details from fixed data, on branches whose API has that driver), `WEATHER_DRIVER=demo` (rain that stops in three hours) and `ASSISTANT_DRIVER=demo` (the trip assistant's prepared answers). Override any of them by exporting it first. Destination suggestions in the New trip dialog come straight from Open-Meteo's geocoding API: in a sandbox without internet they never appear, but typed text is accepted.
 
 ## Doctor
 
@@ -85,7 +85,7 @@ A proof must:
 - look at the screenshots with the Read tool before calling it a pass;
 - leave the demo data as it was: delete what the journey created, also after a failure (see the `finally` block in `add-expense.mjs`).
 
-Mocks only exist where the app already isolates an outside system (`STORAGE_DRIVER=memory`, `PLACES_DRIVER=demo`, `ASSISTANT_DRIVER=demo`). Exchange rates, AI imports and email are off or empty without their keys; a feature that needs them can't be proved here, so say so.
+Mocks only exist where the app already isolates an outside system (`STORAGE_DRIVER=memory`, `PLACES_DRIVER=demo`, `WEATHER_DRIVER=demo`, `ASSISTANT_DRIVER=demo`). Exchange rates, AI imports and email are off or empty without their keys; a feature that needs them can't be proved here, so say so.
 
 ## Cleanup
 

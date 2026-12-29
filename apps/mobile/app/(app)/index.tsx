@@ -14,7 +14,7 @@ import { Text } from '../../src/components/Text';
 import { TripsDocument } from '../../src/lib/trips';
 import { useAuth } from '../../src/lib/auth';
 import { WEB_URL } from '../../src/lib/config';
-import { daysUntil, formatDateRange } from '../../src/lib/format';
+import { daysUntil, formatDateRange, placeAndDates } from '../../src/lib/format';
 import { useMe } from '../../src/lib/useMe';
 import { colors, font, radius, space, TOUCH, ground } from '../../src/theme/tokens';
 import { useMessages } from '../../src/lib/language';
@@ -208,7 +208,7 @@ export default function TripsScreen() {
                     {trip.name}
                   </Text>
                   <Text variant="ui" color={colors.inkMuted}>
-                    {trip.destination} · {formatDateRange(trip.startDate, trip.endDate)}
+                    {placeAndDates(trip.destination, trip.startDate, trip.endDate)}
                   </Text>
                 </View>
                 <View style={styles.footer}>

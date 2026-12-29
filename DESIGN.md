@@ -352,7 +352,7 @@ Sign-board solid and plain-spoken: verbs in sentence case, 15px bold.
 
 ### Departure Board
 
-The signature. A sign-teal panel in three strips separated by white/15 hairlines. Header: "Up next · Type" in Sign Mist on the left, the countdown in signal sand on the right (13px bold). Row: board time in sand, the route in white with a Sign Mist meta line, the confirmation code on a white plate with a copy button, and Leave by (flights) as a 26–28px figure. Footer: white text links (Details, Directions, Manage) underlined on hover. When the next departure changes, the row turns over with the flap-in motion (320ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`, a short vertical slide with a slight X-rotation, no bounce), behind `motion-safe`.
+The signature. A sign-teal panel in three strips separated by white/15 hairlines. Header: "Up next · Type" in Sign Mist on the left, the countdown in signal sand on the right (13px bold). Row: board time in sand, the route in white with a Sign Mist meta line, the confirmation code on a white plate with a copy button, and Leave by (flights) as a 26–28px figure. Footer: white text links (Details, Directions, Manage) underlined on hover. When the next departure changes, the row turns over with the flap-in motion (320ms, `cubic-bezier(0.2, 0.8, 0.2, 1)`, a short vertical slide with a slight X-rotation, no bounce), behind `motion-safe`; the Overview scene is the one longer motion: five seconds when it opens, then it rests.
 
 ### Timetable
 
@@ -377,7 +377,7 @@ A Money-green panel (Owed Red ink when you owe) with a 15px bold label, the sign
 
 - **Don't** use a section hue outside its section, or colour a booking chip by type.
 - **Don't** use shadows on panels at rest; only Segment, Lifted and Popover exist.
-- **Don't** use gradients (the ground is the only one), glass, coloured side-stripes on cards, or emoji in UI.
+- **Don't** use gradients (the ground and the Overview scene's sky are the only ones), glass, coloured side-stripes on cards, or emoji in UI.
 - **Don't** stack separate cards where a timetable panel with hairline rows belongs.
 - **Don't** set text below 12px (11px only for avatar initials) or use non-white, non-Sign-Mist text on the sign.
 - **Don't** place a destructive action next to the primary, or run it without a confirm.

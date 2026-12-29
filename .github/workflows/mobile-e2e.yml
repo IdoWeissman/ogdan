@@ -186,6 +186,7 @@ jobs:
       # A few fixed Lisbon places instead of Google (no key in CI): the seed puts them on the demo
       # trip, so the map and place details show in the screenshots.
       PLACES_DRIVER: demo
+      WEATHER_DRIVER: demo
       # Prepared answers instead of Claude (no key in CI), so the trip assistant can be shown.
       ASSISTANT_DRIVER: demo
       MAESTRO_VERSION: 2.13.0

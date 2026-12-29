@@ -1,8 +1,6 @@
 import type { DayRoute, RouteWay } from './dayRoute';
+import { isolated } from './format';
 import type { Messages } from './i18n/messages';
-
-/** A name inside a sentence of the other direction keeps its own. */
-const isolated = (name: string) => `\u2068${name}\u2069`;
 
 /** The dot stays with the words before it: no line starts with one. */
 const list = (words: (string | false | 0 | null | undefined)[]) =>

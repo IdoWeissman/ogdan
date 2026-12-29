@@ -7,7 +7,7 @@ import { PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { graphql } from '../gql';
-import { daysUntil, formatDateRange } from '../lib/format';
+import { daysUntil, placeAndDates } from '../lib/format';
 import { CreateTripDialog } from './CreateTripDialog';
 import { useMessages } from '../lib/language';
 import { type Messages } from '../lib/i18n/messages';
@@ -150,7 +150,7 @@ export function TripsPage() {
                 <div className="flex flex-col gap-1">
                   <span className="text-lg font-bold">{trip.name}</span>
                   <span className="text-sm text-ink-muted">
-                    {trip.destination} · {formatDateRange(trip.startDate, trip.endDate)}
+                    {placeAndDates(trip.destination, trip.startDate, trip.endDate)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">

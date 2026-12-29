@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useState } from 'react';
 import { graphql } from '../gql';
-import { formatDateRange } from '../lib/format';
+import { placeAndDates } from '../lib/format';
 import { messageFromError } from '../lib/errors';
 import { useMessages } from '../lib/language';
 import { Button } from './Button';
@@ -134,7 +134,7 @@ export function MoveBookingDialog({
                     {option.name}
                   </bdi>
                   <span className="text-meta text-ink-muted figures">
-                    {option.destination} · {formatDateRange(option.startDate, option.endDate)}
+                    {placeAndDates(option.destination, option.startDate, option.endDate)}
                   </span>
                 </span>
                 {containsBooking && (

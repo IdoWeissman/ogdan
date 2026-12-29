@@ -2,6 +2,33 @@
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 
+/** A name or a date that keeps its own direction, so a Hebrew line around it stays in order. */
+export const isolated = (text: string) => `\u2068${text}\u2069`;
+
+/**
+ * A line that may begin with a name in the other script, but reads in the app's direction. Phones
+ * and dir="auto" would take the direction from that first name.
+ */
+export const inAppDirection = (text: string) => {
+  if (getLocale() === 'he') return `\u200f${text}`;
+  // the first letter decides, after any digits and quotes
+  return /^\P{L}*[\u0590-\u05FF]/u.test(text) ? `\u200e${text}` : text;
+};
+
+const unbroken = (text: string) => (text.length <= 20 ? text.replace(/ /g, '\u00a0') : text);
+/**
+ * One part of a line whose parts are split by " · ": in order in Hebrew, and on one line when short.
+ * A long place breaks after its comma: "San Francisco, / United States".
+ */
+export const linePart = (text: string) => {
+  const part = text
+    .split(', ')
+    .map(unbroken)
+    .join(text.length <= 20 ? ',\u00a0' : ', ');
+  // marks, not an isolate: Android reads an isolated "29 בדצמ׳" from left to right
+  return getLocale() === 'he' ? `\u200f${part}\u200f` : part;
+};
+
 const month = () =>
   new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
@@ -17,6 +44,10 @@ export function formatDateRange(startIso: string, endIso: string): string {
       : `${fmt.format(start)} – ${fmt.format(end)}`;
   return `${fmt.format(start)} – ${sameMonth ? end.getUTCDate() : fmt.format(end)}`;
 }
+
+/** "Lisbon, Portugal · May 14 – 19", in that order in Hebrew too. */
+export const placeAndDates = (place: string, startIso: string, endIso: string) =>
+  inAppDirection(`${linePart(place)}\u00a0· ${linePart(formatDateRange(startIso, endIso))}`);
 
 /**
  * "€1,280.00"; signed adds "+" / "−" (real minus sign). Hebrew gives "1,280.00 €", kept left to

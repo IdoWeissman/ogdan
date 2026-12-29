@@ -239,3 +239,7 @@ export {
 
 /** The account anyone can try Ogdan with. */
 export { isDemoAccount } from '../../../web/src/lib/demo';
+
+/** The overview's drawn destination and its weather line, the same as the web's. */
+export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
+export { WEATHER_EVERY_MS, weatherText } from '../../../web/src/lib/weather';

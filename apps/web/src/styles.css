@@ -134,6 +134,40 @@
       transform: translateY(-35%) rotateX(55deg);
     }
   }
+  /* the overview scene (rules §1.8) moves for five seconds when it opens, then rests. Rain and snow
+     move by whole tiles (FALL and LEAN in lib/scenes), so they rest where they began. */
+  --animate-rain:
+    scene-rain 0.9s linear 3, scene-rain 1.8s cubic-bezier(0.5, 1, 0.89, 1) 2.7s backwards;
+  @keyframes scene-rain {
+    to {
+      transform: translate(-14.4px, 80px);
+    }
+  }
+  --animate-snow: scene-snow 5s cubic-bezier(0.5, 1, 0.89, 1);
+  @keyframes scene-snow {
+    to {
+      transform: translateY(80px);
+    }
+  }
+  --animate-arrive: scene-arrive 5s cubic-bezier(0.5, 1, 0.89, 1);
+  @keyframes scene-arrive {
+    from {
+      transform: translate(var(--from-x), var(--from-y));
+    }
+  }
+  --animate-twinkle: scene-twinkle 1.25s ease-in-out 4 alternate;
+  @keyframes scene-twinkle {
+    to {
+      opacity: 0.35;
+    }
+  }
+  /* the weather's answer changes the sky without a jump */
+  --animate-fade-in: fade-in 200ms ease-out;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 /* Times, amounts and codes: narrow tabular figures (Archivo width axis). */
@@ -206,6 +240,13 @@
   .bg-sign :focus-visible {
     @apply outline-surface;
   }
+  /* on the overview's scene, teal can meet teal water */
+  .on-scene :focus-visible {
+    @apply outline-ink;
+  }
+  .on-scene-dark :focus-visible {
+    @apply outline-surface;
+  }
   * {
     scrollbar-color: var(--color-border-input) transparent;
   }
@@ -231,4 +272,66 @@
    the system font. Unlayered, so it wins over the tracking utilities. */
 html:lang(he) [class*='tracking-[-'] {
   letter-spacing: 0;
+}
+
+/* The overview's drawn destination (rules §2 · 10 · Scene). It fills the page's column from edge to
+   edge behind the header: far wider than the header here, and cut by the column (TripLayout). Its
+   drawing is 230px tall and stands on the bottom, so the sky grows with the text above it. */
+@layer components {
+  .scene {
+    --scene-end: calc(var(--spacing) * -4);
+    position: absolute;
+    inset: calc(var(--spacing) * -6) -100vw 22px;
+    z-index: -1;
+    overflow: hidden;
+  }
+  /* no buttons under the text: the first panel overlaps the scene instead */
+  .scene-hero:not(:has(a)) .scene {
+    bottom: -46px;
+  }
+  /* under the headline, the text ends where the landmark's side of the scene begins (TEXT in
+     lib/scenes); its bottom padding keeps it above the rest of the drawing */
+  .scene-text > :not(h1) {
+    max-width: min(100% - 108px, 28rem);
+  }
+  .scene-layer {
+    position: absolute;
+    bottom: 0;
+    /* the landmark's block ends this far from the end of the header */
+    inset-inline-end: calc(100vw + var(--scene-end) - var(--scene-after));
+  }
+  /* clouds and rain are drawn wider (MARGIN in lib/scenes), so drifting never shows their edge */
+  .scene-layer.moves {
+    margin-inline-end: -32px;
+  }
+  .scene-layer > svg {
+    display: block;
+    max-width: none;
+  }
+  @media (width >= 40rem) {
+    .scene {
+      --scene-end: calc(var(--spacing) * -8);
+    }
+  }
+  @media (width >= 48rem) {
+    .scene {
+      top: calc(var(--spacing) * -8);
+    }
+  }
+  @media (width >= 64rem) {
+    .scene {
+      --scene-end: calc(var(--spacing) * -10);
+    }
+  }
+  /* room for the buttons beside the text: the landmark stands between them */
+  @container (width >= 952px) {
+    .scene-text > :not(h1) {
+      max-width: 28rem;
+    }
+    .scene-hero .scene,
+    .scene-hero:not(:has(a)) .scene {
+      --scene-end: 340px;
+      bottom: -48px;
+    }
+  }
 }

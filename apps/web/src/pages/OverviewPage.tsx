@@ -39,7 +39,7 @@ import {
 } from '../lib/bookings';
 import { activityDirections } from '../lib/activityForm';
 import { budgetLine, myBudgetLine } from '../lib/budget';
-import { formatMoney, nowHHMM, todayIn, toNumber } from '../lib/format';
+import { formatMoney, inAppDirection, linePart, nowHHMM, todayIn, toNumber } from '../lib/format';
 import { intlLocale } from '../lib/i18n/locale';
 import { messagesFor, type Messages } from '../lib/i18n/messages';
 import { asksWho } from '../lib/joining';
@@ -48,7 +48,10 @@ import { partUntil, whenText } from '../lib/partOfDay';
 import { useTrip } from '../lib/trip';
 import { loadSnapshot, saveSnapshot } from '../lib/overviewSnapshot';
 import { useNow } from '../lib/useNow';
-import { TripOverviewDocument } from './overview/queries';
+import { lightAt, sceneFor } from '../lib/scenes';
+import { WEATHER_EVERY_MS, weatherText } from '../lib/weather';
+import { TripOverviewDocument, TripWeatherDocument } from './overview/queries';
+import { TripScene, WeatherIcon } from './overview/TripScene';
 import { InsuranceRow } from './overview/InsuranceRow';
 import { SetupChecklist } from './overview/SetupChecklist';
 
@@ -186,30 +189,70 @@ export function OverviewPage() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${monthDay(utcDay(today))} · ${trip.destination}`
+      ? `${hello}\u00a0· ${linePart(monthDay(utcDay(today)))}\u00a0· ${linePart(trip.destination)}`
       : phase === 'before'
-        ? o.starts(inDays(today, startDate), tripDays, trip.destination)
-        : o.ended(tripDays, trip.destination);
+        ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
+        : o.ended(tripDays, linePart(trip.destination));
+
+  // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
+  const { data: weatherData } = useQuery(TripWeatherDocument, {
+    variables: { id: trip.id },
+    skip: phase === 'ended',
+    fetchPolicy: 'cache-and-network',
+    pollInterval: WEATHER_EVERY_MS,
+  });
+  const weather = weatherData?.trip?.weather ?? null;
+  const time = nowHHMM(trip.timeZone, new Date(nowMs));
+  // Before the trip the picture is of the day you arrive, which is what the forecast is about.
+  const light = phase === 'before' ? 'day' : lightAt(time, weather);
+  const dark = light === 'night';
 
   // On phones the first screen belongs to the day: the day as the headline, one row of the two
   // actions people take mid-trip. Add to calendar lives with the reminders. Add booking steps
   // aside when the board already offers it (no departures yet) and once the trip is over.
   const header = (showAddBooking: boolean) => (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="truncate text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
+    <div
+      className={`scene-hero relative flex min-h-44 flex-col justify-between gap-x-4 gap-y-3 @min-[952px]:flex-row @min-[952px]:items-end ${
+        dark ? 'on-scene-dark text-white' : 'on-scene text-ink'
+      }`}
+    >
+      <TripScene
+        scene={sceneFor(trip.destination, trip.timeZone)}
+        light={light}
+        condition={weather?.condition ?? null}
+      />
+      <div
+        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px]' : 'min-h-[183px] pb-[76px]'}`}
+      >
+        {/* the end of the line is the moon's, as white as the text at night */}
+        <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted md:text-body">
+        <p className="text-sm md:text-body">
           <bdi>{status}</bdi>
         </p>
+        {/* Its room is there before the forecast is, so the page below doesn't move. On narrow
+            phones it can take two lines. */}
+        {phase !== 'ended' && (
+          <div className="min-h-[1lh] text-sm font-bold max-[374px]:min-h-[2lh] md:text-body">
+            {weather && (
+              <p className="flex items-center gap-1.5">
+                <WeatherIcon condition={weather.condition} night={dark} />
+                <bdi>{weatherText(weather, today, time, light)}</bdi>
+              </p>
+            )}
+          </div>
+        )}
       </div>
       {canEdit && (
-        <div className="flex w-full gap-3 sm:w-auto">
+        <div className="flex shrink-0 gap-3">
           <Link
             to="../expenses?add"
             relative="path"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none"
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control border-[1.5px] bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none ${
+              // the sign's teal is the night sky's too
+              dark ? 'border-white/40' : 'border-sign hover:border-sign-raised'
+            }`}
           >
             <PlusIcon />
             {o.addExpense}
@@ -231,7 +274,7 @@ export function OverviewPage() {
 
   if (loading && !view) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true">
+      <div className="@container isolate flex flex-col gap-6" aria-busy="true">
         {header(phase !== 'ended')}
         <p className="sr-only" role="status">
           {o.loadingToday}
@@ -258,7 +301,7 @@ export function OverviewPage() {
   // first load shows the copy saved on this device.
   if (!view?.trip) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="@container isolate flex flex-col gap-6">
         {header(phase !== 'ended')}
         <ErrorState message={o.loadFailed} onRetry={() => refetch()} />
       </div>
@@ -402,7 +445,7 @@ export function OverviewPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container isolate flex flex-col gap-6">
       {header(!ended && !boardOffersBooking)}
       {offline && (
         <div
@@ -440,7 +483,9 @@ export function OverviewPage() {
               <BellIcon size={18} className="mt-0.5 shrink-0 text-signal-ink" />
               <span className="text-sm" dir="auto">
                 <strong>
-                  {stripReminder.title} · {reminderWhen(stripReminder, trip.timeZone, nowMs)}.
+                  {inAppDirection(
+                    `${stripReminder.title} · ${reminderWhen(stripReminder, trip.timeZone, nowMs)}.`,
+                  )}
                 </strong>{' '}
                 {stripReminder.body}
               </span>
@@ -736,7 +781,7 @@ function ReminderLine({ reminder }: { reminder: BoardReminder }) {
   return (
     <span className="flex items-center gap-1.5 text-sm font-bold text-white" dir="auto">
       <BellIcon size={16} className="shrink-0 text-sign-ink-soft" />
-      {reminder.title} · {reminder.when}
+      {inAppDirection(`${reminder.title} · ${reminder.when}`)}
     </span>
   );
 }
