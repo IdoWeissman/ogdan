@@ -9,8 +9,9 @@ const en = {
   evening: 'Good evening',
   hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}` : greeting),
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · Day ${n} of ${of}`,
-  starts: (when: string, days: number, place: string) => `Starts ${when} · ${days} days · ${place}`,
-  ended: (days: number, place: string) => `Trip ended · ${days} days · ${place}`,
+  starts: (when: string, days: number, place: string) =>
+    `Starts ${when} · ${days} days\u00a0· ${place}`,
+  ended: (days: number, place: string) => `Trip ended · ${days} days\u00a0· ${place}`,
   /** The line under the header: "14° · Rain until 15:00". */
   weather: {
     condition: {
@@ -216,12 +217,12 @@ const he: Translation<typeof en> = {
   morning: 'בוקר טוב',
   afternoon: 'צהריים טובים',
   evening: 'ערב טוב',
-  hello: (greeting: string, name: string) => (name ? `${greeting}, \u2068${name}\u2069` : greeting),
+  hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}\u200f` : greeting),
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · יום ${n} מתוך ${of}`,
   starts: (when: string, days: number, place: string) =>
-    `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
+    `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })}\u00a0· ${place}`,
   ended: (days: number, place: string) =>
-    `הטיול הסתיים · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
+    `הטיול הסתיים · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })}\u00a0· ${place}`,
   weather: {
     condition: {
       CLEAR: 'שמשי',

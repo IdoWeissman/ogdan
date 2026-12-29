@@ -189,7 +189,7 @@ export function OverviewPage() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${linePart(monthDay(utcDay(today)))} · ${linePart(trip.destination)}`
+      ? `${hello}\u00a0· ${linePart(monthDay(utcDay(today)))}\u00a0· ${linePart(trip.destination)}`
       : phase === 'before'
         ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
         : o.ended(tripDays, linePart(trip.destination));

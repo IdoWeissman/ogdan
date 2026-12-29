@@ -27,9 +27,9 @@ describe('lines that mix Hebrew and English', () => {
     expect(linePart('San Francisco, United States')).toBe('San\u00a0Francisco, United\u00a0States');
   });
 
-  it("isolates a part in Hebrew, so a name doesn't join the number after it", () => {
+  it("closes a part in Hebrew, so a name doesn't join the number after it", () => {
     setLocale('he');
-    expect(linePart('29 בדצמ׳')).toBe('\u206829\u00a0בדצמ׳\u2069');
+    expect(linePart('29 בדצמ׳')).toBe('\u200f29\u00a0בדצמ׳\u200f');
   });
 
   it('reads in the language of the app, whatever the first name is written in', () => {

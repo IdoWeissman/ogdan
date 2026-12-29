@@ -25,7 +25,8 @@ export const linePart = (text: string) => {
     .split(', ')
     .map(unbroken)
     .join(text.length <= 20 ? ',\u00a0' : ', ');
-  return getLocale() === 'he' ? isolated(part) : part;
+  // marks, not an isolate: Android reads an isolated "29 בדצמ׳" from left to right
+  return getLocale() === 'he' ? `\u200f${part}\u200f` : part;
 };
 
 const month = () =>
@@ -46,7 +47,7 @@ export function formatDateRange(startIso: string, endIso: string): string {
 
 /** "Lisbon, Portugal · May 14 – 19", in that order in Hebrew too. */
 export const placeAndDates = (place: string, startIso: string, endIso: string) =>
-  inAppDirection(`${linePart(place)} · ${linePart(formatDateRange(startIso, endIso))}`);
+  inAppDirection(`${linePart(place)}\u00a0· ${linePart(formatDateRange(startIso, endIso))}`);
 
 /**
  * "€1,280.00"; signed adds "+" / "−" (real minus sign). Hebrew gives "1,280.00 €", kept left to
