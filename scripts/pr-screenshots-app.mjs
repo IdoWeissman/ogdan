@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Writes a Maestro flow that screenshots the phone app screens a pull request changed, for the
- * Mobile smoke test (apps/mobile/.maestro/ci.sh runs it on the emulator after the smoke flow).
+ * Mobile smoke test (apps/mobile/.maestro/ci.sh runs it on an emulator of its own).
  *
  *   node scripts/pr-screenshots-app.mjs --pr 85 --flow pr-screens.yaml
  *
@@ -12,6 +12,7 @@
  * booking and a place it uses, looked up from the API (API_URL, default http://localhost:4000). Screenshots are named for the
  * screen (`expenses-add.png`), the same names the web ones get, so both land in one table row.
  * A route with `?lang=he` is taken with the app switched to Hebrew (`members-lang-he.png`).
+ * A route with `?scroll=overview-insurance` is taken scrolled to the part with that testID.
  * Writes no flow when the change shows no app screen.
  */
 import { execFileSync } from 'node:child_process';
@@ -72,7 +73,7 @@ async function discover() {
   const found = trip
     ? (
         await q(
-          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description } } } }',
+          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
           { id: trip },
           token,
         )
@@ -88,9 +89,11 @@ async function discover() {
   // An activity with notes and a link, so its sheet shows both.
   const planned = found?.days.flatMap((d) => d.activities) ?? [];
   const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+  // A private document of the demo account's own, so its Edit shows.
+  const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
   // Tomorrow: the seed puts today third.
   const day = found?.days[3]?.id ?? null;
-  return { trip, booking, expense, place, activity, day, reset: resetLink() };
+  return { trip, booking, expense, place, activity, day, document, reset: resetLink() };
 }
 
 /**
@@ -193,6 +196,19 @@ lines.push(
   '    visible: Your trips',
   '    timeout: 30000',
 );
+/** `?scroll=overview-insurance`: down to the part with that testID, for what a tall screen hides. */
+const scrollTo = (route) => {
+  const id = /[?&]scroll=([\w-]+)/.exec(route)?.[1];
+  if (!id) return [];
+  return [
+    '- scrollUntilVisible:',
+    '    element:',
+    `      id: ${id}`,
+    '    direction: DOWN',
+    '    timeout: 30000',
+    '    centerElement: true',
+  ];
+};
 for (const route of signedIn) {
   const path = fillRoute(route, ids);
   if (path === null) {
@@ -200,7 +216,12 @@ for (const route of signedIn) {
     continue;
   }
   // Opening a screen by link can fail (a route that doesn't exist); the others still run.
-  lines.push(`- openLink: ogdan:/${path}`, ...settle, `- takeScreenshot: ${screenName(route)}`);
+  lines.push(
+    `- openLink: ogdan:/${path}`,
+    ...settle,
+    ...scrollTo(route),
+    `- takeScreenshot: ${screenName(route)}`,
+  );
 }
 // Settings → Language, pick one, save; the app restarts in it and opens on Your trips.
 const switchLanguage = (field, option, save, home) => [

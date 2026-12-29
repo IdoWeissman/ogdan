@@ -11,7 +11,7 @@ import { codeFromError, logRequestError, messageFromError } from '../src/lib/err
 import { colors, space, TOUCH } from '../src/theme/tokens';
 import { useMessages } from '../src/lib/language';
 
-const AppRequestPasswordResetDocument = graphql(`
+export const AppRequestPasswordResetDocument = graphql(`
   mutation AppRequestPasswordReset($email: String!) {
     requestPasswordReset(email: $email)
   }

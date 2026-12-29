@@ -12,6 +12,7 @@ import helmet from 'helmet';
 import { useServer } from 'graphql-ws/use/ws';
 import { WebSocketServer } from 'ws';
 import { googleFromEnv, type GoogleSignIn } from './auth/google.js';
+import { createPasswordLimiter } from './auth/passwordLimiter.js';
 import { createResetLimiter } from './auth/resetLimiter.js';
 import { resolveSession, sessionBearer, sessionFromRequest } from './auth/session.js';
 import { createSmtpMailer, type Mailer } from './mail/mailer.js';
@@ -23,6 +24,9 @@ import type { Env } from './config.js';
 import type { Db } from './db.js';
 import { calendarRouter } from './bookings/calendar.js';
 import { uploadRouter } from './bookings/upload.js';
+import { privateFileRouter } from './documents/fileRoute.js';
+import { documentReadRouter } from './documents/read.js';
+import { documentUploadRouter } from './documents/upload.js';
 import { createStorage, type Storage } from './storage.js';
 import { buildContext, type Context } from './graphql/context.js';
 import { schema } from './graphql/schema.js';
@@ -60,6 +64,7 @@ export async function createApp(
     storage,
     mailer: options.mailer !== undefined ? options.mailer : createSmtpMailer(env),
     resetLimiter: createResetLimiter(),
+    passwordLimiter: createPasswordLimiter(),
     google: options.google !== undefined ? options.google : googleFromEnv(env),
     places: placesFromEnv(env, options.fetch),
     routes: routesFromEnv(env, options.fetch),
@@ -174,6 +179,9 @@ export async function createApp(
     cookieParser(),
   );
   app.use(uploadRouter(env, db, storage));
+  app.use(documentUploadRouter(env, db, storage));
+  app.use(privateFileRouter(env, db, storage));
+  app.use(documentReadRouter(env, db, storage, options.fetch));
   app.use(assistantRouter({ env, db, storage, apollo, fetch: options.fetch }));
 
   // AI assistants (MCP): bearer-token auth, no cookies, no CORS (clients aren't browsers).

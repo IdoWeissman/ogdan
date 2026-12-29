@@ -1,7 +1,7 @@
 import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { colors, font, radius, text, TOUCH } from '../theme/tokens';
-import { EyeIcon, EyeOffIcon } from './Icons';
+import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
+import { AlertIcon, EyeIcon, EyeOffIcon } from './Icons';
 import { Text } from './Text';
 import { useMessages } from '../lib/language';
 
@@ -17,10 +17,12 @@ export const TextField = forwardRef<
     error?: string | null;
     /** A quiet line under the field; an error takes its place. */
     hint?: string;
+    /** Worth fixing, but it stops nothing: takes the hint's place. */
+    warning?: string | null;
     password?: boolean;
     aside?: ReactNode;
   }
->(function TextField({ label, error, hint, password, aside, style, ...props }, ref) {
+>(function TextField({ label, error, hint, warning, password, aside, style, ...props }, ref) {
   const t = useMessages();
   const [shown, setShown] = useState(false);
   return (
@@ -69,7 +71,15 @@ export const TextField = forwardRef<
           {error}
         </Text>
       )}
-      {!error && !!hint && (
+      {!error && !!warning && (
+        <View style={styles.warning} accessibilityLiveRegion="polite">
+          <AlertIcon size={16} color={colors.attentionInk} />
+          <Text variant="meta" style={{ flex: 1 }}>
+            {warning}
+          </Text>
+        </View>
+      )}
+      {!error && !warning && !!hint && (
         <Text variant="meta" color={colors.inkMuted}>
           {hint}
         </Text>
@@ -80,11 +90,21 @@ export const TextField = forwardRef<
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
+  // On a wash of its own, so it doesn't read as the red of an error, which stops Save.
+  warning: {
+    flexDirection: 'row',
+    gap: space.s,
+    paddingHorizontal: space.m - 4,
+    paddingVertical: space.s,
+    borderRadius: radius.control,
+    backgroundColor: colors.tintOrange,
+  },
   labelRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    columnGap: 8,
   },
   input: {
     // grows with the phone's text size; a fixed height cuts the letters off

@@ -10,6 +10,7 @@ import { graphql } from '../gql';
 import { messageFromError } from '../lib/errors';
 import { GoogleCancelled, useGoogleSignIn } from '../lib/google';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 import { clearSnapshots } from '../lib/overviewSnapshot';
 import { MeDocument } from '../lib/session';
 
@@ -31,6 +32,7 @@ export function DeleteAccountPage() {
   const [password, setPassword] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState(false);
+  useHoldNotice(!!password && !done);
   const [remove, { loading, error, reset }] = useMutation(DeleteAccountDocument);
   const me = data?.me;
   // Accounts made with Google have no password: they confirm with Google instead.
@@ -195,13 +197,13 @@ export function DeleteAccountPage() {
         <ConfirmDialog
           title={t.confirmTitle}
           body={t.confirmBody}
-          confirmLabel={loading ? t.deleting : t.deleteAccount}
+          confirmLabel={t.deleteAccount}
           busy={loading}
           onClose={() => {
             setConfirming(false);
             setGoogleCode(null);
           }}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
         />
       )}
     </PlainLayout>

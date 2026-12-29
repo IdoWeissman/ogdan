@@ -56,7 +56,7 @@ export default function EditExpenseScreen() {
             <Skeleton style={{ height: 240, borderRadius: radius.card }} />
           </>
         ) : error || !data?.trip ? (
-          <ErrorBlock message={m.app.loadExpenseFailed} onRetry={() => void refetch()} />
+          <ErrorBlock message={m.app.loadExpenseFailed} onRetry={() => refetch()} />
         ) : (
           <Text variant="body" color={colors.inkSecondary}>
             {!expense

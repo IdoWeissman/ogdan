@@ -540,6 +540,43 @@ describe('Itinerary', () => {
     expect(screen.getByText('Undo')).toBeTruthy();
   });
 
+  test("today's finished plans are folded until asked for", async () => {
+    jest.useFakeTimers({ now: new Date('2030-05-01T18:00:00Z'), advanceTimers: true });
+    try {
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: planned });
+      await fireEvent.press(await screen.findByText('1 done earlier'));
+      expect(await screen.findByText('Tile museum')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('Edit can take a plan off its day: the day list ends with Unplanned', async () => {
+    await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: planned });
+    await fireEvent.press(await screen.findByText('Tile museum'));
+    await fireEvent.press(await screen.findByText('Edit'));
+    await fireEvent.press(await screen.findByLabelText(/^Day: /));
+    await fireEvent.press(await screen.findByText('Unplanned, no day yet'));
+    expect(await screen.findByLabelText(/^Day: Unplanned, no day yet/)).toBeTruthy();
+  });
+
+  test('another day in the ribbon shows that day', async () => {
+    const second = { ...day, id: 'day-2', date: '2030-05-02', position: 1 };
+    const trip2 = { ...days.result.data.trip, days: [day, second] };
+    const twoDays = { ...days, result: { data: { ...days.result.data, trip: trip2 } } };
+    const secondAgenda = {
+      ...placedAgenda,
+      request: { query: ItineraryAgendaDocument, variables: { id: trip.id, dayId: 'day-2' } },
+    };
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      mocks: [twoDays, emptyAgenda, secondAgenda, tripDatesFit],
+    });
+    expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText(/^Day 2/));
+    expect(await screen.findByText('Pena Palace')).toBeTruthy();
+  });
+
   test("Who's joining: an answer shows at once, and My plans leaves out what the viewer is out of", async () => {
     const user = (id: string, name: string) => ({ __typename: 'User' as const, id, name });
     const maya = user('user-1', 'Maya Cohen');

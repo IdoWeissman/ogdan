@@ -25,7 +25,9 @@ Read this before making any change.
 
 ## Before you finish
 
-Run `pnpm lint && pnpm typecheck && pnpm test` (or `pnpm verify`). For a UI change, the PR also changes the demo seed (`apps/api/prisma/seed.ts`) or a Maestro flow so its screenshots show the feature, or says what already shows it in a `Demo data:` line; the **PR screenshots / check** job fails otherwise (`docs/design-rules.md` §3). If you touched the booking importer (`apps/api/src/bookings/parse/`), also run `pnpm --filter @ogdan/api eval:import --check`, and `--update` the baseline when scores improved. Keep commits small and conventional (`feat:`, `fix:`, `docs:`, `chore:`).
+Run `pnpm lint && pnpm typecheck && pnpm test` (or `pnpm verify`). For a UI change, the PR also changes the demo seed (`apps/api/prisma/seed.ts`) so its screenshots show the feature, or says what already shows it in a `Demo data:` line; the **PR screenshots / check** job fails otherwise (`docs/design-rules.md` §3). If you touched the booking importer (`apps/api/src/bookings/parse/`), also run `pnpm --filter @ogdan/api eval:import --check`, and `--update` the baseline when scores improved. Keep commits small and conventional (`feat:`, `fix:`, `docs:`, `chore:`).
+
+**Phone app tests**: cover a new feature with screen tests (`apps/mobile/src/__tests__`), not with steps in the smoke test (`apps/mobile/.maestro/`), which every PR waits for. The few things that belong there are listed in [`apps/mobile/README.md`](apps/mobile/README.md) under "Where a new test goes".
 
 Before finishing a change to a web screen, or to API behaviour a screen shows, run the `verify-ogdan` skill: launch the app, drive the changed feature (a journey in `.claude/skills/verify-ogdan/journeys/` or a new one), look at its screenshots, and attach them to your reply or PR. Add or update the feature's file in `.claude/skills/verify-ogdan/features/` when the journey changes.
 

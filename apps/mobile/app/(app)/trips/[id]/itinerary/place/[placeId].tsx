@@ -117,7 +117,7 @@ export default function PlaceDetailScreen() {
             {title}
           </Text>
         ) : null}
-        <ErrorBlock message={it.place.loadFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={it.place.loadFailed} onRetry={() => refetch()} />
       </>
     );
   } else {

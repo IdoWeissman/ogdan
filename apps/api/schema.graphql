@@ -268,8 +268,86 @@ type Trip {
   myReminderPreferences: ReminderPreferences!
   "Most recent documents first."
   attachments(limit: Int = 20): [Attachment!]!
+  "The viewer's own private documents and the ones shared with them, their own first."
+  privateDocuments: [PrivateDocument!]!
   "Private, read-only iCalendar feed (created on first request)."
   calendarUrl: String!
+}
+
+enum PrivateDocumentType {
+  INSURANCE
+  "A passport or an ID card."
+  PASSPORT
+  "A visa or an entry permit."
+  VISA
+  DRIVING_LICENCE
+  "A vaccination certificate, a prescription, a health card."
+  HEALTH
+  "Anything else; its title says what it is."
+  OTHER
+}
+
+"""
+A member's own papers for the trip, such as travel insurance or a visa. Only its owner sees it until
+they share it; the trip's owner gets no special access. Never read by the importer, the trip
+assistant, AI connections or the calendar feed. An insurance's file is read only when its owner asks
+(POST /api/trips/:tripId/documents/read).
+"""
+type PrivateDocument {
+  id: ID!
+  trip: Trip!
+  type: PrivateDocumentType!
+  owner: User!
+  "The viewer owns it, so they can change, share and delete it."
+  isMine: Boolean!
+  "Shared with the viewer, who hasn't opened it yet."
+  isNew: Boolean!
+  "Its name in its owner's words, such as whose it is. OTHER always has one."
+  title: String
+  "Who issued it: the insurer, the country, the clinic."
+  issuer: String
+  "Its number: a policy, passport or visa number."
+  number: String
+  "Who to call about it: the insurer's emergency line, the embassy."
+  phone: String
+  validFrom: Date
+  validUntil: Date
+  notes: String
+  "Everyone on the trip sees it, people who join later included."
+  sharedWithAll: Boolean!
+  "The members it is shared with by name. Empty for anyone but its owner."
+  sharedWith: [User!]!
+  files: [PrivateDocumentFile!]!
+}
+
+type PrivateDocumentFile {
+  id: ID!
+  fileName: String!
+  mimeType: String!
+  sizeBytes: Int!
+  "Opens the file for the viewer. Valid for 5 minutes, and only while they can see the document."
+  url: String!
+}
+
+"Creating: a field left out is empty. Updating: it stays as it is, and null clears it."
+input PrivateDocumentInput {
+  "Required for a new document."
+  type: PrivateDocumentType
+  "Required for OTHER."
+  title: String
+  issuer: String
+  number: String
+  phone: String
+  validFrom: Date
+  validUntil: Date
+  notes: String
+  """
+  Who sees it: sharedWithAll and sharedWithIds go together. Leave out both, or send null in both, to
+  keep it; a new document starts private.
+  """
+  sharedWithAll: Boolean
+  "Members of the trip who can see it; ignored when sharedWithAll is on."
+  sharedWithIds: [ID!]
 }
 
 "What a new trip still needs. Shown to the owner on Today until done or hidden."
@@ -1227,6 +1305,8 @@ type Query {
   myApiTokens: [ApiToken!]!
   "Real places matching the text, near the trip's destination. Trip members only."
   placeSuggestions(tripId: ID!, query: String!): [PlaceMatch!]!
+  "The viewer's own private documents on all their trips, newest first; never one shared with them."
+  myPrivateDocuments: [PrivateDocument!]!
   maps: MapsConfig!
   "A place used by this trip (an activity or a stay), with live details. Trip members only."
   place(tripId: ID!, id: ID!): Place
@@ -1353,6 +1433,24 @@ type Mutation {
   move to `moveTo`: a usual category or another of the trip's own (Other when left out).
   """
   deleteTripCategory(id: ID!, moveTo: String): Boolean!
+  "The viewer opened a document shared with them, so it isn't new to them any more. Its owner isn't told."
+  seePrivateDocument(id: ID!): PrivateDocument!
+  """
+  Any member, viewers too, for themselves. Files are added after with
+  POST /api/documents/:id/files (multipart, field "file").
+  """
+  createPrivateDocument(
+    tripId: ID!
+    input: PrivateDocumentInput!
+    "A UUID made by the client. Sending it again, when the answer was lost, changes that document instead of adding another."
+    id: ID
+  ): PrivateDocument!
+  "Its owner only. Changes the fields given; its files stay."
+  updatePrivateDocument(id: ID!, input: PrivateDocumentInput!): PrivateDocument!
+  "Its owner only. Deletes its files too."
+  deletePrivateDocument(id: ID!): Boolean!
+  "The document's owner only."
+  deletePrivateDocumentFile(id: ID!): Boolean!
   "Any member. Sets the viewer's own budget for the trip (decimal string in its currency); null removes it."
   setMyBudget(tripId: ID!, budget: String): Trip!
   "The signed-in person's home currency (ISO 4217); null stops showing amounts in it."

@@ -7,6 +7,7 @@ import { withoutCards } from './cards.js';
  * Never calls Anthropic; refused in production (config.ts).
  *
  *   "Add an 18 euro taxi expense" → a suggested expense to confirm
+ *   "What is my policy number?" → that it can't read private documents, and where they are
  *   anything else ("Where are we staying?") → searches the trip and lists what it found, with sources
  */
 
@@ -94,6 +95,19 @@ export const demoClaude: typeof fetch = async (_url, init) => {
   const expense = expenseIn(question);
 
   if (typeof last === 'string') {
+    if (
+      /\b(insurance|policy|passport|visa|licen[cs]e)\b|ביטוח|פוליסה|דרכון|ויזה|רישיון/i.test(
+        question,
+      )
+    )
+      return stream([
+        {
+          type: 'text',
+          text: hebrew
+            ? 'אני לא יכול לקרוא מסמכים פרטיים. המסמכים שהוספת או ששיתפו איתך נמצאים בהזמנות, תחת מסמכים פרטיים.'
+            : "I can't read private documents. The ones you added, or that were shared with you, are under Bookings, in Private documents.",
+        },
+      ]);
     if (expense) return stream([{ type: 'tool_use', name: 'suggest_expense', input: expense }]);
     // Keyword search reads English words, and the demo trip is written in English.
     const query = /ישנים|לנים/.test(question) ? 'staying' : question;

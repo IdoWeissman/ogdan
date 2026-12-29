@@ -164,8 +164,9 @@ export function MembersPage() {
           body={removing.user.id === viewerId ? t.leaveBody : t.removeBody(removing.user.name)}
           confirmLabel={removing.user.id === viewerId ? t.leaveTrip : t.remove}
           busy={removingBusy}
+          busyLabel={removing.user.id === viewerId ? t.app.leaving : t.app.removing}
           onClose={() => setRemoving(null)}
-          onConfirm={() => void confirmRemove()}
+          onConfirm={() => confirmRemove()}
         />
       )}
 
@@ -226,7 +227,7 @@ function DeleteTripCard({ tripId, tripName }: { tripId: string; tripName: string
           confirmLabel={t.deleteTrip}
           busy={loading}
           onClose={() => setConfirming(false)}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
         />
       )}
     </section>

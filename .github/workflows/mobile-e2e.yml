@@ -1,9 +1,10 @@
 name: Mobile smoke test
 
 # Builds the phone app in release mode (shrunk by R8, like the Play build), runs it on an Android
-# emulator against a local API with the seed data, and walks through it with Maestro
-# (apps/mobile/.maestro/smoke.yaml) at the default and the largest font size. It catches a
-# release build that doesn't open, a screen that fails to load, a tab bar or main button pushed off
+# emulator against a local API with the seed data, and walks through it with Maestro at the default and
+# the largest font size. The walk is in parts (apps/mobile/.maestro/smoke.yaml and smoke-money.yaml)
+# that run at the same time, each with its own emulator, API and database, so the wait is the longest
+# part's, not all of them added up. It catches a release build that doesn't open, a screen that fails to load, a tab bar or main button pushed off
 # screen, and an expense that can't be saved, and gives screenshots to review.
 #
 # The release APK is cached by the files it is built from, and its C++ builds by ccache, so a PR
@@ -37,6 +38,8 @@ jobs:
     outputs:
       mobile: ${{ steps.filter.outputs.mobile }}
       api: ${{ steps.filter.outputs.api }}
+      runs: ${{ steps.runs.outputs.runs }}
+      large: ${{ steps.runs.outputs.large }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -50,73 +53,39 @@ jobs:
               - 'scripts/pr-screenshots*.mjs'
             api:
               - 'apps/api/**'
+      # One emulator each. A new part of the walk is a new line here (and its flow file).
+      - name: List what runs at the same time
+        id: runs
+        env:
+          # The 1.6x font runs only matter when the app itself changed.
+          LARGE_FONT: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mobile == 'true' }}
+          # The PR's own app screens, for its Screenshots table (docs/design-rules.md §3). Not for
+          # forks: their token can't push the images.
+          PR_SCREENS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          jq -nc --arg large "$LARGE_FONT" --arg pr "$PR_SCREENS" '[
+            {id: "trip-1x", flow: "smoke.yaml", font: "1x", scale: "1.0"},
+            {id: "money-1x", flow: "smoke-money.yaml", font: "1x", scale: "1.0"},
+            (select($large == "true") |
+              {id: "trip-large", flow: "smoke.yaml", font: "large", scale: "1.6"},
+              {id: "money-large", flow: "smoke-money.yaml", font: "large", scale: "1.6"}),
+            (select($pr == "true") | {id: "pr", flow: "", font: "1x", scale: "1.0"})
+          ] | "runs=\(tojson)"' -r >> "$GITHUB_OUTPUT"
+          echo "large=$LARGE_FONT" >> "$GITHUB_OUTPUT"
 
-  smoke:
+  # The APK every smoke job installs, handed over through the cache.
+  build:
     needs: changes
     # Pushes to main and manual runs always run; pull requests only when the app or the API changed.
     if: >-
       github.event_name != 'pull_request' ||
       needs.changes.outputs.mobile == 'true' || needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    # Push the screenshots to the ci-screenshots branch and comment them on the PR.
-    permissions:
-      contents: write
-      pull-requests: write
-    env:
-      DATABASE_URL: postgresql://ogdan:ogdan@localhost:5432/ogdan
-      JWT_SECRET: ci-only-secret-for-the-mobile-smoke-test-0123456789
-      STORAGE_DRIVER: memory
-      # A few fixed Lisbon places instead of Google (no key in CI): the seed puts them on the demo
-      # trip, so the map and place details show in the screenshots.
-      PLACES_DRIVER: demo
-      # Prepared answers instead of Claude (no key in CI), so the trip assistant can be shown.
-      ASSISTANT_DRIVER: demo
-      MAESTRO_VERSION: 2.13.0
-      # The 1.6x font run only matters when the app itself changed (read by ci.sh and comment.sh).
-      LARGE_FONT: ${{ github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' }}
-    services:
-      postgres:
-        image: pgvector/pgvector:pg17
-        env:
-          POSTGRES_USER: ogdan
-          POSTGRES_PASSWORD: ogdan
-          POSTGRES_DB: ogdan
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U ogdan" --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 40
+    outputs:
+      apk-key: ${{ steps.apk-key.outputs.key }}
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - name: Install dependencies, then generate the Prisma client and GraphQL types
-        run: pnpm install --frozen-lockfile && pnpm generate
-
-      - name: Migrate and seed the database
-        run: |
-          pnpm --filter @ogdan/api db:deploy
-          pnpm db:seed
-
-      - name: Start the API (the emulator reaches it at 10.0.2.2:4000)
-        working-directory: apps/api
-        run: |
-          # The app's CI build acts as if Google Play had a newer version (app.config.ts,
-          # simulatedPlayBuild); these are that version's notes, for What's new in its dialog.
-          next=$(node -p "const [a, b] = require('../mobile/package.json').version.split('.'); a + '.' + (+b + 1) + '.0'")
-          notes="../mobile/store/release-notes/$next.txt"
-          [ -f "$notes" ] || printf '<en-US>\n• Place details: photos, hours and directions for every stop.\n• See your trip on a map.\n• Faster start-up.\n• Smaller fixes.\n</en-US>\n' > "$notes"
-          nohup node --import tsx src/index.ts > "$GITHUB_WORKSPACE/api.log" 2>&1 &
-          for i in $(seq 1 60); do
-            if curl -sf -X POST -H 'content-type: application/json' \
-              --data '{"query":"{ __typename }"}' http://localhost:4000/graphql > /dev/null; then
-              echo "API is up"; exit 0
-            fi
-            sleep 2
-          done
-          cat "$GITHUB_WORKSPACE/api.log"; exit 1
 
       # The APK only depends on the app's own files, the lockfile and the API schema (the app's
       # generated GraphQL types). When none of them changed (a PR that only touches the API, or the
@@ -129,12 +98,24 @@ jobs:
             ':!apps/mobile/.maestro' ':!apps/mobile/src/__tests__' ':(exclude,glob)apps/mobile/**/*.md' | sha256sum | cut -c1-40)
           echo "key=apk-release-e2e-v1-$hash" >> "$GITHUB_OUTPUT"
 
-      - name: Restore the APK built from the same files
+      - name: Look for the APK built from the same files
         id: apk-cache
         uses: actions/cache/restore@v4
         with:
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           key: ${{ steps.apk-key.outputs.key }}
+          lookup-only: true
+
+      - uses: pnpm/action-setup@v5
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+      - uses: actions/setup-node@v5
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies, then generate the GraphQL types
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile && pnpm generate
 
       - uses: actions/setup-java@v5
         if: steps.apk-cache.outputs.cache-hit != 'true'
@@ -178,12 +159,85 @@ jobs:
           ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --build-cache
           ccache --show-stats
 
-      - name: Keep the APK for the next run with the same files
+      - name: Keep the APK for the smoke jobs, and the next run with the same files
         if: steps.apk-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           key: ${{ steps.apk-key.outputs.key }}
+
+  smoke:
+    name: smoke (${{ matrix.run.id }})
+    needs: [changes, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      # Each part finishes and says what it found, even when another one failed.
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.changes.outputs.runs) }}
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      DATABASE_URL: postgresql://ogdan:ogdan@localhost:5432/ogdan
+      JWT_SECRET: ci-only-secret-for-the-mobile-smoke-test-0123456789
+      STORAGE_DRIVER: memory
+      # A few fixed Lisbon places instead of Google (no key in CI): the seed puts them on the demo
+      # trip, so the map and place details show in the screenshots.
+      PLACES_DRIVER: demo
+      # Prepared answers instead of Claude (no key in CI), so the trip assistant can be shown.
+      ASSISTANT_DRIVER: demo
+      MAESTRO_VERSION: 2.13.0
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: ogdan
+          POSTGRES_PASSWORD: ogdan
+          POSTGRES_DB: ogdan
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ogdan" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies, then generate the Prisma client and GraphQL types
+        run: pnpm install --frozen-lockfile && pnpm generate
+
+      - name: Migrate and seed the database
+        run: |
+          pnpm --filter @ogdan/api db:deploy
+          pnpm db:seed
+
+      - name: Start the API (the emulator reaches it at 10.0.2.2:4000)
+        working-directory: apps/api
+        run: |
+          # The app's CI build acts as if Google Play had a newer version (app.config.ts,
+          # simulatedPlayBuild); these are that version's notes, for What's new in its dialog.
+          next=$(node -p "const [a, b] = require('../mobile/package.json').version.split('.'); a + '.' + (+b + 1) + '.0'")
+          notes="../mobile/store/release-notes/$next.txt"
+          [ -f "$notes" ] || printf '<en-US>\n• Place details: photos, hours and directions for every stop.\n• See your trip on a map.\n• Faster start-up.\n• Smaller fixes.\n</en-US>\n' > "$notes"
+          nohup node --import tsx src/index.ts > "$GITHUB_WORKSPACE/api.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf -X POST -H 'content-type: application/json' \
+              --data '{"query":"{ __typename }"}' http://localhost:4000/graphql > /dev/null; then
+              echo "API is up"; exit 0
+            fi
+            sleep 2
+          done
+          cat "$GITHUB_WORKSPACE/api.log"; exit 1
+
+      - name: Get the APK
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          key: ${{ needs.build.outputs.apk-key }}
+          fail-on-cache-miss: true
 
       - name: Install Maestro
         run: |
@@ -219,16 +273,15 @@ jobs:
           disable-animations: false
           script: echo "Emulator snapshot saved for the cache."
 
-      # The PR's own app screens, for its Screenshots table (docs/design-rules.md §3). Not for forks:
-      # their token can't push the images.
+      # Writes no flow when the change shows no app screen; the emulator is skipped then.
       - name: Write the flow for the PR's own app screens
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: matrix.run.id == 'pr'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/pr-screenshots-app.mjs --pr "${{ github.event.pull_request.number }}" --flow "$GITHUB_WORKSPACE/pr-screens.yaml"
 
       - name: Run the smoke test on an emulator
-        id: smoke
+        if: matrix.run.id != 'pr' || hashFiles('pr-screens.yaml') != ''
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -239,21 +292,63 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash apps/mobile/.maestro/ci.sh
         env:
+          RUN: ${{ matrix.run.id }}
+          FLOW: ${{ matrix.run.flow }}
+          FONT: ${{ matrix.run.font }}
+          FONT_SCALE: ${{ matrix.run.scale }}
           PR_FLOW: ${{ github.workspace }}/pr-screens.yaml
 
-      - name: Keep the screenshots and logs (14 days)
-        id: artifact
+      - name: Put the API's log with the screenshots
         if: always()
+        env:
+          RUN: ${{ matrix.run.id }}
+        run: |
+          mkdir -p "maestro-output/$RUN"
+          cp api.log "maestro-output/$RUN/api.log" || true
+      - name: Keep the screenshots and logs (14 days)
         uses: actions/upload-artifact@v5
+        if: always()
         with:
-          name: mobile-smoke-${{ github.run_number }}
-          path: |
-            maestro-output/
-            api.log
+          name: mobile-smoke-${{ github.run_number }}-${{ matrix.run.id }}
+          path: maestro-output/
           retention-days: 14
+          # Re-running only the part that failed replaces its files.
+          overwrite: true
+
+  # Shows every part's screenshots on the pull request, once they're all done. Not for PRs from
+  # forks: their token can't push or comment. Not for a run that a newer push cancelled either: it
+  # would mark the comment failed until the new run finishes.
+  report:
+    needs: [changes, build, smoke]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    # Push the screenshots to their branches, comment them on the PR and edit its description.
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      # Give up on a git transfer that stalls for 30 s (one once hung for minutes): the scripts retry.
+      GIT_HTTP_LOW_SPEED_LIMIT: 1000
+      GIT_HTTP_LOW_SPEED_TIME: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          # Plain Node: no pnpm here, so no pnpm cache (setup-node turns it on from packageManager).
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: mobile-smoke-*
+          path: maestro-output
+          merge-multiple: true
 
       - name: Put the PR's app screenshots into its description
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -274,30 +369,34 @@ jobs:
           node scripts/pr-screenshots.mjs qa-output/pr --pr "$PR"
 
       - name: Show the screenshots on the pull request
-        # Not for PRs from forks: their token can't push or comment. Not for a run that a newer push
-        # cancelled either: it would mark the comment failed until the new run finishes.
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          OUTCOME: ${{ steps.smoke.outcome }}
+          OUTCOME: ${{ needs.smoke.result }}
+          LARGE_FONT: ${{ needs.changes.outputs.large }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
         run: bash apps/mobile/.maestro/comment.sh
 
-  # The one check to mark as required in the branch rules: passes when the smoke test passed or
-  # wasn't needed, fails when it failed, was cancelled, or the change check itself broke.
+  # The one check to mark as required in the branch rules: passes when every part of the smoke test
+  # passed (and its screenshots reached the pull request) or wasn't needed, fails when one failed, was cancelled, or the change check itself broke.
   result:
     name: Mobile smoke test
-    needs: [changes, smoke]
+    needs: [changes, build, smoke, report]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
           SMOKE: ${{ needs.smoke.result }}
+          REPORT: ${{ needs.report.result }}
         run: |
-          echo "changes: $CHANGES, smoke: $SMOKE"
+          echo "changes: $CHANGES, build: $BUILD, smoke: $SMOKE, report: $REPORT"
           [ "$CHANGES" = success ] || { echo "Couldn't tell what changed."; exit 1; }
-          [ "$SMOKE" = success ] || [ "$SMOKE" = skipped ] || { echo "The smoke test did not pass."; exit 1; }
+          # Not needed: nothing was built. (After a failed build the smoke jobs are skipped too.)
+          [ "$BUILD" = skipped ] && [ "$SMOKE" = skipped ] && exit 0
+          [ "$BUILD" = success ] && [ "$SMOKE" = success ] || { echo "The smoke test did not pass."; exit 1; }
+          # Skipped on main and for forks.
+          [ "$REPORT" = success ] || [ "$REPORT" = skipped ] || { echo "The screenshots did not reach the pull request."; exit 1; }

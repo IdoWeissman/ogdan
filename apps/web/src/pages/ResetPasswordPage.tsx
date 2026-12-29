@@ -10,6 +10,7 @@ import { afterAuthPath } from '../lib/authRedirect';
 import { codeFromError, messageFromError } from '../lib/errors';
 import { MeDocument } from '../lib/session';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 
 const PasswordResetPreviewDocument = graphql(`
   query PasswordResetPreview($token: String!) {
@@ -48,6 +49,7 @@ export function ResetPasswordPage() {
   });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  useHoldNotice(!!(password || confirm));
   const [tried, setTried] = useState(false);
   const [reset, { loading, error }] = useMutation(ResetPasswordDocument, {
     refetchQueries: [{ query: MeDocument }],
@@ -74,7 +76,7 @@ export function ResetPasswordPage() {
   if (preview.error) {
     return (
       <AuthLayout label={a.resetLabel}>
-        <ErrorState message={a.checkLinkFailed} onRetry={() => void preview.refetch()} />
+        <ErrorState message={a.checkLinkFailed} onRetry={() => preview.refetch()} />
       </AuthLayout>
     );
   }

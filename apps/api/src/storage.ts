@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  NoSuchKey,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -12,6 +13,8 @@ import type { Env } from './config.js';
 /** Private object storage for uploaded documents. */
 export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** The file's bytes, or null when it isn't there. */
+  get(key: string): Promise<Buffer | null>;
   /** Time-limited download URL that opens the file inline with its original name. */
   signedUrl(
     key: string,
@@ -26,8 +29,8 @@ export interface Storage {
 
 const DOWNLOAD_TTL = 5 * 60;
 
-const disposition = (fileName: string) =>
-  `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+export const disposition = (fileName: string, how: 'inline' | 'attachment' = 'inline') =>
+  `${how}; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 
 class S3Storage implements Storage {
   private client: S3Client;
@@ -59,6 +62,18 @@ class S3Storage implements Storage {
         ContentType: contentType,
       }),
     );
+  }
+
+  async get(key: string) {
+    try {
+      const res = await this.client.send(
+        new GetObjectCommand({ Bucket: this.env.S3_BUCKET, Key: key }),
+      );
+      return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+    } catch (err) {
+      if (err instanceof NoSuchKey) return null;
+      throw err;
+    }
   }
 
   signedUrl(key: string, fileName: string, contentType: string, ttlSeconds = DOWNLOAD_TTL) {
@@ -93,6 +108,9 @@ export class MemoryStorage implements Storage {
   async put(key: string, body: Buffer, contentType: string) {
     this.files.set(key, { body, contentType });
   }
+  async get(key: string) {
+    return this.files.get(key)?.body ?? null;
+  }
   async signedUrl(key: string, fileName: string) {
     return `memory://${key}?name=${encodeURIComponent(fileName)}`;
   }
@@ -101,6 +119,16 @@ export class MemoryStorage implements Storage {
   }
   async ensureReady() {}
 }
+
+/** Removes stored files whose rows are gone. One that fails is logged, not thrown. */
+export const deleteStored = (storage: Storage, files: { storageKey: string }[]) =>
+  Promise.all(
+    files.map((f) =>
+      storage
+        .delete(f.storageKey)
+        .catch((err) => console.warn('Could not delete stored file', f.storageKey, err)),
+    ),
+  );
 
 export function createStorage(env: Env): Storage {
   return env.STORAGE_DRIVER === 'memory' ? new MemoryStorage() : new S3Storage(env);

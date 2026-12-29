@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Dialog } from '../components/Dialog';
+import { CancelButton, Dialog } from '../components/Dialog';
 import { TextField } from '../components/Fields';
 import { AlertIcon, CheckIcon, ChevronLeftIcon, CopyIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
@@ -96,7 +96,7 @@ function CreateTokenDialog({
   onClose: () => void;
   onCreated: (token: string) => void;
 }) {
-  const { assistant, common } = useMessages();
+  const { assistant } = useMessages();
   const msg = assistant.page;
   const formId = useId();
   const [name, setName] = useState('');
@@ -120,14 +120,14 @@ function CreateTokenDialog({
       open
       onClose={onClose}
       title={token ? msg.copyToken : msg.createToken}
+      dirty={!!name.trim() && !token}
+      saving={loading}
       footer={
         token ? (
           <Button onClick={onClose}>{msg.done}</Button>
         ) : (
           <>
-            <Button variant="secondary" onClick={onClose}>
-              {common.cancel}
-            </Button>
+            <CancelButton />
             <Button type="submit" form={formId} disabled={loading || !name.trim()}>
               {msg.createButton}
             </Button>
@@ -217,12 +217,7 @@ export function AiAssistantsPage() {
         </div>
 
         {loading && !data && <Skeleton className="h-[72px]" />}
-        {error && (
-          <ErrorState
-            message={msg.loadFailed}
-            onRetry={() => void refetch().catch(() => undefined)}
-          />
-        )}
+        {error && <ErrorState message={msg.loadFailed} onRetry={() => refetch()} />}
         {data && tokens.length === 0 && (
           <EmptyState
             title={msg.noTokens}
@@ -344,6 +339,7 @@ export function AiAssistantsPage() {
           body={msg.revokeBody}
           confirmLabel={msg.revokeToken}
           busy={revoking}
+          busyLabel={msg.revoking}
           onClose={() => setToRevoke(null)}
           onConfirm={async () => {
             try {

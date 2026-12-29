@@ -17,7 +17,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../../src/config.js';
 import { aiConfig, parseFile, parseText, sniff } from '../../src/bookings/parse/index.js';
-import type { AiUsage } from '../../src/bookings/parse/ai.js';
+import type { AiUsage } from '../../src/lib/claudeJson.js';
 import type { Draft } from '../../src/bookings/parse/types.js';
 import { CASES, type EvalCase } from './cases.js';
 import { scoreCase, type CaseScore, type Field } from './score.js';

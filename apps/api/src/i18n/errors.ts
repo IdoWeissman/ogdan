@@ -83,6 +83,11 @@ const EXACT: Record<string, string> = {
   'Invites can grant Editor or Viewer access.': 'הזמנה יכולה לתת גישת עורך או צופה.',
   'Everyone in the split must be a trip member.': 'כל מי שבחלוקה צריך להיות משתתף בטיול.',
   'Enter the budget as a number, like 1500.': 'מזינים את התקציב כמספר, למשל 1500.',
+  'Too many wrong passwords. Wait 15 minutes, or reset your password.':
+    'יותר מדי סיסמאות שגויות. אפשר לחכות 15 דקות או לאפס את הסיסמה.',
+  "This document can't be opened right now.": 'אי אפשר לפתוח את המסמך כרגע.',
+  'This link has expired. Open the file from Ogdan again.':
+    'פג תוקף הקישור. אפשר לפתוח את הקובץ שוב מאוגדן.',
   'Email or password is incorrect.': 'האימייל או הסיסמה לא נכונים.',
   'Each trip has a single owner.': 'לכל טיול יש בעלים אחד.',
   'Drivers must be members of this trip.': 'הנהגים צריכים להיות משתתפים בטיול.',
@@ -106,9 +111,22 @@ const EXACT: Record<string, string> = {
   // Uploads and the trip assistant (JSON and event-stream replies).
   'Trip not found.': 'הטיול לא נמצא.',
   'You can’t add documents to this trip.': 'אי אפשר להוסיף מסמכים לטיול הזה.',
+  'The end date must be on or after the start date.':
+    'תאריך הסיום צריך להיות ביום ההתחלה או אחריו.',
+  'Choose what the document is.': 'צריך לבחור איזה מסמך זה.',
+  'Give the document a name.': 'צריך לתת למסמך שם.',
+  'Documents can only be shared with members of this trip.':
+    'אפשר לשתף מסמכים רק עם משתתפים בטיול.',
+  "The AI couldn't read this file. Please try again.":
+    'ה-AI לא הצליח לקרוא את הקובץ. אפשר לנסות שוב.',
+  'Only travel insurance can be filled in from a file.': 'אפשר למלא פרטים מקובץ רק בביטוח נסיעות.',
+  'Too many files at once. Try again in a minute.':
+    'יותר מדי קבצים בבת אחת. אפשר לנסות שוב בעוד דקה.',
   'Choose a file to upload.': 'בוחרים קובץ להעלאה.',
   'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.':
     'אפשר להעלות רק PDF, אימייל (‎.eml או ‎.msg של Outlook), PNG ו-JPG.',
+  'This file is damaged, or isn’t the kind its name says. Attach another copy of it.':
+    'הקובץ פגום, או שהוא לא מהסוג שכתוב בשם שלו. כדאי לצרף עותק אחר שלו.',
   'Files can be up to 15 MB.': 'קבצים יכולים להיות עד 15MB.',
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
@@ -138,6 +156,12 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
       ({ Booking: 'ההזמנה לא נמצאה', Day: 'היום לא נמצא', User: 'המשתמש לא נמצא' })[what] ??
       'המסמך לא נמצא',
   ],
+  [/^A document can hold up to (\d+) files\.$/, (n) => `אפשר לצרף למסמך עד ${n} קבצים.`],
+  [
+    /^You can add up to (\d+) private documents to a trip\.$/,
+    (n) => `אפשר להוסיף לטיול עד ${n} מסמכים פרטיים.`,
+  ],
+  [/^Keep each field under (\d+) characters\.$/, (n) => `כל שדה יכול להיות עד ${n} תווים.`],
   [
     /^A category name can be up to (\d+) characters\.$/,
     (n) => `שם של קטגוריה יכול להיות עד ${n} תווים.`,

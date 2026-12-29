@@ -17,6 +17,7 @@ import { currencySymbol, formatDay, formatMoney, formatRelative, toNumber } from
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import type { Messages } from '../lib/i18n/messages';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 
 const ProposalsDocument = graphql(`
   query Proposals($id: ID!, $status: ActivityStatus!) {
@@ -199,7 +200,7 @@ export function ProposalsPage() {
           />
         </div>
 
-        {error && <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />}
+        {error && <ErrorState message={t.loadFailed} onRetry={() => refetch()} />}
         {loading &&
           !data &&
           Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-40" />)}
@@ -381,6 +382,7 @@ function ProposeForm({
   const [cost, setCost] = useState('');
   const [description, setDescription] = useState('');
   const [place, setPlace] = useState<PlaceMatch | null>(null);
+  useHoldNotice(!!(title || dayId || cost || description));
   const { placesEnabled } = useMaps();
   const { currency } = useTrip().trip;
   const msgs = useMessages();

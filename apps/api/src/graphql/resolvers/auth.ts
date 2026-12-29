@@ -42,15 +42,17 @@ async function passwordAccount(
   ctx: Context,
   input: { email: string; password: string; googleLinkToken?: string | null },
 ) {
-  const user = await ctx.db.user.findUnique({
-    where: { email: input.email.trim().toLowerCase() },
-  });
+  const email = input.email.trim().toLowerCase();
+  const user = await ctx.db.user.findUnique({ where: { email } });
   if (user && !user.passwordHash) {
     throw badInput(
       'This account signs in with Google. Choose Continue with Google, or reset the password to add one.',
     );
   }
-  if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
+  const right = await ctx.passwordLimiter.check({ email, address: ctx.req?.ip }, () =>
+    verifyPassword(input.password, user?.passwordHash ?? null),
+  );
+  if (!user || !right) {
     throw badInput('Email or password is incorrect.');
   }
   // The password proves this is the account's owner: now the Google account may join it.
@@ -92,6 +94,7 @@ async function resetFromLink(ctx: Context, token: string, password: string) {
   });
   if (changed.count !== 1) throw spentLink();
   const user = await ctx.db.user.findUniqueOrThrow({ where: { id: account.id } });
+  ctx.passwordLimiter.clear(user.email);
   // Best effort: the reset already happened, a mail hiccup mustn't undo the sign-in.
   await ctx.mailer
     ?.send(

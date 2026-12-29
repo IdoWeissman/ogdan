@@ -1,7 +1,9 @@
 import type { ParsedMail } from 'mailparser';
 import { dateKey } from '../../lib/time.js';
-import { extractWithAi, type AiConfig } from './ai.js';
+import type { AiConfig } from '../../lib/claudeJson.js';
+import { extractWithAi } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
+import { pdfLayoutText } from './layout.js';
 import { isMsg, MSG_MIME, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
 import { cityNames, draftFromText, originalDate } from './text.js';
@@ -44,7 +46,7 @@ export function sniff(buf: Buffer): { mime: string; kind: SourceKind } | null {
  * Plain text of a PDF, plus the targets of its clickable links ("To manage your booking please
  * click here" hides the URL in a link, not in the text).
  */
-async function pdfText(buf: Buffer): Promise<string> {
+export async function pdfText(buf: Buffer): Promise<string> {
   const { extractText, getDocumentProxy } = await import('unpdf');
   const doc = await getDocumentProxy(new Uint8Array(buf));
   const { text } = await extractText(doc, { mergePages: true });
@@ -222,6 +224,11 @@ export async function documentText(buf: Buffer, kind: SourceKind): Promise<strin
   return null;
 }
 
+/** How much of a rental a reading of the file found: with both days and places, the most. */
+const carFacts = (d: Draft) =>
+  [d.startLocal, d.endLocal, d.confirmationCode, d.location, d.address, d.provider].filter(Boolean)
+    .length;
+
 /** Reads bookings out of an uploaded file. */
 export async function parseFile(
   buf: Buffer,
@@ -254,22 +261,28 @@ export async function parseFile(
     }
     if (kind === 'PDF') {
       const text = await pdfText(buf);
-      const d = draftFromText(text, { fallbackTitle: baseName(fileName) });
+      const fallbackTitle = baseName(fileName);
+      let d = draftFromText(text, { fallbackTitle });
+      // Rental vouchers are forms: their text can hold all the labels before the values.
+      const layout = d?.type === 'CAR_RENTAL' ? await pdfLayoutText(buf).catch(() => '') : '';
+      const placed = layout ? draftFromText(layout, { fallbackTitle }) : null;
+      if (d && placed?.type === 'CAR_RENTAL' && carFacts(placed) > carFacts(d))
+        d = { ...placed, bookingUrl: d.bookingUrl ?? placed.bookingUrl };
       const rules = d ? [d] : [];
       if (!opts.ai || buf.length > MAX_AI_PDF) return rules;
       // The model gets the PDF itself (page images + text), not our flattened text layer, which
       // loses the layout ("27AUG2026Date:"). Scanned PDFs have no text to check quotes against.
-      const scanned = text.replace(/\s+/g, '').length < 40;
+      const scanned = isScanned(text);
       const links = /\n\nLinks:\n[\s\S]*$/.exec(text)?.[0].trim();
       const ai = await extractWithAi(opts.ai, {
         pdfs: [buf],
         context: { trip: opts.trip },
         text: links ? `Links in the file (they are not visible in the text):\n${links}` : null,
-        docText: scanned ? null : text,
+        docText: scanned ? null : [text, layout].filter(Boolean).join('\n'),
       });
       return ai?.length ? reconcile(ai, rules, []) : rules;
     }
-    if (kind === 'IMAGE' && opts.ai && buf.length <= 5 * 1024 * 1024) {
+    if (kind === 'IMAGE' && opts.ai && buf.length <= MAX_AI_IMAGE) {
       const mediaType = buf[0] === 0x89 ? 'image/png' : 'image/jpeg';
       return (
         (await extractWithAi(opts.ai, {
@@ -285,7 +298,11 @@ export async function parseFile(
 }
 
 /** Larger PDFs are read by the rules only (the API accepts up to 32 MB per request). */
-const MAX_AI_PDF = 20 * 1024 * 1024;
+export const MAX_AI_PDF = 20 * 1024 * 1024;
+export const MAX_AI_IMAGE = 5 * 1024 * 1024;
+
+/** A PDF of pictures: too little text to read or to check quotes against. */
+export const isScanned = (text: string) => text.replace(/\s+/g, '').length < 40;
 
 /** Bookings from pasted email text (HTML with markup also works). */
 export async function parseText(text: string, opts: ParseOptions = {}): Promise<Draft[]> {

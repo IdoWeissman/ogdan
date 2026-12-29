@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
 import { useId, useState } from 'react';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { SlidersIcon } from '../../components/Icons';
 import { Segmented } from '../../components/Segmented';
 import { useToast } from '../../components/Toast';
@@ -98,12 +98,12 @@ function SettingsDialog({
       open
       onClose={onClose}
       title={t.title}
+      dirty={pace !== initial.pace || getAround !== initial.getAround}
+      saving={loading}
       footer={
         canEdit && (
           <>
-            <Button variant="secondary" onClick={onClose}>
-              {msgs.common.cancel}
-            </Button>
+            <CancelButton />
             <Button type="submit" form={formId} disabled={loading}>
               {loading ? msgs.common.saving : t.save}
             </Button>

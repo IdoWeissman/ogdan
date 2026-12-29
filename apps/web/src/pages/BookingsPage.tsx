@@ -3,14 +3,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
-import {
-  AlertIcon,
-  BellIcon,
-  ChevronDownIcon,
-  CopyIcon,
-  ExternalIcon,
-  PlusIcon,
-} from '../components/Icons';
+import { CodePlate } from '../components/CodePlate';
+import { AlertIcon, BellIcon, ChevronDownIcon, ExternalIcon, PlusIcon } from '../components/Icons';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import {
@@ -31,8 +25,10 @@ import { isPast, nowHHMM, todayIn } from '../lib/format';
 import { useTrip } from '../lib/trip';
 import { OutsideDatesNotice } from '../components/TripDates';
 import { AddBookingDialog } from './bookings/AddBookingDialog';
+import { PrivateDocuments } from './bookings/PrivateDocuments';
 import { CalendarDialog } from './bookings/CalendarDialog';
 import { BookingsDocument, type BookingSummary } from './bookings/queries';
+import { lostAccess } from '../lib/errors';
 import { useMessages } from '../lib/language';
 import { messagesFor } from '../lib/i18n/messages';
 
@@ -121,20 +117,29 @@ export function BookingsPage() {
     </>
   );
 
+  // On screen whatever the bookings do: an insurance number can't wait for them. Keyed, so a form
+  // open in it stays when they arrive.
+  const documents = <PrivateDocuments key="documents" />;
+
   if (loading && !data) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true">
+      <div className="flex max-w-[880px] flex-col gap-6">
         {header}
-        <Skeleton className="h-11 w-full max-w-xl" />
-        <Skeleton className="h-64" />
+        {documents}
+        <div className="flex flex-col gap-6" aria-busy="true">
+          <Skeleton className="h-11 w-full max-w-xl" />
+          <Skeleton className="h-64" />
+        </div>
       </div>
     );
   }
-  if (error || !data?.trip) {
+  // A failed refresh keeps the page, and a form open over it, while the viewer may still see it.
+  if (!data?.trip || lostAccess(error)) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex max-w-[880px] flex-col gap-6">
         {header}
-        <ErrorState message={m.loadFailed} onRetry={() => void refetch()} />
+        {!lostAccess(error) && documents}
+        <ErrorState message={m.loadFailed} onRetry={() => refetch()} />
       </div>
     );
   }
@@ -142,8 +147,9 @@ export function BookingsPage() {
   const all = data.trip.bookings;
   if (all.length === 0) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex max-w-[880px] flex-col gap-6">
         {header}
+        {documents}
         <EmptyState
           title={m.noBookings}
           body={m.noBookingsBody}
@@ -222,6 +228,7 @@ export function BookingsPage() {
     <div className="flex max-w-[880px] flex-col gap-6">
       {header}
       <OutsideDatesNotice />
+      {documents}
 
       {/* phones: a fade at the right edge says the pill row scrolls */}
       <div className="-mx-4 max-sm:[mask-image:linear-gradient(to_left,transparent,black_40px)] max-sm:rtl:[mask-image:linear-gradient(to_right,transparent,black_40px)] sm:mx-0">
@@ -465,15 +472,12 @@ function BookingLine({
       {(b.confirmationCode || b.bookingUrl) && (
         <span className="relative z-10 col-start-2 flex items-center gap-1 sm:col-start-3">
           {b.confirmationCode && (
-            <button
-              type="button"
-              onClick={() => void copy()}
-              aria-label={m.copyCode(b.confirmationCode)}
-              className={`flex min-h-11 items-center gap-2 rounded-control border border-border bg-bg px-3 font-mono text-[15px] font-extrabold tracking-[0.1em] hover:border-border-input ${done ? 'text-ink-muted' : 'text-sign'}`}
-            >
-              {b.confirmationCode}
-              <CopyIcon size={16} className="text-ink-muted" />
-            </button>
+            <CodePlate
+              code={b.confirmationCode}
+              label={m.copyCode(b.confirmationCode)}
+              onCopy={() => void copy()}
+              muted={done}
+            />
           )}
           {b.bookingUrl && (
             <a

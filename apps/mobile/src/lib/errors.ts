@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { ToldError } from '../../../web/src/lib/documents';
 import { messagesFor } from '../../../web/src/lib/i18n/messages';
 import { API_URL } from './config';
 
@@ -15,6 +16,12 @@ const USER_CODES = new Set([
   'INVALID_RESET_LINK',
 ]);
 
+/** A file that couldn't be sent or read; its message is already in words for the person. */
+export class FileError extends Error {
+  /** The API's answer, when there was one. */
+  status?: number;
+}
+
 /**
  * The server's own message for a user error (wrong password, an email that already has an account,
  * or a Google sign-in it couldn't confirm), otherwise the fallback.
@@ -29,7 +36,7 @@ export function messageFromError(
     if ((USER_CODES.has(code) || code.startsWith('GOOGLE_')) && first?.message)
       return first.message;
   }
-  return fallback;
+  return err instanceof FileError || err instanceof ToldError ? err.message : fallback;
 }
 
 /** The API's error code (extensions.code), e.g. 'ACCOUNT_EXISTS', or null. */
@@ -52,3 +59,7 @@ export function logRequestError(operation: string, err: unknown): void {
       : String(err);
   console.warn(`[ogdan] ${operation} failed · API ${API_URL}\n${detail}`);
 }
+
+/** The API says the viewer may no longer see this (or is signed out), unlike a refresh that failed. */
+export const lostAccess = (err: unknown) =>
+  ['FORBIDDEN', 'UNAUTHENTICATED'].includes(codeFromError(err) ?? '');

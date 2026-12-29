@@ -169,7 +169,7 @@ export function WalletCaptureSetting() {
   const w = useMessages().wallet;
 
   if (state.status === 'error')
-    return <ErrorBlock message={w.settingsReadFailed} onRetry={() => void capture.check()} />;
+    return <ErrorBlock message={w.settingsReadFailed} onRetry={() => capture.check()} />;
 
   const ready = state.status === 'ready';
   const description = !ready

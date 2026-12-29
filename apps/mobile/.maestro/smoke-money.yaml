@@ -1,0 +1,249 @@
+# Smoke test, part "money": Google Wallet payments, Expenses and Mine. What belongs in the smoke test,
+# how its parts run, and how to run one yourself, is at the top of smoke.yaml.
+# Settings turns on "Add payments from Google Wallet" and simulates a payment made with it. It waits
+# in To review on the Mine tab, where it is filed as Shared. Then an expense is added by hand and shows
+# up in the list.
+appId: ${APP_ID}
+---
+- runFlow: launch.yaml
+- runFlow: demo-sign-in.yaml
+
+# Settings.
+- tapOn:
+    id: open-settings
+- extendedWaitUntil:
+    visible: Your (payments, your )?name, your currency, your language and your account\.
+    timeout: 30000
+# Captured payments (Settings · Payments, the first card): "Add payments from Google Wallet" on, at
+# both font sizes, as Simulate a payment takes the same way in as a real payment and captures nothing
+# while it's off. Continue saves the switch; ci.sh grants notification access, and without it Android's
+# access page opens, which Back leaves (the switch stays saved, so Simulate still works).
+- scrollUntilVisible:
+    element:
+      id: wallet-capture
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: wallet-capture
+      enabled: true
+    timeout: 30000
+- assertNotVisible: Try again
+- takeScreenshot: settings-${FONT}
+- tapOn:
+    id: wallet-capture
+- tapOn:
+    id: wallet-capture-continue
+- waitForAnimationToEnd:
+    timeout: 5000
+# Settings' own header, which never scrolls away: not there means Android's page is open.
+- runFlow:
+    when:
+      notVisible: Back to your trips
+    commands:
+      - back
+- scrollUntilVisible:
+    element: On this phone only\. Changes apply straight away\.
+    direction: UP
+    timeout: 30000
+    optional: true
+- takeScreenshot: settings-payments-${FONT}
+# Simulate a payment (development and smoke-test builds only): a made-up €23.40 payment at Café
+# Roma made with Google Wallet, captured into the Lisbon trip's To review (filed from Mine below).
+# launchApp clears the app's data, so each font run starts with none waiting.
+- scrollUntilVisible:
+    element:
+      id: simulate-payment
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    id: simulate-payment
+- extendedWaitUntil:
+    visible: Captured €23\.40 at Café Roma.*
+    timeout: 30000
+- scrollUntilVisible:
+    element: Back to your trips
+    direction: UP
+    timeout: 30000
+- tapOn: Back to your trips
+- extendedWaitUntil:
+    visible: Lisbon with the crew.*
+    timeout: 30000
+- tapOn: Lisbon with the crew.*
+- extendedWaitUntil:
+    visible:
+      id: tab-overview
+    timeout: 30000
+
+# Expenses
+- tapOn:
+    id: tab-expenses
+- extendedWaitUntil:
+    visible: Add expense
+    timeout: 30000
+# The Google Wallet offer shows above the balance while capture lacks notification access (either
+# run may go without it; it appears once the phone has checked): Not now puts it away so the
+# screen below stays where expected.
+- extendedWaitUntil:
+    visible: Add Google Wallet payments (here )?automatically
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      visible: Add Google Wallet payments (here )?automatically
+    commands:
+      # At 1.6x its buttons sit below the fold.
+      - scrollUntilVisible:
+          element: Not now
+          direction: DOWN
+          timeout: 15000
+          optional: true
+      - tapOn:
+          text: Not now
+          optional: true
+      - extendedWaitUntil:
+          notVisible: Add Google Wallet payments (here )?automatically
+          timeout: 10000
+          optional: true
+- scrollUntilVisible:
+    element: Your balance.*
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible: Try again
+- runFlow: tab-bar.yaml
+- takeScreenshot: expenses-${FONT}
+
+# The Mine tab: the payment simulated on Settings waits in To review at the top ("Mine · 1"); filed
+# from there as Shared (paid by me, split with everyone), it leaves To review.
+- scrollUntilVisible:
+    element: Mine · 1
+    direction: UP
+    timeout: 30000
+- tapOn: Mine · 1
+- waitForAnimationToEnd:
+    timeout: 3000
+# The Google Wallet offer shows above To review while capture lacks notification access (either
+# run may go without it): Not now puts it away so the payment's buttons stay where expected.
+- runFlow:
+    when:
+      visible: Add Google Wallet payments (here )?automatically
+    commands:
+      # At 1.6x its buttons sit below the fold.
+      - scrollUntilVisible:
+          element: Not now
+          direction: DOWN
+          timeout: 15000
+          optional: true
+      - tapOn:
+          text: Not now
+          optional: true
+      - extendedWaitUntil:
+          notVisible: Add Google Wallet payments (here )?automatically
+          timeout: 10000
+          optional: true
+- scrollUntilVisible:
+    element: To review
+    direction: UP
+    timeout: 5000
+    optional: true
+- scrollUntilVisible:
+    element: Not a trip expense
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Café Roma, €23\.40, .*
+- assertVisible: Not a trip expense
+- assertNotVisible: Try again
+- takeScreenshot: expenses-to-review-${FONT}
+- tapOn:
+    id: to-review-shared
+# An earlier €23.40 at Café Roma on the same day (a run before this one, against the same database)
+# makes filing ask "Looks like you already added this": add it anyway.
+- extendedWaitUntil:
+    visible: Looks like you already added this
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: Looks like you already added this
+    commands:
+      # The question grows the row, so its buttons can sit below the fold.
+      - scrollUntilVisible:
+          element:
+            id: to-review-add-anyway
+          direction: DOWN
+          speed: 40
+          timeout: 30000
+      - tapOn:
+          id: to-review-add-anyway
+# Filed, the row leaves To review (the "Added …" toast may already be gone after the wait above).
+- extendedWaitUntil:
+    notVisible: To review
+    timeout: 30000
+- takeScreenshot: expenses-to-review-shared-${FONT}
+# Scrolling to Add anyway may have left the totals above the screen.
+- scrollUntilVisible:
+    element: My trip
+    direction: UP
+    timeout: 15000
+    optional: true
+- scrollUntilVisible:
+    element: My trip
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: expenses-mine-${FONT}
+
+# Add an expense, from Group. Last, because the coffee is found far down the list. The description
+# carries the font run's name, so runs against one database can be told apart.
+- scrollUntilVisible:
+    element: Add expense
+    direction: UP
+    timeout: 30000
+- tapOn: Group
+- tapOn: Add expense
+# The amount is focused on open, so the number pad is up and covers the description (the
+# Shared | Personal choice pushes it down). Its Done key (Enter) closes it; then scroll to it.
+- tapOn:
+    id: expense-amount
+- inputText: '12.50'
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: expense-amount-keyboard-${FONT}
+- pressKey: Enter
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: expense-form-${FONT}
+# At 1.6x only a strip of the form shows between the header and the pinned Save button, and a
+# default scroll starts its swipe on that button: swipe inside the strip instead.
+- repeat:
+    times: 8
+    while:
+      notVisible:
+        id: expense-description
+    commands:
+      - swipe:
+          start: 50%, 66%
+          end: 50%, 34%
+          duration: 800
+      - waitForAnimationToEnd:
+          timeout: 3000
+- tapOn:
+    id: expense-description
+- inputText: Smoke test coffee ${FONT}
+# Saved with the keyboard still up: the form ends where the keyboard starts, so Save is above it.
+# (Tapping proves it; Maestro counts a button behind the keyboard as visible.)
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: expense-description-keyboard-${FONT}
+- tapOn: Save expense
+- extendedWaitUntil:
+    visible: Your balance.*
+    timeout: 30000
+- assertNotVisible: Couldn't save the expense.*
+# The coffee is the third row of the list, under the balance, Spending stats, budget, Settle up,
+# Balances and the filters: at 1x the scroll there takes about 17s, at 1.6x the same content is
+# much taller and 30s ran out before reaching it.
+- scrollUntilVisible:
+    element: Smoke test coffee ${FONT}
+    direction: DOWN
+    timeout: 60000
+- takeScreenshot: expense-added-${FONT}

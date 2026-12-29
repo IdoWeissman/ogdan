@@ -90,7 +90,7 @@ export default function ResetPasswordScreen() {
   if (preview.error && !preview.data) {
     return (
       <AuthPage title={a.resetLabel}>
-        <ErrorBlock message={a.checkLinkFailed} onRetry={() => void preview.refetch()} />
+        <ErrorBlock message={a.checkLinkFailed} onRetry={() => preview.refetch()} />
       </AuthPage>
     );
   }

@@ -8,6 +8,7 @@ import { accountResolvers } from './account.js';
 import { authResolvers } from './auth.js';
 import { categoryResolvers } from './categories.js';
 import { bookingResolvers } from './bookings.js';
+import { documentResolvers } from './documents.js';
 import { expenseResolvers } from './expenses.js';
 import { memberResolvers } from './members.js';
 import { profileResolvers } from './profile.js';
@@ -23,6 +24,7 @@ const parts: Resolvers[] = [
   categoryResolvers,
   memberResolvers,
   bookingResolvers,
+  documentResolvers,
   apiTokenResolvers,
   placeResolvers,
   planningResolvers,

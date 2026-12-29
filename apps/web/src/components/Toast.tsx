@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useOpenDialogs } from './dialogStack';
+import { TOAST_BUTTON, TOAST_PLATE } from './toastStyle';
 
 type Tone = 'info' | 'error';
 /** "Undo" and the like: one thing the toast can do. */
@@ -23,7 +24,8 @@ const SHOW_ACTION_FOR = 8000;
 
 const ToastContext = createContext<Push>(() => () => {});
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+/** `notice` sits under the page's toasts and never moves for them (NewVersionNotice). */
+export function ToastProvider({ children, notice }: { children: ReactNode; notice?: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const drop = useCallback((id: number) => {
@@ -63,10 +65,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // under a dialog they'd be dimmed, covered and not announced.
   const dialogs = useOpenDialogs();
   const top = dialogs[dialogs.length - 1];
-  const region = (shown: Toast[]) => (
+  /** In a dialog they sit above its buttons, on every page. */
+  const region = (shown: Toast[], place: string, last?: ReactNode) => (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex flex-col items-center gap-2 px-4 lg:bottom-6"
+      className={`pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 ${place}`}
     >
       {shown.map((t) => (
         <div
@@ -76,9 +79,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           onPointerLeave={() => t.action && dropLater(t.id, SHOW_FOR)}
           onFocus={() => t.action && hold(t.id)}
           onBlur={() => t.action && dropLater(t.id, SHOW_FOR)}
-          className={`pointer-events-auto flex items-center gap-2 rounded-control ps-4 text-sm font-medium shadow-popover ${
+          className={`${TOAST_PLATE} ${
             t.action ? 'pe-1' : 'pe-4'
-          } ${t.tone === 'error' ? 'bg-negative-ink text-white' : 'bg-sign text-white'}`}
+          } ${t.tone === 'error' ? 'bg-negative-ink' : 'bg-sign'}`}
         >
           <p role={t.tone === 'error' ? 'alert' : 'status'} className="min-w-0 py-3">
             {t.message}
@@ -90,20 +93,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 drop(t.id);
                 t.action?.onAction();
               }}
-              className="min-h-11 min-w-11 shrink-0 rounded-control px-3 font-bold underline underline-offset-2 hover:bg-sign-raised focus-visible:outline-white"
+              className={TOAST_BUTTON}
             >
               {t.action.label}
             </button>
           )}
         </div>
       ))}
+      {last}
     </div>
   );
   return (
     <ToastContext.Provider value={push}>
       {children}
-      {region(top ? [] : toasts)}
-      {dialogs.map((d) => createPortal(region(d === top ? toasts : []), d, keyOf(d)))}
+      {region(top ? [] : toasts, 'bottom-(--toast-bottom)', notice)}
+      {dialogs.map((d) =>
+        createPortal(region(d === top ? toasts : [], 'bottom-24 lg:bottom-6'), d, keyOf(d)),
+      )}
     </ToastContext.Provider>
   );
 }

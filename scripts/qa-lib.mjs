@@ -8,6 +8,7 @@
  *   console.log(await scrollGlitches(page)); // [] when fine
  */
 import { chromium } from 'playwright';
+import { policyPdf } from './demo-policy.mjs';
 
 export const BASE = (process.env.QA_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '');
 
@@ -70,6 +71,43 @@ export function scrollGlitches(page, maxPx = 6) {
   }, maxPx);
 }
 
+/**
+ * Makes the open page believe a newer version of the site was released, then comes back to the
+ * tab, so it shows its "new version" message. Call `page.clock.install()` before opening the page.
+ */
+export async function releaseNewVersion(page) {
+  const home = `${BASE}/`;
+  await page.route(home, async (route) => {
+    if (route.request().resourceType() !== 'fetch') return route.fallback();
+    const response = await route.fetch();
+    const newer = '<script type="module" src="/assets/index-newer.js"></script></head>';
+    await route.fulfill({
+      response,
+      body: (await response.text()).replace('</head>', newer),
+    });
+  });
+  // The page looks at most once a minute.
+  await page.clock.fastForward('02:00');
+  const looked = page.waitForResponse(home);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await looked;
+  await page.waitForTimeout(300);
+  await page.unroute(home);
+}
+
+/** In an open Add document form: attaches an invented insurance policy and fills the form in from it. */
+export async function fillFromPolicy(page) {
+  const form = page.getByRole('dialog', { name: 'Add document' });
+  await form.getByRole('radio', { name: 'Travel insurance' }).click();
+  await form.locator('input[type=file]').setInputFiles({
+    name: 'policy.pdf',
+    mimeType: 'application/pdf',
+    buffer: policyPdf(),
+  });
+  await form.getByRole('button', { name: 'Fill in from this file' }).click();
+  await form.getByText(/^Filled in:/).waitFor();
+}
+
 /** First trip id and one booking id, so paths can use :trip and :booking. */
 export async function discover(page) {
   return page.evaluate(async () => {
@@ -85,7 +123,7 @@ export async function discover(page) {
     const found = trip
       ? (
           await q(
-            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description } } } }',
+            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
             {
               id: trip,
             },
@@ -97,8 +135,22 @@ export async function discover(page) {
     // An activity with notes and a link, so its sheet shows both.
     const planned = found?.days.flatMap((d) => d.activities) ?? [];
     const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+    // A private document of the demo account's own, so its Edit shows.
+    const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
     // Tomorrow: the seed puts today third.
     const day = found?.days[3]?.id ?? null;
-    return { trip, booking, expense, activity, day };
+    return { trip, booking, expense, activity, day, document };
   });
+}
+
+/** Types wrong passwords on the sign-in page until Ogdan asks to wait. An invented email each time. */
+export async function wrongPasswords(page) {
+  await page.locator('input[type=email]').fill(`guess-${Date.now()}@example.com`);
+  for (let i = 0; i < 6; i++) {
+    await page.locator('input[type=password]').fill(`wrong-password-${i}`);
+    const answered = page.waitForResponse((r) => r.url().includes('/graphql'));
+    await page.keyboard.press('Enter');
+    await answered;
+    await page.waitForTimeout(200);
+  }
 }

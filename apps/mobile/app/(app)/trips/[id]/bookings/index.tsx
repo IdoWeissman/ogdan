@@ -1,4 +1,4 @@
-import { useQuery } from '@apollo/client/react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -21,8 +21,10 @@ import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../src/components/
 import { Button } from '../../../../../src/components/Button';
 import { Text } from '../../../../../src/components/Text';
 import { NearMissNotice, useRefetchTripDates } from '../../../../../src/components/TripDates';
+import { PrivateDocuments } from '../../../../../src/components/PrivateDocuments';
 import { graphql } from '../../../../../src/gql';
 import type { BookingListItemFragment } from '../../../../../src/gql/graphql';
+import { PrivateDocumentListDocument } from '../../../../../src/lib/documentQueries';
 import { bookingTimetable, stayingLine } from '../../../../../src/lib/bookingTimetable';
 import { nowHHMM, todayIn } from '../../../../../src/lib/format';
 import { scaledWidth } from '../../../../../src/lib/textScale';
@@ -39,6 +41,7 @@ import {
 } from '../../../../../src/lib/shared';
 import { useTrip } from '../../../../../src/lib/trip';
 import { useNow } from '../../../../../src/lib/useNow';
+import { lostAccess } from '../../../../../src/lib/errors';
 import { useMessages } from '../../../../../src/lib/language';
 import { useReduceMotion } from '../../../../../src/lib/useReduceMotion';
 import { colors, font, radius, space, text, TOUCH } from '../../../../../src/theme/tokens';
@@ -126,9 +129,12 @@ export default function BookingsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const refetchTripDates = useRefetchTripDates();
+  // The documents section loads itself; pulling down reads it again too.
+  const client = useApolloClient();
+  const refetchDocuments = () => client.refetchQueries({ include: [PrivateDocumentListDocument] });
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), refetchTripDates()]).catch(() => undefined);
+    await Promise.all([refetch(), refetchTripDates(), refetchDocuments()]).catch(() => undefined);
     setRefreshing(false);
   };
   const add = () => router.push({ pathname: '/trips/[id]/bookings/add', params: { id: trip.id } });
@@ -168,8 +174,8 @@ export default function BookingsScreen() {
         <Skeleton style={{ height: 280, borderRadius: radius.card }} />
       </>
     );
-  } else if (error || !data?.trip) {
-    body = <ErrorBlock message={m.loadFailed} onRetry={() => void refetch()} />;
+  } else if (!data?.trip || lostAccess(error)) {
+    body = <ErrorBlock message={m.loadFailed} onRetry={() => refetch()} />;
   } else if (data.trip.bookings.length === 0) {
     body = (
       <EmptyBlock
@@ -343,6 +349,7 @@ export default function BookingsScreen() {
     >
       {header}
       <NearMissNotice />
+      <PrivateDocuments />
       {body}
     </ScrollView>
   );

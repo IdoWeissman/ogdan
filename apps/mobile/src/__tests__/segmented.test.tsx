@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
-import { AccessibilityInfo, I18nManager } from 'react-native';
+import { AccessibilityInfo, Dimensions, I18nManager } from 'react-native';
 import { Segmented } from '../components/Segmented';
 
 const OPTIONS = [
@@ -54,6 +54,39 @@ describe('Segmented', () => {
     expect(highlight).not.toHaveStyle(at(172));
     await act(() => jest.advanceTimersByTime(300));
     expect(highlight).toHaveStyle(at(172));
+  });
+
+  it('wraps labels of several words before it breaks a single word', async () => {
+    const options = [
+      { value: 'me', label: 'Only me' },
+      { value: 'all', label: 'Everyone' },
+    ];
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    expect(screen.getByRole('radio', { name: 'Everyone' })).toHaveStyle({ flexShrink: 0 });
+    expect(screen.getByRole('radio', { name: 'Only me' })).toHaveStyle({ flexShrink: 1 });
+  });
+
+  it('puts three long choices one per row with large text', async () => {
+    const window = { width: 320, height: 640, scale: 2, fontScale: 1.6 };
+    const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+    const options = [
+      { value: 'me', label: 'Only me' },
+      { value: 'some', label: 'Some people' },
+      { value: 'all', label: 'Everyone' },
+    ];
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    expect(screen.getByLabelText('Who')).toHaveStyle({ flexDirection: 'column' });
+    await screen.unmount();
+
+    dimensions.mockReturnValue({ ...window, fontScale: 1 });
+    await render(
+      <Segmented label="Who" kind="radio" value="me" options={options} onChange={() => {}} />,
+    );
+    expect(screen.getByLabelText('Who')).toHaveStyle({ flexDirection: 'row' });
   });
 
   it('switches instantly when the phone asks for reduced motion', async () => {

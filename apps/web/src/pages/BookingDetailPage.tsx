@@ -1,9 +1,10 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { Fragment, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { FileChip } from '../components/Bits';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Dialog } from '../components/Dialog';
+import { CancelButton, Dialog } from '../components/Dialog';
 import { MoveBookingDialog } from '../components/MoveBookingDialog';
 import {
   AlertIcon,
@@ -24,7 +25,6 @@ import {
   directions,
   dayShift,
   duration,
-  fileExt,
   fileSize,
   localDayLong,
   localDayTime,
@@ -92,7 +92,7 @@ export function BookingDetailPage() {
     return (
       <div className="flex flex-col gap-5">
         {back}
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       </div>
     );
   }
@@ -438,12 +438,7 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
             {b.attachments.length === 0 && <p className="text-sm text-ink-muted">{t.noFiles}</p>}
             {b.attachments.map((a) => (
               <div key={a.id} className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-11 w-9 shrink-0 items-center justify-center rounded-chip bg-attention text-xs font-bold text-attention-ink"
-                >
-                  {fileExt(a.fileName, a.mimeType)}
-                </span>
+                <FileChip name={a.fileName} mimeType={a.mimeType} />
                 <a
                   href={a.url}
                   target="_blank"
@@ -560,13 +555,12 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
         onClose={() => setEditing(null)}
         title={t.editTitle}
         wide
-        dirty={editing !== editingFrom && !saving}
+        dirty={editing !== editingFrom}
+        saving={saving}
         footer={
           editing && (
             <>
-              <Button variant="secondary" onClick={() => setEditing(null)}>
-                {c.cancel}
-              </Button>
+              <CancelButton />
               <Button
                 disabled={saving || formProblems(editing).includes('title')}
                 onClick={() => void saveEdit()}
@@ -610,13 +604,13 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
           busy={deleting}
           onClose={() => setConfirmDelete(false)}
           onConfirm={() =>
-            void remove({ variables: { id: b.id } })
+            remove({ variables: { id: b.id } })
               .then(async () => {
                 client.cache.evict({
                   id: client.cache.identify({ __typename: 'Booking', id: b.id }),
                 });
                 client.cache.gc();
-                await client.refetchQueries({ include: ['TripShell'] });
+                await client.refetchQueries({ include: ['TripShell'] }).catch(() => undefined);
                 toast(t.deleted);
                 void navigate(`/trips/${trip.id}/bookings`, { replace: true });
               })
@@ -634,9 +628,9 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
           returnFocus={() => document.getElementById('bk-docs')}
           onClose={() => setRemovingDoc(null)}
           onConfirm={() =>
-            void deleteAttachment({ variables: { id: removingDoc.id } })
+            deleteAttachment({ variables: { id: removingDoc.id } })
               .then(async () => {
-                await client.refetchQueries({ include: 'active' });
+                await client.refetchQueries({ include: 'active' }).catch(() => undefined);
                 setRemovingDoc(null);
                 toast(t.fileDeleted);
               })

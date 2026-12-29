@@ -18,3 +18,7 @@ export function codeFromError(error: unknown): string | null {
   const code = error.errors[0]?.extensions?.code;
   return typeof code === 'string' ? code : null;
 }
+
+/** The API says the viewer may no longer see this (or is signed out), unlike a refresh that failed. */
+export const lostAccess = (error: unknown) =>
+  ['FORBIDDEN', 'UNAUTHENTICATED'].includes(codeFromError(error) ?? '');

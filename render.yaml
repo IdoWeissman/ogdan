@@ -47,6 +47,10 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      # Encrypts private documents. Make it yourself and keep a copy: losing it loses the documents
+      # (README, "Private documents key"). The service doesn't start without it.
+      - key: DOCUMENTS_KEY
+        sync: false
       - key: WEB_DIST
         value: ../web/dist
       # Email (password reset, reminder emails): an SMTP URL from a transactional provider, e.g. Brevo

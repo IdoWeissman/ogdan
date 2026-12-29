@@ -7,7 +7,7 @@ description: Drive the real Ogdan web app (React site + API + Postgres, seeded d
 
 You prove a feature by using the website the way a person would: sign in, click through it, and check what changed on screen and in the API. Everything here was run end to end in a cloud container on 2026-12-14, every journey included.
 
-**Surfaces.** The website (`apps/web`, port 5173) is the one this skill drives. It talks to the API (`apps/api`, port 4000) through Vite's proxy. The phone app (`apps/mobile`) needs an Android emulator; CI's Mobile smoke test drives it with Maestro (`apps/mobile/.maestro/smoke.yaml`) and posts screenshots on the PR. Don't try to drive the phone app from this skill.
+**Surfaces.** The website (`apps/web`, port 5173) is the one this skill drives. It talks to the API (`apps/api`, port 4000) through Vite's proxy. The phone app (`apps/mobile`) needs an Android emulator; CI's Mobile smoke test drives it with Maestro (`apps/mobile/.maestro/smoke.yaml` and `smoke-money.yaml`) and posts screenshots on the PR. Don't try to drive the phone app from this skill.
 
 **Isolation.** One instance per machine: the ports are fixed (the website's proxy always points at API port 4000). `up.sh` refuses to start when 4000 or 5173 is taken. On Ido's PC those ports are often his own `pnpm dev`: never stop it. Ask, or drive his instance only if he says so.
 
@@ -56,6 +56,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Add, list and delete an expense | `node .claude/skills/verify-ogdan/journeys/add-expense.mjs mobile` |
 | Add a trip category from the expense form, rename it, delete it | `node .claude/skills/verify-ogdan/journeys/trip-categories.mjs mobile` |
 | Bookings filters: gear hire under Other, not Dining; a date without a time never shows 00:00 (nothing saved) | `node .claude/skills/verify-ogdan/journeys/booking-filters.mjs mobile` |
+| Private documents: add a policy with a file, share it, take it back, delete it | `node .claude/skills/verify-ogdan/journeys/private-documents.mjs mobile` |
 | Import a booking from pasted email text, then delete it | `node .claude/skills/verify-ogdan/journeys/import-booking.mjs mobile` |
 | Add, edit, move and remove an itinerary activity, with Undo | `node .claude/skills/verify-ogdan/journeys/edit-activity.mjs mobile` |
 | Plan an activity for the morning or evening, then for an exact time | `node .claude/skills/verify-ogdan/journeys/part-of-day.mjs mobile` |
@@ -67,6 +68,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Bookings and Itinerary in Hebrew (one page view, nothing saved) | `node .claude/skills/verify-ogdan/journeys/bookings-itinerary-hebrew.mjs mobile` |
 | Proposals, Members, AI assistants and API messages in Hebrew (nothing saved) | `node .claude/skills/verify-ogdan/journeys/proposals-members-hebrew.mjs mobile` |
 | Ask the trip assistant, confirm an expense it suggests, open a source | `node .claude/skills/verify-ogdan/journeys/trip-assistant.mjs mobile` |
+| A new version of the site is released while a tab is open: the message, its Refresh, what it waits for and never covers, and the broken page's Refresh (nothing saved) | `node .claude/skills/verify-ogdan/journeys/new-version.mjs mobile` |
 
 Each takes `mobile` (390×844) or `desktop` (1440×900), prints PASS or FAIL with the evidence folder, and exits 1 on a failure or any page or console error.
 

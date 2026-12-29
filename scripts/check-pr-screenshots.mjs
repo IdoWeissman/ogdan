@@ -4,7 +4,7 @@
  * §3): for the website and for the phone app, each needs a screenshot in its column of the
  * Screenshots table, or "Web: no change" / "App: no change" (or "No UI change") there. The
  * screenshots must also show the feature in use: a UI change either sets up its state in the demo
- * seed or a Maestro flow, or says in a `Demo data:` line what in the existing demo data shows it.
+ * seed, or says in a `Demo data:` line what in the existing demo data shows it.
  *
  *   pnpm pr:screenshots:check 86
  *   pnpm pr:screenshots:check 86 --wait-for-app <head sha>

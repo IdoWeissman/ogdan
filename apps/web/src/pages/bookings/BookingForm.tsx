@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { chipCls } from '../../components/chip';
 import { DateField } from '../../components/DateField';
 import { CloseIcon, PlusIcon } from '../../components/Icons';
 import { Select } from '../../components/Select';
@@ -73,9 +74,6 @@ interface Props {
   /** Trip members, the people who can be drivers. */
   people?: TripPerson[];
 }
-
-const chipCls = (on: boolean) =>
-  `min-h-11 rounded-full border px-3.5 text-[13px] font-semibold ${on ? 'border-sign bg-sign text-white' : 'border-border-input bg-surface text-ink hover:bg-surface-muted'}`;
 
 export function BookingForm({
   value: f,
@@ -261,6 +259,7 @@ export function BookingForm({
                   {m.departs}
                   <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
                     <DateField
+                      aria-label={m.departs}
                       value={l.departDate}
                       onChange={(v) => setLeg(i, { departDate: v })}
                       aria-invalid={!l.departDate}
@@ -275,6 +274,7 @@ export function BookingForm({
                   {m.arrives}
                   <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
                     <DateField
+                      aria-label={m.arrives}
                       value={l.arriveDate}
                       min={l.departDate || undefined}
                       onChange={(v) => setLeg(i, { arriveDate: v })}

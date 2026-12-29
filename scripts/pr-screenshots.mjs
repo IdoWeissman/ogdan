@@ -75,17 +75,27 @@ const repo =
   process.env.GITHUB_REPOSITORY ||
   run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']);
 
+/**
+ * The screenshots branch's latest commit, or '' when the branch doesn't exist yet. Tries again when
+ * the connection fails, so a dropped one never starts the branch over.
+ */
+function fetchBranch() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      git(['fetch', '-q', '--depth', '1', 'origin', BRANCH]);
+      return git(['rev-parse', 'FETCH_HEAD']);
+    } catch (err) {
+      if (/couldn't find remote ref/.test(err.stderr)) return '';
+      if (attempt === 3) throw err;
+    }
+  }
+}
+
 /** Builds the commit with a temporary index, so the working tree and the real index stay as they are. */
 function buildCommit() {
   const tmp = mkdtempSync(join(tmpdir(), 'pr-screenshots-'));
   const env = { GIT_INDEX_FILE: join(tmp, 'index') };
-  let parent = '';
-  try {
-    git(['fetch', '-q', '--depth', '1', 'origin', BRANCH]);
-    parent = git(['rev-parse', 'FETCH_HEAD']);
-  } catch {
-    // The branch doesn't exist yet.
-  }
+  const parent = fetchBranch();
   try {
     if (parent) {
       git(['read-tree', parent], env);
@@ -133,8 +143,7 @@ if (!dryRun) {
 // The branch as it is now: the website's and the app's workflows can upload at the same time, and
 // the table should show both.
 if (!dryRun) {
-  git(['fetch', '-q', '--depth', '1', 'origin', BRANCH]);
-  const latest = git(['rev-parse', 'FETCH_HEAD']);
+  const latest = fetchBranch();
   built = { commit: latest, tree: git(['rev-parse', `${latest}^{tree}`]) };
 }
 

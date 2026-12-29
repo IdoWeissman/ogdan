@@ -138,10 +138,11 @@ export function TripLayout() {
   if (errorCodes.includes('UNAUTHENTICATED') || (!error && !data?.me)) {
     return <Navigate to="/sign-in" replace />;
   }
-  if (error && !noAccess) {
+  // A failed refresh keeps the trip that's here, and whatever is being typed over it.
+  if (error && !noAccess && !ctx) {
     return (
       <Centered>
-        <ErrorState message={sh.loadTripFailed} onRetry={() => void refetch()} />
+        <ErrorState message={sh.loadTripFailed} onRetry={() => refetch()} />
       </Centered>
     );
   }

@@ -7,6 +7,7 @@ import { MeDocument } from '../lib/session';
 import { TripForm } from './trips/TripForm';
 import { useTripForm } from './trips/useTripForm';
 import { useMessages } from '../lib/language';
+import { useHoldNotice } from '../lib/noticeHold';
 
 /** Icons for the three next steps; their words are in `auth.next`. */
 const NEXT = [SuitcaseIcon, UsersIcon, WalletIcon];
@@ -20,6 +21,7 @@ export function WelcomePage() {
   const navigate = useNavigate();
   const { data } = useQuery(MeDocument);
   const form = useTripForm((id) => void navigate(`/trips/${id}/overview`));
+  useHoldNotice(form.dirty);
   const first = data?.me?.name.split(' ')[0];
 
   return (

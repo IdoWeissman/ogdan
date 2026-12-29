@@ -124,7 +124,7 @@ export default function ShareScreen() {
                 <Skeleton style={{ height: 64, borderRadius: radius.card }} />
               </>
             ) : error && !data ? (
-              <ErrorBlock message={tripText.loadFailed} onRetry={() => void refetch()} />
+              <ErrorBlock message={tripText.loadFailed} onRetry={() => refetch()} />
             ) : trips.length === 0 ? (
               <EmptyBlock message={msg.noTrips} />
             ) : (

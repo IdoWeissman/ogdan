@@ -82,10 +82,10 @@ model User {
   createdAt         DateTime  @default(now())
 
   memberships         TripMember[]
-  activities          Activity[]           @relation("ActivityCreatedBy")
+  activities          Activity[]            @relation("ActivityCreatedBy")
   votes               Vote[]
   attendances         Attendance[]
-  expensesPaid        Expense[]            @relation("ExpensePaidBy")
+  expensesPaid        Expense[]             @relation("ExpensePaidBy")
   expenseSplits       ExpenseSplit[]
   bookings            Booking[]
   attachments         Attachment[]
@@ -94,6 +94,7 @@ model User {
   assistantUsage      AssistantUsage[]
   assistantConfirms   AssistantConfirm[]
   identities          AuthIdentity[]
+  seenDocuments       PrivateDocumentSeen[]
 }
 
 model Trip {
@@ -140,8 +141,10 @@ model TripMember {
   /// This member's own budget for the trip, in the trip's currency; null when they have none.
   personalBudget Decimal?  @db.Decimal(12, 2)
 
-  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip            Trip                   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents       PrivateDocument[]
+  sharedDocuments PrivateDocumentShare[]
 
   @@id([tripId, userId])
   @@index([userId])
@@ -405,6 +408,90 @@ model Attachment {
 
   @@index([tripId, createdAt])
   @@index([bookingId])
+}
+
+/// What a private document is. A new kind is a value here plus its code and words in the web's
+/// lib/documents.ts; the columns below are shared by every kind.
+enum PrivateDocumentType {
+  INSURANCE
+  PASSPORT
+  VISA
+  DRIVING_LICENCE
+  HEALTH
+  OTHER
+}
+
+/// A member's own papers for a trip (ADR 0004). Kept apart from Booking and Attachment, which
+/// everyone on the trip can read. It belongs to the membership, so leaving the trip deletes it.
+model PrivateDocument {
+  id            String              @id @default(uuid()) @db.Uuid
+  tripId        String              @db.Uuid
+  ownerId       String              @db.Uuid
+  type          PrivateDocumentType
+  /// What it is, in its owner's words. OTHER always has one. Encrypted, like every text here (ADR 0005).
+  title         String?
+  /// Who issued it: the insurer, the country, the clinic.
+  issuer        String?
+  /// Its number: a policy, passport or visa number.
+  number        String?
+  /// Who to call about it: the insurer's emergency line, the embassy.
+  phone         String?
+  validFrom     DateTime?           @db.Date
+  validUntil    DateTime?           @db.Date
+  notes         String?
+  /// Everyone on the trip sees it, people who join later included.
+  sharedWithAll Boolean             @default(false)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  owner  TripMember             @relation(fields: [tripId, ownerId], references: [tripId, userId], onDelete: Cascade)
+  shares PrivateDocumentShare[]
+  seen   PrivateDocumentSeen[]
+  files  PrivateDocumentFile[]
+
+  @@index([tripId, ownerId])
+}
+
+/// One member the owner let see a private document. It goes when that member leaves the trip.
+model PrivateDocumentShare {
+  documentId String @db.Uuid
+  tripId     String @db.Uuid
+  userId     String @db.Uuid
+
+  document PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  member   TripMember      @relation(fields: [tripId, userId], references: [tripId, userId], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@index([tripId, userId])
+}
+
+/// Someone it was shared with has opened it, so it is no longer "New" to them. Its owner isn't told.
+model PrivateDocumentSeen {
+  documentId String @db.Uuid
+  userId     String @db.Uuid
+
+  document PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@index([userId])
+}
+
+model PrivateDocumentFile {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @db.Uuid
+  /// Encrypted, like the file itself.
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String   @unique
+  /// False only for files stored before encryption, until the API encrypts them.
+  encrypted  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  document PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
 }
 
 /// Per-person reminder settings for a trip.

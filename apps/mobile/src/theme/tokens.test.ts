@@ -10,10 +10,12 @@ const css = readFileSync(
 const camel = (s: string) => s.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
 const tokens = (prefix: string, unit: string) =>
   Object.fromEntries(
-    [...css.matchAll(new RegExp(`--${prefix}-([a-z-]+):\\s*([#\\w]+?)${unit};`, 'g'))].map(
+    [...css.matchAll(new RegExp(`--${prefix}-([a-z-]+):\\s*([#\\w.]+?)${unit};`, 'g'))].map(
       ([, name, value]) => [camel(name!), unit ? Number(value) : value],
     ),
   );
+const px = (rem: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(rem).map(([name, value]) => [name, Number(value) * 16]));
 
 /** The phone and the web are one design: the same tokens, never a near-miss copy. */
 describe('mobile design tokens', () => {
@@ -32,7 +34,7 @@ describe('mobile design tokens', () => {
     expect(ground.experimental_backgroundImage).toBe(`linear-gradient(${stops?.join(', ')})`);
   });
   it('match the web text sizes and radii', () => {
-    expect(text).toEqual(tokens('text', 'px'));
+    expect(text).toEqual({ ...tokens('text', 'px'), ...px(tokens('text', 'rem')) });
     expect(radius).toEqual(tokens('radius', 'px'));
   });
   it('match the web motion tokens', () => {

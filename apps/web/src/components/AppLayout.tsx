@@ -1,12 +1,13 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { graphql } from '../gql';
+import { codeFromError, messageFromError } from '../lib/errors';
 import { MeDocument } from '../lib/session';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { SettingsIcon, SparkleIcon } from './Icons';
 import { Logo } from './Logo';
-import { Skeleton } from './States';
+import { ErrorState, Skeleton } from './States';
 import { clearSnapshots } from '../lib/overviewSnapshot';
 import { useMessages, useAccountLanguage } from '../lib/language';
 
@@ -18,10 +19,22 @@ const SignOutDocument = graphql(`
 
 /** Requires a session; renders nested routes. */
 export function RequireAuth() {
-  const { data, loading } = useQuery(MeDocument);
+  const { data, loading, error, refetch } = useQuery(MeDocument);
+  const t = useMessages();
   const location = useLocation();
   useAccountLanguage(data?.me ? data.me.language : undefined);
   if (loading && !data) return <Skeleton className="m-8 h-24" />;
+  // No answer isn't "signed out": the sign-in page would only fail too. A signed-out viewer gets
+  // `me: null`, or UNAUTHENTICATED.
+  if (!data && error && codeFromError(error) !== 'UNAUTHENTICATED')
+    return (
+      <main className="mx-auto max-w-3xl p-4 sm:p-8">
+        <ErrorState
+          message={messageFromError(error, t.common.unreachable)}
+          onRetry={() => refetch()}
+        />
+      </main>
+    );
   if (!data?.me)
     return <Navigate to={`/sign-in?next=${encodeURIComponent(location.pathname)}`} replace />;
   return <Outlet />;

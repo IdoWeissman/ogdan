@@ -1,6 +1,8 @@
 import './env.js';
 import { createApp } from './app.js';
 import { startReminderMailer } from './bookings/reminderMailer.js';
+import { startEncryptingStored } from './documents/encryptStored.js';
+import { checkDocumentsKey } from './documents/keyCheck.js';
 import { createStorage } from './storage.js';
 import { loadEnv } from './config.js';
 import { createDb } from './db.js';
@@ -10,14 +12,17 @@ const db = createDb(env.DATABASE_URL);
 const storage = createStorage(env);
 // Prisma connects lazily, so a stopped database would otherwise only show up as a failed
 // sign-in. Say it at startup (the server still starts and recovers once Postgres is up).
+let connected = false;
 try {
   await db.$queryRaw`SELECT 1`;
+  connected = true;
 } catch (err) {
   console.warn(
     'Database is not reachable — every request will fail until it is. Is Postgres running? (pnpm db:up)',
     err instanceof Error ? (err.message.trim().split('\n').at(-1) ?? err.message) : err,
   );
 }
+if (connected) await checkDocumentsKey(db, env);
 try {
   await storage.ensureReady();
 } catch (err) {
@@ -28,6 +33,7 @@ try {
 }
 const { httpServer, stop } = await createApp(env, db, storage);
 const stopMailer = startReminderMailer(env, db);
+const stopEncrypting = startEncryptingStored(env, db, storage);
 
 httpServer.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {
@@ -47,6 +53,7 @@ httpServer.listen(env.PORT, () => {
 const shutdown = async (signal: string) => {
   console.log(`${signal} received, shutting down…`);
   stopMailer();
+  stopEncrypting();
   await stop();
   await db.$disconnect();
   process.exit(0);

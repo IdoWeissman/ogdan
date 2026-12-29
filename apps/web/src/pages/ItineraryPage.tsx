@@ -428,7 +428,7 @@ export function ItineraryPage() {
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       </div>
     );
   if (columns.length === 0)

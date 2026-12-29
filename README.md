@@ -118,6 +118,7 @@ price, place, link.
 pnpm --filter @ogdan/api eval:import            # rules only: per-case and per-field accuracy
 pnpm --filter @ogdan/api eval:import --ai       # rules + Claude: accuracy, latency and tokens per file
 pnpm --filter @ogdan/api eval:import --update   # accept improved scores as the new baseline
+pnpm --filter @ogdan/api eval:insurance         # filling in a private document from an insurance policy
 ```
 
 CI runs `eval:import --check` and fails if any case scores below `evals/importer/baseline.json`, so a parser or
@@ -242,9 +243,41 @@ Without `EXPO_PUBLIC_API_URL` the app uses the production API. Store builds go t
 The API serves the built web app, so the whole thing is **one Render web service** (same origin: cookies and WebSockets just work). Config lives in [`render.yaml`](render.yaml).
 
 1. **Neon:** run `neon deploy` (see above) to provision Postgres and the `documents` bucket; the values land in `.env.local`.
-2. **Render:** _New → Blueprint_, pick this repo, fill in `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and the `AWS_*` storage variables from `.env.local`, then **Apply**.
+2. **Render:** _New → Blueprint_, pick this repo, fill in `DOCUMENTS_KEY` ([below](#private-documents-key)), `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and the `AWS_*` storage variables from `.env.local`, then **Apply**.
 3. Wait for the first deploy, then open the `*.onrender.com` URL and use **Explore with the demo account**.
 4. **Email (optional, needed for password reset):** create a free [Brevo](https://www.brevo.com/) account, verify a sender address, then set `SMTP_URL` (`smtp://LOGIN:SMTP_KEY@smtp-relay.brevo.com:587`) and `MAIL_FROM` (`Ogdan <that-address>`) on Render. Moving to another provider (e.g. Resend with your own domain) only changes these two values. Locally, without `SMTP_URL`, the API writes reset links to its log.
+
+### Private documents key
+
+Private documents (passports, policies: what people type and the files) are encrypted before they are stored, with a key made from `DOCUMENTS_KEY` ([ADR 0005](docs/adr/0005-private-documents-are-encrypted-by-the-api.md)). In production the service doesn't start without it; Render then keeps the previous version running.
+
+**Losing the key loses the documents.** Nobody can recover them, so keep a copy outside Render, in a password manager. Never put it in the repo, a chat or an email.
+
+1. **Make it on your own computer**, straight to the clipboard. Windows PowerShell:
+
+   ```powershell
+   $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) | Set-Clipboard
+   ```
+
+   macOS: `openssl rand -base64 32 | pbcopy`
+
+2. **Save it in your password manager** first, for example as "Ogdan DOCUMENTS_KEY".
+3. **Render → the service → Environment → Add variable:** key `DOCUMENTS_KEY`, paste the value, save.
+4. Check the backup: the value in the password manager and the one on Render are the same.
+
+Add it before deploying the first version that needs it: without a key that deploy fails.
+
+Set it once and don't change it: with another key the stored documents don't open, and the service refuses to start and says so in its log. Putting the old value back fixes that. Only if the key is lost for good, delete what it encrypted, and nothing else, before a new key works:
+
+```sql
+DELETE FROM "PrivateDocument" d
+WHERE concat_ws(' ', title, issuer, number, phone, notes) LIKE '%enc:v1:%'
+   OR EXISTS (SELECT 1 FROM "PrivateDocumentFile" f WHERE f."documentId" = d.id AND f.encrypted);
+```
+
+Their files stay in the bucket under `private-documents/`, unreadable; delete them there. A local server that uses the production database needs the same key, and refuses to start without it once documents are encrypted.
+
+Documents stored before the key existed are encrypted 10 minutes after the service starts. The log says `encrypted what was stored before` with how many.
 
 On every start the service runs migrations and (with `SEED_DEMO=true`) resets the demo account's sample trip. The free instance sleeps after ~15 minutes idle; the first request then takes ~30–60 s.
 

@@ -2,9 +2,14 @@
  * Seeds a demo account so portfolio visitors can explore without signing up.
  *   email: demo@nislope.app   password: nislope-demo
  */
+import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import { hashPassword } from '../src/auth/passwords.js';
+import type { Prisma } from '../src/generated/prisma/client.js';
 import { createDb } from '../src/db.js';
+import { checkDocumentsKey } from '../src/documents/keyCheck.js';
+import { sealDocument } from '../src/documents/sealed.js';
+import { vaultFor } from '../src/documents/vault.js';
 import { toBookingData, type BookingInputLike } from '../src/bookings/service.js';
 import { computeShares, fromCents, toCents } from '../src/lib/money.js';
 import { DEMO_PLACES } from '../src/places/demo.js';
@@ -14,6 +19,8 @@ const db = createDb(process.env.DATABASE_URL!);
 const DAY = 24 * 60 * 60 * 1000;
 
 async function main() {
+  // Before anything changes: the demo's private documents are encrypted too.
+  await checkDocumentsKey(db, process.env);
   const passwordHash = await hashPassword('nislope-demo');
   const people = [
     // Ido also sees amounts in shekels (his home currency), so the demo shows that feature.
@@ -51,7 +58,10 @@ async function main() {
 
   // Reset only the demo account's own sample trip (never other visitors' trips).
   await db.trip.deleteMany({
-    where: { name: 'Lisbon with the crew', members: { some: { userId: ido.id, role: 'OWNER' } } },
+    where: {
+      name: { in: ['Lisbon with the crew', 'Porto weekend'] },
+      members: { some: { userId: ido.id, role: 'OWNER' } },
+    },
   });
 
   // The demo trip is always under way: it started two days ago (Lisbon time), so whenever the
@@ -553,6 +563,110 @@ async function main() {
     },
     noa,
   );
+
+  // Private documents (ADR 0004): Ido's own, which nobody else on the trip sees, and Maya's policy,
+  // which she shares with him, and Noa's passport, which everyone sees. Invented names and numbers. Files can't be seeded: they live in
+  // the API's storage, which is in memory in CI.
+  const addDocument = (data: Omit<Prisma.PrivateDocumentUncheckedCreateInput, 'id'>) => {
+    const id = randomUUID();
+    return db.privateDocument.create({
+      data: { ...sealDocument(vaultFor(process.env), id, data), id },
+    });
+  };
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'INSURANCE',
+    issuer: 'Example Travel Cover',
+    number: 'ETC-2047-7781',
+    phone: '+1 202 555 0143',
+    validFrom: start,
+    // A day short of the trip, so the Overview, the list and the details warn about it.
+    validUntil: new Date(start.getTime() + 4 * DAY),
+    notes: 'Call before going to a hospital. Covers lost luggage up to €1,000.',
+  });
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'PASSPORT',
+    title: 'Ido',
+    issuer: 'Exampleland',
+    number: 'X0000000',
+    validUntil: new Date(start.getTime() + 1200 * DAY),
+  });
+  await addDocument({
+    tripId: trip.id,
+    ownerId: maya.id,
+    type: 'INSURANCE',
+    issuer: 'Example Mutual',
+    number: 'EM-330918',
+    phone: '+1 202 555 0178',
+    validUntil: new Date(start.getTime() + 6 * DAY),
+    shares: { create: { userId: ido.id, tripId: trip.id } },
+  });
+  // Enough of them for the website to start with a few and offer the rest.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'DRIVING_LICENCE',
+    issuer: 'Exampleland',
+    number: 'D0000000',
+    validUntil: new Date(start.getTime() + 900 * DAY),
+  });
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'HEALTH',
+    title: 'Allergy letter',
+    issuer: 'Example Clinic',
+  });
+  // Two months after the trip: long enough for it, but worth checking.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: noa.id,
+    type: 'PASSPORT',
+    title: 'Noa',
+    issuer: 'Exampleland',
+    number: 'X0000001',
+    validUntil: new Date(start.getTime() + 65 * DAY),
+    sharedWithAll: true,
+  });
+
+  // On a later trip of Ido's own, so Add document on Lisbon offers "Use one from another trip".
+  const porto = await db.trip.create({
+    data: {
+      name: 'Porto weekend',
+      destination: 'Porto, Portugal',
+      timeZone: 'Europe/Lisbon',
+      startDate: new Date(start.getTime() + 90 * DAY),
+      endDate: new Date(start.getTime() + 92 * DAY),
+      members: { create: { userId: ido.id, role: 'OWNER' } },
+      days: {
+        create: Array.from({ length: 3 }, (_, i) => ({
+          position: i,
+          date: new Date(start.getTime() + (90 + i) * DAY),
+        })),
+      },
+    },
+  });
+  await addDocument({
+    tripId: porto.id,
+    ownerId: ido.id,
+    type: 'OTHER',
+    title: 'International driving permit',
+    issuer: 'Exampleland Auto Club',
+    number: 'IDP-000000',
+    validUntil: new Date(start.getTime() + 300 * DAY),
+  });
+  await addDocument({
+    tripId: porto.id,
+    ownerId: ido.id,
+    type: 'PASSPORT',
+    title: 'Second passport',
+    issuer: 'Samplestan',
+    number: 'S0000000',
+    validUntil: new Date(start.getTime() + 1500 * DAY),
+  });
 
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):
   // the stay anchors the map, and today's Pena Palace and Fado night open their place details.
