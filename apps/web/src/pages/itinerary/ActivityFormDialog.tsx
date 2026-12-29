@@ -36,13 +36,21 @@ interface Props {
   activity?: ItineraryActivity;
   /** It's a backup of this plan, whose day and time it has. */
   backupOf?: ItineraryActivity;
+  /** Adding: the plan already on at that time, whose backup this could be. */
+  planAt?: (columnId: string, when: string) => ItineraryActivity | undefined;
   /** Where each day's time list opens. */
   nearFor: (columnId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
   noRoom?: boolean;
   onClose: () => void;
   onSaved: (
-    saved: { id: string; title: string; dayId: string; durationMinutes: number | null } & PlanTime,
+    saved: {
+      id: string;
+      title: string;
+      dayId: string;
+      durationMinutes: number | null;
+      asBackup: boolean;
+    } & PlanTime,
   ) => Promise<unknown>;
 }
 
@@ -54,6 +62,7 @@ export function ActivityFormDialog({
   dayId,
   activity: a,
   backupOf,
+  planAt,
   nearFor,
   noRoom = false,
   onClose,
@@ -90,6 +99,8 @@ export function ActivityFormDialog({
     : null;
   const shownPlace = place === undefined ? hadPlace : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
+  /** The plan someone chose to add this as a backup of; another time drops the choice. */
+  const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -110,10 +121,14 @@ export function ActivityFormDialog({
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
   const column = values.dayId ?? UNPLANNED;
+  const taken = fixed ? undefined : planAt?.(column, values.when);
+  const asBackup = !!taken && taken.id === backupId;
+  /** The plan it will be a backup of. */
+  const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && !fixed && values.when === initial.when && a?.partOfDay;
 
   const whenOf = (plan: ItineraryActivity) => {
-    const day = columns.find((c) => c.id === dayId);
+    const day = columns.find((c) => c.id === column);
     return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? m.anyTime}`;
   };
 
@@ -156,8 +171,8 @@ export function ActivityFormDialog({
               tripId,
               ...rest,
               ...where,
-              ...(backupOf
-                ? { backupFor: backupOf.id }
+              ...(planOf
+                ? { backupFor: planOf.id }
                 : { dayId: day, startTime, partOfDay, scheduleNow: true }),
             },
           },
@@ -171,6 +186,7 @@ export function ActivityFormDialog({
         startTime,
         partOfDay,
         durationMinutes: values.durationMinutes,
+        asBackup: !!planOf,
       });
     } catch (err) {
       setFailed(messageFromError(err, a ? t.saveFailed : undefined));
@@ -195,7 +211,7 @@ export function ActivityFormDialog({
                 : t.save
               : saving
                 ? t.adding
-                : backupOf
+                : planOf
                   ? m.backups.addSubmit
                   : t.add}
           </Button>
@@ -267,6 +283,24 @@ export function ActivityFormDialog({
             ]}
           />
         </div>
+        {taken && (
+          <label className="flex min-h-11 items-center gap-3 rounded-control border-[1.5px] border-dashed border-border-input px-3 py-2">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-accent"
+              checked={asBackup}
+              onChange={(e) => setBackupId(e.target.checked ? taken.id : null)}
+            />
+            <span className="flex min-w-0 flex-col">
+              <span className="text-sm font-semibold">{m.backups.asBackup}</span>
+              <span className="text-meta wrap-anywhere text-ink-secondary">
+                {asBackup
+                  ? m.backups.sameTime(taken.title, whenOf(taken))
+                  : m.backups.taken(taken.title)}
+              </span>
+            </span>
+          </label>
+        )}
         <TextField
           label={t.costPp(currencySymbol(currency))}
           inputMode="decimal"

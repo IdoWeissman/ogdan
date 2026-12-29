@@ -1,5 +1,7 @@
 /** Backups (rules §2 · 03 Backups): what the website and the phone app share. Plain TypeScript. */
 
+import { toMinutes, USUAL_MINUTES } from './activityForm';
+
 /** As many as the API keeps for one plan. */
 export const MAX_BACKUPS = 5;
 
@@ -24,3 +26,25 @@ export function backupsById<P extends Timed & { backups: Timed[] }>(plans: Itera
       });
   return all;
 }
+
+/**
+ * The plan that is on at `when` ("HH:MM") and can take one more backup: a new plan at that time is
+ * offered as its backup, where it would otherwise clash. Parts of the day have room for several.
+ */
+export const planAt = <
+  P extends {
+    startTime?: string | null;
+    durationMinutes?: number | null;
+    booking?: { type: string } | null;
+    backups: readonly unknown[];
+  },
+>(
+  plans: readonly P[],
+  when: string,
+): P | undefined =>
+  plans.find(({ startTime, durationMinutes, ...p }) => {
+    if (!startTime || !/^\d\d:\d\d$/.test(when)) return false;
+    const into = toMinutes(when) - toMinutes(startTime);
+    const on = into >= 0 && into < (durationMinutes ?? USUAL_MINUTES);
+    return on && p.backups.length < MAX_BACKUPS && takesBackups(p);
+  });

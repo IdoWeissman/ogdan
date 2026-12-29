@@ -19,10 +19,10 @@ const wide = (matches: boolean) =>
   }));
 afterEach(() => vi.unstubAllGlobals());
 
-const track = (actions: Parameters<typeof BackupTrack>[0]['actions']) =>
+const track = (actions: Parameters<typeof BackupTrack>[0]['actions'], of = two) =>
   render(
     <MockedProvider>
-      <BackupTrack plan={two} actions={actions}>
+      <BackupTrack plan={of} actions={actions}>
         <p>Riverside walk</p>
       </BackupTrack>
     </MockedProvider>,
@@ -32,28 +32,57 @@ describe('BackupTrack', () => {
   it('desktop: arrows go through the options and stop at the ends', () => {
     wide(true);
     const onSwitch = vi.fn();
-    track({ switching: false, onOpen: () => undefined, onSwitch });
+    track({ switching: null, onOpen: () => undefined, onSwitch });
     const next = screen.getByRole('button', { name: 'Next option for Riverside walk' });
     expect(screen.getByText('Plan · 2 backups')).toBeTruthy();
     fireEvent.click(next);
-    expect(screen.getAllByText('Backup 1 of 2')).toHaveLength(2);
+    // read out with its name, not only its number
+    expect(screen.getByText('Backup 1 of 2: MAAT museum')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Do this instead: MAAT museum' }));
     expect(onSwitch).toHaveBeenCalledWith(two, two.backups[0]);
     fireEvent.click(next);
     fireEvent.click(next);
     expect(next.getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getAllByText('Backup 2 of 2')).toHaveLength(2);
+    expect(screen.getByText('Backup 2 of 2: Aquarium')).toBeTruthy();
   });
 
   it('phones: one line walks through them and back to the plan', () => {
     wide(false);
-    track({ switching: false, onOpen: () => undefined });
+    track({ switching: null, onOpen: () => undefined });
     fireEvent.click(screen.getByRole('button', { name: '2 backups: Riverside walk' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next backup: Riverside walk' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to the plan: Riverside walk' }));
     expect(screen.getByText('2 backups')).toBeTruthy();
+    expect(screen.getByText('Plan: Riverside walk')).toBeTruthy();
     // viewers can look, not switch
     expect(screen.queryByText('Do this instead')).toBeNull();
+  });
+});
+
+describe('switching', () => {
+  const booked = { ...two, booking: { id: 'b1', type: 'TICKET' } } as unknown as ItineraryActivity;
+
+  it('says it is being saved, and takes no second press', () => {
+    wide(false);
+    const onSwitch = vi.fn();
+    track({ switching: 'MAAT museum', onOpen: () => undefined, onSwitch });
+    fireEvent.click(screen.getByRole('button', { name: '2 backups: Riverside walk' }));
+    const saving = screen.getByRole('button', { name: 'Switching…: MAAT museum' });
+    fireEvent.click(saving);
+    expect(onSwitch).not.toHaveBeenCalled();
+  });
+
+  it('says beforehand that the booking stays, to those who can switch', () => {
+    wide(false);
+    const says = 'Switching doesn’t cancel the booking for Riverside walk.';
+    const { unmount } = track(
+      { switching: null, onOpen: () => undefined, onSwitch: () => undefined },
+      booked,
+    );
+    expect(screen.getAllByText(says)).toHaveLength(2);
+    unmount();
+    track({ switching: null, onOpen: () => undefined }, booked);
+    expect(screen.queryByText(says)).toBeNull();
   });
 });
 
@@ -62,7 +91,7 @@ describe('BackupsSection', () => {
     render(
       <BackupsSection
         plan={p}
-        actions={{ switching: false, onOpen: () => undefined }}
+        actions={{ switching: null, onOpen: () => undefined }}
         onAdd={onAdd}
       />,
     );

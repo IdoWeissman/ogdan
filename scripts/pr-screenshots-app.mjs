@@ -75,7 +75,7 @@ async function discover() {
   const found = trip
     ? (
         await q(
-          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description backups { id } } } privateDocuments { id isMine } } }',
+          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description booking { id } backups { id } } } privateDocuments { id isMine } } }',
           { id: trip },
           token,
         )
@@ -92,7 +92,9 @@ async function discover() {
   const planned = found?.days.flatMap((d) => d.activities) ?? [];
   const full = planned.filter((a) => a.link && a.description);
   const activity = (full.find((a) => a.backups.length) ?? full[0] ?? planned[0])?.id ?? null;
-  const backup = planned.flatMap((a) => a.backups)[0]?.id ?? null;
+  // A booked activity's backup, which also says what a switch does to the booking.
+  const backed = planned.filter((a) => a.backups.length);
+  const backup = (backed.find((a) => a.booking) ?? backed[0])?.backups[0]?.id ?? null;
   // A private document of the demo account's own, so its Edit shows.
   const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
   // Tomorrow: the seed puts today third.

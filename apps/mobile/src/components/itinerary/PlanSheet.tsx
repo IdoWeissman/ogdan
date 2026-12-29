@@ -112,14 +112,23 @@ export function PlanSheet({
         asks ? (
           <AnswerButtons plan={p} answer={answer} />
         ) : onInstead ? (
-          <Button label={it.backups.instead} busy={switching} onPress={onInstead} />
+          <Button
+            label={switching ? it.backups.switching : it.backups.instead}
+            busy={switching}
+            onPress={onInstead}
+          />
         ) : (
           manage
         )
       }
     >
       <IssueNotes issues={issues} />
-      {backupOf && <Text color={colors.inkSecondary}>{it.backups.inCaseOf(backupOf.title)}</Text>}
+      {backupOf && (
+        <Text color={colors.inkSecondary}>
+          {it.backups.inCaseOf(backupOf.title)}
+          {onInstead && backupOf.booking ? ` ${it.backups.bookingStays(backupOf.title)}` : ''}
+        </Text>
+      )}
       {onChangeTime && (
         <Button variant="secondary" label={it.dayPlan.changeTime} onPress={onChangeTime} />
       )}

@@ -23,6 +23,7 @@ import { Button } from '../Button';
 import { PlusIcon } from '../Icons';
 import { PickerField } from '../PickerField';
 import { Sheet } from '../Sheet';
+import { SwitchRow } from '../Switch';
 import { Text } from '../Text';
 import { TextField } from '../TextField';
 import { dayOptions, UNPLANNED, type PlanDay } from './planDays';
@@ -57,6 +58,7 @@ export function PlanForm({
   dayId,
   plan,
   backupOf,
+  planAt,
   nearFor,
   noRoom = false,
   changeTime = false,
@@ -71,6 +73,8 @@ export function PlanForm({
   plan?: MobilePlanFieldsFragment;
   /** It's a backup of this plan, whose day and time it has. */
   backupOf?: { id: string; title: string; when: string };
+  /** Adding: the plan already on at that time, whose backup this could be. */
+  planAt?: (dayId: string, when: string) => { id: string; title: string; when: string } | undefined;
   /** Where a day's time list opens. */
   nearFor: (dayId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: the time list opens where it would fit. */
@@ -79,7 +83,13 @@ export function PlanForm({
   changeTime?: boolean;
   onClose: () => void;
   onSaved: (
-    saved: { id: string; title: string; dayId: string; durationMinutes: number | null } & PlanTime,
+    saved: {
+      id: string;
+      title: string;
+      dayId: string;
+      durationMinutes: number | null;
+      asBackup: boolean;
+    } & PlanTime,
   ) => void;
 }) {
   const msgs = useMessages();
@@ -108,6 +118,8 @@ export function PlanForm({
         : null
       : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
+  /** The plan someone chose to add this as a backup of; another time drops the choice. */
+  const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [add, adding] = useMutation(AddPlanDocument, { refetchQueries: 'active' });
@@ -118,6 +130,10 @@ export function PlanForm({
   const booked = Boolean(plan?.booking);
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
+  const taken = fixed ? undefined : planAt?.(values.dayId ?? UNPLANNED, values.when);
+  const asBackup = !!taken && taken.id === backupId;
+  /** The plan it will be a backup of. */
+  const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
 
@@ -154,8 +170,8 @@ export function PlanForm({
               tripId: trip.id,
               ...rest,
               ...where,
-              ...(backupOf
-                ? { backupFor: backupOf.id }
+              ...(planOf
+                ? { backupFor: planOf.id }
                 : { dayId: day, startTime, partOfDay, scheduleNow: true }),
             },
           },
@@ -169,6 +185,7 @@ export function PlanForm({
         startTime,
         partOfDay,
         durationMinutes: values.durationMinutes,
+        asBackup: !!planOf,
       });
     } catch (err) {
       setFailed(messageFromError(err, t.saveFailed));
@@ -203,7 +220,7 @@ export function PlanForm({
                   : t.save
                 : saving
                   ? t.adding
-                  : backupOf
+                  : planOf
                     ? it.backups.addSubmit
                     : t.add
             }
@@ -280,6 +297,17 @@ export function PlanForm({
           />
         </View>
       </View>
+      {taken && (
+        <SwitchRow
+          first
+          title={it.backups.asBackup}
+          description={
+            asBackup ? it.backups.sameTime(taken.title, taken.when) : it.backups.taken(taken.title)
+          }
+          value={asBackup}
+          onChange={(on) => setBackupId(on ? taken.id : null)}
+        />
+      )}
       <TextField
         testID="plan-cost"
         label={t.costPp(currencySymbol(trip.currency))}

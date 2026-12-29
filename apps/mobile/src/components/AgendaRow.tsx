@@ -20,12 +20,8 @@ import { Text } from './Text';
 
 /** The times' column: wide enough for "Afternoon" at the size of a title. */
 const TIME_COLUMN = 76;
-/** How wide a row's words are in a panel on a screen this wide, past the time. */
-export const rowWidth = (screen: number, fontScale: number) =>
-  screen -
-  4 * space.m -
-  2 -
-  (isLargeText(fontScale) ? 0 : scaledWidth(TIME_COLUMN, fontScale) + space.m);
+/** How wide a row is in a panel on a screen this wide. */
+export const rowWidth = (screen: number) => screen - 4 * space.m - 2;
 
 export interface AgendaRowItem {
   time?: string | null;
@@ -71,7 +67,7 @@ export function AgendaRow({
   leads?: boolean;
   /** When it ends (`endsAt`), said on the one line for what's on without the viewer. */
   end?: string | null;
-  /** Puts a plan's backups beside what the row says; the time stays where it is. */
+  /** Puts a plan's backups beside what the row says; the time stays, above them. */
   beside?: (row: ReactNode) => ReactNode;
   onOpen?: () => void;
   onOpenPlace?: () => void;
@@ -103,7 +99,10 @@ export function AgendaRow({
       variant={item.time || !when ? 'timetable' : 'strong'}
       color={done ? colors.inkMuted : state === 'next' ? colors.accentStrong : colors.ink}
       numberOfLines={item.time || !when ? 1 : 2}
-      style={[!item.time && styles.part, !large && { width: scaledWidth(TIME_COLUMN, fontScale) }]}
+      style={[
+        !item.time && styles.part,
+        !large && !beside && { width: scaledWidth(TIME_COLUMN, fontScale) },
+      ]}
     >
       {when ?? '—'}
     </Text>
@@ -294,9 +293,9 @@ export function AgendaRow({
   return (
     <View style={[styles.block, !first && styles.hairline, here && styles.nowRow]}>
       {beside ? (
-        <View style={large ? styles.besideLarge : styles.beside}>
+        <View style={styles.beside}>
           {time}
-          <View style={!large && { flex: 1 }}>{beside(row)}</View>
+          {beside(row)}
         </View>
       ) : (
         row
@@ -360,8 +359,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.s,
   },
   main: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
-  beside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
-  besideLarge: { gap: 4 },
+  beside: { gap: 4 },
   hairline: { borderTopWidth: 1, borderTopColor: colors.border },
   nowRow: { backgroundColor: colors.signalTint },
   part: { letterSpacing: 0 },

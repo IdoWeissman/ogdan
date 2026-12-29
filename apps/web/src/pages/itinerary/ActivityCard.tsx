@@ -117,6 +117,7 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
           <button
             type="button"
             onClick={onOpen}
+            data-activity={a.id}
             // tabbing hears the time, Next and "You in?" too, not only the title
             aria-describedby={stateId}
             className="text-start after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent"

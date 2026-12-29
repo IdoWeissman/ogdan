@@ -194,7 +194,16 @@ async function main() {
         },
       ],
     },
-    { day: 2, by: ido, title: 'Fado night', location: 'Bairro Alto', time: '20:00', cost: '30.00' },
+    {
+      day: 2,
+      by: ido,
+      title: 'Fado night',
+      location: 'Bairro Alto',
+      time: '20:00',
+      cost: '30.00',
+      // it has tickets: the backup says switching doesn't cancel them
+      backups: [{ by: daniel, title: 'Jazz at a wine bar', location: 'Príncipe Real' }],
+    },
     {
       day: 3,
       by: daniel,

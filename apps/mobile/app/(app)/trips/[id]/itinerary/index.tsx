@@ -55,6 +55,7 @@ import {
   endsAt,
   asksWho,
   backupsById,
+  planAt,
   takesBackups,
   atTime,
   bookedPoint,
@@ -357,9 +358,8 @@ export default function ItineraryScreen() {
     refetchQueries: 'active',
   });
   const [restore] = useMutation(RestorePlanDocument, { refetchQueries: 'active' });
-  const [switchPlan, { loading: switching }] = useMutation(SwitchPlanDocument, {
-    refetchQueries: 'active',
-  });
+  const [switchPlan] = useMutation(SwitchPlanDocument, { refetchQueries: 'active' });
+  const [switching, setSwitching] = useState<string | null>(null);
   const [setBackupFor] = useMutation(SetPlanBackupDocument, { refetchQueries: 'active' });
   // A link can open a plan over the day (?activity=…).
   const {
@@ -499,8 +499,11 @@ export default function ItineraryScreen() {
 
   /** Does `to` instead of `from`, for everyone; Undo switches back. */
   const switchTo = async (from: Plan, to: { id: string; title: string }) => {
+    setSwitching(to.id);
     try {
       await switchPlan({ variables: { activityId: to.id } });
+      // until the rows have traded places, a second press would switch again
+      await Promise.allSettled([refetch(), dayId ? agendaQuery.refetch() : null]);
       setOpen(null);
       toast(
         from.booking
@@ -515,6 +518,8 @@ export default function ItineraryScreen() {
       );
     } catch (err) {
       toast(messageFromError(err, it.backups.switchFailed), 'error');
+    } finally {
+      setSwitching(null);
     }
   };
 
@@ -757,6 +762,7 @@ export default function ItineraryScreen() {
             onOpen={openPlan}
             onSwitch={canEdit ? (b) => void switchTo(plan, b) : undefined}
             switching={switching}
+            booked={!!plan.booking}
           >
             {row}
           </BackupSwipe>
@@ -1045,7 +1051,7 @@ export default function ItineraryScreen() {
               ? () => void switchTo(backup.plan, backup.activity)
               : undefined
           }
-          switching={switching}
+          switching={!!switching}
           days={days}
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
@@ -1098,6 +1104,7 @@ export default function ItineraryScreen() {
               onOpen={openPlan}
               onSwitch={canEdit && !openedDone ? (b) => void switchTo(openedPlan, b) : undefined}
               switching={switching}
+              bookedTitle={openedPlan.booking ? openedPlan.title : undefined}
               onAdd={
                 canEdit && !openedDone
                   ? () => setOpen({ kind: 'backup', id: openedPlan.id })
@@ -1171,24 +1178,45 @@ export default function ItineraryScreen() {
           days={days}
           today={today}
           dayId={day.id}
+          planAt={(id, when) => {
+            const on = days.find((d) => d.id === id);
+            const over = (p: Plan) =>
+              on?.date.slice(0, 10) === today && isOver(p, nowHHMM(trip.timeZone, new Date(nowMs)));
+            const plan =
+              on && on.date.slice(0, 10) >= today
+                ? planAt(
+                    on.activities.filter((p) => !over(p)),
+                    when,
+                  )
+                : undefined;
+            return (
+              plan && {
+                id: plan.id,
+                title: plan.title,
+                when: `${dayTitle(on!, today)} · ${whenText(plan) ?? it.anyTime}`,
+              }
+            );
+          }}
           nearFor={nearFor}
           onClose={() => setOpen(null)}
           onSaved={(saved) => {
             setOpen(null);
             const { id } = saved;
             const on = days.find((d) => d.id === saved.dayId);
+            const takeBack = undo(() => {
+              remove({ variables: { activityId: id } }).catch((err) =>
+                toast(messageFromError(err, it.sheet.removeFailed), 'error'),
+              );
+            });
+            if (saved.asBackup) {
+              toast(it.backups.added(saved.title), takeBack);
+              return;
+            }
             if (on && foldsAway(saved)) {
               toast(it.form.addedOver(dayTitle(on, today)), showPlan(id));
               return;
             }
-            toast(
-              it.form.added(on ? dayTitle(on, today) : it.unplanned),
-              undo(() => {
-                remove({ variables: { activityId: id } }).catch((err) =>
-                  toast(messageFromError(err, it.sheet.removeFailed), 'error'),
-                );
-              }),
-            );
+            toast(it.form.added(on ? dayTitle(on, today) : it.unplanned), takeBack);
           }}
         />
       )}

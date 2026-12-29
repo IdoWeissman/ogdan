@@ -161,12 +161,20 @@ const en = {
     count: (n: number) => `${n} ${n === 1 ? 'backup' : 'backups'}`,
     nth: (i: number, n: number) => (n === 1 ? 'Backup' : `Backup ${i} of ${n}`),
     plan: (n: number) => `Plan · ${n} ${n === 1 ? 'backup' : 'backups'}`,
+    /** Read out when the card is back on its plan. */
+    showsPlan: (title: string) => `Plan: ${title}`,
     nextOne: 'Next backup',
     backToPlan: 'Back to the plan',
     /** Between the options on a plan's card; `title` is the plan's. */
     previousFor: (title: string) => `Previous option for ${title}`,
     nextFor: (title: string) => `Next option for ${title}`,
     instead: 'Do this instead',
+    switching: 'Switching…',
+    /** Said before the switch, when the plan has a booking. */
+    bookingStays: (plan: string) => `Switching doesn’t cancel the booking for ${plan}.`,
+    /** In the add form, once its time falls in another plan's. */
+    taken: (plan: string) => `${plan} is already planned then.`,
+    asBackup: 'Add this as a backup',
     /** After a button's words, for screen readers: what it's about. */
     forTitle: (title: string) => `: ${title}`,
     /** On an opened backup: the plan it's for. */
@@ -554,11 +562,16 @@ const he: Translation<typeof en> = {
     count: (n) => (n === 1 ? 'חלופה אחת' : `${n} חלופות`),
     nth: (i, n) => (n === 1 ? 'חלופה' : `חלופה ${i} מתוך ${n}`),
     plan: (n) => `התוכנית · ${n === 1 ? 'חלופה אחת' : `${n} חלופות`}`,
+    showsPlan: (title) => `התוכנית: ${title}`,
     nextOne: 'לחלופה הבאה',
     backToPlan: 'חזרה לתוכנית',
     previousFor: (title) => `האפשרות הקודמת במקום ${title}`,
     nextFor: (title) => `האפשרות הבאה במקום ${title}`,
     instead: 'לעשות את זה במקום',
+    switching: 'מחליפים…',
+    bookingStays: (plan) => `ההחלפה לא מבטלת את ההזמנה של ${plan}.`,
+    taken: (plan) => `בשעה הזו כבר מתוכנן: ${plan}.`,
+    asBackup: 'להוסיף כחלופה',
     forTitle: (title) => `: ${title}`,
     inCaseOf: (plan) => `חלופה, למקרה שלא יתאפשר: ${plan}.`,
     add: 'הוספת חלופה',

@@ -116,8 +116,8 @@ export function ActivityDialog({
         asks ? (
           <AnswerButtons activity={a} answer={answer} />
         ) : onInstead ? (
-          <Button className="w-full" disabled={backups.switching} onClick={onInstead}>
-            {m.backups.instead}
+          <Button className="w-full" disabled={!!backups.switching} onClick={onInstead}>
+            {backups.switching ? m.backups.switching : m.backups.instead}
           </Button>
         ) : (
           manage
@@ -128,7 +128,10 @@ export function ActivityDialog({
       <div className="flex flex-col gap-4">
         <IssueNotes issues={issues} />
         {backupOf && (
-          <p className="text-sm text-ink-secondary">{m.backups.inCaseOf(backupOf.title)}</p>
+          <p className="text-sm text-ink-secondary">
+            {m.backups.inCaseOf(backupOf.title)}
+            {onInstead && backupOf.booking && ` ${m.backups.bookingStays(backupOf.title)}`}
+          </p>
         )}
         {group && (
           <WhosJoining

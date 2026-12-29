@@ -75,9 +75,9 @@ export const activityInput = (v: ActivityValues) => ({
   link: v.link.trim() || null,
 });
 
-const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 /** Something with no set length is taken to last this long. */
-const USUAL_MINUTES = 60;
+export const USUAL_MINUTES = 60;
 const LATEST = 22 * 60;
 
 interface Timed {

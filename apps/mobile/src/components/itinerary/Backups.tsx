@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   I18nManager,
   Pressable,
   ScrollView,
@@ -56,6 +57,33 @@ function useMeta() {
     [b.location, costText(b.costPerPerson, currency, it)].filter(Boolean).join(' · ');
 }
 
+function InsteadButton({
+  backup: b,
+  switching,
+  onSwitch,
+  variant,
+}: {
+  backup: Backup;
+  switching: string | null;
+  onSwitch: (backup: Backup) => void;
+  variant?: 'secondary';
+}) {
+  const t = useMessages().itinerary.backups;
+  const busy = switching === b.id;
+  const label = busy ? t.switching : t.instead;
+  return (
+    <Button
+      variant={variant}
+      label={label}
+      accessibilityLabel={`${label}${t.forTitle(b.title)}`}
+      busy={busy}
+      disabled={!!switching}
+      onPress={() => onSwitch(b)}
+      style={styles.instead}
+    />
+  );
+}
+
 /** What shows of the next option, so people see there is one. */
 const PEEK = space.m;
 const GAP = space.s;
@@ -73,6 +101,7 @@ export function BackupSwipe({
   onOpen,
   onSwitch,
   switching,
+  booked = false,
   children,
 }: {
   /** The plan's. */
@@ -81,7 +110,10 @@ export function BackupSwipe({
   onOpen: (id: string) => void;
   /** Without it (viewers) backups can only be read. */
   onSwitch?: (backup: Backup) => void;
-  switching: boolean;
+  /** The one being switched to, while that is saved. */
+  switching: string | null;
+  /** The plan stands for a booking, which a switch leaves as it is. */
+  booked?: boolean;
   children: ReactNode;
 }) {
   const t = useMessages().itinerary.backups;
@@ -90,7 +122,7 @@ export function BackupSwipe({
   const screen = useWindowDimensions();
   // worked out until it's measured, so the row doesn't jump
   const [measured, setMeasured] = useState<number>();
-  const width = measured ?? rowWidth(screen.width, screen.fontScale);
+  const width = measured ?? rowWidth(screen.width);
   const slide = width - PEEK - GAP;
   const step = slide + GAP;
   const track = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -99,13 +131,23 @@ export function BackupSwipe({
   const heading = useRef<number | null>(null);
   const n = backups.length;
   const shown = Math.min(at, n);
+  const backup = backups[shown - 1];
+  /** Shows option `i`, and reads it out: what a swipe or a press changed is elsewhere on screen. */
+  const show = (i: number) => {
+    if (i === at) return;
+    setAt(i);
+    const b = backups[i - 1];
+    AccessibilityInfo.announceForAccessibility(
+      b ? `${t.nth(i, n)}${t.forTitle(b.title)}` : t.showsPlan(title),
+    );
+  };
 
   // Scroll offsets count from the left in both directions, so right to left starts at the far end.
   const side = (i: number) => (I18nManager.isRTL ? n - i : i);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = side(Math.round(e.nativeEvent.contentOffset.x / step));
     if (heading.current === null) {
-      if (i !== at && i >= 0 && i <= n) setAt(i);
+      if (i >= 0 && i <= n) show(i);
     } else if (heading.current === i) heading.current = null;
   };
   const next = shown === n ? 0 : shown + 1;
@@ -152,41 +194,42 @@ export function BackupSwipe({
                 </Text>
               ) : null}
             </Pressable>
-            {onSwitch && (
-              <Button
-                label={t.instead}
-                accessibilityLabel={`${t.instead}${t.forTitle(b.title)}`}
-                disabled={switching}
-                onPress={() => onSwitch(b)}
-                style={styles.instead}
-              />
+            {onSwitch && booked && (
+              <Text variant="meta" color={colors.inkSecondary}>
+                {t.bookingStays(title)}
+              </Text>
             )}
           </View>
         ))}
       </ScrollView>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${pager}${t.forTitle(title)}`}
-        onPress={() => {
-          heading.current = next;
-          track.current?.scrollTo({ x: side(next) * step, animated: !reduceMotion });
-          setAt(next);
-        }}
-        style={({ pressed }) => [styles.pager, pressed && { opacity: 0.7 }]}
-      >
-        <View style={styles.dots}>
-          {Array.from({ length: n + 1 }, (_, i) => (
-            <View key={i} style={[styles.dot, i === shown && styles.dotOn]} />
-          ))}
-        </View>
-        <Text
-          variant="ui"
-          color={colors.accentStrong}
-          style={{ fontFamily: font.bold, flexShrink: 1 }}
+      <View style={styles.line}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${pager}${t.forTitle(title)}`}
+          onPress={() => {
+            heading.current = next;
+            track.current?.scrollTo({ x: side(next) * step, animated: !reduceMotion });
+            show(next);
+          }}
+          style={({ pressed }) => [styles.pager, pressed && { opacity: 0.7 }]}
         >
-          {pager}
-        </Text>
-      </Pressable>
+          <View style={styles.dots}>
+            {Array.from({ length: n + 1 }, (_, i) => (
+              <View key={i} style={[styles.dot, i === shown && styles.dotOn]} />
+            ))}
+          </View>
+          <Text
+            variant="ui"
+            color={colors.accentStrong}
+            style={{ fontFamily: font.bold, flexShrink: 1 }}
+          >
+            {pager}
+          </Text>
+        </Pressable>
+        {backup && onSwitch && (
+          <InsteadButton backup={backup} switching={switching} onSwitch={onSwitch} />
+        )}
+      </View>
     </View>
   );
 }
@@ -197,13 +240,16 @@ export function BackupsSection({
   onOpen,
   onSwitch,
   switching,
+  bookedTitle,
   onAdd,
   onPick,
 }: {
   backups: Backup[];
   onOpen: (id: string) => void;
   onSwitch?: (backup: Backup) => void;
-  switching: boolean;
+  switching: string | null;
+  /** The plan's title when it stands for a booking, which a switch leaves as it is. */
+  bookedTitle?: string;
   /** Without it (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
   onPick: () => void;
@@ -222,6 +268,11 @@ export function BackupsSection({
           {t.hint}
         </Text>
       </View>
+      {onSwitch && bookedTitle && backups.length > 0 && (
+        <Text variant="meta" color={colors.inkSecondary}>
+          {t.bookingStays(bookedTitle)}
+        </Text>
+      )}
       {backups.map((b) => (
         <View key={b.id} style={styles.box}>
           <Pressable
@@ -237,13 +288,11 @@ export function BackupsSection({
             ) : null}
           </Pressable>
           {onSwitch && (
-            <Button
+            <InsteadButton
               variant="secondary"
-              label={t.instead}
-              accessibilityLabel={`${t.instead}${t.forTitle(b.title)}`}
-              disabled={switching}
-              onPress={() => onSwitch(b)}
-              style={styles.instead}
+              backup={b}
+              switching={switching}
+              onSwitch={onSwitch}
             />
           )}
         </View>
@@ -357,13 +406,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   words: { minHeight: TOUCH, justifyContent: 'center', gap: 2 },
-  instead: { marginTop: 'auto', paddingHorizontal: space.s },
+  instead: { paddingHorizontal: space.m - 4 },
+  // wraps when large text leaves no room for both
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.s,
+    minHeight: 48,
+    marginTop: space.xs,
+  },
   pager: {
     minHeight: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.s,
-    marginBottom: -space.s,
+    flexShrink: 1,
   },
   dots: { flexDirection: 'row', gap: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.inkMuted, opacity: 0.6 },

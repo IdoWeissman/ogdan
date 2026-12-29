@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { Button } from '../../components/Button';
+import { Button, type ButtonProps } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/Icons';
 import { EmptyState, ErrorState, Skeleton } from '../../components/States';
@@ -21,8 +21,32 @@ export interface BackupActions {
   onOpen: (backupId: string) => void;
   /** Does it instead of the plan; without it (viewers) backups can only be read. */
   onSwitch?: (plan: ItineraryActivity, backup: Backup) => void;
-  /** A switch is being saved. */
-  switching: boolean;
+  /** The one being switched to, while that is saved. */
+  switching: string | null;
+}
+
+function InsteadButton({
+  plan,
+  backup: b,
+  actions,
+  ...rest
+}: Pick<ButtonProps, 'variant' | 'className'> & {
+  plan: ItineraryActivity;
+  backup: Backup;
+  actions: BackupActions;
+}) {
+  const t = useMessages().itinerary.backups;
+  const words = actions.switching === b.id ? t.switching : t.instead;
+  return (
+    <Button
+      {...rest}
+      disabled={!!actions.switching}
+      aria-label={`${words}${t.forTitle(b.title)}`}
+      onClick={() => actions.onSwitch?.(plan, b)}
+    >
+      {words}
+    </Button>
+  );
 }
 
 /** "Belém · €12.00 pp" */
@@ -61,11 +85,13 @@ export function BackupTrack({
   const t = useMessages().itinerary.backups;
   const swipes = !useIsDesktop();
   const track = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(0);
+  /** Null until someone moves: only then is what shows read out. */
+  const [at, setAt] = useState<number | null>(null);
   /** Where a press is taking it: what it passes on the way doesn't count. */
   const heading = useRef<number | null>(null);
   const n = plan.backups.length;
-  const shown = Math.min(at, n);
+  const shown = Math.min(at ?? 0, n);
+  const backup = plan.backups[shown - 1];
 
   const go = (i: number) => {
     const el = track.current;
@@ -83,9 +109,17 @@ export function BackupTrack({
     const step = first && second ? Math.abs(second.offsetLeft - first.offsetLeft) : 0;
     if (!el || !step) return;
     const i = Math.min(n, Math.round(Math.abs(el.scrollLeft) / step));
-    if (heading.current === null) setAt(i);
+    if (heading.current === null) setAt((was) => (i === (was ?? 0) ? was : i));
     else if (heading.current === i) heading.current = null;
   };
+  const instead = backup && actions.onSwitch && (
+    <InsteadButton
+      plan={plan}
+      backup={backup}
+      actions={actions}
+      className="shrink-0 px-3 text-sm"
+    />
+  );
   const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
   const slide = `flex flex-none snap-start flex-col gap-1 ${swipes ? 'w-[calc(100%-1.5rem)]' : 'w-full'}`;
 
@@ -129,45 +163,48 @@ export function BackupTrack({
                 {b.description}
               </p>
             )}
-            {actions.onSwitch && (
-              <Button
-                className="relative z-10 mt-auto w-full px-3 text-sm"
-                disabled={actions.switching}
-                aria-label={`${t.instead}${t.forTitle(b.title)}`}
-                onClick={() => actions.onSwitch?.(plan, b)}
-              >
-                {t.instead}
-              </Button>
+            {actions.onSwitch && plan.booking && (
+              <p className="text-xs text-ink-secondary">{t.bookingStays(plan.title)}</p>
             )}
           </div>
         ))}
       </div>
+      <span aria-live="polite" className="sr-only">
+        {at !== null &&
+          (backup ? `${t.nth(shown, n)}${t.forTitle(backup.title)}` : t.showsPlan(plan.title))}
+      </span>
+      {/* above the card's own button, so a second press on Do this instead doesn't open the card */}
       {swipes ? (
-        <button
-          type="button"
-          aria-label={`${next}${t.forTitle(plan.title)}`}
-          onClick={() => go(shown === n ? 0 : shown + 1)}
-          className="relative z-10 -mb-2 flex min-h-11 items-center gap-2.5 self-start text-sm font-bold text-accent-strong"
-        >
-          <span aria-hidden="true" className="flex gap-1">
-            {Array.from({ length: n + 1 }, (_, i) => (
-              <span
-                key={i}
-                className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
-              />
-            ))}
-          </span>
-          {next}
-        </button>
+        <div className="relative z-10 -mb-1 flex min-h-11 items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label={`${next}${t.forTitle(plan.title)}`}
+            onClick={() => go(shown === n ? 0 : shown + 1)}
+            className="flex min-h-11 min-w-0 items-center gap-2.5 text-start text-sm font-bold text-accent-strong"
+          >
+            <span aria-hidden="true" className="flex gap-1 max-[359px]:hidden">
+              {Array.from({ length: n + 1 }, (_, i) => (
+                <span
+                  key={i}
+                  className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
+                />
+              ))}
+            </span>
+            {next}
+          </button>
+          {instead}
+        </div>
       ) : (
         <div className="relative z-10 mt-1 -mb-1 flex items-center justify-between border-t border-border pt-1">
           {/* aria-disabled, not disabled: focus stays where it is at either end */}
           <Arrow label={t.previousFor(plan.title)} off={shown === 0} onClick={() => go(shown - 1)}>
             <ChevronLeftIcon size={18} />
           </Arrow>
-          <span aria-live="polite" className="text-xs font-bold text-ink-secondary">
-            {shown === 0 ? t.plan(n) : t.nth(shown, n)}
-          </span>
+          {instead ?? (
+            <span className="text-xs font-bold text-ink-secondary">
+              {shown === 0 ? t.plan(n) : t.nth(shown, n)}
+            </span>
+          )}
           <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
             <ChevronRightIcon size={18} />
           </Arrow>
@@ -225,6 +262,9 @@ export function BackupsSection({
         <h3 className="text-body font-bold">{t.title}</h3>
         <p className="text-meta text-ink-secondary">{t.hint}</p>
       </div>
+      {actions.onSwitch && plan.booking && plan.backups.length > 0 && (
+        <p className="text-meta text-ink-secondary">{t.bookingStays(plan.title)}</p>
+      )}
       {plan.backups.length > 0 && (
         <ul className="flex flex-col gap-2">
           {plan.backups.map((b) => (
@@ -243,15 +283,13 @@ export function BackupsSection({
                 </button>
               </span>
               {actions.onSwitch && (
-                <Button
+                <InsteadButton
+                  plan={plan}
+                  backup={b}
+                  actions={actions}
                   variant="secondary"
                   className="relative z-10 px-3 text-sm"
-                  disabled={actions.switching}
-                  aria-label={`${t.instead}${t.forTitle(b.title)}`}
-                  onClick={() => actions.onSwitch?.(plan, b)}
-                >
-                  {t.instead}
-                </Button>
+                />
               )}
             </li>
           ))}

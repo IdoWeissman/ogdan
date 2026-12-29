@@ -15,6 +15,7 @@ import {
   PlanBackupIdeasDocument,
   SetPlanBackupDocument,
 } from '../components/itinerary/Backups';
+import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type {
   ItineraryAgendaQuery,
@@ -600,6 +601,37 @@ describe('Itinerary', () => {
       expect(await screen.findByText('Tile museum is now the plan.')).toBeTruthy();
     });
 
+    test('a new plan at a taken hour can be added as a backup', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          {
+            request: {
+              query: AddPlanDocument,
+              variables: ({ input }: { input: Record<string, unknown> }) =>
+                input.backupFor === museum.id && !('startTime' in input),
+            },
+            result: {
+              data: {
+                __typename: 'Mutation' as const,
+                proposeActivity: { __typename: 'Activity' as const, id: 'backup-1' },
+              },
+            },
+          },
+        ],
+      });
+      await fireEvent.press(await screen.findByLabelText('Add plan'));
+      await fireEvent.changeText(await screen.findByLabelText('What'), 'Old cinema');
+      expect(screen.queryByText('Add this as a backup')).toBeNull();
+      await fireEvent.press(screen.getByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('11:15'));
+      expect(await screen.findByText('Tile museum is already planned then.')).toBeTruthy();
+      await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
+      await fireEvent.press(screen.getByText('Add backup'));
+      expect(await screen.findByText('Old cinema is now a backup.')).toBeTruthy();
+    });
+
     test('a switch that fails says so', async () => {
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -684,7 +716,7 @@ describe('Itinerary', () => {
 
     test('viewers can look at a backup but not switch to it', async () => {
       await renderScreen(
-        <BackupSwipe title="Tile museum" backups={[cinema]} onOpen={() => {}} switching={false}>
+        <BackupSwipe title="Tile museum" backups={[cinema]} onOpen={() => {}} switching={null}>
           {null}
         </BackupSwipe>,
         { inTrip: true },

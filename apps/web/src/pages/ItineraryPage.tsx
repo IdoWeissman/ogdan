@@ -9,7 +9,8 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
-import { backupsById } from '../lib/backups';
+import { backupsById, planAt } from '../lib/backups';
+import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
 import { messageFromError } from '../lib/errors';
@@ -83,7 +84,8 @@ export function ItineraryPage() {
   const [move] = useMutation(MoveActivityDocument);
   const [remove, { loading: removing }] = useMutation(RemoveActivityDocument);
   const [restore] = useMutation(RestoreActivityDocument);
-  const [switchPlan, { loading: switching }] = useMutation(SwitchToBackupDocument);
+  const [switchPlan] = useMutation(SwitchToBackupDocument);
+  const [switching, setSwitching] = useState<string | null>(null);
   const [setBackupFor] = useMutation(SetBackupForDocument);
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
@@ -350,13 +352,23 @@ export function ItineraryPage() {
 
   /** Does it instead of its plan, for everyone. */
   const doSwitch = async (id: string, done: () => void) => {
+    setSwitching(id);
     try {
       await switchPlan({ variables: { activityId: id } });
       hide('activity');
       await refreshBoard();
+      ignoreSecondTap();
+      // what was pressed left with the old card
+      setTimeout(() =>
+        document
+          .querySelector<HTMLElement>(`[data-activity="${id}"]`)
+          ?.focus({ preventScroll: true }),
+      );
       done();
     } catch (err) {
       toast(messageFromError(err, t.backups.switchFailed), 'error');
+    } finally {
+      setSwitching(null);
     }
   };
   /** Does `to` instead of `from`; Undo switches back. */
@@ -801,17 +813,29 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
+          planAt={(columnId, when) =>
+            planAt(
+              (items[columnId] ?? []).flatMap((id) =>
+                doneIds.has(id) ? [] : (byId.get(id) ?? []),
+              ),
+              when,
+            )
+          }
           nearFor={nearFor}
           onClose={() => hide('add')}
           onSaved={async (saved) => {
             await refreshBoard();
             hide('add');
+            const undo = {
+              action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
+            };
+            if (saved.asBackup) {
+              toast(t.backups.added(saved.title), undo);
+              return;
+            }
             const col = columns.find((c) => c.id === saved.dayId);
             if (col && foldsAway(saved)) toast(t.form.addedOver(dayTitle(col)), showPlan(saved.id));
-            else
-              toast(t.form.added(col ? dayTitle(col) : t.unplanned), {
-                action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
-              });
+            else toast(t.form.added(col ? dayTitle(col) : t.unplanned), undo);
           }}
         />
       )}
