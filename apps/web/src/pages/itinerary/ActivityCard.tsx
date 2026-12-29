@@ -7,8 +7,10 @@ import { ClockIcon, PinIcon } from '../../components/Icons';
 import { activityDirections } from '../../lib/activityForm';
 import { BOOKING_TYPES, type LiveState } from '../../lib/bookings';
 import { useMessages } from '../../lib/language';
-import { formatMoney, todayIn, toNumber } from '../../lib/format';
+import { todayIn } from '../../lib/format';
+import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
+import { takesBackups } from '../../lib/backups';
 import { asksWho, nameList } from '../../lib/joining';
 import { useMemberIndexOf, useTrip } from '../../lib/trip';
 import { BackupTrack, type BackupActions } from './Backups';
@@ -72,11 +74,7 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
     state && !lifted && !out
       ? activityDirections(a, trip.destination, todayIn(trip.timeZone))
       : null;
-  const cost = a.costPerPerson
-    ? toNumber(a.costPerPerson) === 0
-      ? t.free
-      : t.perPerson(formatMoney(toNumber(a.costPerPerson), currency))
-    : null;
+  const cost = costText(a.costPerPerson, currency, t);
   const content = (
     <>
       <div className="flex min-h-7 items-center justify-between gap-2">
@@ -239,7 +237,7 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
       } ${done ? 'bg-surface/60' : ''} ${className}`}
       {...rest}
     >
-      {backups && a.backups.length > 0 && !done && !lifted ? (
+      {backups && a.backups.length > 0 && takesBackups(a) && !done && !lifted ? (
         <BackupTrack plan={a} actions={backups}>
           {content}
         </BackupTrack>

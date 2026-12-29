@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
-import { formatMoney, toNumber } from '../../lib/format';
 import { useMessages } from '../../lib/language';
-import { activityDirections, asksWho, linkText, whenText } from '../../lib/shared';
+import { activityDirections, asksWho, costText, linkText, whenText } from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
 import { Button } from '../Button';
@@ -155,11 +154,7 @@ export function PlanSheet({
       )}
       {p.costPerPerson ? (
         <Row label={t.cost}>
-          <Text variant="strong">
-            {toNumber(p.costPerPerson) === 0
-              ? it.free
-              : it.perPerson(formatMoney(toNumber(p.costPerPerson), trip.currency))}
-          </Text>
+          <Text variant="strong">{costText(p.costPerPerson, trip.currency, it)}</Text>
         </Row>
       ) : null}
       {p.description ? (

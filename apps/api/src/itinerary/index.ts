@@ -14,7 +14,7 @@ import { placedAt } from './partOfDay.js';
 export type PlanLike = Pick<
   Activity,
   'id' | 'dayId' | 'status' | 'position' | 'startTime' | 'partOfDay' | 'title' | 'location'
->;
+> & { backups?: { title: string }[] };
 
 export interface ItineraryInput<P extends PlanLike = Activity> {
   trip: { timeZone: string; startDate: Date; endDate: Date };
@@ -219,7 +219,13 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
       const plans = (plansByDay.get(d.id) ?? []).sort((a, b) => a.position - b.position);
       for (const plan of plans) {
         // A plan that stands for a booking is shown once: on the booking's entry.
-        const booked = matchBooking(plan, date, bookings, tz);
+        const booked = matchBooking(
+          plan,
+          date,
+          bookings,
+          tz,
+          plan.backups?.map((b) => b.title),
+        );
         const entry = booked && entries.find((e) => e.booking?.id === booked.id && !e.plan);
         if (entry) {
           entry.plan = plan;

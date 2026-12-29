@@ -56,7 +56,8 @@ export {
   type LegState,
 } from '../../../web/src/pages/bookings/formState';
 
-export { backupsById, MAX_BACKUPS } from '../../../web/src/lib/backups';
+export { costText } from '../../../web/src/lib/planCost';
+export { backupsById, MAX_BACKUPS, takesBackups } from '../../../web/src/lib/backups';
 
 /** Pins at the same spot fan out on a small circle, as on the web map. */
 export { spread } from '../../../web/src/pages/itinerary/mapPins';

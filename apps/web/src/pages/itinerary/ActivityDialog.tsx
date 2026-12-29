@@ -8,8 +8,9 @@ import { PlaceSheet } from '../../components/PlaceSheet';
 import { asksWho } from '../../lib/joining';
 import { activityDirections, linkText } from '../../lib/activityForm';
 import { BOOKING_TYPES } from '../../lib/bookings';
-import { formatMoney, toNumber } from '../../lib/format';
+import { takesBackups } from '../../lib/backups';
 import { useMessages } from '../../lib/language';
+import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
 import { BackupsSection, type BackupActions } from './Backups';
@@ -17,7 +18,7 @@ import type { Column } from './Board';
 import { dayOptions, dayTitle, firstDayAhead } from './days';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
-import type { Backup, ItineraryActivity, PlanIssue } from './queries';
+import type { ItineraryActivity, PlanIssue } from './queries';
 import { useAnswer } from './useAnswer';
 import { AnswerButtons, WhosJoining } from './WhosJoining';
 
@@ -40,8 +41,8 @@ interface Props {
   /** This one is a backup of that plan: shown at its day and time, with the way to do it instead. */
   backupOf?: ItineraryActivity;
   backups: BackupActions;
-  /** A switch is being saved. */
-  switching: boolean;
+  /** Does it instead of that plan. */
+  onInstead?: () => void;
   /** Without it (viewers, a plan that's over) nothing can be added. */
   onAddBackup?: () => void;
   onPickBackup?: () => void;
@@ -70,7 +71,7 @@ export function ActivityDialog({
   failed,
   backupOf,
   backups,
-  switching,
+  onInstead,
   onAddBackup,
   onPickBackup,
   onClose,
@@ -86,9 +87,8 @@ export function ActivityDialog({
   const group = !backupOf && asksWho(a, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(a);
-  const instead = backupOf && backups.onSwitch;
   /** Something else leads: managing it comes after the details. */
-  const manageBelow = asks || !!instead;
+  const manageBelow = asks || !!onInstead;
   const manage = canEdit && (
     <>
       <Button
@@ -115,12 +115,8 @@ export function ActivityDialog({
       footer={
         asks ? (
           <AnswerButtons activity={a} answer={answer} />
-        ) : instead ? (
-          <Button
-            className="w-full"
-            disabled={switching}
-            onClick={() => instead(backupOf, a as Backup)}
-          >
+        ) : onInstead ? (
+          <Button className="w-full" disabled={backups.switching} onClick={onInstead}>
             {m.backups.instead}
           </Button>
         ) : (
@@ -174,11 +170,7 @@ export function ActivityDialog({
             </Row>
           )}
           {a.costPerPerson && (
-            <Row label={t.cost}>
-              {toNumber(a.costPerPerson) === 0
-                ? m.free
-                : m.perPerson(formatMoney(toNumber(a.costPerPerson), trip.currency))}
-            </Row>
+            <Row label={t.cost}>{costText(a.costPerPerson, trip.currency, m)}</Row>
           )}
           {a.description && (
             <Row label={t.notes}>
@@ -212,14 +204,8 @@ export function ActivityDialog({
           )}
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
-        {!backupOf && a.booking?.type !== 'STAY' && (
-          <BackupsSection
-            plan={a}
-            actions={backups}
-            switching={switching}
-            onAdd={onAddBackup}
-            onPick={onPickBackup}
-          />
+        {!backupOf && takesBackups(a) && (
+          <BackupsSection plan={a} actions={backups} onAdd={onAddBackup} onPick={onPickBackup} />
         )}
         {movable && (
           <SelectField

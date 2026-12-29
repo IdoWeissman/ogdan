@@ -154,8 +154,9 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
         line('Link', a.link),
         a.costPerPerson ? `Cost per person: ${a.costPerPerson.toFixed(2)} ${trip.currency}` : null,
         line('Suggested by', names.get(a.createdById)),
-        line('Joining', answered(true)),
-        line('Not joining', answered(false)),
+        // a backup keeps the answers from when it was the plan; nobody is going to it now
+        a.status === 'BACKUP' ? null : line('Joining', answered(true)),
+        a.status === 'BACKUP' ? null : line('Not joining', answered(false)),
       ),
     });
   }

@@ -6,8 +6,8 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/Ic
 import { EmptyState, ErrorState, Skeleton } from '../../components/States';
 import { MAX_BACKUPS } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
-import { formatMoney, toNumber } from '../../lib/format';
 import { useMessages } from '../../lib/language';
+import { costText } from '../../lib/planCost';
 import { useTrip } from '../../lib/trip';
 import { useIsDesktop } from '../../lib/useMediaQuery';
 import {
@@ -21,17 +21,15 @@ export interface BackupActions {
   onOpen: (backupId: string) => void;
   /** Does it instead of the plan; without it (viewers) backups can only be read. */
   onSwitch?: (plan: ItineraryActivity, backup: Backup) => void;
+  /** A switch is being saved. */
+  switching: boolean;
 }
 
 /** "Belém · €12.00 pp" */
 function BackupMeta({ backup: b }: { backup: Pick<Backup, 'location' | 'costPerPerson'> }) {
   const t = useMessages().itinerary;
   const { currency } = useTrip().trip;
-  const cost =
-    b.costPerPerson &&
-    (toNumber(b.costPerPerson) === 0
-      ? t.free
-      : t.perPerson(formatMoney(toNumber(b.costPerPerson), currency)));
+  const cost = costText(b.costPerPerson, currency, t);
   if (!b.location && !cost) return null;
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
@@ -64,6 +62,8 @@ export function BackupTrack({
   const swipes = !useIsDesktop();
   const track = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
+  /** Where a press is taking it: what it passes on the way doesn't count. */
+  const heading = useRef<number | null>(null);
   const n = plan.backups.length;
   const shown = Math.min(at, n);
 
@@ -73,6 +73,7 @@ export function BackupTrack({
     if (!el || !slides?.[i]) return;
     const [first, slide] = [slides[0] as HTMLElement, slides[i] as HTMLElement];
     // negative right to left, as scrollLeft is
+    heading.current = i;
     el.scrollTo?.({ left: slide.offsetLeft - first.offsetLeft });
     setAt(i);
   };
@@ -80,7 +81,10 @@ export function BackupTrack({
     const el = track.current;
     const [first, second] = [...(el?.children ?? [])] as HTMLElement[];
     const step = first && second ? Math.abs(second.offsetLeft - first.offsetLeft) : 0;
-    if (el && step) setAt(Math.min(n, Math.round(Math.abs(el.scrollLeft) / step)));
+    if (!el || !step) return;
+    const i = Math.min(n, Math.round(Math.abs(el.scrollLeft) / step));
+    if (heading.current === null) setAt(i);
+    else if (heading.current === i) heading.current = null;
   };
   const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
   const slide = `flex flex-none snap-start flex-col gap-1 ${swipes ? 'w-[calc(100%-1.5rem)]' : 'w-full'}`;
@@ -90,6 +94,7 @@ export function BackupTrack({
       <div
         ref={track}
         onScroll={onScroll}
+        onTouchStart={() => (heading.current = null)}
         // room for the focus rings, which the scrolling would cut off
         className={`relative -m-1 flex snap-x snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
           swipes ? 'overflow-x-auto pe-7 [scrollbar-width:none]' : 'overflow-x-hidden'
@@ -127,7 +132,8 @@ export function BackupTrack({
             {actions.onSwitch && (
               <Button
                 className="relative z-10 mt-auto w-full px-3 text-sm"
-                aria-label={`${t.instead}${t.insteadSr(b.title)}`}
+                disabled={actions.switching}
+                aria-label={`${t.instead}${t.forTitle(b.title)}`}
                 onClick={() => actions.onSwitch?.(plan, b)}
               >
                 {t.instead}
@@ -139,7 +145,7 @@ export function BackupTrack({
       {swipes ? (
         <button
           type="button"
-          aria-label={`${next}${t.insteadSr(plan.title)}`}
+          aria-label={`${next}${t.forTitle(plan.title)}`}
           onClick={() => go(shown === n ? 0 : shown + 1)}
           className="relative z-10 -mb-2 flex min-h-11 items-center gap-2.5 self-start text-sm font-bold text-accent-strong"
         >
@@ -189,7 +195,7 @@ function Arrow({
       aria-disabled={off}
       onClick={() => !off && onClick()}
       className={`flex size-11 items-center justify-center rounded-control ${
-        off ? 'cursor-default text-border-input' : 'text-accent-strong hover:bg-surface-muted'
+        off ? 'cursor-default text-ink-muted' : 'text-accent-strong hover:bg-surface-muted'
       }`}
     >
       {children}
@@ -201,13 +207,11 @@ function Arrow({
 export function BackupsSection({
   plan,
   actions,
-  switching,
   onAdd,
   onPick,
 }: {
   plan: ItineraryActivity;
   actions: BackupActions;
-  switching: boolean;
   /** Without them (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
   onPick?: () => void;
@@ -242,8 +246,8 @@ export function BackupsSection({
                 <Button
                   variant="secondary"
                   className="relative z-10 px-3 text-sm"
-                  disabled={switching}
-                  aria-label={`${t.instead}${t.insteadSr(b.title)}`}
+                  disabled={actions.switching}
+                  aria-label={`${t.instead}${t.forTitle(b.title)}`}
                   onClick={() => actions.onSwitch?.(plan, b)}
                 >
                   {t.instead}
@@ -255,7 +259,7 @@ export function BackupsSection({
       )}
       {onAdd &&
         (plan.backups.length >= MAX_BACKUPS ? (
-          <p className="text-meta text-ink-secondary">{t.full}</p>
+          <p className="text-meta text-ink-secondary">{t.full(MAX_BACKUPS)}</p>
         ) : (
           <div className="flex flex-wrap gap-x-2 gap-y-1">
             <Button variant="secondary" className="px-3 text-sm" onClick={onAdd}>
@@ -275,10 +279,13 @@ export function BackupsSection({
 export function PickBackupDialog({
   plan,
   onClose,
+  onAdd,
   onPicked,
 }: {
   plan: ItineraryActivity;
   onClose: () => void;
+  /** Writes one instead. */
+  onAdd: () => void;
   onPicked: (idea: { id: string; title: string }) => Promise<unknown>;
 }) {
   const m = useMessages();
@@ -316,7 +323,11 @@ export function PickBackupDialog({
             <ErrorState message={t.ideasFailed} onRetry={() => void refetch()} />
           )
         ) : ideas.length === 0 ? (
-          <EmptyState title={t.noIdeas} body={t.noIdeasBody} />
+          <EmptyState
+            title={t.noIdeas}
+            body={t.noIdeasBody}
+            action={<Button onClick={onAdd}>{t.add}</Button>}
+          />
         ) : (
           <>
             <p className="text-meta text-ink-secondary">{t.pickHint}</p>

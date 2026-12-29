@@ -3,6 +3,10 @@
 /** As many as the API keeps for one plan. */
 export const MAX_BACKUPS = 5;
 
+/** A plan that stands for a stay has none: everyone sleeps there. */
+export const takesBackups = (plan: { booking?: { type: string } | null }) =>
+  plan.booking?.type !== 'STAY';
+
 interface Timed {
   id: string;
   startTime?: string | null;

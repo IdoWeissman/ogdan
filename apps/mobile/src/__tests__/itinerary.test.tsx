@@ -592,6 +592,8 @@ describe('Itinerary', () => {
         inTrip: true,
         mocks: [...withBackup, switchTo('backup-1'), switchTo(museum.id)],
       });
+      // off screen until then, for screen readers too
+      await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
       await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
       expect(await screen.findByText('Old cinema is now the plan.')).toBeTruthy();
       await fireEvent.press(screen.getByText('Undo'));
@@ -603,12 +605,15 @@ describe('Itinerary', () => {
         inTrip: true,
         mocks: [...withBackup, failing(SwitchPlanDocument, { activityId: 'backup-1' })],
       });
+      // off screen until then, for screen readers too
+      await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
       await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
       expect(await screen.findByText("Couldn't switch plans. Please try again.")).toBeTruthy();
     });
 
     test('an opened backup has its plan’s time, and what it is for', async () => {
       await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: withBackup });
+      await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
       await fireEvent.press(await screen.findByText('Old cinema'));
       expect(await screen.findByText('A backup, in case Tile museum can’t happen.')).toBeTruthy();
       expect(screen.getByText(/· 11:00/)).toBeTruthy();
@@ -684,10 +689,10 @@ describe('Itinerary', () => {
         </BackupSwipe>,
         { inTrip: true },
       );
+      // the line under the row walks through them, for who can't swipe
+      await fireEvent.press(await screen.findByText('1 backup'));
       expect(await screen.findByText('Old cinema')).toBeTruthy();
       expect(screen.queryByText('Do this instead')).toBeNull();
-      // the line under the row walks through them, for who can't swipe
-      await fireEvent.press(screen.getByText('1 backup'));
       expect(await screen.findByText('Back to the plan')).toBeTruthy();
     });
   });

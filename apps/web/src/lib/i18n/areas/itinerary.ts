@@ -157,7 +157,6 @@ const en = {
   /** What to do instead of a plan, at the same time, when it can't happen. */
   backups: {
     title: 'Backups',
-    one: 'Backup',
     hint: "What to do at this time if the plan can't happen.",
     count: (n: number) => `${n} ${n === 1 ? 'backup' : 'backups'}`,
     nth: (i: number, n: number) => (n === 1 ? 'Backup' : `Backup ${i} of ${n}`),
@@ -168,14 +167,15 @@ const en = {
     previousFor: (title: string) => `Previous option for ${title}`,
     nextFor: (title: string) => `Next option for ${title}`,
     instead: 'Do this instead',
-    insteadSr: (title: string) => `: ${title}`,
+    /** After a button's words, for screen readers: what it's about. */
+    forTitle: (title: string) => `: ${title}`,
     /** On an opened backup: the plan it's for. */
     inCaseOf: (plan: string) => `A backup, in case ${plan} can’t happen.`,
     add: 'Add a backup',
     addSubmit: 'Add backup',
     editTitle: 'Edit backup',
     sameTime: (plan: string, when: string) => `Same time as ${plan}: ${when}.`,
-    full: 'That’s 5 backups, as many as a plan can have.',
+    full: (max: number) => `That’s ${max} backups, as many as a plan can have.`,
     switched: (title: string) => `${title} is now the plan.`,
     switchedBooked: (title: string, was: string) =>
       `${title} is now the plan. The booking for ${was} isn’t cancelled.`,
@@ -550,7 +550,6 @@ const he: Translation<typeof en> = {
   },
   backups: {
     title: 'חלופות',
-    one: 'חלופה',
     hint: 'מה עושים באותה שעה אם התוכנית לא מתאפשרת.',
     count: (n) => (n === 1 ? 'חלופה אחת' : `${n} חלופות`),
     nth: (i, n) => (n === 1 ? 'חלופה' : `חלופה ${i} מתוך ${n}`),
@@ -560,13 +559,13 @@ const he: Translation<typeof en> = {
     previousFor: (title) => `האפשרות הקודמת במקום ${title}`,
     nextFor: (title) => `האפשרות הבאה במקום ${title}`,
     instead: 'לעשות את זה במקום',
-    insteadSr: (title) => `: ${title}`,
+    forTitle: (title) => `: ${title}`,
     inCaseOf: (plan) => `חלופה, למקרה שלא יתאפשר: ${plan}.`,
     add: 'הוספת חלופה',
     addSubmit: 'הוספת החלופה',
     editTitle: 'עריכת חלופה',
     sameTime: (plan, when) => `באותו זמן כמו ${plan}: ${when}.`,
-    full: 'יש כבר 5 חלופות, המספר הגדול ביותר לתוכנית אחת.',
+    full: (max) => `יש כבר ${max} חלופות, המספר הגדול ביותר לתוכנית אחת.`,
     switched: (title) => `${title}: זו התוכנית עכשיו.`,
     switchedBooked: (title, was) => `${title}: זו התוכנית עכשיו. ההזמנה של ${was} לא בוטלה.`,
     switchFailed: 'לא הצלחנו להחליף את התוכנית. אפשר לנסות שוב.',

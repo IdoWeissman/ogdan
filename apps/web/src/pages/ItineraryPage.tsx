@@ -348,30 +348,28 @@ export function ItineraryPage() {
     }
   };
 
-  /** Does `to` instead of `from`, for everyone; Undo switches back. */
-  const switchTo = async (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
+  /** Does it instead of its plan, for everyone. */
+  const doSwitch = async (id: string, done: () => void) => {
     try {
-      await switchPlan({ variables: { activityId: to.id } });
+      await switchPlan({ variables: { activityId: id } });
       hide('activity');
       await refreshBoard();
-      toast(
-        from.booking
-          ? t.backups.switchedBooked(to.title, from.title)
-          : t.backups.switched(to.title),
-        { action: { label: t.sheet.undo, onAction: () => void switchBack(from) } },
-      );
+      done();
     } catch (err) {
       toast(messageFromError(err, t.backups.switchFailed), 'error');
     }
   };
-  const switchBack = async (to: ItineraryActivity) => {
-    try {
-      await switchPlan({ variables: { activityId: to.id } });
-      await refreshBoard();
-      toast(t.backups.switched(to.title));
-    } catch (err) {
-      toast(messageFromError(err, t.backups.switchFailed), 'error');
-    }
+  /** Does `to` instead of `from`; Undo switches back. */
+  const switchTo = (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
+    const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title)));
+    return doSwitch(to.id, () =>
+      toast(
+        from.booking
+          ? t.backups.switchedBooked(to.title, from.title)
+          : t.backups.switched(to.title),
+        { action: { label: t.sheet.undo, onAction: back } },
+      ),
+    );
   };
   const backToIdeas = async (id: string) => {
     try {
@@ -382,6 +380,7 @@ export function ItineraryPage() {
     }
   };
   const backupActions: BackupActions = {
+    switching,
     onOpen: (id) => show('activity', id),
     onSwitch: canEdit ? (plan, b) => void switchTo(plan, b) : undefined,
   };
@@ -551,8 +550,10 @@ export function ItineraryPage() {
     addParam === null ? undefined : (columns.find((c) => dayKey(c) === addParam) ?? addTo);
   const editedBackup = editId ? backupById.get(editId) : undefined;
   const edited = editId ? (byId.get(editId) ?? editedBackup?.activity) : undefined;
+  // someone else switched it meanwhile: what's typed goes to the plan there is now
+  const switchedFrom = (id: string | null) => backupById.get(id ?? '')?.plan;
   const planParam = (key: 'backup' | 'ideas') =>
-    canEdit ? byId.get(params.get(key) ?? '') : undefined;
+    canEdit ? (byId.get(params.get(key) ?? '') ?? switchedFrom(params.get(key))) : undefined;
   const addingBackupTo = planParam('backup');
   const pickingFor = planParam('ideas');
 
@@ -703,10 +704,14 @@ export function ItineraryPage() {
           backupOf={openedBackup?.plan}
           backups={
             doneIds.has(openedBackup?.plan.id ?? opened.id)
-              ? { onOpen: backupActions.onOpen }
+              ? { ...backupActions, onSwitch: undefined }
               : backupActions
           }
-          switching={switching}
+          onInstead={
+            openedBackup && canEdit && !doneIds.has(openedBackup.plan.id)
+              ? () => void switchTo(openedBackup.plan, openedBackup.activity)
+              : undefined
+          }
           {...(canEdit &&
             !doneIds.has(opened.id) && {
               onAddBackup: () => show('backup', opened.id),
@@ -776,6 +781,12 @@ export function ItineraryPage() {
         <PickBackupDialog
           plan={pickingFor}
           onClose={() => hide('ideas')}
+          onAdd={() =>
+            setParam((p) => {
+              p.delete('ideas');
+              p.set('backup', pickingFor.id);
+            })
+          }
           onPicked={async (idea) => {
             await refreshBoard();
             hide('ideas');

@@ -32,7 +32,7 @@ describe('BackupTrack', () => {
   it('desktop: arrows go through the options and stop at the ends', () => {
     wide(true);
     const onSwitch = vi.fn();
-    track({ onOpen: () => undefined, onSwitch });
+    track({ switching: false, onOpen: () => undefined, onSwitch });
     const next = screen.getByRole('button', { name: 'Next option for Riverside walk' });
     expect(screen.getByText('Plan · 2 backups')).toBeTruthy();
     fireEvent.click(next);
@@ -47,7 +47,7 @@ describe('BackupTrack', () => {
 
   it('phones: one line walks through them and back to the plan', () => {
     wide(false);
-    track({ onOpen: () => undefined });
+    track({ switching: false, onOpen: () => undefined });
     fireEvent.click(screen.getByRole('button', { name: '2 backups: Riverside walk' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next backup: Riverside walk' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to the plan: Riverside walk' }));
@@ -62,8 +62,7 @@ describe('BackupsSection', () => {
     render(
       <BackupsSection
         plan={p}
-        actions={{ onOpen: () => undefined }}
-        switching={false}
+        actions={{ switching: false, onOpen: () => undefined }}
         onAdd={onAdd}
       />,
     );

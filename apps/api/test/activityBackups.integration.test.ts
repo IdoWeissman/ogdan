@@ -129,15 +129,31 @@ describe.runIf(run)('Backups', () => {
   it('takes a booked plan’s time from its booking, which stays', async () => {
     await gql(
       'mutation($t: ID!, $i: BookingInput!) { createBooking(tripId: $t, input: $i) { id } }',
-      { t: tripId, i: { type: 'DINING', title: 'Taberna da Rua', startLocal: '2027-06-01T19:30' } },
+      {
+        t: tripId,
+        i: {
+          type: 'DINING',
+          title: 'Taberna da Rua',
+          address: 'Rua da Rosa 1, Bairro Alto',
+          startLocal: '2027-06-01T19:30',
+        },
+      },
     );
     const dinner = await add({ title: 'Taberna da Rua', dayId: days[0]!.id, scheduleNow: true });
-    const pizza = await add({ title: 'Pizza', backupFor: dinner });
+    const pizza = await add({ title: 'Pizza', location: 'Bairro Alto', backupFor: dinner });
     expect((await gql(SWITCH, { id: pizza })).switchToBackup.startTime).toBe('19:30');
-    const { trip } = await gql('query($id: ID!) { trip(id: $id) { bookings { title } } }', {
-      id: tripId,
-    });
-    expect(trip.bookings).toHaveLength(1);
+    // in the same part of town, and still not what was booked
+    const booked = async () =>
+      (
+        await gql(
+          'query($id: ID!) { trip(id: $id) { days { activities { title booking { title } } } } }',
+          { id: tripId },
+        )
+      ).trip.days[0].activities.at(-1);
+    expect(await booked()).toEqual({ title: 'Pizza', booking: null });
+    // back again, it follows its booking, without a time of its own
+    expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBeNull();
+    expect((await booked()).booking.title).toBe('Taberna da Rua');
   });
 
   it('go and come back with their plan, and one can go by itself', async () => {
@@ -184,8 +200,17 @@ describe.runIf(run)('Backups', () => {
     expect(await refused(PROPOSE, { i: { tripId, title: '6', backupFor: walk } })).toBe(
       'A plan can have at most 5 backups.',
     );
+    // nor through Undo, or by two people at once
+    await gql(REMOVE, { id: museum });
+    const both = await Promise.all(
+      ['6', '7'].map((title) => send(PROPOSE, { i: { tripId, title, backupFor: walk } })),
+    );
+    expect(both.filter((r) => r.errors)).toHaveLength(1);
+    expect(await refused(RESTORE, { id: museum })).toBe('A plan can have at most 5 backups.');
+    await gql(REMOVE, { id: aquarium });
+    await gql(RESTORE, { id: museum });
     await gql(UPDATE, { i: { activityId: museum, title: 'Tile museum' } });
-    expect((await board())[0][2][0]).toBe('Tile museum');
+    expect((await board())[0][2]).toContain('Tile museum');
   });
 
   it('the assistant knows a backup isn’t planned', async () => {

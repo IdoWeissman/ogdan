@@ -69,7 +69,13 @@ export function useAnswer(p: MobilePlanFieldsFragment): Answer {
 }
 
 /** The viewer's own answer, in the sheet's footer. Pressing the chosen one again changes nothing. */
-export function AnswerButtons({ plan: p, answer }: { plan: MobilePlanFieldsFragment; answer: Answer }) {
+export function AnswerButtons({
+  plan: p,
+  answer,
+}: {
+  plan: MobilePlanFieldsFragment;
+  answer: Answer;
+}) {
   const t = useMessages().itinerary.joining;
   return (
     <View style={{ gap: space.s }}>

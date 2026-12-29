@@ -13,9 +13,8 @@ import {
 import { graphql } from '../../gql';
 import type { MobilePlanFragment } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
-import { formatMoney, toNumber } from '../../lib/format';
 import { useMessages } from '../../lib/language';
-import { MAX_BACKUPS } from '../../lib/shared';
+import { costText, MAX_BACKUPS } from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { useReduceMotion } from '../../lib/useReduceMotion';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
@@ -54,20 +53,18 @@ function useMeta() {
   const it = useMessages().itinerary;
   const { currency } = useTrip().trip;
   return (b: Pick<Backup, 'location' | 'costPerPerson'>) =>
-    [
-      b.location,
-      b.costPerPerson &&
-        (toNumber(b.costPerPerson) === 0
-          ? it.free
-          : it.perPerson(formatMoney(toNumber(b.costPerPerson), currency))),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    [b.location, costText(b.costPerPerson, currency, it)].filter(Boolean).join(' · ');
 }
 
 /** What shows of the next option, so people see there is one. */
 const PEEK = space.m;
 const GAP = space.s;
+
+/** Screen readers skip what's off screen, as on the web; the line under the row gets them there. */
+const hiddenUnless = (shown: boolean) => ({
+  accessibilityElementsHidden: !shown,
+  importantForAccessibility: shown ? ('auto' as const) : ('no-hide-descendants' as const),
+});
 
 /** A plan's row with its backups beside it: swipe, or press the line under it (rules §2 · 03 Backups). */
 export function BackupSwipe({
@@ -98,6 +95,8 @@ export function BackupSwipe({
   const step = slide + GAP;
   const track = useRef<ComponentRef<typeof ScrollView>>(null);
   const [at, setAt] = useState(0);
+  /** Where a press is taking it: what it passes on the way doesn't count. */
+  const heading = useRef<number | null>(null);
   const n = backups.length;
   const shown = Math.min(at, n);
 
@@ -105,9 +104,12 @@ export function BackupSwipe({
   const side = (i: number) => (I18nManager.isRTL ? n - i : i);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const i = side(Math.round(e.nativeEvent.contentOffset.x / step));
-    if (i !== at && i >= 0 && i <= n) setAt(i);
+    if (heading.current === null) {
+      if (i !== at && i >= 0 && i <= n) setAt(i);
+    } else if (heading.current === i) heading.current = null;
   };
   const next = shown === n ? 0 : shown + 1;
+  const pager = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
 
   return (
     <View onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
@@ -121,12 +123,19 @@ export function BackupSwipe({
         decelerationRate="fast"
         scrollEventThrottle={32}
         onScroll={onScroll}
+        onScrollBeginDrag={() => (heading.current = null)}
         // the last one stops where the others do
         contentContainerStyle={{ gap: GAP, paddingEnd: width - slide }}
       >
-        <View style={{ width: slide }}>{children}</View>
+        <View style={{ width: slide }} {...hiddenUnless(shown === 0)}>
+          {children}
+        </View>
         {backups.map((b, i) => (
-          <View key={b.id} style={[styles.box, { width: slide }]}>
+          <View
+            key={b.id}
+            style={[styles.box, { width: slide }]}
+            {...hiddenUnless(shown === i + 1)}
+          >
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={[t.nth(i + 1, n), b.title, meta(b)].filter(Boolean).join(', ')}
@@ -146,7 +155,7 @@ export function BackupSwipe({
             {onSwitch && (
               <Button
                 label={t.instead}
-                accessibilityLabel={`${t.instead}${t.insteadSr(b.title)}`}
+                accessibilityLabel={`${t.instead}${t.forTitle(b.title)}`}
                 disabled={switching}
                 onPress={() => onSwitch(b)}
                 style={styles.instead}
@@ -157,8 +166,9 @@ export function BackupSwipe({
       </ScrollView>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne}${t.insteadSr(title)}`}
+        accessibilityLabel={`${pager}${t.forTitle(title)}`}
         onPress={() => {
+          heading.current = next;
           track.current?.scrollTo({ x: side(next) * step, animated: !reduceMotion });
           setAt(next);
         }}
@@ -174,7 +184,7 @@ export function BackupSwipe({
           color={colors.accentStrong}
           style={{ fontFamily: font.bold, flexShrink: 1 }}
         >
-          {shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne}
+          {pager}
         </Text>
       </Pressable>
     </View>
@@ -230,7 +240,7 @@ export function BackupsSection({
             <Button
               variant="secondary"
               label={t.instead}
-              accessibilityLabel={`${t.instead}${t.insteadSr(b.title)}`}
+              accessibilityLabel={`${t.instead}${t.forTitle(b.title)}`}
               disabled={switching}
               onPress={() => onSwitch(b)}
               style={styles.instead}
@@ -241,7 +251,7 @@ export function BackupsSection({
       {onAdd &&
         (backups.length >= MAX_BACKUPS ? (
           <Text variant="meta" color={colors.inkSecondary}>
-            {t.full}
+            {t.full(MAX_BACKUPS)}
           </Text>
         ) : (
           <>
@@ -261,9 +271,12 @@ export function BackupsSection({
 export function PickBackupSheet({
   planId,
   onClose,
+  onAdd,
   onPicked,
 }: {
   planId: string;
+  /** Writes one instead. */
+  onAdd: () => void;
   onClose: () => void;
   onPicked: (idea: { id: string; title: string }) => void;
 }) {
@@ -297,7 +310,10 @@ export function PickBackupSheet({
           <ErrorBlock message={t.ideasFailed} onRetry={() => refetch()} />
         )
       ) : ideas.length === 0 ? (
-        <EmptyBlock message={`${t.noIdeas}. ${t.noIdeasBody}`} />
+        <EmptyBlock
+          message={`${t.noIdeas}. ${t.noIdeasBody}`}
+          action={{ label: t.add, onPress: onAdd }}
+        />
       ) : (
         <>
           <Text variant="meta" color={colors.inkSecondary}>

@@ -55,6 +55,7 @@ import {
   endsAt,
   asksWho,
   backupsById,
+  takesBackups,
   atTime,
   bookedPoint,
   bookingStop,
@@ -747,9 +748,10 @@ export default function ItineraryScreen() {
   const openPlan = (id: string) => setOpen({ kind: 'plan', id });
   /** A plan's row with its backups beside it, until it's over. */
   const besideOf = (plan: Plan | undefined, done: boolean) =>
-    plan && plan.backups.length > 0 && !done
+    plan && plan.backups.length > 0 && takesBackups(plan) && !done
       ? (row: ReactNode) => (
           <BackupSwipe
+            key={plan.id}
             title={plan.title}
             backups={plan.backups}
             onOpen={openPlan}
@@ -1090,7 +1092,7 @@ export default function ItineraryScreen() {
               });
           }}
         >
-          {!backup && opened.booking?.type !== 'STAY' && (
+          {!backup && takesBackups(opened) && (
             <BackupsSection
               backups={openedPlan.backups}
               onOpen={openPlan}
@@ -1130,6 +1132,7 @@ export default function ItineraryScreen() {
       {open?.kind === 'ideas' && openedPlan && (
         <PickBackupSheet
           planId={openedPlan.id}
+          onAdd={() => setOpen({ kind: 'backup', id: openedPlan.id })}
           onClose={() => openPlan(openedPlan.id)}
           onPicked={(idea) => {
             openPlan(openedPlan.id);
