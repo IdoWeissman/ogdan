@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+// Backup plans end to end: add a backup to a plan, pick another from the group's ideas, go through
+// them on the card (swipe line on phones, arrows on desktop), do one instead, undo, and look at it
+// in Hebrew. Leaves the demo trip as it was.
+// Usage: node .claude/skills/verify-ogdan/journeys/backups.mjs [mobile|desktop]
+import { openSession } from '../scripts/session.mjs';
+
+const viewport = process.argv[2] ?? 'mobile';
+const phone = viewport === 'mobile';
+const s = await openSession({ run: 'backups', viewport });
+const { page } = s;
+page.setDefaultTimeout(8000);
+const PLAN = `QA beach (${viewport})`;
+const BACKUP = `QA cinema (${viewport})`;
+const IDEA = `QA idea (${viewport})`;
+let verdict = 'fail';
+let trip;
+const made = [];
+
+const propose = async (input) => {
+  const { proposeActivity: a } = await s.gql(
+    `mutation($input: ProposeActivityInput!) { proposeActivity(input: $input) { id } }`,
+    { input: { tripId: trip, ...input } },
+  );
+  made.push(a.id);
+  return a.id;
+};
+const day5 = async () => {
+  const { trip: t } = await s.gql(
+    `query($id: ID!) { trip(id: $id) { days { id date position activities {
+       id title startTime backups { id title } } } } }`,
+    { id: trip },
+  );
+  return t.days.find((d) => d.position === 4);
+};
+/** The plan the day has and its backups, whichever of ours that is. */
+const expectPlan = async (label, title, backups) => {
+  const got = (await day5()).activities.find((a) => a.title.includes(`(${viewport})`));
+  s.note(label, got);
+  if (got?.title !== title || got.startTime !== '15:00')
+    throw new Error(`${label}: the plan is ${got?.title} at ${got?.startTime}`);
+  const have = got.backups.map((b) => b.title).join();
+  if (have !== backups.join()) throw new Error(`${label}: backups are ${have}`);
+  return got;
+};
+const dialog = page.locator('dialog').last();
+const card = (title) =>
+  page.getByRole('button', { name: title, exact: true }).filter({ visible: true });
+const forward = () =>
+  (phone
+    ? page.getByRole('button', { name: new RegExp(`^(2 backups|Next backup).*${viewport}`) })
+    : page.getByRole('button', { name: `Next option for ${PLAN}` })
+  )
+    .filter({ visible: true })
+    .click();
+
+try {
+  const { trips } = await s.gql('{ trips { id } }');
+  trip = trips[0].id;
+  const day = await day5();
+  const planId = await propose({
+    title: PLAN,
+    dayId: day.id,
+    startTime: '15:00',
+    scheduleNow: true,
+  });
+  await propose({ title: IDEA, location: 'Belém' });
+
+  await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}`);
+  await dialog.getByRole('heading', { name: 'Backups' }).scrollIntoViewIfNeeded();
+  await s.shot('01-no-backups-yet');
+  await dialog.getByRole('button', { name: 'Add a backup' }).click();
+  await dialog.getByText(new RegExp('^Same time as QA beach')).waitFor();
+  await dialog.getByLabel('What').first().fill(BACKUP);
+  await dialog.getByLabel(/^Cost pp/).fill('9');
+  await s.shot('02-add-backup');
+  await dialog.getByRole('button', { name: 'Add backup', exact: true }).click();
+  await page.getByText(`${BACKUP} is now a backup.`).waitFor();
+  await dialog.getByRole('button', { name: 'Pick from the group' }).click();
+  await dialog.getByRole('button', { name: IDEA }).waitFor();
+  await s.shot('03-pick-an-idea');
+  await dialog.getByRole('button', { name: IDEA }).click();
+  await page.getByText(`${IDEA} is now a backup.`).waitFor();
+  await expectPlan('two backups', PLAN, [BACKUP, IDEA]);
+  await s.shot('04-plan-with-backups');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}`);
+  await card(PLAN).scrollIntoViewIfNeeded();
+  await s.shot('05-card');
+  await forward();
+  await page.waitForTimeout(600);
+  await s.shot('06-first-backup');
+  await page.getByRole('button', { name: `Do this instead: ${BACKUP}` }).click();
+  await page.getByText(`${BACKUP} is now the plan.`).waitFor();
+  await expectPlan('switched', BACKUP, [PLAN, IDEA]);
+  await s.shot('07-switched');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByText(`${PLAN} is now the plan.`).waitFor();
+  await expectPlan('undone', PLAN, [BACKUP, IDEA]);
+
+  await forward();
+  await page.waitForTimeout(600);
+  await card(BACKUP).click();
+  await dialog.getByText(`A backup, in case ${PLAN}`).waitFor();
+  await s.shot('08-opened-backup');
+
+  await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}&lang=he`);
+  await dialog.getByRole('heading', { name: 'חלופות' }).scrollIntoViewIfNeeded();
+  await s.shot('09-plan-hebrew');
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}&lang=he`);
+  await card(PLAN).scrollIntoViewIfNeeded();
+  await s.shot('10-card-hebrew');
+  await page
+    .getByRole('button', { name: phone ? `2 חלופות: ${PLAN}` : `האפשרות הבאה במקום ${PLAN}` })
+    .filter({ visible: true })
+    .click();
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: `לעשות את זה במקום: ${BACKUP}` }).click({ trial: true });
+  await s.shot('11-first-backup-hebrew');
+  verdict = 'pass';
+} catch (e) {
+  await s.shot('error').catch(() => undefined);
+  s.note('error', String(e));
+  console.error(e);
+} finally {
+  const mine = (await day5())?.activities.filter((a) => a.title.includes(`(${viewport})`)) ?? [];
+  const ids = new Set([...made, ...mine.flatMap((a) => [...a.backups.map((b) => b.id), a.id])]);
+  for (const id of ids)
+    await s
+      .gql('mutation($id: ID!) { removeActivity(activityId: $id) }', { id })
+      .catch(() => undefined);
+}
+const { dir, problems } = await s.close(verdict);
+console.log(`${verdict === 'pass' && !problems.length ? 'PASS' : 'FAIL'} ${dir}`);
+if (problems.length) console.log(problems.join('\n'));
+process.exit(verdict === 'pass' && !problems.length ? 0 : 1);

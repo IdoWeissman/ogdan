@@ -12,11 +12,12 @@ import { formatMoney, toNumber } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
 import { dayOptions, dayTitle, firstDayAhead } from './days';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
-import type { ItineraryActivity, PlanIssue } from './queries';
+import type { Backup, ItineraryActivity, PlanIssue } from './queries';
 import { useAnswer } from './useAnswer';
 import { AnswerButtons, WhosJoining } from './WhosJoining';
 
@@ -36,6 +37,14 @@ interface Props {
   removing: boolean;
   /** Why Remove didn't work. */
   failed?: string | null;
+  /** This one is a backup of that plan: shown at its day and time, with the way to do it instead. */
+  backupOf?: ItineraryActivity;
+  backups: BackupActions;
+  /** A switch is being saved. */
+  switching: boolean;
+  /** Without it (viewers, a plan that's over) nothing can be added. */
+  onAddBackup?: () => void;
+  onPickBackup?: () => void;
   onClose: () => void;
   /** Where focus goes when the card it opened from is gone, or there was none (a link). */
   returnFocus: () => HTMLElement | null;
@@ -59,6 +68,11 @@ export function ActivityDialog({
   onRemove,
   removing,
   failed,
+  backupOf,
+  backups,
+  switching,
+  onAddBackup,
+  onPickBackup,
   onClose,
   returnFocus,
 }: Props) {
@@ -69,9 +83,12 @@ export function ActivityDialog({
   const [placeOpen, setPlaceOpen] = useState(false);
   const directions = activityDirections(a, trip.destination, column.day?.date.slice(0, 10));
   const booked = a.booking ? BOOKING_TYPES[a.booking.type] : null;
-  const group = asksWho(a, trip.members.length);
+  const group = !backupOf && asksWho(a, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(a);
+  const instead = backupOf && backups.onSwitch;
+  /** Something else leads: managing it comes after the details. */
+  const manageBelow = asks || !!instead;
   const manage = canEdit && (
     <>
       <Button
@@ -83,7 +100,7 @@ export function ActivityDialog({
         <TrashIcon size={16} />
         {t.remove}
       </Button>
-      <Button variant={asks ? 'secondary' : 'primary'} onClick={onEdit}>
+      <Button variant={manageBelow ? 'secondary' : 'primary'} onClick={onEdit}>
         <PencilIcon size={16} />
         {t.edit}
       </Button>
@@ -95,11 +112,28 @@ export function ActivityDialog({
       onClose={onClose}
       title={a.title}
       // the common answer sits within thumb's reach; managing the activity comes after it
-      footer={asks ? <AnswerButtons activity={a} answer={answer} /> : manage}
+      footer={
+        asks ? (
+          <AnswerButtons activity={a} answer={answer} />
+        ) : instead ? (
+          <Button
+            className="w-full"
+            disabled={switching}
+            onClick={() => instead(backupOf, a as Backup)}
+          >
+            {m.backups.instead}
+          </Button>
+        ) : (
+          manage
+        )
+      }
       returnFocus={returnFocus}
     >
       <div className="flex flex-col gap-4">
         <IssueNotes issues={issues} />
+        {backupOf && (
+          <p className="text-sm text-ink-secondary">{m.backups.inCaseOf(backupOf.title)}</p>
+        )}
         {group && (
           <WhosJoining
             activity={a}
@@ -178,6 +212,15 @@ export function ActivityDialog({
           )}
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
+        {!backupOf && a.booking?.type !== 'STAY' && (
+          <BackupsSection
+            plan={a}
+            actions={backups}
+            switching={switching}
+            onAdd={onAddBackup}
+            onPick={onPickBackup}
+          />
+        )}
         {movable && (
           <SelectField
             label={m.moveToAnother}
@@ -189,7 +232,7 @@ export function ActivityDialog({
             openAt={firstDayAhead(columns, column.id)}
           />
         )}
-        {asks && canEdit && (
+        {manageBelow && canEdit && (
           <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
             {manage}
           </div>

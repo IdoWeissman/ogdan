@@ -9,6 +9,7 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
+import { backupsById } from '../lib/backups';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
 import { messageFromError } from '../lib/errors';
@@ -23,6 +24,7 @@ import { useIsDesktop } from '../lib/useMediaQuery';
 import { ActivityCard } from './itinerary/ActivityCard';
 import { ActivityDialog } from './itinerary/ActivityDialog';
 import { ActivityFormDialog } from './itinerary/ActivityFormDialog';
+import { PickBackupDialog, type BackupActions } from './itinerary/Backups';
 import { Board, type Column } from './itinerary/Board';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayParts';
 import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
@@ -38,7 +40,10 @@ import {
   MoveActivityDocument,
   RemoveActivityDocument,
   RestoreActivityDocument,
+  SetBackupForDocument,
+  SwitchToBackupDocument,
   UNPLANNED,
+  type Backup,
   type DayPlan,
   type ItineraryActivity,
   type PlanIssue,
@@ -60,6 +65,8 @@ import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
 
 type Items = Record<string, string[]>;
+/** What can be open, in the page's address. */
+type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas';
 const NONE = new Set<string>();
 
 export function ItineraryPage() {
@@ -76,6 +83,8 @@ export function ItineraryPage() {
   const [move] = useMutation(MoveActivityDocument);
   const [remove, { loading: removing }] = useMutation(RemoveActivityDocument);
   const [restore] = useMutation(RestoreActivityDocument);
+  const [switchPlan, { loading: switching }] = useMutation(SwitchToBackupDocument);
+  const [setBackupFor] = useMutation(SetBackupForDocument);
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
@@ -92,15 +101,15 @@ export function ItineraryPage() {
       { replace: true },
     );
   // What's open is in the address too, so Back closes it: the opened activity, and the form that
-  // edits one (over it, or over the day plan) or adds one.
+  // edits one (over it, or over the day plan), adds one, or adds or picks a backup for one.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: 'activity' | 'edit' | 'add', value: string) =>
+  const show = (key: OpenKey, value: string) =>
     setParams((p) => {
       p.set(key, value);
       return p;
     });
-  const hide = (key: 'activity' | 'edit' | 'add') => setParam((p) => p.delete(key));
+  const hide = (key: OpenKey) => setParam((p) => p.delete(key));
   const addOn = (column: Column) => show('add', dayKey(column));
   const view = maps.mapEnabled && params.get('view') === 'map' ? 'map' : 'board';
   // The destination's clock, ticking: today's done / now / next move on their own (rules §2 · 03).
@@ -142,6 +151,7 @@ export function ItineraryPage() {
     return { columns, serverItems, byId };
   }, [data, today, t]);
   const planFor = columns.find((c) => c.id === planForId);
+  const backupById = useMemo(() => backupsById(byId.values()), [byId]);
 
   const items = pending ?? serverItems;
 
@@ -256,7 +266,9 @@ export function ItineraryPage() {
   });
 
   const columnOf = (activityId: string) =>
-    columns.find((c) => serverItems[c.id]?.includes(activityId));
+    columns.find((c) =>
+      serverItems[c.id]?.includes(backupById.get(activityId)?.plan.id ?? activityId),
+    );
 
   const moveTo = async (
     activityId: string,
@@ -327,12 +339,51 @@ export function ItineraryPage() {
       await remove({ variables: { activityId: a.id } });
       hide('activity');
       await refreshBoard();
-      toast(t.sheet.removed(a.title), {
+      const kept = a.backups.length;
+      toast(kept ? t.backups.removedWith(a.title, kept) : t.sheet.removed(a.title), {
         action: { label: t.sheet.undo, onAction: () => void bringBack(a) },
       });
     } catch (err) {
       setRemoveFailed(messageFromError(err, t.sheet.removeFailed));
     }
+  };
+
+  /** Does `to` instead of `from`, for everyone; Undo switches back. */
+  const switchTo = async (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
+    try {
+      await switchPlan({ variables: { activityId: to.id } });
+      hide('activity');
+      await refreshBoard();
+      toast(
+        from.booking
+          ? t.backups.switchedBooked(to.title, from.title)
+          : t.backups.switched(to.title),
+        { action: { label: t.sheet.undo, onAction: () => void switchBack(from) } },
+      );
+    } catch (err) {
+      toast(messageFromError(err, t.backups.switchFailed), 'error');
+    }
+  };
+  const switchBack = async (to: ItineraryActivity) => {
+    try {
+      await switchPlan({ variables: { activityId: to.id } });
+      await refreshBoard();
+      toast(t.backups.switched(to.title));
+    } catch (err) {
+      toast(messageFromError(err, t.backups.switchFailed), 'error');
+    }
+  };
+  const backToIdeas = async (id: string) => {
+    try {
+      await setBackupFor({ variables: { activityId: id, planId: null } });
+      await refreshBoard();
+    } catch (err) {
+      toast(messageFromError(err, t.sheet.removeFailed), 'error');
+    }
+  };
+  const backupActions: BackupActions = {
+    onOpen: (id) => show('activity', id),
+    onSwitch: canEdit ? (plan, b) => void switchTo(plan, b) : undefined,
   };
 
   /**
@@ -456,7 +507,8 @@ export function ItineraryPage() {
   const linked = dayParam && columns.find((c) => dayKey(c) === dayParam || c.id === dayParam);
   // A link to an activity opens it over its own day; gone from the trip (someone else removed it),
   // there's nothing to show.
-  const opened = openId ? byId.get(openId) : undefined;
+  const openedBackup = openId ? backupById.get(openId) : undefined;
+  const opened = openId ? (byId.get(openId) ?? openedBackup?.activity) : undefined;
   const openedIn = opened && columnOf(opened.id);
   const pickedDay = linked
     ? linked.id
@@ -497,7 +549,12 @@ export function ItineraryPage() {
   const addParam = canEdit ? params.get('add') : null;
   const adding =
     addParam === null ? undefined : (columns.find((c) => dayKey(c) === addParam) ?? addTo);
-  const edited = editId ? byId.get(editId) : undefined;
+  const editedBackup = editId ? backupById.get(editId) : undefined;
+  const edited = editId ? (byId.get(editId) ?? editedBackup?.activity) : undefined;
+  const planParam = (key: 'backup' | 'ideas') =>
+    canEdit ? byId.get(params.get(key) ?? '') : undefined;
+  const addingBackupTo = planParam('backup');
+  const pickingFor = planParam('ideas');
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
@@ -559,6 +616,7 @@ export function ItineraryPage() {
           issuesById={issuesById}
           onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
+          backups={backupActions}
           nowTime={nowTime}
         />
       ) : (
@@ -584,6 +642,7 @@ export function ItineraryPage() {
           issuesById={issuesById}
           onOpenPlan={(c) => setPlanFor(c.id)}
           onOpen={(id) => show('activity', id)}
+          backups={backupActions}
           nowTime={nowTime}
         />
       )}
@@ -640,7 +699,19 @@ export function ItineraryPage() {
           columns={columns}
           issues={issuesById.get(opened.id)}
           canEdit={canEdit}
-          movable={canEdit && !opened.booking && !doneIds.has(opened.id)}
+          movable={canEdit && !openedBackup && !opened.booking && !doneIds.has(opened.id)}
+          backupOf={openedBackup?.plan}
+          backups={
+            doneIds.has(openedBackup?.plan.id ?? opened.id)
+              ? { onOpen: backupActions.onOpen }
+              : backupActions
+          }
+          switching={switching}
+          {...(canEdit &&
+            !doneIds.has(opened.id) && {
+              onAddBackup: () => show('backup', opened.id),
+              onPickBackup: () => show('ideas', opened.id),
+            })}
           onEdit={() => show('edit', opened.id)}
           onMove={(col) => {
             closeActivity();
@@ -668,6 +739,7 @@ export function ItineraryPage() {
       {edited && (
         <ActivityFormDialog
           activity={edited}
+          backupOf={editedBackup?.plan}
           noRoom={!!edited.partOfDay && !!issuesById.get(edited.id)?.some((i) => i.blocking)}
           columns={columns}
           dayId={columnOf(edited.id)?.id ?? UNPLANNED}
@@ -676,9 +748,40 @@ export function ItineraryPage() {
           onSaved={async (saved) => {
             await refreshBoard();
             hide('edit');
-            if (!edited.booking && !doneIds.has(edited.id) && foldsAway(saved))
+            if (!editedBackup && !edited.booking && !doneIds.has(edited.id) && foldsAway(saved))
               toast(t.form.savedOver, showPlan(saved.id));
             else toast(t.form.saved);
+          }}
+        />
+      )}
+
+      {addingBackupTo && (
+        <ActivityFormDialog
+          backupOf={addingBackupTo}
+          columns={columns}
+          dayId={columnOf(addingBackupTo.id)?.id ?? UNPLANNED}
+          nearFor={nearFor}
+          onClose={() => hide('backup')}
+          onSaved={async (saved) => {
+            await refreshBoard();
+            hide('backup');
+            toast(t.backups.added(saved.title), {
+              action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
+            });
+          }}
+        />
+      )}
+
+      {pickingFor && (
+        <PickBackupDialog
+          plan={pickingFor}
+          onClose={() => hide('ideas')}
+          onPicked={async (idea) => {
+            await refreshBoard();
+            hide('ideas');
+            toast(t.backups.added(idea.title), {
+              action: { label: t.sheet.undo, onAction: () => void backToIdeas(idea.id) },
+            });
           }}
         />
       )}
@@ -731,6 +834,7 @@ interface MobileProps {
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
+  backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
 }
@@ -767,6 +871,7 @@ function MobileDayList({
   issuesById,
   onOpenPlan,
   onOpen,
+  backups,
   nowTime,
 }: MobileProps) {
   const t = useMessages().itinerary;
@@ -823,6 +928,7 @@ function MobileDayList({
         state={state}
         done={st === 'done'}
         onOpen={() => onOpen(a.id)}
+        backups={backups}
       />
     );
   };

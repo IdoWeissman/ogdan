@@ -11,6 +11,7 @@ import { formatMoney, todayIn, toNumber } from '../../lib/format';
 import { whenText } from '../../lib/partOfDay';
 import { asksWho, nameList } from '../../lib/joining';
 import { useMemberIndexOf, useTrip } from '../../lib/trip';
+import { BackupTrack, type BackupActions } from './Backups';
 import { DirectionsLink } from './DirectionsLink';
 import { IssueNotes } from './IssueNotes';
 import { StatePill } from './StatePill';
@@ -31,6 +32,8 @@ interface ActivityCardProps extends HTMLAttributes<HTMLElement> {
   onOpen?: () => void;
   /** Today: the stop in progress, or the next one ahead. */
   state?: LiveState;
+  /** What can be done with its backups, shown beside it until it's over. */
+  backups?: BackupActions;
 }
 
 /**
@@ -48,6 +51,7 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
     done = false,
     onOpen,
     state,
+    backups,
     className = '',
     ...rest
   },
@@ -73,20 +77,8 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
       ? t.free
       : t.perPerson(formatMoney(toNumber(a.costPerPerson), currency))
     : null;
-  return (
-    <article
-      ref={ref}
-      className={`relative flex flex-col gap-1 rounded-card border bg-surface px-3 py-2.5 ${
-        lifted
-          ? '-rotate-[1.5deg] border-accent shadow-lifted'
-          : issues?.some((i) => i.blocking)
-            ? 'border-attention'
-            : onOpen
-              ? 'border-border hover:border-border-input'
-              : 'border-border'
-      } ${done ? 'bg-surface/60' : ''} ${className}`}
-      {...rest}
-    >
+  const content = (
+    <>
       <div className="flex min-h-7 items-center justify-between gap-2">
         <span id={stateId} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {/* the time, or the part of the day, leads the card, a step above its title (rules §1.2 figures);
@@ -230,6 +222,29 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
             )}
           </span>
         </Link>
+      )}
+    </>
+  );
+  return (
+    <article
+      ref={ref}
+      className={`relative flex flex-col gap-1 rounded-card border bg-surface px-3 py-2.5 ${
+        lifted
+          ? '-rotate-[1.5deg] border-accent shadow-lifted'
+          : issues?.some((i) => i.blocking)
+            ? 'border-attention'
+            : onOpen
+              ? 'border-border hover:border-border-input'
+              : 'border-border'
+      } ${done ? 'bg-surface/60' : ''} ${className}`}
+      {...rest}
+    >
+      {backups && a.backups.length > 0 && !done && !lifted ? (
+        <BackupTrack plan={a} actions={backups}>
+          {content}
+        </BackupTrack>
+      ) : (
+        content
       )}
       {placeOpen && a.place && (
         // The sheet renders inside the card's React tree: keep its clicks away from drag handling.

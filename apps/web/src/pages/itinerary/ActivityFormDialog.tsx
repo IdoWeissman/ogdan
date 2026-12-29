@@ -16,10 +16,10 @@ import { messageFromError } from '../../lib/errors';
 import { currencySymbol } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useMaps } from '../../lib/maps';
-import { PART_OF_DAY, type PlanTime } from '../../lib/partOfDay';
+import { PART_OF_DAY, whenText, type PlanTime } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
 import type { Column } from './Board';
-import { dayOptions } from './days';
+import { dayOptions, dayTitle } from './days';
 import { durationText } from './planText';
 import {
   AddActivityDocument,
@@ -34,13 +34,15 @@ interface Props {
   dayId: string;
   /** Edit this one; without it the form adds a new one. */
   activity?: ItineraryActivity;
+  /** It's a backup of this plan, whose day and time it has. */
+  backupOf?: ItineraryActivity;
   /** Where each day's time list opens. */
   nearFor: (columnId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
   noRoom?: boolean;
   onClose: () => void;
   onSaved: (
-    saved: { id: string; dayId: string; durationMinutes: number | null } & PlanTime,
+    saved: { id: string; title: string; dayId: string; durationMinutes: number | null } & PlanTime,
   ) => Promise<unknown>;
 }
 
@@ -51,13 +53,15 @@ export function ActivityFormDialog({
   columns,
   dayId,
   activity: a,
+  backupOf,
   nearFor,
   noRoom = false,
   onClose,
   onSaved,
 }: Props) {
   const msgs = useMessages();
-  const t = msgs.itinerary.form;
+  const m = msgs.itinerary;
+  const t = m.form;
   const { currency, id: tripId } = useTrip().trip;
   const { placesEnabled } = useMaps();
   const [initial] = useState<ActivityValues>({
@@ -103,8 +107,15 @@ export function ActivityFormDialog({
   };
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
   const booked = Boolean(a?.booking);
+  /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
+  const fixed = booked || !!backupOf;
   const column = values.dayId ?? UNPLANNED;
-  const stuck = noRoom && !booked && values.when === initial.when && a?.partOfDay;
+  const stuck = noRoom && !fixed && values.when === initial.when && a?.partOfDay;
+
+  const whenOf = (plan: ItineraryActivity) => {
+    const day = columns.find((c) => c.id === dayId);
+    return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? m.anyTime}`;
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -134,7 +145,7 @@ export function ActivityFormDialog({
               activityId: id,
               ...rest,
               ...where,
-              ...(!booked && { dayId: day, startTime, partOfDay }),
+              ...(!fixed && { dayId: day, startTime, partOfDay }),
             },
           },
         });
@@ -144,11 +155,10 @@ export function ActivityFormDialog({
             input: {
               tripId,
               ...rest,
-              dayId: day,
-              startTime,
-              partOfDay,
               ...where,
-              scheduleNow: true,
+              ...(backupOf
+                ? { backupFor: backupOf.id }
+                : { dayId: day, startTime, partOfDay, scheduleNow: true }),
             },
           },
         });
@@ -156,6 +166,7 @@ export function ActivityFormDialog({
       }
       await onSaved({
         id,
+        title: rest.title,
         dayId: day ?? UNPLANNED,
         startTime,
         partOfDay,
@@ -173,12 +184,20 @@ export function ActivityFormDialog({
       onClose={onClose}
       dirty={dirty}
       saving={saving}
-      title={a ? t.editTitle : t.addTitle}
+      title={backupOf ? (a ? m.backups.editTitle : m.backups.add) : a ? t.editTitle : t.addTitle}
       footer={
         <>
           <CancelButton />
           <Button type="submit" form={formId} disabled={saving}>
-            {a ? (saving ? msgs.common.saving : t.save) : saving ? t.adding : t.add}
+            {a
+              ? saving
+                ? msgs.common.saving
+                : t.save
+              : saving
+                ? t.adding
+                : backupOf
+                  ? m.backups.addSubmit
+                  : t.add}
           </Button>
         </>
       }
@@ -200,9 +219,13 @@ export function ActivityFormDialog({
           enabled={placesEnabled}
           placeholder={t.whatPlaceholder}
           error={errors.title}
-          autoFocus={!noRoom || booked}
+          autoFocus={!noRoom || fixed}
         />
-        {booked ? (
+        {backupOf ? (
+          <p className="text-meta text-ink-muted">
+            {m.backups.sameTime(backupOf.title, whenOf(backupOf))}
+          </p>
+        ) : booked ? (
           <p className="text-meta text-ink-muted">{t.bookedFixed}</p>
         ) : (
           <SelectField
@@ -213,7 +236,7 @@ export function ActivityFormDialog({
           />
         )}
         <div className="grid grid-cols-2 gap-3">
-          {!booked && (
+          {!fixed && (
             <TimeInputField
               label={t.time}
               value={values.when}

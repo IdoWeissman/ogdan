@@ -30,6 +30,7 @@ import { intlLocale } from '../../lib/i18n/locale';
 import { liveState, type LiveState } from '../../lib/bookings';
 import { useMessages } from '../../lib/language';
 import { ActivityCard } from './ActivityCard';
+import type { BackupActions } from './Backups';
 import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
 import { DayRouteLinks } from './DayRouteLinks';
@@ -76,6 +77,7 @@ interface BoardProps {
   onOpenPlan: (column: Column) => void;
   /** Opens an activity: details, Edit, Remove. */
   onOpen: (activityId: string) => void;
+  backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
 }
@@ -128,6 +130,7 @@ export function Board({
   destination,
   issuesById,
   onOpenPlan,
+  backups,
   onOpen,
   nowTime,
 }: BoardProps) {
@@ -392,6 +395,7 @@ export function Board({
                   onOpen={() => onOpen(a.id)}
                   issues={issuesById.get(a.id)}
                   state={pill}
+                  backups={backups}
                 />
               );
             };
@@ -557,6 +561,7 @@ function SortableCard({
   done,
   onOpen,
   state,
+  backups,
 }: {
   activity: ItineraryActivity;
   currency: string;
@@ -566,6 +571,7 @@ function SortableCard({
   done: boolean;
   onOpen: () => void;
   state?: LiveState;
+  backups: BackupActions;
 }) {
   const {
     attributes,
@@ -605,6 +611,7 @@ function SortableCard({
       done={done}
       onOpen={onOpen}
       state={state}
+      backups={backups}
       control={
         !disabled && (
           <button

@@ -1,0 +1,350 @@
+import { useMutation, useQuery } from '@apollo/client/react';
+import { useRef, useState, type ReactNode } from 'react';
+import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/Icons';
+import { EmptyState, ErrorState, Skeleton } from '../../components/States';
+import { MAX_BACKUPS } from '../../lib/backups';
+import { messageFromError } from '../../lib/errors';
+import { formatMoney, toNumber } from '../../lib/format';
+import { useMessages } from '../../lib/language';
+import { useTrip } from '../../lib/trip';
+import { useIsDesktop } from '../../lib/useMediaQuery';
+import {
+  BackupIdeasDocument,
+  SetBackupForDocument,
+  type Backup,
+  type ItineraryActivity,
+} from './queries';
+
+export interface BackupActions {
+  onOpen: (backupId: string) => void;
+  /** Does it instead of the plan; without it (viewers) backups can only be read. */
+  onSwitch?: (plan: ItineraryActivity, backup: Backup) => void;
+}
+
+/** "Belém · €12.00 pp" */
+function BackupMeta({ backup: b }: { backup: Pick<Backup, 'location' | 'costPerPerson'> }) {
+  const t = useMessages().itinerary;
+  const { currency } = useTrip().trip;
+  const cost =
+    b.costPerPerson &&
+    (toNumber(b.costPerPerson) === 0
+      ? t.free
+      : t.perPerson(formatMoney(toNumber(b.costPerPerson), currency)));
+  if (!b.location && !cost) return null;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+      {b.location && (
+        <span dir="auto" className="truncate">
+          {b.location}
+        </span>
+      )}
+      {b.location && cost && <span aria-hidden="true">·</span>}
+      {cost && <span className="shrink-0 figures">{cost}</span>}
+    </span>
+  );
+}
+
+/**
+ * A plan's card content with its backups beside it (rules §2 · 03 Backups). Phones swipe between
+ * them; on the board a sideways swipe already moves the days, so arrows do it there.
+ */
+export function BackupTrack({
+  plan,
+  actions,
+  children,
+}: {
+  plan: ItineraryActivity;
+  actions: BackupActions;
+  /** The plan's own content: the first option. */
+  children: ReactNode;
+}) {
+  const t = useMessages().itinerary.backups;
+  const swipes = !useIsDesktop();
+  const track = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  const n = plan.backups.length;
+  const shown = Math.min(at, n);
+
+  const go = (i: number) => {
+    const el = track.current;
+    const slides = el?.children;
+    if (!el || !slides?.[i]) return;
+    const [first, slide] = [slides[0] as HTMLElement, slides[i] as HTMLElement];
+    // negative right to left, as scrollLeft is
+    el.scrollTo?.({ left: slide.offsetLeft - first.offsetLeft });
+    setAt(i);
+  };
+  const onScroll = () => {
+    const el = track.current;
+    const [first, second] = [...(el?.children ?? [])] as HTMLElement[];
+    const step = first && second ? Math.abs(second.offsetLeft - first.offsetLeft) : 0;
+    if (el && step) setAt(Math.min(n, Math.round(Math.abs(el.scrollLeft) / step)));
+  };
+  const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
+  const slide = `flex flex-none snap-start flex-col gap-1 ${swipes ? 'w-[calc(100%-1.5rem)]' : 'w-full'}`;
+
+  return (
+    <>
+      <div
+        ref={track}
+        onScroll={onScroll}
+        // room for the focus rings, which the scrolling would cut off
+        className={`relative -m-1 flex snap-x snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
+          swipes ? 'overflow-x-auto pe-7 [scrollbar-width:none]' : 'overflow-x-hidden'
+        }`}
+      >
+        <div className={`relative ${slide}`} inert={shown !== 0}>
+          {children}
+        </div>
+        {plan.backups.map((b, i) => (
+          <div
+            key={b.id}
+            inert={shown !== i + 1}
+            className={`relative ${slide} ${
+              swipes ? 'rounded-control border-[1.5px] border-dashed border-border-input p-2.5' : ''
+            }`}
+          >
+            <span className="flex min-h-7 items-center text-xs font-bold text-ink-secondary">
+              {t.nth(i + 1, n)}
+            </span>
+            <h4 className="text-sm leading-snug font-semibold text-balance wrap-anywhere">
+              <button
+                type="button"
+                onClick={() => actions.onOpen(b.id)}
+                className="text-start after:absolute after:inset-0 after:rounded-control focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
+              >
+                <bdi dir="auto">{b.title}</bdi>
+              </button>
+            </h4>
+            <BackupMeta backup={b} />
+            {b.description && (
+              <p dir="auto" className="truncate text-xs text-ink-secondary">
+                {b.description}
+              </p>
+            )}
+            {actions.onSwitch && (
+              <Button
+                className="relative z-10 mt-auto w-full px-3 text-sm"
+                aria-label={`${t.instead}${t.insteadSr(b.title)}`}
+                onClick={() => actions.onSwitch?.(plan, b)}
+              >
+                {t.instead}
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+      {swipes ? (
+        <button
+          type="button"
+          aria-label={`${next}${t.insteadSr(plan.title)}`}
+          onClick={() => go(shown === n ? 0 : shown + 1)}
+          className="relative z-10 -mb-2 flex min-h-11 items-center gap-2.5 self-start text-sm font-bold text-accent-strong"
+        >
+          <span aria-hidden="true" className="flex gap-1">
+            {Array.from({ length: n + 1 }, (_, i) => (
+              <span
+                key={i}
+                className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
+              />
+            ))}
+          </span>
+          {next}
+        </button>
+      ) : (
+        <div className="relative z-10 mt-1 -mb-1 flex items-center justify-between border-t border-border pt-1">
+          {/* aria-disabled, not disabled: focus stays where it is at either end */}
+          <Arrow label={t.previousFor(plan.title)} off={shown === 0} onClick={() => go(shown - 1)}>
+            <ChevronLeftIcon size={18} />
+          </Arrow>
+          <span aria-live="polite" className="text-xs font-bold text-ink-secondary">
+            {shown === 0 ? t.plan(n) : t.nth(shown, n)}
+          </span>
+          <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
+            <ChevronRightIcon size={18} />
+          </Arrow>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Arrow({
+  label,
+  off,
+  onClick,
+  children,
+}: {
+  label: string;
+  off: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={off}
+      onClick={() => !off && onClick()}
+      className={`flex size-11 items-center justify-center rounded-control ${
+        off ? 'cursor-default text-border-input' : 'text-accent-strong hover:bg-surface-muted'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** An opened plan's backups: open one, do it instead, or add another. */
+export function BackupsSection({
+  plan,
+  actions,
+  switching,
+  onAdd,
+  onPick,
+}: {
+  plan: ItineraryActivity;
+  actions: BackupActions;
+  switching: boolean;
+  /** Without them (viewers, a plan that's over) nothing can be added. */
+  onAdd?: () => void;
+  onPick?: () => void;
+}) {
+  const m = useMessages().itinerary;
+  const t = m.backups;
+  if (plan.backups.length === 0 && !onAdd) return null;
+  return (
+    <section className="flex flex-col gap-2.5 border-t border-border pt-4">
+      <div>
+        <h3 className="text-body font-bold">{t.title}</h3>
+        <p className="text-meta text-ink-secondary">{t.hint}</p>
+      </div>
+      {plan.backups.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {plan.backups.map((b) => (
+            <li
+              key={b.id}
+              className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border-[1.5px] border-dashed border-border-input px-3 py-2"
+            >
+              <span className="flex min-w-32 flex-1 flex-col">
+                <button
+                  type="button"
+                  onClick={() => actions.onOpen(b.id)}
+                  className="min-h-11 text-start text-sm font-semibold wrap-anywhere after:absolute after:inset-0 after:rounded-control focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
+                >
+                  <bdi dir="auto">{b.title}</bdi>
+                  <BackupMeta backup={b} />
+                </button>
+              </span>
+              {actions.onSwitch && (
+                <Button
+                  variant="secondary"
+                  className="relative z-10 px-3 text-sm"
+                  disabled={switching}
+                  aria-label={`${t.instead}${t.insteadSr(b.title)}`}
+                  onClick={() => actions.onSwitch?.(plan, b)}
+                >
+                  {t.instead}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {onAdd &&
+        (plan.backups.length >= MAX_BACKUPS ? (
+          <p className="text-meta text-ink-secondary">{t.full}</p>
+        ) : (
+          <div className="flex flex-wrap gap-x-2 gap-y-1">
+            <Button variant="secondary" className="px-3 text-sm" onClick={onAdd}>
+              <PlusIcon size={16} />
+              {t.add}
+            </Button>
+            <Button variant="ghost" className="px-3 text-sm text-accent-strong!" onClick={onPick}>
+              {m.pickFromIdeas}
+            </Button>
+          </div>
+        ))}
+    </section>
+  );
+}
+
+/** The group's open ideas, one of which becomes a backup of the plan. */
+export function PickBackupDialog({
+  plan,
+  onClose,
+  onPicked,
+}: {
+  plan: ItineraryActivity;
+  onClose: () => void;
+  onPicked: (idea: { id: string; title: string }) => Promise<unknown>;
+}) {
+  const m = useMessages();
+  const t = m.itinerary.backups;
+  const { id } = useTrip().trip;
+  const { data, loading, refetch } = useQuery(BackupIdeasDocument, {
+    variables: { id },
+    fetchPolicy: 'cache-and-network',
+  });
+  const [setBackupFor] = useMutation(SetBackupForDocument);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const ideas = data?.trip?.proposals;
+  const pick = async (idea: { id: string; title: string }) => {
+    setSaving(true);
+    setFailed(null);
+    try {
+      await setBackupFor({ variables: { activityId: idea.id, planId: plan.id } });
+      await onPicked(idea);
+    } catch (err) {
+      setFailed(messageFromError(err, t.addFailed));
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} title={t.pickTitle}>
+      <div className="flex flex-col gap-3">
+        {!ideas ? (
+          loading ? (
+            <div className="flex flex-col gap-2" aria-busy="true">
+              <Skeleton className="h-14 rounded-control" />
+              <Skeleton className="h-14 rounded-control" />
+            </div>
+          ) : (
+            <ErrorState message={t.ideasFailed} onRetry={() => void refetch()} />
+          )
+        ) : ideas.length === 0 ? (
+          <EmptyState title={t.noIdeas} body={t.noIdeasBody} />
+        ) : (
+          <>
+            <p className="text-meta text-ink-secondary">{t.pickHint}</p>
+            <ul className="flex flex-col gap-2">
+              {ideas.map((idea) => (
+                <li key={idea.id}>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void pick(idea)}
+                    className="flex min-h-14 w-full flex-col justify-center rounded-control border border-border px-3 py-2 text-start text-sm font-semibold hover:border-border-input hover:bg-bg disabled:text-ink-muted"
+                  >
+                    <bdi dir="auto" className="wrap-anywhere">
+                      {idea.title}
+                    </bdi>
+                    <BackupMeta backup={idea} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {failed && (
+          <p role="alert" className="text-sm text-negative-ink">
+            {failed}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
