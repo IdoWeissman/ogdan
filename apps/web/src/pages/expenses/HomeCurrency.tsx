@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
 import { useId, useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { SelectField } from '../../components/Fields';
 import { currencyOptions } from '../../lib/currencies';
 import { messageFromError } from '../../lib/errors';
@@ -53,9 +53,7 @@ export function HomeCurrencyDialog({
       title={t.yourCurrency}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {all.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={loading}>
             {loading ? all.common.saving : all.common.save}
           </Button>

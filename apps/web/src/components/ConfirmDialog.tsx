@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from './Button';
-import { Dialog } from './Dialog';
+import { CancelButton, Dialog } from './Dialog';
 import { useMessages } from '../lib/language';
 
 interface Props {
@@ -54,9 +54,7 @@ export function ConfirmDialog({
       returnFocus={returnFocus}
       footer={
         <>
-          <Button variant="secondary" onClick={close} disabled={busy}>
-            {t.common.cancel}
-          </Button>
+          <CancelButton disabled={busy} />
           {/* Not disabled while it works: that would drop the keyboard focus from the page. */}
           <Button
             variant="danger"

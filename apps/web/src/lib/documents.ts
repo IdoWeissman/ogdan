@@ -612,9 +612,38 @@ export interface Fill<F> {
   offerAi: boolean;
   /** What reading this file put in the form. */
   values: Partial<Record<ReadField, string>>;
+  marks: FieldMarks;
 }
 
-interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
+/** What to say beside a field after a file was read, while it still holds what the reading left. */
+type FieldMark = 'read' | 'check' | 'missing';
+type FieldMarks = Partial<Record<ReadField, { mark: FieldMark; value: string }>>;
+
+export function fieldMark(
+  fill: Pick<Fill<unknown>, 'marks'> | null,
+  form: DocumentFormState,
+  field: ReadField,
+): FieldMark | null {
+  const left = fill?.marks[field];
+  return left && left.value === form[field] ? left.mark : null;
+}
+
+/** The marks after a reading: what an earlier file filled in keeps its own. */
+function marksAfter(
+  before: FieldMarks,
+  form: DocumentFormState,
+  read: DocumentReading,
+  r: Pick<ReturnType<typeof fillIn>, 'values' | 'missing'>,
+): FieldMarks {
+  const marks = { ...before };
+  for (const f of READ_FIELDS)
+    if (r.missing.includes(f)) marks[f] = { mark: 'missing', value: form[f] };
+    else if (read[f] && read[f] === form[f] && r.values[f] === form[f])
+      marks[f] = { mark: read.toCheck.includes(f) ? 'check' : 'read', value: form[f] };
+  return marks;
+}
+
+interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values' | 'marks'> {
   /** The person agreed to send this file to the AI. */
   ai: boolean;
   read: (source: F | { fileId: string }, ai: boolean) => Promise<DocumentReading>;
@@ -630,17 +659,18 @@ interface FillRequest<F> extends Pick<Fill<F>, 'row' | 'name' | 'values'> {
 /** Reads a file and fills the form in from it, telling the form each step. */
 export async function fillFromFile<F>(q: FillRequest<F>): Promise<void> {
   const { row, name, ai } = q;
-  const base = { row, name, values: q.values };
+  const base = { row, name, values: q.values, marks: q.marks };
   q.onFill({ ...base, status: 'reading', lines: [], offerAi: false });
   try {
     const read = await q.read(typeof row === 'string' ? { fileId: row } : row, ai);
     if (!q.wanted()) return;
     const { form, values, ...result } = fillIn(q.current(), read, ai ? q.values : {});
     q.onForm(form);
+    const marks = marksAfter(q.marks, form, read, { ...result, values });
     const wanting = !ai && result.missing.length + result.toCheck.length > 0;
     const lines = fillSummary(result);
     if (wanting && read.tooLargeForAi) lines.push(messagesFor().documents.fill.tooLargeForAi);
-    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values });
+    q.onFill({ ...base, status: 'done', lines, offerAi: wanting && read.canAskAi, values, marks });
   } catch (err) {
     if (!q.wanted()) return;
     const why = q.messageFrom(err, messagesFor().documents.fill.failed);

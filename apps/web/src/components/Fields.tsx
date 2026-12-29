@@ -18,21 +18,28 @@ interface FieldShellProps {
   hint?: string;
   /** Worth fixing, but it stops nothing: takes the hint's place. */
   warning?: string | null;
+  /** At the end of the label's row, such as "Read from file". */
+  aside?: ReactNode;
   children: (id: string, describedBy: string | undefined) => ReactNode;
 }
 
-function FieldShell({ label, error, hint, warning, children }: FieldShellProps) {
+function FieldShell({ label, error, hint, warning, aside, children }: FieldShellProps) {
   const id = useId();
   const msgId = `${id}-msg`;
+  const asideId = `${id}-aside`;
+  const describedBy = [aside && asideId, (error || warning || hint) && msgId].filter(Boolean);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">
-        {label}
-      </label>
-      {children(id, error || warning || hint ? msgId : undefined)}
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <label id={`${id}-label`} htmlFor={id} className="text-sm font-semibold">
+          {label}
+        </label>
+        {aside && <span id={asideId}>{aside}</span>}
+      </div>
+      {children(id, describedBy.join(' ') || undefined)}
       {/* Its own element, not the hint changed: a new alert is what gets read out. */}
       {error ? (
-        <p key="error" id={msgId} role="alert" className="text-[13px] text-negative-ink">
+        <p key="error" id={msgId} role="alert" className="text-[0.8125rem] text-negative-ink">
           {error}
         </p>
       ) : warning ? (
@@ -40,13 +47,13 @@ function FieldShell({ label, error, hint, warning, children }: FieldShellProps) 
           key="warning"
           id={msgId}
           role="status"
-          className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink"
+          className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink"
         >
           <AlertIcon size={14} className="shrink-0" />
           {warning}
         </p>
       ) : hint ? (
-        <p key="hint" id={msgId} className="text-[13px] text-ink-muted">
+        <p key="hint" id={msgId} className="text-[0.8125rem] text-ink-muted">
           {hint}
         </p>
       ) : null}
@@ -59,6 +66,7 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   error?: string | null;
   hint?: string;
   warning?: string | null;
+  aside?: ReactNode;
 };
 
 export function TextField({
@@ -66,11 +74,12 @@ export function TextField({
   error,
   hint,
   warning,
+  aside,
   className = '',
   ...rest
 }: TextFieldProps) {
   return (
-    <FieldShell label={label} error={error} hint={hint} warning={warning}>
+    <FieldShell label={label} error={error} hint={hint} warning={warning} aside={aside}>
       {(id, describedBy) => (
         <input
           id={id}
@@ -115,11 +124,12 @@ export function SelectField<T extends string>({
 interface DateInputFieldProps extends Omit<DateFieldProps, 'id'> {
   label: string;
   error?: string | null;
+  aside?: ReactNode;
 }
 
-export function DateInputField({ label, error, ...rest }: DateInputFieldProps) {
+export function DateInputField({ label, error, aside, ...rest }: DateInputFieldProps) {
   return (
-    <FieldShell label={label} error={error}>
+    <FieldShell label={label} error={error} aside={aside}>
       {(id, describedBy) => (
         <DateField
           id={id}

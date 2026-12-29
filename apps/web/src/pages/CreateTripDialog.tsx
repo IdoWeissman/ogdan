@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../components/Button';
-import { Dialog } from '../components/Dialog';
+import { CancelButton, Dialog } from '../components/Dialog';
 import { TripForm } from './trips/TripForm';
 import { useTripForm } from './trips/useTripForm';
 import { useMessages } from '../lib/language';
@@ -19,9 +19,7 @@ export function CreateTripDialog({ onClose }: { onClose: () => void }) {
       dirty={form.dirty && !form.loading}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {t.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={form.disabled}>
             {form.loading ? t.trips.creating : t.trips.createTrip}
           </Button>

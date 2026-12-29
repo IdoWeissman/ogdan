@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { SelectField, TextAreaField, TextField, TimeInputField } from '../../components/Fields';
 import { PlusIcon } from '../../components/Icons';
 import { PlaceSearchField, type PlaceMatch } from '../../components/PlaceSearchField';
@@ -175,9 +175,7 @@ export function ActivityFormDialog({
       title={a ? t.editTitle : t.addTitle}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
-            {msgs.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={saving}>
             {a ? (saving ? msgs.common.saving : t.save) : saving ? t.adding : t.add}
           </Button>

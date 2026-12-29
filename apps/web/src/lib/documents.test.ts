@@ -14,6 +14,7 @@ import {
   firstDocuments,
   formState,
   foldedWarning,
+  fieldMark,
   fillFromFile,
   fillIn,
   fillSummary,
@@ -543,6 +544,7 @@ describe('filling in from a file', () => {
       row: 'file-1',
       name: 'policy.pdf',
       values: {},
+      marks: {},
       ai: false,
       read: () => Promise.resolve(read),
       current: () => form,
@@ -571,6 +573,26 @@ describe('filling in from a file', () => {
       read: () => Promise.resolve(answer),
     });
     expect(forms[0]).toMatchObject({ issuer: 'Typed', number: 'ETC-2' });
+  });
+
+  it('marks what the file filled in, isn’t sure about and doesn’t have, until it is changed', async () => {
+    const { fills, forms } = await run({ current: () => ({ ...form, issuer: 'Typed' }) });
+    const fill = fills.at(-1)!;
+    const filled = forms[0] as typeof form;
+    expect(fieldMark(fill, filled, 'number')).toBe('read');
+    expect(fieldMark(fill, filled, 'validFrom')).toBe('check');
+    expect(fieldMark(fill, filled, 'phone')).toBe('missing');
+    expect(fieldMark(fill, filled, 'issuer')).toBeNull();
+    expect(fieldMark(fill, { ...filled, number: 'Mine' }, 'number')).toBeNull();
+    expect(fieldMark(fill, { ...filled, phone: '+44 20' }, 'phone')).toBeNull();
+
+    // Another file, or the AI, leaves the earlier marks.
+    const more = () =>
+      Promise.resolve({ ...read, number: null, validFrom: null, phone: '+44 20', toCheck: [] });
+    const next = await run({ current: () => filled, marks: fill.marks, read: more });
+    const after = next.forms[0] as typeof form;
+    expect(fieldMark(next.fills.at(-1)!, after, 'number')).toBe('read');
+    expect(fieldMark(next.fills.at(-1)!, after, 'phone')).toBe('read');
   });
 
   it('says when the file is too large for the AI', async () => {

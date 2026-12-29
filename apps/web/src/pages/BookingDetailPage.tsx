@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { FileChip } from '../components/Bits';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { Dialog } from '../components/Dialog';
+import { CancelButton, Dialog } from '../components/Dialog';
 import { MoveBookingDialog } from '../components/MoveBookingDialog';
 import {
   AlertIcon,
@@ -559,9 +559,7 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
         footer={
           editing && (
             <>
-              <Button variant="secondary" onClick={() => setEditing(null)}>
-                {c.cancel}
-              </Button>
+              <CancelButton />
               <Button
                 disabled={saving || formProblems(editing).includes('title')}
                 onClick={() => void saveEdit()}

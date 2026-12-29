@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { dialogOpened } from './dialogStack';
 import { Button } from './Button';
 import { CloseIcon } from './Icons';
@@ -16,7 +25,7 @@ interface DialogProps {
   extraWide?: boolean;
   /** The actions, on the bottom edge outside the scrolling part, so they never cover it. */
   footer?: ReactNode;
-  /** Something was typed: Esc, the backdrop and Close ask before throwing it away. */
+  /** Something was typed: Cancel, Esc, the backdrop and Close ask before throwing it away. */
   dirty?: boolean;
   /** Set while the browser's Back waits for the same question (react-router's blocked `useBlocker`). */
   leaving?: { proceed: () => void; reset: () => void } | null;
@@ -26,6 +35,18 @@ interface DialogProps {
 
 const FOOTER =
   'flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]';
+
+const CloseContext = createContext<() => void>(() => undefined);
+
+/** A dialog's Cancel: closes it the way Esc does, so it asks first once something was typed. */
+export function CancelButton({ disabled, label }: { disabled?: boolean; label?: string }) {
+  const t = useMessages();
+  return (
+    <Button variant="secondary" onClick={useContext(CloseContext)} disabled={disabled}>
+      {label ?? t.common.cancel}
+    </Button>
+  );
+}
 
 /**
  * Native <dialog>: focus trapping, Esc and backdrop come from the browser. Focus starts on the
@@ -140,7 +161,7 @@ function OpenDialog({
           {/* Phones: full-height sheet. From sm: as tall as the content, capped at 90vh minus the 2px border so the dialog itself never scrolls; only the body does. */}
           <div className="flex h-full flex-col sm:h-auto sm:max-h-[calc(90vh-2px)]">
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-              <h2 className="min-w-0 text-[17px] font-bold text-balance wrap-anywhere">
+              <h2 className="min-w-0 text-[1.0625rem] font-bold text-balance wrap-anywhere">
                 <bdi dir="auto">{title}</bdi>
               </h2>
               <button
@@ -171,9 +192,9 @@ function OpenDialog({
               </div>
             ) : (
               footer && (
-                <div key="footer" className={FOOTER}>
-                  {footer}
-                </div>
+                <CloseContext.Provider key="footer" value={close}>
+                  <div className={FOOTER}>{footer}</div>
+                </CloseContext.Provider>
               )
             )}
           </div>

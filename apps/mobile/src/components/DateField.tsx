@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   addMonths,
@@ -39,6 +39,7 @@ export function DateField({
   min,
   error,
   placeholder,
+  aside,
 }: {
   label: string;
   value: string;
@@ -46,13 +47,18 @@ export function DateField({
   min?: string;
   error?: string | null;
   placeholder?: string;
+  /** At the end of the label row, like TextField's. */
+  aside?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const sh = useMessages().shell;
   const shown = value ? longDate(value) : (placeholder ?? sh.chooseDate);
   return (
     <View style={styles.wrap}>
-      <Text variant="strong">{label}</Text>
+      <View style={styles.labelRow}>
+        <Text variant="strong">{label}</Text>
+        {aside}
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={sh.changeField(label, value ? shown : sh.notSetInline)}
@@ -311,6 +317,13 @@ function Choices({
 const WEEKDAYS = lineHeight.meta + 2 * space.xs;
 
 const styles = StyleSheet.create({
+  labelRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.s,
+  },
   wrap: { gap: 6 },
   field: {
     minHeight: 48,

@@ -2,7 +2,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { Fragment, useRef, useState, type DragEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { TextAreaField } from '../../components/Fields';
 import { CloseIcon, UploadIcon } from '../../components/Icons';
 import { useToast } from '../../components/Toast';
@@ -281,9 +281,7 @@ export function AddBookingDialog({
   const footer =
     step === 'collect' ? (
       <Fragment key="collect">
-        <Button variant="secondary" onClick={cancel}>
-          {msgs.common.cancel}
-        </Button>
+        <CancelButton />
         <Button disabled={items.length === 0 || reading} onClick={() => setStep('review')}>
           {reading ? t.reading : t.review(items.length)}
         </Button>

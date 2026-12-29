@@ -5,7 +5,11 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import type { TripContext } from '../../lib/trip';
-import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from './documentQueries';
+import {
+  CreatePrivateDocumentDocument,
+  UpdatePrivateDocumentDocument,
+  type PrivateDocumentFull,
+} from './documentQueries';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 
 // jsdom lacks these.
@@ -233,4 +237,56 @@ it('says who can already see the details when a file fails, and closes instead o
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   vi.unstubAllGlobals();
+});
+
+it('keeps what was typed when the document was deleted meanwhile, and adds it as a new one', async () => {
+  const onSaved = vi.fn();
+  const created = vi.fn();
+  open(
+    [
+      {
+        request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+        result: {
+          errors: [{ message: 'Document not found', extensions: { code: 'NOT_FOUND' } }],
+        },
+      },
+      {
+        request: {
+          query: CreatePrivateDocumentDocument,
+          variables: (v) => {
+            created(v.input);
+            return true;
+          },
+        },
+        result: {
+          data: {
+            createPrivateDocument: {
+              __typename: 'PrivateDocument',
+              id: 'd2',
+              sharedWithAll: false,
+              sharedWith: [],
+            },
+          },
+        },
+      },
+    ],
+    { onSaved },
+  );
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Typed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^This document was deleted while/);
+  expect(screen.queryByText('policy.pdf')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith('d2'));
+  expect(created).toHaveBeenCalledWith(expect.objectContaining({ issuer: 'Typed' }));
+});
+
+it('asks before Cancel throws away what was typed, and not otherwise', async () => {
+  const onClose = vi.fn();
+  open([], { onClose });
+  fireEvent.change(screen.getByLabelText('Insurer'), { target: { value: 'Typed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+  expect(onClose).toHaveBeenCalledOnce();
 });

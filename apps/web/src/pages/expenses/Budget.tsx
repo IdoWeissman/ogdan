@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
 import { useId, useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { CancelButton, Dialog } from '../../components/Dialog';
 import { TextField } from '../../components/Fields';
 import { PencilIcon } from '../../components/Icons';
 import { messageFromError } from '../../lib/errors';
@@ -202,9 +202,7 @@ export function BudgetDialog({
               {copy.remove}
             </Button>
           )}
-          <Button variant="secondary" onClick={onClose}>
-            {all.common.cancel}
-          </Button>
+          <CancelButton />
           <Button type="submit" form={formId} disabled={loading}>
             {loading ? all.common.saving : b.save}
           </Button>

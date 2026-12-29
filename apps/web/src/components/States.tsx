@@ -15,7 +15,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input px-6 py-10 text-center">
-      <p className="text-[15px] font-semibold">{title}</p>
+      <p className="text-[0.9375rem] font-semibold">{title}</p>
       <p className="text-sm text-ink-muted">{body}</p>
       {action}
     </div>

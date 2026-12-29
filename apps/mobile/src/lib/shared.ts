@@ -192,6 +192,7 @@ export {
   documentReadPath,
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
+  fieldMark,
   fillFromFile,
   insuranceForOverview,
   newDocument,
@@ -214,6 +215,7 @@ export {
   type DocumentReading,
   type RefusedFile,
   type Fill,
+  type ReadField,
   type SetAside,
 } from '../../../web/src/lib/documents';
 

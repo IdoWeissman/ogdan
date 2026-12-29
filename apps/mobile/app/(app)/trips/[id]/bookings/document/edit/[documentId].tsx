@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { PrivateDocumentForm } from '../../../../../../../src/components/PrivateDocumentForm';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../../src/components/States';
@@ -16,12 +17,15 @@ export default function EditPrivateDocumentScreen() {
   const { data, loading, error, refetch } = useQuery(PrivateDocumentDocument, {
     variables: { id: trip.id },
   });
-  const document = data?.trip?.privateDocuments.find((d) => d.id === documentId && d.isMine);
+  const found = data?.trip?.privateDocuments.find((d) => d.id === documentId && d.isMine);
+  // Deleted on another device while it is edited: the form keeps what was typed.
+  const [document, setDocument] = useState(found);
+  if (found && found !== document) setDocument(found);
   // Back to the document, also when this screen was opened straight from a link.
-  const done = () =>
+  const done = (savedId = documentId) =>
     router.dismissTo({
       pathname: '/trips/[id]/bookings/document/[documentId]',
-      params: { id: trip.id, documentId },
+      params: { id: trip.id, documentId: savedId },
     });
   if (document)
     return <PrivateDocumentForm document={document} atSharing={at === 'sharing'} onDone={done} />;

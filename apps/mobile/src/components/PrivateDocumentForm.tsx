@@ -9,7 +9,7 @@ import {
   UpdatePrivateDocumentDocument,
   type PrivateDocumentFull,
 } from '../lib/documentQueries';
-import { messageFromError } from '../lib/errors';
+import { codeFromError, messageFromError } from '../lib/errors';
 import { readDocumentFile, uploadDocumentFile, type PickedFile } from '../lib/importer';
 import { todayIn } from '../lib/format';
 import { useMessages } from '../lib/language';
@@ -22,6 +22,7 @@ import {
   endsSoonAfter,
   DOCUMENT_TYPE_ORDER,
   fileSize,
+  fieldMark,
   fillFromFile,
   lacksCountryCode,
   isDemoAccount,
@@ -35,6 +36,7 @@ import {
   type Audience,
   type DocumentFormState,
   type Fill,
+  type ReadField,
   type RefusedFile,
   type SetAside,
 } from '../lib/shared';
@@ -66,8 +68,8 @@ export function PrivateDocumentForm({
   document?: PrivateDocumentFull;
   /** Opens at who can see it. */
   atSharing?: boolean;
-  /** Saved or cancelled. */
-  onDone: () => void;
+  /** Saved, with its id (a new one when the document was deleted meanwhile), or cancelled. */
+  onDone: (savedId?: string) => void;
 }) {
   const { trip, viewerId } = useTrip();
   const msgs = useMessages();
@@ -201,6 +203,7 @@ export function PrivateDocumentForm({
       name,
       ai,
       values: fill?.row === row ? fill.values : {},
+      marks: fill?.marks ?? {},
       read: (source, withAi) => readDocumentFile(trip.id, source, withAi),
       current: () => latest.current,
       wanted: () => readingRow.current === row,
@@ -215,6 +218,8 @@ export function PrivateDocumentForm({
     Keyboard.dismiss();
     setSaving(true);
     setError(null);
+    let storedId = savedId;
+    const refresh = () => client.refetchQueries({ include: 'active' }).catch(() => undefined);
     try {
       const sharing = await saveDocument({
         id: savedId,
@@ -233,6 +238,7 @@ export function PrivateDocumentForm({
         upload: uploadDocumentFile,
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
         onSaved: (id, shared) => {
+          storedId = id;
           setSavedId(id);
           setDetailsSaved(true);
           const now = { ...f, ...shared };
@@ -249,21 +255,53 @@ export function PrivateDocumentForm({
         },
         messageFrom: messageFromError,
       });
+      // So a new one is there when the form closes.
+      await refresh();
       if (mounted.current) {
         letGo();
-        onDone();
+        onDone(storedId!);
       }
-      toast(savedText(before, sharing, others));
+      toast(savedText(savedId ? before : undefined, sharing, others));
     } catch (err) {
-      const message = messageFromError(err, t.saveFailed);
+      const gone = savedId && codeFromError(err) === 'NOT_FOUND';
+      if (gone) {
+        // Deleted meanwhile: what is typed stays, and saving again adds it as new.
+        setSavedId(null);
+        setDetailsSaved(false);
+        setFrom(newDocument());
+        setKept([]);
+        setRemoved([]);
+      }
+      const message = gone ? t.deletedMeanwhile : messageFromError(err, t.saveFailed);
       setError(message);
+      void refresh();
       // Left with the phone's back button while saving: say it where they are now.
       if (!mounted.current) toast(message, 'error');
     } finally {
       setSaving(false);
-      await client.refetchQueries({ include: 'active' }).catch(() => undefined);
     }
   }
+
+  const mark = (field: ReadField) => {
+    const m = fieldMark(fill, f, field);
+    return (
+      m && (
+        <Text
+          variant="meta"
+          color={m === 'read' ? colors.accentStrong : colors.attentionInk}
+          style={{ fontFamily: font.semibold }}
+        >
+          {
+            {
+              read: msgs.bookings.form.readFromFile,
+              check: msgs.bookings.form.checkThis,
+              missing: t.fill.notInFile,
+            }[m]
+          }
+        </Text>
+      )
+    );
+  };
 
   const fileRow = (
     key: string,
@@ -277,7 +315,7 @@ export function PrivateDocumentForm({
         <View style={styles.file}>
           <FileChip name={file.name} mimeType={file.mimeType} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="ui" numberOfLines={1} style={{ fontFamily: font.semibold }}>
+            <Text variant="ui" style={{ fontFamily: font.semibold }}>
               {file.name}
             </Text>
             {!!file.size && (
@@ -349,7 +387,7 @@ export function PrivateDocumentForm({
           accessibilityRole="button"
           accessibilityState={{ disabled: saving }}
           disabled={saving}
-          onPress={onDone}
+          onPress={() => onDone()}
           style={[styles.headBtn, saving && { opacity: 0.4 }]}
         >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
@@ -499,6 +537,7 @@ export function PrivateDocumentForm({
               </View>
               <TextField
                 label={words.issuer}
+                aside={mark('issuer')}
                 placeholder={words.issuerPlaceholder}
                 value={f.issuer}
                 maxLength={200}
@@ -506,6 +545,7 @@ export function PrivateDocumentForm({
               />
               <TextField
                 label={words.number}
+                aside={mark('number')}
                 value={f.number}
                 maxLength={200}
                 autoCapitalize="characters"
@@ -514,6 +554,7 @@ export function PrivateDocumentForm({
               />
               <TextField
                 label={words.phone}
+                aside={mark('phone')}
                 hint={t.phoneHint}
                 warning={!typingPhone && lacksCountryCode(f.phone) ? t.noCountryCode : null}
                 error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
@@ -527,11 +568,13 @@ export function PrivateDocumentForm({
               <View style={{ gap: space.l - 4 }}>
                 <DateField
                   label={t.validFrom}
+                  aside={mark('validFrom')}
                   value={f.validFrom}
                   onChange={(v) => set('validFrom', v)}
                 />
                 <DateField
                   label={t.validUntil}
+                  aside={mark('validUntil')}
                   value={f.validUntil}
                   min={f.validFrom || undefined}
                   error={problem === 'dates' ? t.datesBackwards : null}
@@ -642,7 +685,7 @@ export function PrivateDocumentForm({
             {error}
           </Text>
         ) : why ? (
-          <Text variant="meta" color={colors.inkMuted}>
+          <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
             {why}
           </Text>
         ) : null}

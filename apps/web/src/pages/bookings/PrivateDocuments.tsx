@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { Fragment, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
 import {
   AlertIcon,
@@ -50,6 +50,9 @@ export function PrivateDocuments() {
   const { trip } = useTrip();
   const t = useMessages().documents;
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  /** The form opened over the document's details: Back, Cancel and Save all return to them. */
+  const overDetails = (useLocation().state as { overDetails?: boolean } | null)?.overDetails;
   const { data, loading, refetch } = useQuery(PrivateDocumentsDocument, {
     variables: { id: trip.id },
     // Sharing sends no live update (it would say that a private document exists).
@@ -92,11 +95,11 @@ export function PrivateDocuments() {
 
   return (
     <section aria-labelledby={LIST_TITLE} className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2
           id={LIST_TITLE}
           tabIndex={-1}
-          className="flex items-center gap-2 text-[15px] font-extrabold text-ink-secondary"
+          className="flex items-center gap-2 text-[0.9375rem] font-extrabold text-ink-secondary"
         >
           <LockIcon size={16} className="shrink-0" />
           {t.title}
@@ -122,9 +125,11 @@ export function PrivateDocuments() {
               className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2 sm:hidden"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-[15px] font-bold">{t.documentCount(documents.length)}</span>
+                <span className="text-[0.9375rem] font-bold">
+                  {t.documentCount(documents.length)}
+                </span>
                 {!unfolded && (
-                  <span className="truncate text-[13px] text-ink-secondary">
+                  <span className="truncate text-[0.8125rem] text-ink-secondary">
                     {documents.map((d, i) => (
                       <Fragment key={d.id}>
                         {i > 0 && ', '}
@@ -134,7 +139,7 @@ export function PrivateDocuments() {
                   </span>
                 )}
                 {!unfolded && short && (
-                  <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                  <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
                     <AlertIcon size={14} className="shrink-0" />
                     <span className="min-w-0 wrap-anywhere">
                       <Parts parts={short} />
@@ -180,21 +185,21 @@ export function PrivateDocuments() {
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="text-[15px] font-bold wrap-anywhere">
+                        <span className="text-[0.9375rem] font-bold wrap-anywhere">
                           <bdi>{documentName(d)}</bdi>
                         </span>
-                        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                        <span className="flex items-center gap-1.5 text-[0.8125rem] text-ink-muted">
                           <Who size={14} className="shrink-0" />
                           <bdi>{audienceText(d)}</bdi>
                         </span>
                       </span>
                       {meta.length > 0 && (
-                        <span className="text-[13px] text-ink-secondary wrap-anywhere">
+                        <span className="text-[0.8125rem] text-ink-secondary wrap-anywhere">
                           <Parts parts={meta} />
                         </span>
                       )}
                       {warning && (
-                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                        <span className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
                           <AlertIcon size={14} className="shrink-0" />
                           {warning}
                         </span>
@@ -225,8 +230,10 @@ export function PrivateDocuments() {
           editing={
             !params.has('edit') ? null : params.get('edit') === 'sharing' ? 'sharing' : 'details'
           }
-          onEdit={(start) => setParams(search(open, start), { replace: true })}
-          onView={() => setParams(search(open), { replace: true })}
+          onEdit={(start) => setParams(search(open, start), { state: { overDetails: true } })}
+          onView={() =>
+            overDetails ? void navigate(-1) : setParams(search(open), { replace: true })
+          }
           onClose={() => setParams(search(null), { replace: true })}
           onAdded={() => {
             setAll(true); // so the new one shows

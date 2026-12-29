@@ -19,7 +19,7 @@ import {
   validityText,
   documentWarning,
 } from '../../lib/documents';
-import { messageFromError } from '../../lib/errors';
+import { codeFromError, messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
@@ -59,28 +59,28 @@ export function PrivateDocumentDialog({
   const { trip } = useTrip();
   const t = useMessages().documents;
   /** The button that opened the form, to go back to. */
-  const [editedFrom, setEditedFrom] = useState<EditStart | null>(null);
-  const view = () => {
-    setEditedFrom(editing);
-    onView();
-  };
+  const [editedFrom, setEditedFrom] = useState(editing);
+  if (editing && editing !== editedFrom) setEditedFrom(editing);
   const { data, loading, error, refetch } = useQuery(PrivateDocumentDocument, {
     variables: { id: trip.id },
     skip: !id,
     fetchPolicy: 'cache-and-network',
     pollInterval: id ? RENEW_LINKS_MS : 0,
   });
-  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
-
   const documents = data?.trip?.privateDocuments ?? [];
-  const document = documents.find((d) => d.id === id);
+  const found = documents.find((d) => d.id === id);
+  // Deleted on another device while it is edited: the form keeps what was typed.
+  const [last, setLast] = useState(found);
+  if (found && found !== last) setLast(found);
+  const document = found ?? (editing ? last : undefined);
+  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
   if (document && editing && document.isMine)
     return (
       <PrivateDocumentForm
         document={document}
         atSharing={editing === 'sharing'}
-        onClose={view}
-        onSaved={view}
+        onClose={onView}
+        onSaved={(savedId) => (savedId === id ? onView() : onAdded())}
       />
     );
   if (document)
@@ -114,7 +114,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="text-[15px] font-semibold wrap-anywhere">{children}</dd>
+      <dd className="text-[0.9375rem] font-semibold wrap-anywhere">{children}</dd>
     </div>
   );
 }
@@ -178,9 +178,12 @@ function Details({
     try {
       await remove({ variables: { id: d.id } });
     } catch (err) {
-      // Said in the confirmation, or where they are now.
-      if (!mounted.current) toast(messageFromError(err), 'error');
-      return;
+      // Already deleted, on another device or by a try whose answer was lost: it is done.
+      if (codeFromError(err) !== 'NOT_FOUND') {
+        // Said in the confirmation, or where they are now.
+        if (!mounted.current) toast(messageFromError(err), 'error');
+        return;
+      }
     }
     // Another document may be open by now; this one may already show as gone.
     if (new URLSearchParams(window.location.search).get('document') === d.id) onClose();
@@ -214,8 +217,9 @@ function Details({
     >
       <div className="flex flex-col gap-5">
         {d.number && (
-          <div className="flex items-center justify-between gap-3">
-            <span className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Copy goes under it rather than break it over more lines. */}
+            <span className="flex min-w-0 flex-[1_1_11rem] flex-col">
               <span className="text-xs text-ink-muted">{words.number}</span>
               <span className="font-mono text-lg font-bold tracking-[0.04em] break-all">
                 <bdi dir="ltr">{d.number}</bdi>
@@ -237,7 +241,7 @@ function Details({
               <span className="text-xs text-ink-muted">{words.phone}</span>
               <a
                 href={tel.href}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-[15px] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
+                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-[0.9375rem] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
               >
                 <PhoneIcon size={18} className="shrink-0" />
                 {t.call(tel.number)}
@@ -249,7 +253,7 @@ function Details({
                 </p>
               )}
               {lacksCountryCode(d.phone) && (
-                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                <p className="flex items-center gap-1.5 text-[0.8125rem] font-semibold text-attention-ink">
                   <AlertIcon size={14} className="shrink-0" />
                   {t.mayNotCall}
                 </p>
@@ -309,7 +313,7 @@ function Details({
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">
-            <h3 id="doc-files" className="text-[15px] font-bold">
+            <h3 id="doc-files" className="text-[0.9375rem] font-bold">
               {t.files}
             </h3>
             {d.files.length === 0 && <p className="text-sm text-ink-muted">{t.noFiles}</p>}

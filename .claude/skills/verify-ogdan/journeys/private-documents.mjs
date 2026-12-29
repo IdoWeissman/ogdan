@@ -113,6 +113,17 @@ try {
   check('no guess at the phone', await value('Emergency phone'), '');
   check('says what is missing', await form.getByText(/Couldn’t find: Emergency phone/).count(), 1);
   await s.shot('02-filled-in');
+  const says = (label) =>
+    form.getByLabel(label, { exact: true }).evaluate((el) =>
+      (el.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' '),
+    );
+  check('the field says where it came from', /^Read from file/.test(await says('Policy number')), true);
+  check('and what the file did not have', /^Not found in the file/.test(await says('Emergency phone')), true);
+  await form.getByLabel('Emergency phone').scrollIntoViewIfNeeded();
+  await s.shot('02-marks');
   const askAi = form.getByRole('button', { name: 'Let AI read it' });
   if (await askAi.count()) {
     // With ASSISTANT_DRIVER=demo (or a key): only after agreeing.
@@ -140,6 +151,10 @@ try {
   await s.shot('02-back-asks');
   await form.getByRole('button', { name: 'Keep editing' }).click();
   check('Back kept what was typed', await value('Insurer'), 'Example Travel Cover');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await s.shot('02-cancel-asks');
+  await form.getByRole('button', { name: 'Keep editing' }).click();
+  check('Cancel kept it too', await value('Insurer'), 'Example Travel Cover');
 
   // Last year, by its month and year: expired.
   const lastYear = String(new Date().getFullYear() - 1);
@@ -319,7 +334,15 @@ try {
   check('and comes back to Change', await focused(change), true);
   check('the second try stored it', (await mine()).files.length, 2);
 
-  await details.getByRole('button', { name: 'Edit document' }).click();
+  // Back from an untouched form returns to the document, and to the button that opened it.
+  const editButton = details.getByRole('button', { name: 'Edit document' });
+  await editButton.click();
+  await edit.waitFor();
+  await page.goBack();
+  await editButton.waitFor();
+  check('Back returns to the document', await focused(editButton), true);
+
+  await editButton.click();
   await edit.getByRole('radio', { name: 'Only me' }).click();
   await edit.getByRole('button', { name: 'Save' }).click();
   await details.getByText('Only you', { exact: true }).waitFor();

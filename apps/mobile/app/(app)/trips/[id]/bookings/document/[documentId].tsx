@@ -16,7 +16,7 @@ import {
   PrivateDocumentDocument,
   type PrivateDocumentFull,
 } from '../../../../../../src/lib/documentQueries';
-import { messageFromError } from '../../../../../../src/lib/errors';
+import { codeFromError, messageFromError } from '../../../../../../src/lib/errors';
 import { todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import {
@@ -141,8 +141,11 @@ function Details({
     try {
       await remove({ variables: { id: d.id } });
     } catch (err) {
-      setFailed(messageFromError(err, msgs.bookings.app.deleteFailed));
-      return;
+      // Already deleted, on another device or by a try whose answer was lost: it is done.
+      if (codeFromError(err) !== 'NOT_FOUND') {
+        setFailed(messageFromError(err, msgs.bookings.app.deleteFailed));
+        return;
+      }
     }
     setConfirming(false);
     onGone();

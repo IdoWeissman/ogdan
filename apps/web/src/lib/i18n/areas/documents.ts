@@ -136,6 +136,7 @@ const en = {
     filled: (fields: string) => `Filled in: ${fields}. Check it against the file.`,
     check: (fields: string) => `Not sure about: ${fields}.`,
     missing: (fields: string) => `Couldn’t find: ${fields}.`,
+    notInFile: 'Not found in the file',
     nothingNew: 'Nothing to add. What you typed stays as it is.',
     tooLargeForAi: 'The file is too large for AI to read.',
     askAi: 'Let AI read it',
@@ -160,6 +161,8 @@ const en = {
     ALL: 'Saved. Everyone on the trip can see it now.',
   },
   saveFailed: "Couldn't save. Please try again.",
+  deletedMeanwhile:
+    'This document was deleted while you were editing it. Save adds it again as a new one, without the files it had.',
   fileFailed: (name: string, why: string) => `The details are saved, but ${name} wasn’t: ${why}`,
   alreadyShared: {
     SOME: 'The people you chose can already see the details.',
@@ -306,6 +309,7 @@ const he: Translation<typeof en> = {
     filled: (fields) => `מולאו: ${fields}. כדאי לבדוק מול הקובץ.`,
     check: (fields) => `לא בטוח לגבי: ${fields}.`,
     missing: (fields) => `לא נמצאו: ${fields}.`,
+    notInFile: 'לא נמצא בקובץ',
     nothingNew: 'אין מה להוסיף. מה שכבר מולא נשאר כמו שהוא.',
     tooLargeForAi: 'הקובץ גדול מדי לקריאה בעזרת AI.',
     askAi: 'קריאה בעזרת AI',
@@ -330,6 +334,7 @@ const he: Translation<typeof en> = {
     ALL: 'נשמר. עכשיו כל מי שבטיול רואה את זה.',
   },
   saveFailed: 'השמירה לא הצליחה. אפשר לנסות שוב.',
+  deletedMeanwhile: 'המסמך נמחק בזמן העריכה. שמירה תוסיף אותו שוב כמסמך חדש, בלי הקבצים שהיו בו.',
   fileFailed: (name, why) => `הפרטים נשמרו, אבל הקובץ ${name} לא: ${why}`,
   alreadyShared: {
     SOME: 'מי שבחרת כבר יכולים לראות את הפרטים.',
