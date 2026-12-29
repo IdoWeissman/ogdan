@@ -20,6 +20,7 @@ const policy = {
   type: 'INSURANCE',
   title: null,
   isMine: true,
+  isNew: false,
   issuer: 'My insurer',
   number: null,
   phone: null,

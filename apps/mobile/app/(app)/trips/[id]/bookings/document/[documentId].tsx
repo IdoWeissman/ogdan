@@ -21,6 +21,7 @@ import {
   DeletePrivateDocumentDocument,
   PrivateDocumentDocument,
   PrivateDocumentListDocument,
+  SeePrivateDocumentDocument,
   type PrivateDocumentFull,
 } from '../../../../../../src/lib/documentQueries';
 import { messageFromError } from '../../../../../../src/lib/errors';
@@ -153,6 +154,11 @@ function Details({
   const [confirming, setConfirming] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [remove] = useMutation(DeletePrivateDocumentDocument);
+  // Opening one that was shared takes its "New" away; if that fails, next time does.
+  const [see] = useMutation(SeePrivateDocumentDocument);
+  useEffect(() => {
+    if (d.isNew) see({ variables: { id: d.id } }).catch(() => undefined);
+  }, [d.id, d.isNew, see]);
   const tel = phoneToCall(d.phone);
   const who = audienceDetails(d);
   const validity = validityText(d);

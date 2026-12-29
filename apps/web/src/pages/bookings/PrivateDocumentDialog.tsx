@@ -33,6 +33,7 @@ import {
   DeletePrivateDocumentDocument,
   PrivateDocumentDocument,
   PrivateDocumentsDocument,
+  SeePrivateDocumentDocument,
   type PrivateDocumentFull,
 } from './documentQueries';
 
@@ -158,6 +159,14 @@ export function PrivateDocumentDialog({
   );
 }
 
+/** Opening one that was shared with the viewer takes its "New" away; if that fails, next time does. */
+function useSeen({ id, isNew }: Pick<Listed, 'id' | 'isNew'>) {
+  const [see] = useMutation(SeePrivateDocumentDocument);
+  useEffect(() => {
+    if (isNew) see({ variables: { id } }).catch(() => undefined);
+  }, [id, isNew, see]);
+}
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -215,6 +224,7 @@ function Details({
     };
   }, []);
   // The browser's Back waits for the answer, like Cancel does.
+  useSeen(d);
   const back = useBlocker(
     ({ historyAction }) =>
       (deleting || confirming) && !deletedIt.current && historyAction === 'POP',

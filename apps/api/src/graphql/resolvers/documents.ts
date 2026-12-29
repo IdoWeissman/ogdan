@@ -147,6 +147,29 @@ export const documentResolvers: Resolvers = {
     updatePrivateDocument: async (_p, { id, input }, ctx) =>
       change(ctx, await ownDocument(ctx, id), input),
 
+    seePrivateDocument: async (_p, { id }, ctx) => {
+      const viewerId = requireViewer(ctx);
+      const find = async () => {
+        const stored = await ctx.db.privateDocument
+          .findUnique({ where: { id }, select: { tripId: true } })
+          .catch(() => null);
+        const members = stored && (await ctx.loaders.memberIdsByTrip.load(stored.tripId));
+        if (!members?.has(viewerId)) throw notFound('Document');
+        const found = await ctx.db.privateDocument.findFirst({
+          where: { id, ...visibleDocuments(stored!.tripId, viewerId) },
+          include: documentInclude,
+        });
+        if (!found) throw notFound('Document');
+        return found;
+      };
+      await find();
+      await ctx.db.privateDocumentSeen.createMany({
+        data: [{ documentId: id, userId: viewerId }],
+        skipDuplicates: true,
+      });
+      return find();
+    },
+
     deletePrivateDocument: async (_p, { id }, ctx) => {
       await ownDocument(ctx, id);
       const files = await ctx.db.$transaction(async (tx) => {
@@ -198,6 +221,8 @@ export const documentResolvers: Resolvers = {
       return user;
     },
     isMine: (d, _a, ctx) => d.ownerId === ctx.viewerId,
+    isNew: (d, _a, ctx) =>
+      d.ownerId !== ctx.viewerId && !d.seen.some((s) => s.userId === ctx.viewerId),
     sharedWith: async (d, _a, ctx) => {
       if (d.ownerId !== ctx.viewerId) return [];
       const users = await Promise.all(d.shares.map((s) => ctx.loaders.userById.load(s.userId)));

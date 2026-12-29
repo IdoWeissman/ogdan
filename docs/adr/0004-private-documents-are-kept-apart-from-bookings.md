@@ -21,4 +21,4 @@ A file is read only for its owner, when they ask to fill in an insurance's detai
 
 What is stored is encrypted, and files open through the API (ADR 0005).
 
-Changes publish no live update, because an event would tell the group that a private document exists.
+Changes publish no live update, because an event would tell the group that a private document exists. Someone it is shared with sees "New" on it until they open it (`PrivateDocumentSeen`); its owner isn't told whether they did.

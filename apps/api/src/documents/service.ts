@@ -28,6 +28,7 @@ export const visibleDocuments = (
 
 export const documentInclude = {
   shares: true,
+  seen: true,
   files: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.PrivateDocumentInclude;
 

@@ -15,6 +15,17 @@ export function DocumentChip({ type }: { type: PrivateDocumentType }) {
   );
 }
 
+/** Shared with the person, who hasn't opened it yet. */
+export function NewPill({ label }: { label: string }) {
+  return (
+    <View style={styles.pill}>
+      <Text variant="label" color={colors.accentStrong} style={{ fontFamily: font.extrabold }}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * A text of its own per part: an English insurer mustn't reorder a Hebrew date, and Android scrambles
  * a direction mark's text when it wraps.
@@ -40,6 +51,12 @@ const styles = StyleSheet.create({
     // One width, so the names line up.
     minWidth: TOUCH,
     alignItems: 'center',
+    borderRadius: radius.chip,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: colors.accentTint,
+  },
+  pill: {
     borderRadius: radius.chip,
     paddingHorizontal: 6,
     paddingVertical: 2,

@@ -300,6 +300,8 @@ type PrivateDocument {
   owner: User!
   "The viewer owns it, so they can change, share and delete it."
   isMine: Boolean!
+  "Shared with the viewer, who hasn't opened it yet."
+  isNew: Boolean!
   "Its name in its owner's words, such as whose it is. OTHER always has one."
   title: String
   "Who issued it: the insurer, the country, the clinic."
@@ -1431,6 +1433,8 @@ type Mutation {
   move to `moveTo`: a usual category or another of the trip's own (Other when left out).
   """
   deleteTripCategory(id: ID!, moveTo: String): Boolean!
+  "The viewer opened a document shared with them, so it isn't new to them any more. Its owner isn't told."
+  seePrivateDocument(id: ID!): PrivateDocument!
   """
   Any member, viewers too, for themselves. Files are added after with
   POST /api/documents/:id/files (multipart, field "file").

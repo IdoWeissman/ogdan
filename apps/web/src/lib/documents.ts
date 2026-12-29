@@ -445,15 +445,17 @@ export function foldedWarning(
 const FIRST_DOCUMENTS = 4;
 
 /**
- * The ids to start a long list with: all with a warning, then passports to check, then the first
- * ones. Never hides just one.
+ * The ids to start a long list with: all with a warning or new, then passports to check, then the
+ * first ones. Never hides just one.
  */
-export function firstDocuments<D extends Policy & Pick<DocumentLike, 'type'> & { id: string }>(
+export function firstDocuments<
+  D extends Policy & Pick<DocumentLike, 'type'> & { id: string; isNew?: boolean },
+>(
   documents: readonly D[],
   trip: TripDates,
   today: string,
 ): Set<string> {
-  const short = documents.filter((d) => documentWarning(d, documents, trip, today));
+  const short = documents.filter((d) => d.isNew || documentWarning(d, documents, trip, today));
   const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
   const count = Math.max(FIRST_DOCUMENTS, short.length);
   const ids = [...new Set([...short, ...toCheck, ...documents].map((d) => d.id))];

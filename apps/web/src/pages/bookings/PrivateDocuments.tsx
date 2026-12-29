@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '../../components/Button';
 import {
@@ -46,6 +46,12 @@ export interface DialogStep {
   type?: PrivateDocumentType;
 }
 
+const NewPill = ({ children }: { children: ReactNode }) => (
+  <span className="rounded-chip bg-accent-tint px-1.5 py-0.5 text-xs font-extrabold text-accent-strong">
+    {children}
+  </span>
+);
+
 /**
  * Private documents on Bookings — rules §2 · 08: the viewer's own papers for the trip and the ones
  * shared with them. `?document=:id` opens one, `?document=new` adds one, `&edit` edits it,
@@ -70,6 +76,7 @@ export function PrivateDocuments() {
   // Closing a document goes back to its row, so the row has to be there.
   if (open && !unfolded) setUnfolded(true);
   const folds = (documents?.length ?? 0) > 1;
+  const fresh = documents?.filter((d) => d.isNew).length ?? 0;
   const short = foldedWarning(documents ?? [], trip, today);
   // On a wider screen a long list starts with a few of them, for the same reason.
   const [all, setAll] = useState(false);
@@ -161,7 +168,10 @@ export function PrivateDocuments() {
               className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2 sm:hidden"
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-body font-bold">{t.documentCount(documents.length)}</span>
+                <span className="flex flex-wrap items-center gap-2 text-body font-bold">
+                  {t.documentCount(documents.length)}
+                  {!unfolded && fresh > 0 && <NewPill>{t.newCount(fresh)}</NewPill>}
+                </span>
                 {!unfolded && (
                   <span className="truncate text-meta text-ink-secondary">
                     {documents.map((d, i) => (
@@ -219,6 +229,7 @@ export function PrivateDocuments() {
                         <span className="line-clamp-2 text-body font-bold wrap-anywhere">
                           <bdi>{name}</bdi>
                         </span>
+                        {d.isNew && <NewPill>{t.isNew}</NewPill>}
                         <span className="flex items-center gap-1.5 text-meta text-ink-muted">
                           <Who size={14} className="shrink-0" />
                           <bdi>{audienceText(d)}</bdi>

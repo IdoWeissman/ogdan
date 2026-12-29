@@ -20,6 +20,7 @@ export const PrivateDocumentsDocument = graphql(`
     type
     title
     isMine
+    isNew
     issuer
     number
     phone
@@ -94,6 +95,16 @@ export const UpdatePrivateDocumentDocument = graphql(`
         id
         name
       }
+    }
+  }
+`);
+
+/** Shared with the viewer and opened now: no longer new. */
+export const SeePrivateDocumentDocument = graphql(`
+  mutation SeePrivateDocument($id: ID!) {
+    seePrivateDocument(id: $id) {
+      id
+      isNew
     }
   }
 `);

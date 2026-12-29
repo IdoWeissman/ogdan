@@ -13,6 +13,7 @@ import type {
   ExpenseSplit,
   PrivateDocument,
   PrivateDocumentFile,
+  PrivateDocumentSeen,
   PrivateDocumentShare,
 } from '../generated/prisma/client.js';
 
@@ -20,6 +21,7 @@ export type ExpenseModel = Expense & { splits?: ExpenseSplit[] };
 export type ExpenseSplitModel = ExpenseSplit;
 export type PrivateDocumentModel = PrivateDocument & {
   shares: PrivateDocumentShare[];
+  seen: PrivateDocumentSeen[];
   files: PrivateDocumentFile[];
 };
 export interface BalanceModel {

@@ -184,6 +184,25 @@ describe.runIf(run)('Private documents', () => {
     expect(damaged.body.error).toMatch(/damaged/);
   });
 
+  it('is new to the people it is shared with until they open it', async () => {
+    const doc = await create('editor', { sharedWithIds: [ids.viewer] });
+    const isNew = async (as: Name) =>
+      (
+        await gql(as, 'query($id: ID!) { trip(id: $id) { privateDocuments { id isNew } } }', {
+          id: tripId,
+        })
+      ).data.trip.privateDocuments.find((d: { id: string }) => d.id === doc.id)?.isNew;
+    const open = (as: Name) =>
+      gql(as, 'mutation($id: ID!) { seePrivateDocument(id: $id) { isNew } }', { id: doc.id });
+    expect(await isNew('viewer')).toBe(true);
+    expect(await isNew('editor')).toBe(false);
+    for (const as of ['owner', 'outsider'] as const)
+      expect((await open(as)).errors?.[0]?.message).toBe('Document not found');
+    expect((await open('viewer')).data.seePrivateDocument).toEqual({ isNew: false });
+    expect((await open('viewer')).errors).toBeUndefined();
+    expect(await isNew('viewer')).toBe(false);
+  });
+
   it('lets only its owner change it, even when shared with everyone', async () => {
     const doc = await create('editor', { sharedWithAll: true });
     await upload('editor', doc.id).expect(201);

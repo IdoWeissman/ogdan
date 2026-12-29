@@ -25,7 +25,7 @@ import {
   PlusIcon,
   UsersIcon,
 } from './Icons';
-import { DocumentChip, Parts } from './DocumentParts';
+import { DocumentChip, NewPill, Parts } from './DocumentParts';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
 
@@ -46,6 +46,7 @@ export function PrivateDocuments() {
   // One row until asked for: the list would push today's bookings off the screen.
   const [unfolded, setUnfolded] = useState(false);
   const folds = (documents?.length ?? 0) > 1;
+  const fresh = documents?.filter((d) => d.isNew).length ?? 0;
   const short = foldedWarning(documents ?? [], trip, today);
   const add = () => {
     setUnfolded(true); // to show the new one on the way back
@@ -87,7 +88,10 @@ export function PrivateDocuments() {
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.bg }]}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                <View style={styles.nameLine}>
+                  <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                  {!unfolded && fresh > 0 && <NewPill label={t.newCount(fresh)} />}
+                </View>
                 {!unfolded && (
                   <Text variant="ui" color={colors.inkSecondary} numberOfLines={1}>
                     {documents.map((d) => documentName(d)).join(', ')}
@@ -120,7 +124,13 @@ export function PrivateDocuments() {
               <Pressable
                 key={d.id}
                 accessibilityRole="link"
-                accessibilityLabel={[name, who, ...meta, ...(warning ? [warning] : [])].join(', ')}
+                accessibilityLabel={[
+                  name,
+                  ...(d.isNew ? [t.isNew] : []),
+                  who,
+                  ...meta,
+                  ...(warning ? [warning] : []),
+                ].join(', ')}
                 onPress={() =>
                   router.push({
                     pathname: '/trips/[id]/bookings/document/[documentId]',
@@ -139,6 +149,7 @@ export function PrivateDocuments() {
                     <Text variant="strong" numberOfLines={2}>
                       {name}
                     </Text>
+                    {d.isNew && <NewPill label={t.isNew} />}
                     <View style={styles.who}>
                       <Who size={14} color={colors.inkMuted} />
                       <Text variant="meta" color={colors.inkMuted}>

@@ -87,7 +87,8 @@ const en = {
   alreadyAttached: 'It’s already attached.',
   attached: (names: string) => `Attached: ${names}`,
   damaged: 'This file is damaged, or isn’t the kind its name says. Attach another copy of it.',
-  peopleHint: 'They see its details and files. Ogdan doesn’t notify them, so tell them.',
+  peopleHint:
+    'They see its details and files, marked as new. Ogdan sends them no message, so tell them.',
   validFrom: 'Valid from',
   validUntil: 'Valid until',
   valid: 'Valid',
@@ -132,6 +133,9 @@ const en = {
   sharedCount: (n: number) => (n === 1 ? 'You and 1 other' : `You and ${n} others`),
   sharedBy: (name: string) => `Shared by ${name}`,
   sharedByLabel: 'Shared by',
+  /** Shared with the person, who hasn't opened it yet. */
+  isNew: 'New',
+  newCount: (n: number) => `${n} new`,
   you: 'You',
   call: (phone: string) => `Call ${phone}`,
   callShort: 'Call',
@@ -293,7 +297,8 @@ const he: Translation<typeof en> = {
   alreadyAttached: 'הקובץ כבר מצורף.',
   attached: (names) => `קבצים שצורפו: ${names}`,
   damaged: 'הקובץ פגום, או שהוא לא מהסוג שכתוב בשם שלו. כדאי לצרף עותק אחר שלו.',
-  peopleHint: 'הם רואים את הפרטים ואת הקבצים. אוגדן לא שולח להם הודעה, אז כדאי לספר להם.',
+  peopleHint:
+    'הם רואים את הפרטים ואת הקבצים, עם סימון ״חדש״. אוגדן לא שולח להם הודעה, אז כדאי לספר להם.',
   validFrom: 'בתוקף מתאריך',
   validUntil: 'בתוקף עד תאריך',
   valid: 'תוקף',
@@ -336,6 +341,8 @@ const he: Translation<typeof en> = {
   sharedCount: (n) => (n === 1 ? 'אני ועוד אדם אחד' : `אני ועוד ${n} אנשים`),
   sharedBy: (name) => `שיתוף של ${name}`,
   sharedByLabel: 'שיתוף של',
+  isNew: 'חדש',
+  newCount: (n) => (n === 1 ? 'אחד חדש' : `${n} חדשים`),
   you: 'אני',
   callShort: 'חיוג',
   insuranceTitle: 'ביטוח',

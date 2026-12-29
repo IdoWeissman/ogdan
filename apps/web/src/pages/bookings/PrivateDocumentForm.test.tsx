@@ -304,8 +304,9 @@ it('asks once before saving over what another device changed', async () => {
   const onSaved = vi.fn();
   const updated = vi.fn();
   const listed = {
-    __typename: 'PrivateDocument',
     ...policy,
+    __typename: 'PrivateDocument',
+    isNew: false,
     title: null,
     issuer: 'Theirs',
     number: 'NEW-1',
