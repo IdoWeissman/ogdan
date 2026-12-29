@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import type { WeatherCondition } from '../../gql/graphql';
+import { drawScene, lightAt, sceneFor, type Light } from './index';
+
+describe('sceneFor', () => {
+  it.each([
+    ['Lisbon, Portugal', 'Europe/Lisbon', 'lisbon'],
+    ['פריז, צרפת', 'Europe/Paris', 'paris'],
+    ['New York City', 'America/New_York', 'newYork'],
+    ['Rome and Venice', 'Europe/Rome', 'rome'],
+    ['Paris, France', 'UTC', 'paris'],
+    // a country on its own is known by its capital
+    ['Japan', 'Asia/Tokyo', 'tokyo'],
+    ['יוון', 'Europe/Athens', 'athens'],
+    // another place with the name, or the name inside a word
+    ['Paris, Texas', 'America/Chicago', 'town'],
+    ['Romania', 'Europe/Bucharest', 'town'],
+    ['Nice, France', 'Europe/Paris', 'town'],
+    // the kind of place it is
+    ['Koh Samui, Thailand', 'Asia/Bangkok', 'beach'],
+    ['Bansko, Bulgaria', 'Europe/Sofia', 'mountains'],
+    ['מצפה רמון', 'Asia/Jerusalem', 'desert'],
+    ['תל־אביב', 'Asia/Jerusalem', 'city'],
+    ["לוס אנג'לס", 'America/Los_Angeles', 'city'],
+  ])('%s (%s) shows %s', (destination, zone, scene) =>
+    expect(sceneFor(destination, zone)).toBe(scene),
+  );
+});
+
+describe('lightAt', () => {
+  const sun = { sunrise: '07:20', sunset: '17:20' };
+
+  it.each([
+    ['07:19', 'night'],
+    ['07:20', 'morning'],
+    ['09:20', 'day'],
+    ['16:20', 'sunset'],
+    ['17:49', 'sunset'],
+    ['17:50', 'night'],
+  ])('%s is %s', (now, light) => expect(lightAt(now, sun)).toBe(light));
+
+  it('goes by usual hours when the sun times are unknown', () => {
+    expect(lightAt('12:00', null)).toBe('day');
+    expect(lightAt('23:00', null)).toBe('night');
+  });
+
+  it('stays day when the sun sets after midnight', () => {
+    const far = { sunrise: '02:50', sunset: '00:10' };
+    expect(lightAt('23:30', far)).toBe('day');
+    expect(lightAt('01:00', far)).toBe('night');
+  });
+});
+
+/** WCAG contrast of two hex colours. */
+function contrast(a: string, b: string) {
+  const luminance = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const LIGHTS: Light[] = ['morning', 'day', 'sunset', 'night'];
+const CONDITIONS: (WeatherCondition | null)[] = [
+  null,
+  'CLEAR',
+  'CLOUDY',
+  'FOG',
+  'RAIN',
+  'SNOW',
+  'STORM',
+];
+
+describe('drawScene', () => {
+  it('keeps the text readable on every sky (4.5:1)', () => {
+    for (const light of LIGHTS)
+      for (const condition of CONDITIONS) {
+        const { sky, dark } = drawScene({ scene: 'town', light, condition });
+        // surface and ink, as in styles.css
+        for (const color of sky)
+          expect(
+            contrast(dark ? '#ffffff' : '#10191b', color),
+            `${light} ${condition}`,
+          ).toBeGreaterThan(4.5);
+      }
+  });
+
+  it('has something falling only in rain, storms and snow', () => {
+    const falls = CONDITIONS.filter(
+      (condition) => drawScene({ scene: 'city', light: 'day', condition }).falling,
+    );
+    expect(falls).toEqual(['RAIN', 'SNOW', 'STORM']);
+  });
+
+  it('twinkles only on clear nights', () => {
+    expect(drawScene({ scene: 'city', light: 'night', condition: 'CLEAR' }).stars).not.toBeNull();
+    expect(drawScene({ scene: 'city', light: 'night', condition: 'RAIN' }).stars).toBeNull();
+    expect(drawScene({ scene: 'city', light: 'day', condition: 'CLEAR' }).stars).toBeNull();
+  });
+
+  it('turns the scene around for Hebrew, but never the clock face', () => {
+    const drawn = drawScene({
+      scene: 'london',
+      light: 'day',
+      condition: null,
+      mirrored: true,
+      before: 100,
+    });
+    // the whole scene, then Big Ben back
+    expect(drawn.scene.match(/scale\(-1 1\)/g)).toHaveLength(2);
+    expect(drawn.scene).toContain('viewBox="0 ');
+  });
+});

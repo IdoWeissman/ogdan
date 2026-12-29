@@ -1,0 +1,216 @@
+import type { Colors } from './palette';
+
+/**
+ * Small helpers that write a scene as SVG text. The website puts the text in the page and the
+ * phone app gives it to react-native-svg, so both show the same drawing. Shapes of one colour are
+ * joined into one path: a phone draws a few dozen paths, not a thousand windows.
+ */
+
+/** What a scene is drawn with: its colours and how far it runs to each side of its 390px block. */
+export interface Stage {
+  k: Colors;
+  /** The scene covers x0 to x1; its landmark stands inside 0 to 390, right of the text. */
+  x0: number;
+  x1: number;
+  /** Hebrew flips the scene; a landmark goes through here to keep its true shape. */
+  asBuilt: (centerX: number, svg: string) => string;
+}
+export type Scene = (s: Stage) => string;
+type Point = readonly [number, number];
+type Box = readonly [x: number, y: number, w: number, h: number];
+
+/** Where the ground or the water begins. */
+export const SHORE = 206;
+export const SCENE_HEIGHT = 230;
+/** The part every phone shows; the landmark stands in it. */
+export const BLOCK = 390;
+
+const n = (v: number) => String(Math.round(v * 10) / 10);
+const alpha = (opacity: number) => (opacity < 1 ? ` opacity="${opacity}"` : '');
+
+export const path = (d: string, fill: string, opacity = 1) =>
+  d && `<path d="${d}" fill="${fill}"${alpha(opacity)}/>`;
+export const line = (d: string, stroke: string, width: number) =>
+  d &&
+  `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+export const boxes = (list: readonly Box[], fill: string, opacity = 1) =>
+  path(
+    list.map(([x, y, w, h]) => `M${n(x)} ${n(y)}h${n(w)}v${n(h)}h${n(-w)}z`).join(''),
+    fill,
+    opacity,
+  );
+export const box = (x: number, y: number, w: number, h: number, fill: string, opacity = 1) =>
+  boxes([[x, y, w, h]], fill, opacity);
+export const poly = (points: readonly Point[], fill: string) =>
+  path(`M${points.map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`, fill);
+export const dot = (x: number, y: number, r: number) =>
+  `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(r * 2)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-r * 2)} 0z`;
+export const dots = (
+  list: readonly (readonly [number, number, number])[],
+  fill: string,
+  opacity = 1,
+) => path(list.map(([x, y, r]) => dot(x, y, r)).join(''), fill, opacity);
+export const lines = (
+  list: readonly (readonly [number, number, number, number])[],
+  stroke: string,
+  width: number,
+) => line(list.map(([a, b, c, d]) => `M${n(a)} ${n(b)}L${n(c)} ${n(d)}`).join(''), stroke, width);
+/** An arch-topped opening standing on `y`. */
+export const arches = (list: readonly Box[], fill: string) =>
+  path(
+    list
+      .map(
+        ([x, y, w, h]) =>
+          `M${n(x - w / 2)} ${n(y)}v${n(w / 2 - h)}a${n(w / 2)} ${n(w / 2)} 0 0 1 ${n(w)} 0v${n(h - w / 2)}z`,
+      )
+      .join(''),
+    fill,
+  );
+/** A dome of the given half-width standing on `y`, a little pointed at the top. */
+export const dome = (x: number, y: number, r: number, h: number, fill: string) =>
+  path(
+    `M${n(x - r)} ${n(y)}C${n(x - r)} ${n(y - h * 0.62)} ${n(x - r * 0.45)} ${n(y - h * 0.9)} ${n(x)} ${n(y - h)}C${n(x + r * 0.45)} ${n(y - h * 0.9)} ${n(x + r)} ${n(y - h * 0.62)} ${n(x + r)} ${n(y)}Z`,
+    fill,
+  );
+/** A pointed roof or spire standing on `y`. */
+export const spires = (
+  list: readonly (readonly [x: number, y: number, halfWidth: number, h: number])[],
+  fill: string,
+) =>
+  path(
+    list
+      .map(([x, y, w, h]) => `M${n(x - w)} ${n(y)}L${n(x)} ${n(y - h)}L${n(x + w)} ${n(y)}Z`)
+      .join(''),
+    fill,
+  );
+
+/** The same numbers every time for one seed, so a scene never changes between two draws. */
+export function random(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+export const range = (count: number) => Array.from({ length: count }, (_, i) => i);
+export const at = <T>(list: readonly T[], i: number) => list[Math.floor(i) % list.length]!;
+
+/**
+ * Fills a row from the block's left edge outwards, so what a phone shows stays the same however
+ * wide the scene is. `place` draws one piece and answers how wide it was asked to be.
+ */
+function row(
+  s: Stage,
+  seed: number,
+  width: (r: () => number) => number,
+  place: (x: number, w: number, r: () => number) => void,
+) {
+  const right = random(seed);
+  for (let x = 0; x < s.x1;) {
+    const w = width(right);
+    place(x, w, right);
+    x += w;
+  }
+  const left = random(seed + 101);
+  for (let x = 0; x > s.x0;) {
+    const w = width(left);
+    x -= w;
+    place(x, w, left);
+  }
+}
+
+interface RowOptions {
+  seed: number;
+  base?: number;
+  w: readonly [number, number];
+  h: readonly [number, number];
+  roof: 'flat' | 'gable' | 'mansard' | 'hip';
+  walls?: readonly string[];
+  roofs?: readonly string[];
+  windows?: boolean;
+  /** Leaves gaps where something else stands. */
+  gaps?: readonly (readonly [number, number])[];
+}
+
+/** A row of buildings with their roofs and windows. */
+export function buildings(s: Stage, o: RowOptions): string {
+  const { k } = s;
+  const base = o.base ?? SHORE;
+  const wallColors = o.walls ?? k.walls;
+  const roofColors = o.roofs ?? k.roofs;
+  const walls = wallColors.map((): Box[] => []);
+  const roofs = roofColors.map(() => '');
+  const windows: Box[] = [];
+  row(
+    s,
+    o.seed,
+    (r) => o.w[0] + r() * (o.w[1] - o.w[0]),
+    (x, w, r) => {
+      const h = o.h[0] + r() * (o.h[1] - o.h[0]);
+      const wall = Math.floor(r() * wallColors.length);
+      const roof = Math.floor(r() * roofColors.length);
+      if (o.gaps?.some(([a, b]) => x + w > a && x < b)) return;
+      const y = base - h;
+      walls[wall]!.push([x, y, w + 0.4, h]);
+      if (o.roof === 'gable')
+        roofs[roof] +=
+          `M${n(x - 0.5)} ${n(y)}L${n(x + w / 2)} ${n(y - w * 0.3)}L${n(x + w + 0.5)} ${n(y)}Z`;
+      if (o.roof === 'mansard') roofs[roof] += `M${n(x)} ${n(y)}l3 -9h${n(w - 6)}l3 9Z`;
+      if (o.roof === 'hip') roofs[roof] += `M${n(x - 1)} ${n(y)}l4 -5.5h${n(w - 6)}l4 5.500Z`;
+      if (o.windows === false) return;
+      const columns = Math.max(1, Math.floor((w - 3) / 6));
+      for (let line = y + 4; line < base - 5; line += 7.5)
+        for (let c = 0; c < columns; c++)
+          if (!k.night || r() < 0.6)
+            windows.push([x + ((c + 0.5) * w) / columns - 1.3, line, 2.6, 3.8]);
+    },
+  );
+  return (
+    walls.map((list, i) => boxes(list, wallColors[i]!)).join('') +
+    roofs.map((d, i) => path(d, roofColors[i]!)).join('') +
+    boxes(windows, k.window, k.night ? 0.9 : 0.8)
+  );
+}
+
+/** Rolling ground from side to side: `height(x)` above the shore. */
+export function land(s: Stage, fill: string, height: (x: number) => number, base = SHORE): string {
+  let d = `M${s.x0} ${SCENE_HEIGHT}`;
+  for (let x = s.x0; x <= s.x1 + 12; x += 12) d += `L${n(x)} ${n(base - height(x))}`;
+  return path(`${d}L${s.x1 + 12} ${SCENE_HEIGHT}Z`, fill);
+}
+export const hills = (s: Stage, fill = s.k.far, size = 26, phase = 0) =>
+  land(
+    s,
+    fill,
+    (x) => size * (0.75 + 0.45 * Math.sin(x / 74 + phase) + 0.25 * Math.sin(x / 31 + phase * 2)),
+  );
+
+export const ground = (s: Stage, fill: string, y = SHORE) =>
+  box(s.x0, y, s.x1 - s.x0, SCENE_HEIGHT - y, fill);
+export function water(s: Stage, y = SHORE): string {
+  const glints: Box[] = [];
+  row(
+    s,
+    4,
+    (r) => 22 + r() * 34,
+    (x, _w, r) => glints.push([x, y + 4 + r() * (SCENE_HEIGHT - y - 6), 8 + r() * 18, 1.3]),
+  );
+  return ground(s, s.k.water, y) + boxes(glints, s.k.glint, 0.5);
+}
+/** A row of trees from `from` to `to`. */
+export const grove = (from: number, to: number, y: number, r: number, fill: string) =>
+  dots(
+    range(Math.ceil((to - from) / (r * 1.3))).map(
+      (i) => [from + i * r * 1.3, y - (i % 2) * 2, r + (i % 3)] as const,
+    ),
+    fill,
+  );
+export const sailboat = (s: Stage, x: number, y = SHORE + 9, size = 1) =>
+  path(
+    `M${n(x - 11 * size)} ${n(y)}h${n(22 * size)}l${n(-4 * size)} ${n(5 * size)}h${n(-14 * size)}z`,
+    s.k.tone('#7a4b2a'),
+  ) +
+  spires([[x - 4 * size, y - 2, 5.5 * size, 22 * size]], s.k.walls[0]) +
+  spires([[x + 5 * size, y - 2, 4.5 * size, 17 * size]], s.k.roofs[0]);

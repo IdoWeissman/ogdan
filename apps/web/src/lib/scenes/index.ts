@@ -1,0 +1,164 @@
+import type { WeatherCondition } from '../../gql/graphql';
+import {
+  BLOCK,
+  dot,
+  dots,
+  path,
+  random,
+  range,
+  SCENE_HEIGHT,
+  type Scene,
+  type Stage,
+} from './draw';
+import * as europe from './europe';
+import { colorsFor, isClear, isWet, type Colors, type Light } from './palette';
+import type { SceneId } from './places';
+import * as world from './world';
+
+export { lightAt, type SunTimes } from './light';
+export { sceneFor, type SceneId } from './places';
+export { BLOCK, SCENE_HEIGHT } from './draw';
+export type { Light } from './palette';
+
+const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
+
+export interface SceneRequest {
+  scene: SceneId;
+  light: Light;
+  /** Null when the weather isn't known: a fair sky, no line of text. */
+  condition: WeatherCondition | null;
+  /** How far the scene runs past its 390px block on each side. */
+  before?: number;
+  after?: number;
+  /** Hebrew reads from the right, so the landmark moves to the left. */
+  mirrored?: boolean;
+}
+
+export interface Drawing {
+  /** Each layer is a whole <svg>, listed from the back to the front. Stars twinkle, clouds drift. */
+  stars: string | null;
+  heavens: string | null;
+  clouds: string | null;
+  scene: string;
+  /** One tile of rain or snow taller than the scene by `FALL`, so it can loop. */
+  falling: string | null;
+  sky: readonly [string, string];
+  /** Text on the sky is white at night and ink otherwise. */
+  dark: boolean;
+}
+
+/** The sky goes on above the scene, for a heading that wraps or grows with the phone's text size. */
+export const CANVAS_HEIGHT = SCENE_HEIGHT * 2;
+/** The distance the falling layer travels before it repeats. */
+export const FALL = 80;
+/** Clouds and what falls are drawn this much wider on each side, as they move sideways. */
+export const MARGIN = 32;
+/** Rain leans this far sideways over one `FALL`. */
+export const LEAN = 14.4;
+
+const svg = (from: number, width: number, height: number, content: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${from} ${SCENE_HEIGHT - height} ${width} ${height}">${content}</svg>`;
+
+/** The sun or the moon, in the corner past the end of a long headline, or low by the horizon. */
+function heavens(k: Colors, light: Light): string {
+  if (k.night)
+    return (
+      dots([[366, 26, 20]], k.sun, 0.1) +
+      path('M370 15.5a11 11 0 1 0 6.500 14.500a9.500 9.500 0 0 1 -6.500 -14.500z', k.sun)
+    );
+  const [x, y, r] =
+    light === 'day' ? [366, 24, 13] : light === 'morning' ? [232, 134, 14] : [200, 142, 18];
+  return dots([[x, y, r * 2.2]], k.sun, 0.3) + dots([[x, y, r]], k.sun);
+}
+
+/** Stars keep clear of the text, on the left of the block. */
+function stars(k: Colors, x0: number, x1: number): string {
+  const next = random(3);
+  const all = range(Math.ceil((x1 - x0) / 7))
+    .map(() => [x0 + next() * (x1 - x0), next() * 120 - 10, 0.5 + next() * 0.9] as const)
+    .filter(([x, y]) => x > 346 || y < 12);
+  return dots(all, k.sun, 0.7);
+}
+
+const CLOUD =
+  'M-46 14Q-58 14 -56 3Q-54 -7 -42 -6Q-38 -22 -20 -20Q-6 -34 12 -22Q32 -24 34 -7Q52 -8 52 4Q52 14 40 14Z';
+
+function clouds(k: Colors, condition: WeatherCondition | null, x0: number, x1: number): string {
+  if (isClear(condition)) {
+    return `<g transform="translate(92 132) scale(.6)">${path(CLOUD, k.cloud, 0.6)}</g>`;
+  }
+  const next = random(9);
+  const low = isWet(condition) ? 8 : 16;
+  return range(Math.ceil((x1 - x0) / 165))
+    .map((i) => {
+      const x = x0 + 60 + i * 165 + next() * 40;
+      const y = low + next() * 12;
+      const size = 1 + next() * 0.7;
+      return `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${size.toFixed(2)})">${path(CLOUD, k.cloud, 0.6)}</g>`;
+    })
+    .join('');
+}
+
+function falling(condition: WeatherCondition | null, x0: number, x1: number): string | null {
+  const snow = condition === 'SNOW';
+  if (!snow && !isWet(condition)) return null;
+  const next = random(14);
+  const width = x1 - x0;
+  const top = SCENE_HEIGHT - CANVAS_HEIGHT - FALL;
+  const rows = Math.ceil((CANVAS_HEIGHT + FALL) / FALL);
+  let d = '';
+  for (let i = 0; i < width / 12; i++) {
+    const x = x0 + next() * (width + 80);
+    const y = next() * FALL;
+    const size = 1.2 + next();
+    for (let j = 0; j < rows; j++) {
+      const px = (x - j * (snow ? 0 : LEAN)).toFixed(1);
+      const py = (top + y + j * FALL).toFixed(1);
+      d += snow ? dot(Number(px), Number(py), size) : `M${px} ${py}l-2 11`;
+    }
+  }
+  const content = snow
+    ? path(d, '#ffffff', 0.9)
+    : `<path d="${d}" fill="none" stroke="#f2f7f7" stroke-width="1.3" stroke-linecap="round" opacity=".45"/>`;
+  return svg(x0, width, CANVAS_HEIGHT + FALL, content);
+}
+
+export function drawScene({
+  scene,
+  light,
+  condition,
+  before = 0,
+  after = 0,
+  mirrored = false,
+}: SceneRequest): Drawing {
+  const k = colorsFor(light, condition);
+  const x0 = -before;
+  const x1 = BLOCK + after;
+  const flip = (content: string, center: number) =>
+    `<g transform="translate(${2 * center} 0) scale(-1 1)">${content}</g>`;
+  const stage: Stage = {
+    k,
+    x0,
+    x1,
+    asBuilt: (center, content) => (mirrored ? flip(content, center) : content),
+  };
+  // Mirrored, the block's right edge becomes its left one, so the drawing runs the other way round.
+  const width = x1 - x0;
+  const frame = (content: string, margin = 0) =>
+    svg(
+      (mirrored ? BLOCK - x1 : x0) - margin,
+      width + 2 * margin,
+      CANVAS_HEIGHT,
+      mirrored ? flip(content, BLOCK / 2) : content,
+    );
+  const clear = isClear(condition);
+  return {
+    stars: clear && k.night ? frame(stars(k, x0, x1)) : null,
+    heavens: clear ? frame(heavens(k, light)) : null,
+    clouds: clear && k.night ? null : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
+    scene: frame(SCENES[scene](stage)),
+    falling: falling(condition, x0 - MARGIN, x1 + MARGIN),
+    sky: k.sky,
+    dark: k.night,
+  };
+}
