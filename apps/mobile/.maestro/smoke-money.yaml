@@ -14,8 +14,6 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: Your (payments, your )?name, your currency, your language and your account\.
     timeout: 30000
-- assertNotVisible: Try again
-- takeScreenshot: settings-${FONT}
 # Captured payments (Settings · Payments, the first card): "Add payments from Google Wallet" on, at
 # both font sizes, as Simulate a payment takes the same way in as a real payment and captures nothing
 # while it's off. Continue saves the switch; ci.sh grants notification access, and without it Android's
@@ -25,20 +23,23 @@ appId: ${APP_ID}
       id: wallet-capture
     direction: DOWN
     timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: wallet-capture
+      enabled: true
+    timeout: 30000
+- assertNotVisible: Try again
+- takeScreenshot: settings-${FONT}
 - tapOn:
     id: wallet-capture
 - tapOn:
     id: wallet-capture-continue
-- extendedWaitUntil:
-    visible:
-      id: auto-confirm
-      enabled: true
-    timeout: 10000
-    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+# Settings' own header, which never scrolls away: not there means Android's page is open.
 - runFlow:
     when:
-      notVisible:
-        id: auto-confirm
+      notVisible: Back to your trips
     commands:
       - back
 - scrollUntilVisible:

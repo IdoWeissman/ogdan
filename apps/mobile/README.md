@@ -147,6 +147,13 @@ Screen tests render one screen at a time with mocked GraphQL responses (`src/__t
 
 A smoke test step costs every pull request a few seconds of waiting, on each text size; a screen test costs almost nothing. So a new feature is covered by **screen tests**, and most features add nothing to the smoke test.
 
+First, does it need a test at all? Ask: if this broke quietly, would someone be hurt or annoyed, and would anyone notice without a test?
+
+- **Yes** for anything where a mistake is costly (money, who can see or change what, deleting, private documents), anything with rules or special cases, anything the app is useless without, and every bug fix (a test that fails without the fix).
+- **No** for looks and wording alone (the PR's screenshots show them), for what only proves that a library or the phone works, and for what another test already fails on.
+
+Then use the cheapest test that would catch it, and check what a person would notice rather than how the code is built:
+
 1. **Rules and calculations**: a unit test (`src/lib/*.test.ts`, or in `apps/api/test` when the API decides).
 2. **What a screen shows and does**: a screen test in `src/__tests__`. States, wording, dialogs, form checks, filters, what a tap saves, Hebrew text, and large text through `Dimensions`.
 3. **What it looks like**: the PR's own screenshots. The workflow opens each changed screen by its link; add an `App screens: /route` line for one it can't infer. They need no smoke test step.

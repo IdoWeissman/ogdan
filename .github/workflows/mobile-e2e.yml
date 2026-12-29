@@ -232,10 +232,6 @@ jobs:
           done
           cat "$GITHUB_WORKSPACE/api.log"; exit 1
 
-      # The API holds the file in memory, so the seed can't add it.
-      - name: Add an insurance policy to fill in from
-        run: node scripts/demo-policy.mjs
-
       - name: Get the APK
         uses: actions/cache/restore@v4
         with:

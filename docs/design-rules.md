@@ -467,4 +467,4 @@ The visual world is **Platform**: the trip runs like a well-run station. Deep si
 - [ ] Money formatted and signed correctly; tabular numerals
 - [ ] Keyboard-accessible (including drag-and-drop alternatives)
 - [ ] Screenshots of the new or changed screens in the PR description: web (desktop + 390px) and app
-- [ ] The screenshots show the feature in use: its state is seeded or scripted first (or a `Demo data:` line says what shows it), and I checked it's in them
+- [ ] The screenshots show the feature in use: its state is seeded first (or a `Demo data:` line says what shows it), and I checked it's in them

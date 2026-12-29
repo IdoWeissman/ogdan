@@ -33,8 +33,8 @@ if [ "$RUN" = pr ]; then
   # A screen that won't open doesn't fail the smoke test.
   run_flow "$PR_FLOW" || echo "Some of the PR's app screens couldn't be taken; see maestro-output/pr/."
 else
-  # Lets the Google Wallet listener read notifications, so the flow can turn capture and auto-confirm
-  # on (Settings · Payments). Best effort: without it the flow skips that part.
+  # Lets the Google Wallet listener read notifications, so the flow can turn capture on
+  # (Settings · Payments). Best effort: without it the flow comes back from Android's access page.
   adb shell cmd notification allow_listener "app.nislope/app.nislope.walletlistener.WalletNotificationListener" || true
   run_flow "$ROOT/apps/mobile/.maestro/$FLOW"
 fi
