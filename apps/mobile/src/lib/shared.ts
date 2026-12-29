@@ -179,10 +179,12 @@ export { dayRouteText } from '../../../web/src/lib/dayRouteText';
 
 /** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
 export {
+  audienceDetails,
   audienceOf,
   audienceText,
   documentFilesPath,
   canFillIn,
+  changeType,
   documentFormFrom,
   documentName,
   documentProblem,
@@ -191,14 +193,25 @@ export {
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
   fillFromFile,
+  insuranceToday,
   newDocument,
   saveDocument,
-  telHref,
+  setAsideLines,
+  savedText,
+  acceptFiles,
+  deleteQuestion,
+  endsSoonAfter,
+  foldedWarning,
+  lacksCountryCode,
+  phoneToCall,
   validityText,
+  validityWarning,
   type Audience,
   type DocumentFormState,
   type DocumentReading,
+  type RefusedFile,
   type Fill,
+  type SetAside,
 } from '../../../web/src/lib/documents';
 
 /** The account anyone can try Ogdan with. */

@@ -259,6 +259,7 @@ export function BookingForm({
                   {m.departs}
                   <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
                     <DateField
+                      aria-label={m.departs}
                       value={l.departDate}
                       onChange={(v) => setLeg(i, { departDate: v })}
                       aria-invalid={!l.departDate}
@@ -273,6 +274,7 @@ export function BookingForm({
                   {m.arrives}
                   <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
                     <DateField
+                      aria-label={m.arrives}
                       value={l.arriveDate}
                       min={l.departDate || undefined}
                       onChange={(v) => setLeg(i, { arriveDate: v })}

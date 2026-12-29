@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { usePreventRemove } from 'expo-router';
 import { ScrollView, View } from 'react-native';
 import { PrivateDocumentForm } from '../components/PrivateDocumentForm';
 import { FileError } from '../lib/errors';
 import { readDocumentFile } from '../lib/importer';
-import type { PrivateDocumentFull } from '../lib/documentQueries';
+import { UpdatePrivateDocumentDocument, type PrivateDocumentFull } from '../lib/documentQueries';
 import { renderScreen, trip } from './render';
 
 jest.mock('../lib/importer', () => ({
@@ -51,11 +52,71 @@ const reading = {
   tooLargeForAi: false,
 };
 
-const open = (document: PrivateDocumentFull) =>
+const open = (
+  document: PrivateDocumentFull,
+  mocks: NonNullable<Parameters<typeof renderScreen>[1]>['mocks'] = [],
+) =>
   renderScreen(<PrivateDocumentForm document={document} onDone={() => {}} />, {
     inTrip: true,
-    mocks: [],
+    mocks,
   });
+
+describe('Leaving the form', () => {
+  const guard = jest.mocked(usePreventRemove);
+  const guarded = () => guard.mock.lastCall![0];
+
+  test('asks only once something was typed, and goes on when discarded', async () => {
+    await open(policy);
+    const insurer = await screen.findByDisplayValue('My insurer');
+    expect(guarded()).toBe(false);
+    await fireEvent.changeText(insurer, 'Another');
+    expect(guarded()).toBe(true);
+
+    const repeat = jest.fn();
+    const leave = () =>
+      act(async () => guard.mock.lastCall![1]!({ data: { action: { type: 'GO_BACK' } }, repeat }));
+    await leave();
+    await fireEvent.press(await screen.findByText('Keep editing'));
+    expect(screen.queryByText('Discard')).toBeNull();
+    expect(repeat).not.toHaveBeenCalled();
+
+    await leave();
+    await fireEvent.press(await screen.findByText('Discard'));
+    expect(repeat).toHaveBeenCalledTimes(1);
+    expect(guarded()).toBe(false);
+  });
+
+  test('sets the insurer aside when it becomes a passport', async () => {
+    await open(policy);
+    await fireEvent.press(await screen.findByText('Passport or ID'));
+    expect(screen.queryByDisplayValue('My insurer')).toBeNull();
+    expect(screen.getByText(/^Removed: Insurer\./)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Travel insurance'));
+    expect(screen.getByDisplayValue('My insurer')).toBeTruthy();
+  });
+});
+
+test('takes nothing more while it saves', async () => {
+  await open(policy, [
+    {
+      request: { query: UpdatePrivateDocumentDocument, variables: () => true },
+      delay: Infinity,
+      result: { data: null },
+    },
+  ]);
+  const insurer = await screen.findByDisplayValue('My insurer');
+  await fireEvent.changeText(insurer, 'Another');
+  expect(screen.getByTestId('document-fields').props.pointerEvents).toBe('auto');
+  await fireEvent.press(screen.getByText('Save'));
+  expect(
+    screen.getByTestId('document-fields', { includeHiddenElements: true }).props.pointerEvents,
+  ).toBe('none');
+});
+
+test('warns about a phone without a country code', async () => {
+  await open({ ...policy, phone: '03-555-0143' });
+  expect(await screen.findByText(/^No country code/)).toBeTruthy();
+});
 
 describe('Filling in a private document from its file', () => {
   beforeEach(() => {

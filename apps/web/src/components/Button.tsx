@@ -14,7 +14,7 @@ const VARIANTS: Record<Variant, string> = {
   destructive: 'bg-transparent text-negative-ink hover:bg-attention disabled:opacity-60',
   /** The solid button that confirms a deletion (rules §1.5). */
   danger:
-    'bg-negative-ink text-white hover:bg-negative disabled:bg-attention disabled:text-attention-ink',
+    'bg-negative-ink text-white hover:bg-negative aria-busy:bg-attention aria-busy:text-attention-ink disabled:bg-attention disabled:text-attention-ink',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

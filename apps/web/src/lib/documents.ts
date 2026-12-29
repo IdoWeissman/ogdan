@@ -1,5 +1,5 @@
 import type { PrivateDocumentInput, PrivateDocumentType } from '../gql/graphql';
-import { MAX_UPLOAD_BYTES } from './bookings';
+import { fileProblem, MAX_UPLOAD_BYTES } from './bookings';
 import { codeFromError } from './errors';
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
@@ -87,11 +87,12 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
 export function documentProblem(
   f: DocumentFormState,
   fileCount: number,
-): 'type' | 'title' | 'empty' | 'dates' | 'people' | null {
+): 'type' | 'title' | 'empty' | 'phone' | 'dates' | 'people' | null {
   if (!f.type) return 'type';
   const d = toDocumentInput({ ...f, type: f.type });
   if (f.type === 'OTHER' && !d.title) return 'title';
   if (!d.issuer && !d.number && !d.phone && fileCount === 0) return 'empty';
+  if (d.phone && !phoneToCall(d.phone)) return 'phone';
   if (d.validFrom && d.validUntil && d.validUntil < d.validFrom) return 'dates';
   if (f.audience === 'SOME' && f.sharedWithIds.length === 0) return 'people';
   return null;
@@ -99,8 +100,7 @@ export function documentProblem(
 
 export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   type: f.type,
-  // One typed before the type was changed isn't saved unseen.
-  title: (f.type === 'OTHER' && f.title.trim()) || null,
+  title: f.title.trim() || null,
   issuer: f.issuer.trim() || null,
   number: f.number.trim() || null,
   phone: f.phone.trim() || null,
@@ -112,9 +112,83 @@ export const toDocumentInput = (f: TypedForm): PrivateDocumentInput => ({
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
 
-/** What it is: "Travel insurance", or the name its owner gave it. */
-export const documentName = (d: Pick<DocumentLike, 'type' | 'title'>) =>
-  d.title ?? messagesFor().documents.types[d.type].name;
+/** The details whose meaning goes with the type: an insurer is not an issuing country. */
+const TYPED_FIELDS = ['issuer', 'number', 'phone'] as const;
+type TypedField = (typeof TYPED_FIELDS)[number];
+/** What was typed under each type chosen before, to put back when it is chosen again. */
+export type SetAside = Partial<Record<PrivateDocumentType, Pick<DocumentFormState, TypedField>>>;
+
+/** A passport and a licence come from the same kind of issuer; nothing else means the same. */
+const ISSUED_BY_COUNTRY: PrivateDocumentType[] = ['PASSPORT', 'DRIVING_LICENCE'];
+const meansTheSame = (field: TypedField, a: PrivateDocumentType, b: PrivateDocumentType) =>
+  field === 'issuer' && ISSUED_BY_COUNTRY.includes(a) && ISSUED_BY_COUNTRY.includes(b);
+
+/** Chooses another type: details that would mean something else are set aside, and come back with theirs. */
+export function changeType(f: DocumentFormState, type: PrivateDocumentType, aside: SetAside) {
+  const from = f.type;
+  if (!from || from === type) return { form: { ...f, type }, aside };
+  const form = { ...f, type };
+  const left = { issuer: '', number: '', phone: '' };
+  for (const field of TYPED_FIELDS) {
+    if (meansTheSame(field, from, type)) continue;
+    left[field] = f[field];
+    form[field] = aside[type]?.[field] ?? '';
+  }
+  return { form, aside: { ...aside, [from]: left } };
+}
+
+/** What Save would leave out, a line per type it was typed under. */
+export function setAsideLines(type: PrivateDocumentType | null, aside: SetAside): string[] {
+  const t = messagesFor().documents;
+  return DOCUMENT_TYPE_ORDER.filter((other) => other !== type).flatMap((other) => {
+    const words = t.types[other];
+    const fields = TYPED_FIELDS.filter((x) => aside[other]?.[x].trim()).map((x) => words[x]);
+    return fields.length ? [t.setAside(fields.join(', '), words.name)] : [];
+  });
+}
+
+/** What to say once it is saved: who sees it now, when that is new. */
+export function savedText(
+  before: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> | undefined,
+  f: Pick<DocumentFormState, 'audience' | 'sharedWithIds'>,
+  people: { id: string; name: string }[],
+): string {
+  const t = messagesFor().documents;
+  const ids = f.audience === 'SOME' ? f.sharedWithIds : [];
+  const same =
+    before &&
+    audienceOf(before) === f.audience &&
+    before.sharedWith.length === ids.length &&
+    before.sharedWith.every((u) => ids.includes(u.id));
+  if (same) return t.updated;
+  const words = before ? t.savedFor : t.addedFor;
+  if (f.audience !== 'SOME') return words[f.audience];
+  const names = people.filter((u) => ids.includes(u.id)).map((u) => u.name);
+  return words.SOME(names.join(', '));
+}
+
+/** What it is: "Travel insurance", "Passport or ID · Maya", or for an other document just its name. */
+export function documentName(d: Pick<DocumentLike, 'type' | 'title'>): string {
+  const type = messagesFor().documents.types[d.type].name;
+  if (!d.title) return type;
+  return d.type === 'OTHER' ? d.title : `${type} · ${d.title}`;
+}
+
+/** What the delete question says: which document, and how much goes with it. */
+export function deleteQuestion(
+  d: Pick<DocumentLike, 'type' | 'title' | 'issuer' | 'number' | 'sharedWithAll' | 'sharedWith'> & {
+    files: readonly unknown[];
+  },
+): { title: string; body: string } {
+  const t = messagesFor().documents;
+  // Without a name of its own, its number tells it from another passport of the same country.
+  const which = [documentName(d), d.issuer, !d.title && d.number].filter(Boolean).join(', ');
+  const gone = d.files.length ? t.deleteWithFiles(t.fileCount(d.files.length)) : t.deleteDetails;
+  return {
+    title: t.deleteTitle(which),
+    body: audienceOf(d) === 'ME' ? gone : `${gone} ${t.deleteShared}`,
+  };
+}
 
 /** With its year: a policy can run for one. */
 const fullDate = (iso: string) =>
@@ -133,6 +207,102 @@ export function validityText(d: Pick<DocumentLike, 'validFrom' | 'validUntil'>):
   return d.validFrom ? t.from(fullDate(d.validFrom)) : null;
 }
 
+interface TripDates {
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Why its dates don't cover the trip: "Expired Dec 1, 2026", "Ends Dec 28, 2026, before the trip
+ * does", "Starts Dec 28, 2026, after the trip does", or both in one. Null when they do, and for a late start that
+ * has come; once the trip is over, one that lasted it says nothing more.
+ */
+export function validityWarning(
+  d: Pick<DocumentLike, 'validFrom' | 'validUntil'>,
+  trip: TripDates,
+  today: string,
+): string | null {
+  const t = messagesFor().documents;
+  const from = d.validFrom?.slice(0, 10);
+  const until = d.validUntil?.slice(0, 10);
+  const tripEnd = trip.endDate.slice(0, 10);
+  const late = !!from && from > today && from > trip.startDate.slice(0, 10);
+  if (until && until < tripEnd) {
+    if (until < today) return t.expired(fullDate(until));
+    return late
+      ? t.onlyPart(`${fullDate(from)} – ${fullDate(until)}`)
+      : t.endsEarly(fullDate(until));
+  }
+  return late && today <= tripEnd ? t.startsLate(fullDate(from)) : null;
+}
+
+/** Some countries let nobody in whose passport ends within this long of the trip. */
+const PASSPORT_MONTHS = 6;
+
+/** A passport that lasts the trip but not long after it: worth checking, so said more quietly. */
+export function endsSoonAfter(
+  d: Pick<DocumentLike, 'validUntil'> & { type: PrivateDocumentType | null },
+  trip: TripDates,
+  today: string,
+): boolean {
+  const until = d.validUntil?.slice(0, 10);
+  const tripEnd = trip.endDate.slice(0, 10);
+  if (d.type !== 'PASSPORT' || !until || until < tripEnd || today > tripEnd) return false;
+  const enough = new Date(tripEnd);
+  const day = enough.getUTCDate();
+  enough.setUTCMonth(enough.getUTCMonth() + PASSPORT_MONTHS);
+  // From Aug 31 that is the end of February, not March.
+  if (enough.getUTCDate() !== day) enough.setUTCDate(0);
+  return until < enough.toISOString().slice(0, 10);
+}
+
+/** The folded list's warning, in parts: which document and why, or how many when there are more. */
+export function foldedWarning(
+  documents: readonly DocumentLike[],
+  trip: TripDates,
+  today: string,
+): string[] | null {
+  const short = documents.flatMap((d) => {
+    const why = validityWarning(d, trip, today);
+    return why ? [[documentName(d), ...(d.isMine ? [] : [audienceText(d)]), why]] : [];
+  });
+  return short.length > 1 ? [messagesFor().documents.shortCount(short.length)] : (short[0] ?? null);
+}
+
+/** A long list on a wide screen starts with this many, so the bookings stay on the first screen. */
+const FIRST_DOCUMENTS = 4;
+
+/**
+ * The ids to start a long list with: all with a warning, then passports to check, then the first
+ * ones. Never hides just one.
+ */
+export function firstDocuments<
+  D extends Pick<DocumentLike, 'type' | 'validFrom' | 'validUntil'> & { id: string },
+>(documents: readonly D[], trip: TripDates, today: string): Set<string> {
+  const short = documents.filter((d) => validityWarning(d, trip, today));
+  const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
+  const count = Math.max(FIRST_DOCUMENTS, short.length);
+  const ids = [...new Set([...short, ...toCheck, ...documents].map((d) => d.id))];
+  return new Set(documents.length <= count + 1 ? ids : ids.slice(0, count));
+}
+
+/** The insurance to offer during the trip: the viewer's own before a shared one, valid today. */
+export function insuranceToday<
+  D extends Pick<DocumentLike, 'type' | 'isMine' | 'phone' | 'validFrom' | 'validUntil'>,
+>(documents: readonly D[], today: string): D | null {
+  const rank = (d: D) => (d.isMine ? 0 : 2) + (phoneToCall(d.phone) ? 0 : 1);
+  return (
+    documents
+      .filter(
+        (d) =>
+          d.type === 'INSURANCE' &&
+          (!d.validFrom || d.validFrom.slice(0, 10) <= today) &&
+          (!d.validUntil || d.validUntil.slice(0, 10) >= today),
+      )
+      .sort((a, b) => rank(a) - rank(b))[0] ?? null
+  );
+}
+
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */
 export function audienceText(d: DocumentLike): string {
   const t = messagesFor().documents;
@@ -142,10 +312,80 @@ export function audienceText(d: DocumentLike): string {
   return audience === 'SOME' ? t.sharedCount(d.sharedWith.length) : t.onlyYou;
 }
 
-/** A phone number as a dialler takes it, or null when the text holds no number. */
-export function telHref(phone: string | null | undefined): string | null {
-  const digits = (phone ?? '').replace(/[^\d+*#]/g, '');
-  return /\d{3}/.test(digits) ? `tel:${digits.replace(/#/g, '%23')}` : null;
+/** Who sees it on its details: by name, so the owner can check who it reached. */
+export function audienceDetails(d: DocumentLike): { label: string; value: string } {
+  const t = messagesFor().documents;
+  if (!d.isMine) return { label: t.sharedByLabel, value: d.owner.name };
+  const names = [t.you, ...d.sharedWith.map((u) => u.name)].join(', ');
+  return { label: t.whoSees, value: audienceOf(d) === 'SOME' ? names : audienceText(d) };
+}
+
+const digitCount = (text: string) => text.replace(/\D/g, '').length;
+/** A phone number has at least this many digits; fewer is a short one, like 112. */
+const FULL_NUMBER = 7;
+
+/**
+ * The first phone number in the text, as written and as a dialler takes it, or null when there is
+ * none: two numbers are never joined into one, nor opening hours to a number, and "+1 800 FLOWERS"
+ * isn't cut to a number that calls someone else.
+ */
+export function phoneToCall(
+  phone: string | null | undefined,
+): { number: string; href: string } | null {
+  const text = phone ?? '';
+  for (const { 0: run, index } of text.matchAll(
+    /\(?[+*#]*\d(?:\)|[*#]|[\s.\u2010-\u2015-]*\(?\d)*/gu,
+  )) {
+    let number = run;
+    const rest = text.slice(index + run.length);
+    // "… 0143 (24h)", "… 0143 (2)": brackets after a whole number aren't part of it.
+    const bracket = number.lastIndexOf('(');
+    if (bracket > 0 && digitCount(number.slice(0, bracket)) >= FULL_NUMBER)
+      number = number.slice(0, bracket).trimEnd();
+    // "… 0143 24/7", "… 0143 24h": the hours.
+    else if (/^(\p{L}|\/\d)/u.test(rest)) {
+      const before = number.replace(/\s+\d{1,2}$/, '');
+      if (digitCount(before) >= FULL_NUMBER) number = before;
+    }
+    // "112 911": two short ones.
+    if (digitCount(number) < FULL_NUMBER)
+      number = /^\S*\d{3,}\S*(?=\s)/.exec(number)?.[0] ?? number;
+    if (!number.includes('(')) number = number.replace(/\)$/, '');
+    const digits = digitCount(number);
+    const beforeWord = /^[\s.(\u2010-\u2015-]*\p{L}/u.test(rest);
+    if (digits < (beforeWord ? FULL_NUMBER : 3) || digits > 15) continue;
+    // The (0) of "+44 (0)20 …" is only dialled inside the country.
+    const dialled = /^\(?(\+|00)/.test(number) ? number.replace('(0)', '') : number;
+    return {
+      number,
+      href: `tel:${dialled.replace(/[^\d+*#]/g, '').replace(/#/g, '%23')}`,
+    };
+  }
+  return null;
+}
+
+/** A number that may not work from abroad; a short one (112, *2407) never has a country code. */
+export const lacksCountryCode = (phone: string | null | undefined): boolean =>
+  /^tel:(?!00)\d{7,}$/.test(phoneToCall(phone)?.href ?? '');
+
+export interface RefusedFile {
+  name: string;
+  why: string;
+}
+
+/** Splits files as they are picked: the ones to add, and why each of the others can't be stored. */
+export function acceptFiles<F extends { name: string; size?: number | null }>(
+  files: readonly F[],
+  mimeOf: (file: F) => string,
+): { accepted: F[]; refused: RefusedFile[] } {
+  const accepted: F[] = [];
+  const refused: RefusedFile[] = [];
+  for (const file of files) {
+    const why = fileProblem(file.name, mimeOf(file), file.size);
+    if (why) refused.push({ name: file.name, why });
+    else accepted.push(file);
+  }
+  return { accepted, refused };
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;

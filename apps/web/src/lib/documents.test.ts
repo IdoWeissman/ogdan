@@ -1,18 +1,29 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { describe, expect, it } from 'vitest';
 import {
+  acceptFiles,
+  deleteQuestion,
   audienceText,
+  changeType,
   documentFormFrom,
   documentName,
   documentProblem,
+  endsSoonAfter,
+  firstDocuments,
+  foldedWarning,
   fillFromFile,
   fillIn,
   fillSummary,
+  insuranceToday,
   newDocument,
   saveDocument,
-  telHref,
+  savedText,
+  setAsideLines,
+  lacksCountryCode,
+  phoneToCall,
   toDocumentInput,
   validityText,
+  validityWarning,
   type DocumentReading,
   type Fill,
 } from './documents';
@@ -68,12 +79,148 @@ describe('private documents', () => {
     expect(documentProblem(other, 0)).toBe('title');
     expect(documentProblem({ ...other, title: 'Student card' }, 0)).toBeNull();
     expect(documentName({ type: 'OTHER', title: 'Student card' })).toBe('Student card');
+    expect(documentName({ type: 'PASSPORT', title: 'Maya' })).toBe('Passport or ID · Maya');
     expect(documentName({ type: 'VISA' })).toBe('Visa or entry permit');
   });
 
-  it('keeps everything but the name when the type changes', () => {
-    const visa = { ...form, type: 'VISA' as const, title: 'Old', phone: '+1 202 555 0143' };
-    expect(toDocumentInput(visa)).toMatchObject({ title: null, phone: '+1 202 555 0143' });
+  it('keeps the name of any type', () => {
+    expect(toDocumentInput({ ...form, type: 'VISA', title: ' Maya ' }).title).toBe('Maya');
+  });
+
+  it('never files an insurer as a country, and gives it back with its type', () => {
+    const typed = { ...form, issuer: 'Example Cover', number: 'P-1', notes: 'Keep' };
+    const passport = changeType(typed, 'PASSPORT', {});
+    expect(passport.form).toMatchObject({
+      type: 'PASSPORT',
+      issuer: '',
+      number: '',
+      notes: 'Keep',
+    });
+    const line = 'Removed: Insurer, Policy number. To undo, choose Travel insurance again.';
+    expect(setAsideLines('PASSPORT', passport.aside)).toEqual([line]);
+    // Still said after another change: Save leaves them out all the same.
+    const visa = changeType(passport.form, 'VISA', passport.aside);
+    expect(setAsideLines('VISA', visa.aside)).toEqual([line]);
+    const back = changeType(visa.form, 'INSURANCE', visa.aside);
+    expect(back.form).toMatchObject({ issuer: 'Example Cover', number: 'P-1' });
+    expect(setAsideLines('INSURANCE', back.aside)).toEqual([]);
+  });
+
+  it('keeps the issuing country between a passport and a licence, and nothing else', () => {
+    const passport = { ...form, type: 'PASSPORT' as const, issuer: 'Exampleland', number: 'X1' };
+    expect(changeType(passport, 'DRIVING_LICENCE', {}).form).toMatchObject({
+      issuer: 'Exampleland',
+      number: '',
+    });
+    // Both say "Document number", but it isn't the same document.
+    expect(changeType(passport, 'HEALTH', {}).form.number).toBe('');
+    expect(changeType(newDocument(), 'PASSPORT', {}).aside).toEqual({});
+  });
+
+  it('warns when its dates end before the trip does', () => {
+    const trip = { startDate: '2027-03-01', endDate: '2027-03-09T00:00:00.000Z' };
+    const on = (validUntil: string | null, today = '2027-03-05') =>
+      validityWarning({ validUntil }, trip, today);
+    expect(on('2027-03-04')).toBe('Expired Mar 4, 2027');
+    expect(on('2027-03-05')).toBe('Ends Mar 5, 2027, before the trip does');
+    expect(on('2027-03-08T00:00:00.000Z')).toBe('Ends Mar 8, 2027, before the trip does');
+    expect(on('2027-03-09')).toBeNull();
+    expect(on(null)).toBeNull();
+    expect(on('')).toBeNull();
+    // Over: only what didn't last the trip still says so.
+    expect(on('2027-03-09', '2027-04-01')).toBeNull();
+    expect(on('2027-03-04', '2027-04-01')).toBe('Expired Mar 4, 2027');
+  });
+
+  const dates = { startDate: '2027-03-01', endDate: '2027-03-09' };
+
+  it('warns when it starts after the trip does, until it has started', () => {
+    const on = (validFrom: string, today: string) =>
+      validityWarning({ validFrom, validUntil: '2027-04-01' }, dates, today);
+    expect(on('2027-03-03', '2027-02-01')).toBe('Starts Mar 3, 2027, after the trip does');
+    expect(on('2027-03-03', '2027-03-02')).toBe('Starts Mar 3, 2027, after the trip does');
+    expect(on('2027-03-03', '2027-03-03')).toBeNull();
+    expect(on('2027-03-01', '2027-02-01')).toBeNull();
+    expect(on('2027-03-20', '2027-03-12')).toBeNull();
+    const middle = { validFrom: '2027-03-03', validUntil: '2027-03-05' };
+    expect(validityWarning(middle, dates, '2027-02-01')).toBe(
+      'Only valid Mar 3, 2027 – Mar 5, 2027, not the whole trip',
+    );
+  });
+
+  it('notes a passport that ends within six months of the trip', () => {
+    const on = (validUntil: string, type: 'PASSPORT' | 'VISA' = 'PASSPORT', today = '2027-02-01') =>
+      endsSoonAfter({ type, validUntil }, dates, today);
+    expect(on('2027-03-09')).toBe(true);
+    expect(on('2027-09-08')).toBe(true);
+    expect(on('2027-09-09')).toBe(false);
+    expect(on('2027-03-08')).toBe(false); // the warning says it
+    expect(on('2027-04-01', 'VISA')).toBe(false);
+    expect(on('2027-04-01', 'PASSPORT', '2027-03-10')).toBe(false);
+    const august = { startDate: '2027-08-20', endDate: '2027-08-31' };
+    const passport = { type: 'PASSPORT' as const, validUntil: '2028-02-29' };
+    expect(endsSoonAfter(passport, august, '2027-08-01')).toBe(false);
+  });
+
+  it('says which document the folded list warns about, and whose it is', () => {
+    const short = { ...doc, validUntil: '2027-03-08' };
+    const mayas = { ...short, isMine: false, owner: { name: 'Maya' } };
+    const why = 'Ends Mar 8, 2027, before the trip does';
+    expect(foldedWarning([doc], dates, '2027-02-01')).toBeNull();
+    expect(foldedWarning([doc, short], dates, '2027-02-01')).toEqual(['Travel insurance', why]);
+    expect(foldedWarning([doc, mayas], dates, '2027-02-01')).toEqual([
+      'Travel insurance',
+      'Shared by Maya',
+      why,
+    ]);
+    expect(foldedWarning([short, mayas], dates, '2027-02-01')).toEqual([
+      '2 don’t cover the whole trip',
+    ]);
+  });
+
+  it('starts a long list with the ones that warn, and never hides just one', () => {
+    const list = (n: number, warned: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: String(i),
+        type: 'VISA' as const,
+        validUntil: i >= warned && warned >= 0 ? '2027-03-08' : null,
+      }));
+    const first = (n: number, warned = -1) => [
+      ...firstDocuments(list(n, warned), dates, '2027-02-01'),
+    ];
+    expect(first(5)).toHaveLength(5);
+    expect(first(6)).toEqual(['0', '1', '2', '3']);
+    expect(first(6, 5)).toEqual(['5', '0', '1', '2']);
+    expect(first(8, 3)).toEqual(['3', '4', '5', '6', '7']);
+  });
+
+  it('offers the insurance that is valid today, your own first', () => {
+    const own = { ...doc, phone: null, validFrom: null, validUntil: null };
+    const callable = { ...own, phone: '+1 202 555 0143' };
+    const shared = { ...callable, isMine: false };
+    const today = '2027-03-05';
+    expect(insuranceToday([shared, own, callable], today)).toBe(callable);
+    expect(insuranceToday([shared, own], today)).toBe(own);
+    expect(insuranceToday([{ ...own, validUntil: '2027-03-04' }, shared], today)).toBe(shared);
+    expect(insuranceToday([{ ...own, validFrom: '2027-03-06' }], today)).toBeNull();
+    expect(insuranceToday([{ ...own, type: 'PASSPORT' as const }], today)).toBeNull();
+  });
+
+  it('says who can see it now, when that changed', () => {
+    const people = [maya, { id: 'n', name: 'Noa' }];
+    const me = { audience: 'ME' as const, sharedWithIds: [] };
+    const all = { audience: 'ALL' as const, sharedWithIds: [] };
+    const some = { audience: 'SOME' as const, sharedWithIds: ['m', 'n'] };
+    expect(savedText(undefined, me, people)).toBe('Added. Only you can see it.');
+    expect(savedText(undefined, all, people)).toBe('Added. Everyone on the trip can see it.');
+    expect(savedText(doc, me, people)).toBe('Saved');
+    expect(savedText(doc, all, people)).toBe('Saved. Everyone on the trip can see it now.');
+    expect(savedText(doc, some, people)).toBe('Saved. It’s now shared with Maya, Noa.');
+    expect(savedText({ ...doc, sharedWith: [maya] }, some, people)).toContain('Maya, Noa');
+    expect(savedText({ ...doc, sharedWith: people }, some, people)).toBe('Saved');
+    expect(savedText({ ...doc, sharedWithAll: true }, me, people)).toBe(
+      'Saved. Only you can see it now.',
+    );
   });
 
   it('words the dates and who sees it', () => {
@@ -90,11 +237,83 @@ describe('private documents', () => {
   });
 
   it('makes a number to call', () => {
-    expect(telHref('+1 (202) 555-0143')).toBe('tel:+12025550143');
-    expect(telHref('*2407')).toBe('tel:*2407');
-    expect(telHref('ask the agent')).toBeNull();
-    expect(telHref(null)).toBeNull();
+    const call = (phone: string | null) => phoneToCall(phone)?.href ?? null;
+    expect(call('+1 (202) 555-0143')).toBe('tel:+12025550143');
+    expect(call('*2407')).toBe('tel:*2407');
+    expect(call('ask the agent')).toBeNull();
+    expect(call('+1 202 555 0143 / +1 202 555 0144')).toBe('tel:+12025550143');
+    expect(call('+1 202 555 0143 ext. 5')).toBe('tel:+12025550143');
+    expect(call('24/7: 03-555-0143')).toBe('tel:035550143');
+    expect(call('call 112')).toBe('tel:112');
+    expect(call('+1 800 FLOWERS')).toBeNull();
+    expect(call(null)).toBeNull();
+    // Neither opening hours nor a second number beside it are dialled with it.
+    for (const text of ['(24h)', '24/7', '24h', '(2)', '*2407', '+44 20 7946 0958', '(nights)'])
+      expect(phoneToCall(`+1 202 555 0143 ${text}`)).toEqual({
+        number: '+1 202 555 0143',
+        href: 'tel:+12025550143',
+      });
+    expect(call('112 911')).toBe('tel:112');
+    expect(call('+44 (0)20 7946 0958')).toBe('tel:+442079460958');
+    expect(call('(+972) 3-555-0143')).toBe('tel:+97235550143');
+    expect(call('*31#0501234567')).toBe('tel:*31%230501234567');
+    expect(phoneToCall('(nights 03-555-0143)')?.number).toBe('03-555-0143');
+    // Call shows the number it dials, not the text around it.
+    expect(phoneToCall('+1 202 555 0143 / +1 202 555 0144')?.number).toBe('+1 202 555 0143');
+    expect(phoneToCall('24/7: 03-555-0143 (nights)')?.number).toBe('03-555-0143');
+    expect(phoneToCall('+1 (202) 555-0143')?.number).toBe('+1 (202) 555-0143');
   });
+
+  it("doesn't take words for a phone, and asks for a missing country code", () => {
+    const withPhone = (phone: string) => documentProblem({ ...form, phone }, 0);
+    expect(withPhone('call my agent Dana')).toBe('phone');
+    expect(withPhone('+1 202 555 0143')).toBeNull();
+    expect(lacksCountryCode('03-555-0143')).toBe(true);
+    for (const fine of ['', '+1 202 555 0143', '00351 21 555 0143', '*2407', '112'])
+      expect(lacksCountryCode(fine)).toBe(false);
+  });
+});
+
+it('refuses files Ogdan cannot store as they are picked', () => {
+  const file = (name: string, type = '', size = 10) => ({ name, type, size });
+  const good = [
+    file('a.PDF'),
+    file('mail.msg', 'application/octet-stream'),
+    file('scan'),
+    file('p.jfif', 'image/jpeg'),
+    file('Policy no.4521'),
+    file('Scan 2026.12.28', 'application/octet-stream'),
+    file('photo', 'image/jpg'),
+  ];
+  const { accepted, refused } = acceptFiles(
+    [
+      ...good,
+      file('note.txt', 'text/plain'),
+      file('run.exe'),
+      file('big.pdf', '', 16 * 1024 * 1024),
+    ],
+    (f) => f.type,
+  );
+  expect(accepted).toEqual(good);
+  expect(refused).toEqual([
+    { name: 'note.txt', why: expect.stringMatching(/^Only PDF/) },
+    { name: 'run.exe', why: expect.stringMatching(/^Only PDF/) },
+    { name: 'big.pdf', why: 'Files can be up to 15 MB.' },
+  ]);
+});
+
+it('says which document is deleted, and how much goes with it', () => {
+  const passport = { ...doc, type: 'PASSPORT' as const, title: 'Maya', issuer: 'Portugal' };
+  expect(deleteQuestion({ ...passport, files: [] })).toEqual({
+    title: 'Delete Passport or ID · Maya, Portugal?',
+    body: 'Its details are deleted. This can’t be undone.',
+  });
+  expect(deleteQuestion({ ...passport, title: null, number: 'X1', files: [] }).title).toBe(
+    'Delete Passport or ID, Portugal, X1?',
+  );
+  expect(deleteQuestion({ ...passport, sharedWithAll: true, files: [1, 2] }).body).toBe(
+    'Its details and 2 files are deleted. This can’t be undone. The people you shared it with lose it too.',
+  );
 });
 
 describe('saving a private document', () => {

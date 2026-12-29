@@ -55,3 +55,7 @@ export function logRequestError(operation: string, err: unknown): void {
       : String(err);
   console.warn(`[ogdan] ${operation} failed · API ${API_URL}\n${detail}`);
 }
+
+/** The API says the viewer may no longer see this (or is signed out), unlike a refresh that failed. */
+export const lostAccess = (err: unknown) =>
+  ['FORBIDDEN', 'UNAUTHENTICATED'].includes(codeFromError(err) ?? '');

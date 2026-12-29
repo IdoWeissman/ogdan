@@ -39,7 +39,8 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onClose}>
             {t.common.cancel}
           </Button>
-          <Button variant="danger" onClick={onConfirm} disabled={busy}>
+          {/* Not disabled while it works: that would drop the keyboard focus from the page. */}
+          <Button variant="danger" onClick={busy ? undefined : onConfirm} aria-busy={busy}>
             {confirmLabel}
           </Button>
         </>

@@ -65,7 +65,7 @@ export function toDocumentData(input: DocumentInput, ownerId: string, memberIds:
   const validUntil = input.validUntil ?? null;
   if (validFrom && validUntil && validUntil < validFrom)
     throw new DocumentInputError('The end date must be on or after the start date.');
-  const title = input.type === 'OTHER' ? text(input.title) : null;
+  const title = text(input.title);
   if (input.type === 'OTHER' && !title) throw new DocumentInputError('Give the document a name.');
   const sharedWithAll = input.sharedWithAll ?? false;
   const shareIds = sharedWithAll

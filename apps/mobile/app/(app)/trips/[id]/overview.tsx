@@ -1,4 +1,4 @@
-import { useQuery } from '@apollo/client/react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -12,11 +12,13 @@ import {
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton } from '../../../../src/components/AgendaRow';
 import { BellIcon } from '../../../../src/components/Icons';
+import { InsuranceRow } from '../../../../src/components/InsuranceRow';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../src/components/States';
 import { Text } from '../../../../src/components/Text';
 import { OutsideTripBookings, useRefetchTripDates } from '../../../../src/components/TripDates';
 import { graphql } from '../../../../src/gql';
 import type { DayAgendaQuery, TripOverviewQuery } from '../../../../src/gql/graphql';
+import { PrivateDocumentListDocument } from '../../../../src/lib/documentQueries';
 import { formatMoney, nowHHMM, todayIn, toNumber } from '../../../../src/lib/format';
 import { useMessages } from '../../../../src/lib/language';
 import { intlLocale } from '../../../../../web/src/lib/i18n/locale';
@@ -239,11 +241,16 @@ export default function OverviewScreen() {
         : o.ended(tripDays, trip.destination);
 
   const refetchTripDates = useRefetchTripDates();
+  const client = useApolloClient();
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), day ? agendaQuery.refetch() : null, refetchTripDates()]).catch(
-      () => undefined,
-    );
+    await Promise.all([
+      refetch(),
+      day ? agendaQuery.refetch() : null,
+      refetchTripDates(),
+      // InsuranceRow's: sharing a document sends no live update.
+      phase === 'during' && client.refetchQueries({ include: [PrivateDocumentListDocument] }),
+    ]).catch(() => undefined);
     setRefreshing(false);
   };
 
@@ -365,6 +372,8 @@ export default function OverviewScreen() {
           </View>
         )}
         {later ? during && <DuringBoard during={during} /> : board}
+        {/* whom to call comes before the day, which can be a long scroll */}
+        {phase === 'during' && <InsuranceRow today={today} />}
         <Timetable
           heading={
             isToday

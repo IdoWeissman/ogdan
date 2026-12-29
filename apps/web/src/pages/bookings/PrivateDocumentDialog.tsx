@@ -4,12 +4,22 @@ import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
-import { CopyIcon, PhoneIcon } from '../../components/Icons';
+import { AlertIcon, CopyIcon, PhoneIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
-import { audienceOf, audienceText, documentName, telHref, validityText } from '../../lib/documents';
+import {
+  audienceDetails,
+  deleteQuestion,
+  documentName,
+  endsSoonAfter,
+  lacksCountryCode,
+  phoneToCall,
+  validityText,
+  validityWarning,
+} from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
+import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
@@ -26,6 +36,7 @@ interface Props {
   onEdit: () => void;
   onView: () => void;
   onClose: () => void;
+  onAdded: () => void;
   returnFocus: () => HTMLElement | null;
 }
 
@@ -38,6 +49,7 @@ export function PrivateDocumentDialog({
   onEdit,
   onView,
   onClose,
+  onAdded,
   returnFocus,
 }: Props) {
   const { trip } = useTrip();
@@ -48,7 +60,7 @@ export function PrivateDocumentDialog({
     fetchPolicy: 'cache-and-network',
     pollInterval: id ? RENEW_LINKS_MS : 0,
   });
-  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onClose} />;
+  if (!id) return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} />;
 
   const document = data?.trip?.privateDocuments.find((d) => d.id === id);
   if (document && editing && document.isMine)
@@ -93,6 +105,7 @@ function Details({
   onClose: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
+  const { trip } = useTrip();
   const msgs = useMessages();
   const t = msgs.documents;
   const words = t.types[d.type];
@@ -100,11 +113,14 @@ function Details({
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [remove, { loading: deleting, error: deleteError }] = useMutation(
+  const [remove, { loading: deleting, error: deleteError, reset }] = useMutation(
     DeletePrivateDocumentDocument,
   );
-  const tel = telHref(d.phone);
+  const tel = phoneToCall(d.phone);
+  const who = audienceDetails(d);
   const validity = validityText(d);
+  const today = todayIn(trip.timeZone);
+  const warning = validityWarning(d, trip, today);
 
   async function copy(number: string) {
     try {
@@ -171,12 +187,24 @@ function Details({
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-ink-muted">{words.phone}</span>
               <a
-                href={tel}
-                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 text-[15px] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
+                href={tel.href}
+                className="flex min-h-12 items-center justify-center gap-2 rounded-control bg-sign px-4 py-2 text-[15px] font-bold text-white no-underline hover:bg-sign-raised hover:text-white"
               >
-                <PhoneIcon size={18} />
-                {t.call(d.phone)}
+                <PhoneIcon size={18} className="shrink-0" />
+                {t.call(tel.number)}
               </a>
+              {/* A second number or a note beside it, which Call leaves out. */}
+              {tel.number !== d.phone.trim() && (
+                <p className="text-sm text-ink-secondary wrap-anywhere">
+                  <bdi>{d.phone}</bdi>
+                </p>
+              )}
+              {lacksCountryCode(d.phone) && (
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-attention-ink">
+                  <AlertIcon size={14} className="shrink-0" />
+                  {t.mayNotCall}
+                </p>
+              )}
             </div>
           ) : (
             <dl>
@@ -189,18 +217,31 @@ function Details({
               <bdi>{d.issuer}</bdi>
             </Row>
           )}
-          {validity && <Row label={t.valid}>{validity}</Row>}
-          {d.notes && (
-            <Row label={t.notes}>
-              <span className="font-normal whitespace-pre-line text-ink-secondary">{d.notes}</span>
+          {validity && (
+            <Row label={t.valid}>
+              {validity}
+              {warning && (
+                <span className="flex items-center gap-1.5 text-sm text-attention-ink">
+                  <AlertIcon size={16} className="shrink-0" />
+                  {warning}
+                </span>
+              )}
+              {endsSoonAfter(d, trip, today) && (
+                <span className="block text-sm font-normal text-ink-secondary">
+                  {t.soonAfterNote}
+                </span>
+              )}
             </Row>
           )}
-          <Row label={t.whoSees}>
-            {/* By name, so the owner can check who it reached. */}
-            {d.isMine && audienceOf(d) === 'SOME'
-              ? [t.you, ...d.sharedWith.map((u) => u.name)].join(', ')
-              : audienceText(d)}
-          </Row>
+          {d.notes && (
+            <Row label={t.notes}>
+              {/* Each paragraph runs its own way but stays under the label: `text-start` would follow the paragraph. */}
+              <span className="text-left font-normal whitespace-pre-line text-ink-secondary [unicode-bidi:plaintext] rtl:text-right">
+                {d.notes}
+              </span>
+            </Row>
+          )}
+          <Row label={who.label}>{who.value}</Row>
         </dl>
         {(d.files.length > 0 || d.isMine) && (
           <section aria-labelledby="doc-files" className="flex flex-col gap-1">
@@ -232,12 +273,14 @@ function Details({
       </div>
       {confirming && (
         <ConfirmDialog
-          title={t.deleteTitle}
-          body={t.deleteBody}
+          {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
           error={deleteError ? messageFromError(deleteError) : null}
-          onClose={() => setConfirming(false)}
+          onClose={() => {
+            setConfirming(false);
+            reset();
+          }}
           onConfirm={() => void confirmDelete()}
         />
       )}

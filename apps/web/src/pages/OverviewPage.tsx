@@ -50,6 +50,7 @@ import { useTrip } from '../lib/trip';
 import { loadSnapshot, saveSnapshot } from '../lib/overviewSnapshot';
 import { useNow } from '../lib/useNow';
 import { TripOverviewDocument } from './overview/queries';
+import { InsuranceRow } from './overview/InsuranceRow';
 import { SetupChecklist } from './overview/SetupChecklist';
 
 const DayAgendaDocument = graphql(`
@@ -428,7 +429,10 @@ export function OverviewPage() {
           {/* a booking on another day waits under today's plan */}
           {/* ...but what's on now leads the page */}
           {later && during && <DuringBoard during={during} />}
-          {later ? timetable : departureBoard}
+          {!later && departureBoard}
+          {/* whom to call comes before the day, which can be a long scroll on a phone */}
+          {phase === 'during' && <InsuranceRow today={today} />}
+          {later && timetable}
           {stripReminder && !ended && (
             <Link
               to={`../bookings/${stripReminder.booking.id}`}

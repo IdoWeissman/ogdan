@@ -34,6 +34,7 @@ import { AddBookingDialog } from './bookings/AddBookingDialog';
 import { PrivateDocuments } from './bookings/PrivateDocuments';
 import { CalendarDialog } from './bookings/CalendarDialog';
 import { BookingsDocument, type BookingSummary } from './bookings/queries';
+import { lostAccess } from '../lib/errors';
 import { useMessages } from '../lib/language';
 import { messagesFor } from '../lib/i18n/messages';
 
@@ -131,7 +132,8 @@ export function BookingsPage() {
       </div>
     );
   }
-  if (error || !data?.trip) {
+  // A failed refresh keeps the page, and a form open over it, while the viewer may still see it.
+  if (!data?.trip || lostAccess(error)) {
     return (
       <div className="flex flex-col gap-6">
         {header}

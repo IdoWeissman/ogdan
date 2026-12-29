@@ -561,8 +561,8 @@ async function main() {
     noa,
   );
 
-  // Private documents (ADR 0004): Ido's own policy and passport, which nobody else on the trip sees, and Maya's,
-  // which she shares with him. Invented names and numbers. Files can't be seeded: they live in
+  // Private documents (ADR 0004): Ido's own, which nobody else on the trip sees, and Maya's policy,
+  // which she shares with him, and Noa's passport, which everyone sees. Invented names and numbers. Files can't be seeded: they live in
   // the API's storage, which is in memory in CI.
   const addDocument = (data: Omit<Prisma.PrivateDocumentUncheckedCreateInput, 'id'>) => {
     const id = randomUUID();
@@ -585,6 +585,7 @@ async function main() {
     tripId: trip.id,
     ownerId: ido.id,
     type: 'PASSPORT',
+    title: 'Ido',
     issuer: 'Exampleland',
     number: 'X0000000',
     validUntil: new Date(start.getTime() + 1200 * DAY),
@@ -596,8 +597,36 @@ async function main() {
     issuer: 'Example Mutual',
     number: 'EM-330918',
     phone: '+1 202 555 0178',
-    validUntil: new Date(start.getTime() + 5 * DAY),
+    // A day short of the trip, so the list and the details warn about it.
+    validUntil: new Date(start.getTime() + 4 * DAY),
     shares: { create: { userId: ido.id, tripId: trip.id } },
+  });
+  // Enough of them for the website to start with a few and offer the rest.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'DRIVING_LICENCE',
+    issuer: 'Exampleland',
+    number: 'D0000000',
+    validUntil: new Date(start.getTime() + 900 * DAY),
+  });
+  await addDocument({
+    tripId: trip.id,
+    ownerId: ido.id,
+    type: 'HEALTH',
+    title: 'Allergy letter',
+    issuer: 'Example Clinic',
+  });
+  // Two months after the trip: long enough for it, but worth checking.
+  await addDocument({
+    tripId: trip.id,
+    ownerId: noa.id,
+    type: 'PASSPORT',
+    title: 'Noa',
+    issuer: 'Exampleland',
+    number: 'X0000001',
+    validUntil: new Date(start.getTime() + 65 * DAY),
+    sharedWithAll: true,
   });
 
   // Real places, when the API serves the demo ones (PLACES_DRIVER=demo, as CI's screenshots do):
