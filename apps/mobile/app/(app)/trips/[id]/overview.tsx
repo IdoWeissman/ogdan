@@ -14,6 +14,7 @@ import { AgendaRow, AgendaSkeleton } from '../../../../src/components/AgendaRow'
 import { BellIcon } from '../../../../src/components/Icons';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../src/components/States';
 import { Text } from '../../../../src/components/Text';
+import { TripScene, WeatherIcon } from '../../../../src/components/TripScene';
 import { OutsideTripBookings, useRefetchTripDates } from '../../../../src/components/TripDates';
 import { graphql } from '../../../../src/gql';
 import type { DayAgendaQuery, TripOverviewQuery } from '../../../../src/gql/graphql';
@@ -35,13 +36,17 @@ import {
   duration,
   duringPart,
   inDays,
+  lightAt,
   localDate,
   leaveBy,
   localDay,
   localTime,
   reminderWhen,
+  sceneFor,
   splitReminders,
   untilTime,
+  WEATHER_EVERY_MS,
+  weatherText,
   whenText,
   type PartOfDay,
   type AgendaState,
@@ -113,6 +118,23 @@ export const TripOverviewDocument = graphql(`
           perDay
           leftToday
         }
+      }
+    }
+  }
+`);
+
+/** Asked for on its own, so a slow forecast never holds up the screen. */
+export const TripWeatherDocument = graphql(`
+  query TripWeather($id: ID!) {
+    trip(id: $id) {
+      id
+      weather {
+        date
+        temperature
+        condition
+        until
+        sunrise
+        sunset
       }
     }
   }
@@ -238,23 +260,50 @@ export default function OverviewScreen() {
         ? o.starts(inDays(today, startDate), tripDays, trip.destination)
         : o.ended(tripDays, trip.destination);
 
+  // Without a forecast (none yet, the service is down, the trip is over) the scene has a fair sky.
+  const weatherQuery = useQuery(TripWeatherDocument, {
+    variables: { id: trip.id },
+    skip: phase === 'ended',
+    pollInterval: WEATHER_EVERY_MS,
+  });
+  const weather = weatherQuery.data?.trip?.weather ?? null;
+  const light = lightAt(nowHHMM(trip.timeZone, new Date(nowMs)), weather);
+  const onSky = light === 'night' ? colors.surface : colors.ink;
+
   const refetchTripDates = useRefetchTripDates();
   const refresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetch(), day ? agendaQuery.refetch() : null, refetchTripDates()]).catch(
-      () => undefined,
-    );
+    await Promise.all([
+      refetch(),
+      day ? agendaQuery.refetch() : null,
+      refetchTripDates(),
+      // the scene does without; its failure is not the screen's
+      phase === 'ended' ? null : weatherQuery.refetch().catch(() => undefined),
+    ]).catch(() => undefined);
     setRefreshing(false);
   };
 
   const header = (
-    <View style={{ gap: space.xs }}>
-      <Text variant="headline" accessibilityRole="header" numberOfLines={1}>
+    <View style={styles.hero}>
+      <TripScene
+        scene={sceneFor(trip.destination, trip.timeZone)}
+        light={light}
+        condition={weather?.condition ?? null}
+      />
+      <Text variant="headline" accessibilityRole="header" numberOfLines={1} color={onSky}>
         {title}
       </Text>
-      <Text variant="ui" color={colors.inkMuted}>
+      <Text variant="ui" color={onSky} style={styles.heroStatus}>
         {status}
       </Text>
+      {weather && (
+        <View style={styles.weather}>
+          <WeatherIcon condition={weather.condition} night={light === 'night'} color={onSky} />
+          <Text variant="ui" color={onSky} style={{ flexShrink: 1, fontFamily: font.bold }}>
+            {weatherText(weather, today, light)}
+          </Text>
+        </View>
+      )}
     </View>
   );
 
@@ -982,6 +1031,20 @@ function WaitingRow({
 }
 
 const styles = StyleSheet.create({
+  // The scene runs from edge to edge under the header; the first panel overlaps its bottom.
+  hero: {
+    minHeight: 246,
+    marginTop: -space.l,
+    marginHorizontal: -space.m,
+    marginBottom: -(space.l + 22),
+    paddingTop: space.l,
+    paddingHorizontal: space.m,
+    // room for the drawing under text of any size
+    paddingBottom: 118,
+    gap: space.xs,
+  },
+  heroStatus: { maxWidth: 250 },
+  weather: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   content: { padding: space.m, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   strip: {
     flexDirection: 'row',

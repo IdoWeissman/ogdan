@@ -281,6 +281,10 @@ appId: ${APP_ID}
     timeout: 30000
 - assertNotVisible: Try again
 - runFlow: tab-bar.yaml
+# The destination's scene with the demo weather (WEATHER_DRIVER=demo).
+- extendedWaitUntil:
+    visible: 14° · Rain.*
+    timeout: 30000
 - takeScreenshot: overview-${FONT}
 - scrollUntilVisible:
     element: Waiting on the group
