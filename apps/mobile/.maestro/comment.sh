@@ -26,8 +26,23 @@ done
 git config --global user.name "github-actions[bot]"
 git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+# Fetches the screenshots branch into FETCH_HEAD, trying again when the connection fails. Returns 2
+# only when the branch doesn't exist yet, so a dropped connection never starts the branch over.
+fetch_branch() {
+  local attempt err
+  for attempt in 1 2 3; do
+    if err=$(git fetch -q "$@" origin "$BRANCH" 2>&1); then return 0; fi
+    if [[ "$err" = *"couldn't find remote ref"* ]]; then return 2; fi
+    echo "Fetching $BRANCH failed (attempt $attempt): $err" >&2
+  done
+  return 1
+}
+
 work=$(mktemp -d)
-if git fetch -q --depth 1 origin "$BRANCH" 2>/dev/null; then
+found=0
+fetch_branch --depth 1 || found=$?
+if [ "$found" = 1 ]; then exit 1; fi
+if [ "$found" = 0 ]; then
   git worktree add -q --detach "$work" FETCH_HEAD
 else
   git worktree add -q --detach "$work"
@@ -67,7 +82,7 @@ if [ -n "$(ls -A "$work/$DIR")" ]; then
   for attempt in 1 2 3; do
     if git -C "$work" push -q origin "HEAD:refs/heads/$BRANCH"; then break; fi
     # Another PR's run pushed first: replay this commit on top of it (different folders).
-    git -C "$work" fetch -q origin "$BRANCH"
+    (cd "$work" && fetch_branch)
     git -C "$work" rebase -q FETCH_HEAD
     [ "$attempt" = 3 ] && { echo "Could not push the screenshots"; exit 1; }
   done
