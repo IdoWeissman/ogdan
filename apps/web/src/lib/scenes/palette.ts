@@ -2,7 +2,7 @@ import type { WeatherCondition } from '../../gql/graphql';
 
 /** The time of day at the destination, as the sky shows it. */
 export type Light = 'morning' | 'day' | 'sunset' | 'night';
-type Sky = Light | 'cloudy' | 'fog' | 'rain' | 'storm';
+type Sky = Light | 'plain' | 'cloudy' | 'fog' | 'rain' | 'storm';
 
 /**
  * The colours of the drawn destination scenes (rules §2 · 10 · Scene). They are illustration, like
@@ -71,6 +71,18 @@ const SKIES: Record<Sky, Palette> = {
     cloud: '#2b5a66',
     sun: '#fdf1d8',
   },
+  plain: {
+    sky: ['#b9d8da', '#eef0e6'],
+    far: '#a3c8ca',
+    hill: '#5f9588',
+    water: '#45909a',
+    glint: '#c9e3e3',
+    walls: ['#fdfcf8', '#fae8cd', '#f3d1b9', '#e4efec'],
+    roofs: ['#cb6b45', '#b65a3c'],
+    window: '#67898f',
+    cloud: '#ffffff',
+    sun: '#ffffff',
+  },
   cloudy: {
     sky: ['#b4ccd0', '#e9ece3'],
     far: '#a5bdbf',
@@ -130,6 +142,7 @@ const CAST: Record<Sky, readonly [string, number]> = {
   day: ['#ffffff', 0],
   sunset: ['#a8503c', 0.3],
   night: ['#0d3f4c', 0.66],
+  plain: ['#b9c6c4', 0.06],
   cloudy: ['#b9c6c4', 0.15],
   rain: ['#6d858b', 0.35],
   fog: ['#d3dcda', 0.5],
@@ -176,8 +189,8 @@ const DAY_SKY: Record<WeatherCondition, Sky | null> = {
 
 export function colorsFor(light: Light, condition: WeatherCondition | null): Colors {
   const night = light === 'night';
-  // unknown weather gets the pale sky too: a blue one or a sunset would promise a fine day
-  const sky = (!night && (condition ? DAY_SKY[condition] : 'cloudy')) || light;
+  // a blue sky or a sunset would promise a fine day while the weather is unknown
+  const sky = (!night && (condition ? DAY_SKY[condition] : 'plain')) || light;
   const tone = (day: string) => mix(day, ...CAST[sky]);
   return {
     ...SKIES[sky],

@@ -48,7 +48,7 @@ const CITIES: readonly City[] = [
   {
     scene: 'paris',
     zone: 'Europe/Paris',
-    names: ['paris', 'פריז', 'פריס'],
+    names: ['paris', 'פריז', 'פריס', 'פאריז'],
     countries: ['france', 'צרפת'],
   },
   {
@@ -122,13 +122,13 @@ const CITIES: readonly City[] = [
   {
     scene: 'istanbul',
     zone: 'Europe/Istanbul',
-    names: ['istanbul', 'איסטנבול'],
+    names: ['istanbul', 'איסטנבול', 'אסטנבול'],
     countries: ['turkey', 'türkiye', 'טורקיה'],
   },
   {
     scene: 'newYork',
     zone: 'America/New_York',
-    names: ['new york', 'nyc', 'manhattan', 'brooklyn', 'ניו יורק'],
+    names: ['new york', 'new york city', 'nyc', 'manhattan', 'brooklyn', 'ניו יורק'],
     countries: ['united states', 'usa', 'us', 'ny', 'ארצות הברית', 'ארה"ב'],
   },
   {
@@ -621,6 +621,7 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'בואנוס איירס',
       'פרנקפורט',
       'ורשה',
+      'וורשה',
       'מדריד',
       'מילאנו',
       'אבו דאבי',
@@ -637,14 +638,20 @@ const NAMESAKES: readonly string[] = (
   'alabama|al|arkansas|ar|california|ca|colorado|co|connecticut|ct|delaware|de|florida|fl|georgia|ga|' +
   'idaho|id|illinois|il|indiana|in|iowa|ia|kansas|ks|kentucky|ky|louisiana|la|maine|me|maryland|md|' +
   'massachusetts|ma|michigan|mi|minnesota|mn|mississippi|ms|missouri|mo|montana|mt|nebraska|ne|' +
-  'new hampshire|nh|new jersey|nj|new york|ny|north carolina|nc|north dakota|nd|ohio|oh|oklahoma|ok|' +
+  'new hampshire|nh|new jersey|nj|ny|north carolina|nc|north dakota|nd|ohio|oh|oklahoma|ok|' +
   'oregon|or|pennsylvania|pa|south carolina|sc|south dakota|sd|tennessee|tn|texas|tx|vermont|vt|' +
   'virginia|va|west virginia|wv|wisconsin|wi|wyoming|wy|usa|us|united states|' +
   'ontario|on|nova scotia|ns|new brunswick|nb|manitoba|saskatchewan|canada|' +
   'venezuela|philippines|colombia|south africa|' +
-  "טקסס|ג'ורג'יה|אוהיו|קנטקי|טנסי|פלורידה|אילינוי|ניו יורק|ניו ג'רזי|קונטיקט|מיין|וירג'יניה|" +
-  'אונטריו|נובה סקוטיה|קנדה|ארצות הברית|ארה"ב|ונצואלה'
+  "אלבמה|ארקנסו|קליפורניה|קולורדו|קונטיקט|דלאוור|פלורידה|ג'ורג'יה|איידהו|אילינוי|אינדיאנה|" +
+  "איווה|קנזס|קנטקי|לואיזיאנה|מיין|מרילנד|מסצ'וסטס|מישיגן|מינסוטה|מיסיסיפי|מיזורי|מונטנה|נברסקה|" +
+  "ניו המפשייר|ניו ג'רזי|צפון קרוליינה|אוהיו|אוקלהומה|אורגון|פנסילבניה|דרום קרוליינה|טנסי|טקסס|" +
+  'ורמונט|וירג\'יניה|ויסקונסין|ויומינג|ארצות הברית|ארה"ב|אונטריו|נובה סקוטיה|קנדה|ונצואלה|' +
+  'הפיליפינים|קולומביה|דרום אפריקה'
 ).split('|');
+
+/** The city and the state: after a comma, as in "Buffalo, New York", it isn't a stop. */
+const NEW_YORK: readonly string[] = ['new york', 'ניו יורק'];
 
 /** Parts of the world with a town of their own. */
 const REGIONS: readonly {
@@ -754,6 +761,7 @@ const plain = (text: string) =>
     .toLowerCase()
     .replace(/[\u05BE\u2010-\u2015-]/g, ' ')
     .replace(/[\u05F3\u2018\u2019`]/g, "'")
+    .replace(/[\u05F4\u201C\u201D]/g, '"')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -775,93 +783,77 @@ interface Stop {
   comma: boolean;
 }
 
-/** The places a destination names, in order. A Hebrew "and" is a letter on the next word. */
+const COMMA = /^[,(]$/;
+/** A Hebrew "and" is a letter on the next word, which can itself begin with that letter. */
+const BETWEEN =
+  /([,(;&+/\u2192]|\s[-\u2013\u2014]\s|\band\b|\bto\b|(?<=[^\s,(;&+/\u2192])\s+ו[-\u05BE\s]?(?=[א-ת]{2}))/i;
+
+/** The places a destination names, in order, without the year of "Tokyo 2027". */
 function stopsOf(destination: string): Stop[] {
-  const pieces = destination.split(
-    /(,|&|\+|\/|\s[-\u2013\u2014]\s|\band\b|(?<=[^\s,])\s+ו(?=[א-ת]{2}))/i,
-  );
+  const pieces = destination.replace(/\b20\d\d\b|\)/g, ' ').split(BETWEEN);
   return pieces
-    .map((piece, i) => ({ name: plain(piece), comma: pieces[i - 1] === ',' }))
+    .map((piece, i) => ({ name: plain(piece), comma: COMMA.test(pieces[i - 1] ?? '') }))
     .filter(({ name }, i) => i % 2 === 0 && name);
 }
 
 const named = (names: readonly string[], name: string) => names.some((n) => plain(n) === name);
+const mentioned = (names: readonly string[], text: string) =>
+  names.some((name) => position(text, name) >= 0);
 
-/**
- * Whether the stop at `i` is a city or country itself, not a namesake: "Paris" is in "Paris,
- * Lyon", but not in "Paris, Texas". New York is both a city and a state.
- */
-function isItself(stops: readonly Stop[], i: number): boolean {
+/** Whether a comma puts the stop at `i` in a state or country with namesakes: "Paris, Texas". */
+const inNamesake = (stops: readonly Stop[], i: number) => {
   const next = stops[i + 1];
-  const state = named(NAMESAKES, stops[i]!.name);
-  if (state) return !stops[i]!.comma;
-  return !next?.comma || !named(NAMESAKES, next.name);
+  return !!next?.comma && named(NAMESAKES, next.name);
+};
+
+/** The city with a drawing that the stop at `i` is, and not another place with its name. */
+function cityAt(stops: readonly Stop[], i: number, timeZone: string): SceneId | undefined {
+  const { name, comma } = stops[i]!;
+  if (comma && named(NEW_YORK, name)) return undefined;
+  // New York itself has no namesake: "New York, Florida" is two stops
+  const elsewhere = inNamesake(stops, i) && !named(NEW_YORK, name);
+  const text = stops.map((stop) => stop.name).join(', ');
+  return CITIES.find((c) => {
+    if (elsewhere && !named(c.countries, stops[i + 1]!.name)) return false;
+    if (named(c.names, name)) return true;
+    // more than the name, as in "Central London": its country or time zone has to fit
+    return (
+      mentioned(c.names, name) &&
+      (timeZone === 'UTC' || c.zone === timeZone || mentioned(c.countries, text))
+    );
+  })?.scene;
 }
 
-/** The named place that comes first in the text; a trip to two cities shows the first one. */
-function first<T extends { names: readonly string[] }>(text: string, list: readonly T[]): T | null {
-  let best: T | null = null;
-  let where = Infinity;
-  for (const entry of list)
-    for (const name of entry.names) {
-      const i = position(text, name);
-      if (i >= 0 && i < where) [best, where] = [entry, i];
-    }
-  return best;
+/** What the stop at `i` shows by its own name: its drawing, or the kind of place or town it is. */
+function sceneAt(stops: readonly Stop[], i: number, timeZone: string): SceneId | undefined {
+  const { name } = stops[i]!;
+  return (
+    cityAt(stops, i, timeZone) ??
+    // the state isn't an island
+    KINDS.find((kind) => name !== 'rhode island' && mentioned(kind.names, name))?.scene ??
+    // Cairo in Illinois isn't
+    (inNamesake(stops, i) ? undefined : REGIONS.find((region) => named(region.cities, name))?.scene)
+  );
 }
 
 /**
- * The region whose country ends the destination ("Kyoto, Japan"), or whose places are all it names
- * ("Jerusalem"). Jordan in Minnesota and Cairo in Illinois are in neither.
- */
-function regionOf(stops: readonly Stop[]): SceneId | undefined {
-  const parts = stops.map((stop) => stop.name);
-  const last = parts.at(-1);
-  return REGIONS.find(
-    ({ countries, cities }) =>
-      last &&
-      (countries.includes(last) ||
-        parts.every((part) => countries.includes(part) || cities.includes(part))),
-  )?.scene;
-}
-
-/**
- * The scene for a trip's destination ("Lisbon, Portugal"). A city's name isn't enough, or Paris in
- * Texas would get the Eiffel Tower: its country is named too, the trip is in its time zone ("UTC"
- * means unknown), or the name is all there is. A typed destination keeps the organiser's own time
- * zone, so the zone alone can't rule a city out.
+ * The scene for a trip's destination ("Lisbon, Portugal"): the first of its stops that has one,
+ * then its country's. A city's name isn't enough, or Paris in Texas would get the Eiffel Tower. A
+ * typed destination keeps the organiser's own time zone ("UTC" means unknown), so the zone alone
+ * can't rule a city out.
  */
 export function sceneFor(destination: string, timeZone: string): SceneId {
-  const text = plain(destination);
-  // "Buffalo, New York" is in the state, not the city
-  const place = plain(destination.split(',')[0]!);
-  const rest = plain(destination.split(',').slice(1).join(','));
-  const own = first(
-    place,
-    CITIES.filter(
-      (c) =>
-        timeZone === 'UTC' ||
-        c.zone === timeZone ||
-        c.countries.some((name) => position(rest, name) >= 0),
-    ),
-  );
-  if (own) return own.scene;
-  // a whole name, alone or as one of the trip's stops
   const stops = stopsOf(destination);
-  const city = (i: number) =>
-    isItself(stops, i) ? CITIES.find((c) => named(c.names, stops[i]!.name)) : undefined;
-  const country = (i: number) =>
-    isItself(stops, i) ? CITIES.find((c) => named(c.countries, stops[i]!.name)) : undefined;
-  const start = stops.length ? (city(0) ?? country(0)) : undefined;
-  if (start) return start.scene;
-  // the state isn't an island
-  const kind = text.replace('rhode island', '');
-  const fitting = KINDS.find((k) => first(kind, [k]))?.scene ?? regionOf(stops);
-  if (fitting) return fitting;
-  // "Porto and Lisbon": a later stop with a drawing, but not the country of "Nice, France"
-  for (const [i, stop] of stops.entries()) {
-    const found = city(i) ?? (stop.comma ? undefined : country(i));
-    if (found) return found.scene;
+  for (const i of stops.keys()) {
+    const scene = sceneAt(stops, i, timeZone);
+    if (scene) return scene;
   }
-  return 'town';
+  // a whole country, but not the one after the comma of "Nice, France"
+  for (const [i, { name, comma }] of stops.entries()) {
+    if (comma || inNamesake(stops, i)) continue;
+    const country = [...CITIES, ...REGIONS].find((c) => named(c.countries, name));
+    if (country) return country.scene;
+  }
+  const last = stops.at(-1);
+  return REGIONS.find((region) => last && named(region.countries, last.name))?.scene ?? 'town';
 }

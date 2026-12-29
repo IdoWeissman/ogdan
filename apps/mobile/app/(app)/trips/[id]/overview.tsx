@@ -216,6 +216,8 @@ const monthDay = (d: Date) =>
   new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
     d,
   );
+/** Height of one line of the forecast at normal text size, its icon included. */
+const WEATHER_LINE = 20;
 const LEAVE_BEFORE_MS = 150 * 60_000;
 
 function greeting(timeZone: string, nowMs: number, o: Messages['overview']) {
@@ -304,7 +306,7 @@ export default function OverviewScreen() {
 
   // The forecast's room is there before it is, so the screen below doesn't move. On a narrow phone
   // or with large text it can take two lines.
-  const weatherRoom = scaledWidth(20, fontScale) * (width / fontScale < 375 ? 2 : 1);
+  const weatherRoom = scaledWidth(WEATHER_LINE, fontScale) * (width / fontScale < 375 ? 2 : 1);
 
   const header = (
     <View style={styles.hero}>
