@@ -96,7 +96,7 @@ export function BackupTrack({
         onScroll={onScroll}
         onTouchStart={() => (heading.current = null)}
         // room for the focus rings, which the scrolling would cut off
-        className={`relative -m-1 flex snap-x snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
+        className={`relative -m-1 flex snap-x overflow-y-hidden snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
           swipes ? 'overflow-x-auto pe-7 [scrollbar-width:none]' : 'overflow-x-hidden'
         }`}
       >
