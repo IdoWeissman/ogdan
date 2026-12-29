@@ -192,6 +192,8 @@ export {
   documentReadPath,
   DOCUMENT_CODES,
   DOCUMENT_TYPE_ORDER,
+  copyOf,
+  fromOtherTrips,
   fieldMark,
   answered,
   DocumentGone,

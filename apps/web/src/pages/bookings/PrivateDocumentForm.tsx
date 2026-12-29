@@ -7,7 +7,7 @@ import { Button } from '../../components/Button';
 import { chipCls } from '../../components/chip';
 import { CancelButton, Dialog } from '../../components/Dialog';
 import { DateInputField, TextAreaField, TextField } from '../../components/Fields';
-import { AlertIcon, PlusIcon, SparkleIcon, TrashIcon } from '../../components/Icons';
+import { AlertIcon, CopyIcon, PlusIcon, SparkleIcon, TrashIcon } from '../../components/Icons';
 import { Segmented } from '../../components/Segmented';
 import { useToast } from '../../components/Toast';
 import { ACCEPT, fileSize } from '../../lib/bookings';
@@ -21,6 +21,10 @@ import {
   somethingTyped,
   canFillIn,
   changeType,
+  copyOf,
+  DOCUMENT_CODES,
+  documentName,
+  fromOtherTrips,
   documentFormFrom,
   documentProblem,
   endsSoonAfter,
@@ -50,9 +54,11 @@ import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { optionForKey } from '../../lib/rovingKeys';
 import { useTrip } from '../../lib/trip';
+import { Parts } from './Parts';
 import type { PrivateDocumentType } from '../../gql/graphql';
 import {
   CreatePrivateDocumentDocument,
+  MyPrivateDocumentsDocument,
   DeletePrivateDocumentFileDocument,
   PrivateDocumentDocument,
   PrivateDocumentsDocument,
@@ -121,6 +127,9 @@ export function PrivateDocumentForm({
   const [fill, setFill] = useState<Fill<File> | null>(null);
   /** Kept when its file is removed: the fields still hold what it said. */
   const [marks, setMarks] = useState<FieldMarks>({});
+  const [choosing, setChoosing] = useState(false);
+  /** The other trip these details were copied from. */
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
   const [askingAi, setAskingAi] = useState(false);
   /** A number half typed isn't a mistake yet. */
   const [typingPhone, setTypingPhone] = useState(false);
@@ -330,6 +339,11 @@ export function PrivateDocumentForm({
   );
 
   // A field says what is wrong with itself; here, which one it is.
+  const { data: myDocuments } = useQuery(MyPrivateDocumentsDocument, {
+    skip: !!existing,
+    fetchPolicy: 'cache-and-network',
+  });
+  const reusable = fromOtherTrips(myDocuments?.myPrivateDocuments ?? [], trip);
   const why = reading
     ? t.fill.wait
     : problem &&
@@ -476,6 +490,15 @@ export function PrivateDocumentForm({
               {t.demo}
             </p>
           )}
+          {reusable.length > 0 && !savedId && !added.length && !somethingTyped(f, from) && (
+            <Button variant="secondary" className="self-start" onClick={() => setChoosing(true)}>
+              <CopyIcon size={16} />
+              {t.reuse}
+            </Button>
+          )}
+          <p role="status" className="text-meta text-ink-secondary empty:hidden">
+            {copiedFrom && t.reused(copiedFrom)}
+          </p>
           <div className="flex flex-col gap-2">
             <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
             <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
@@ -727,6 +750,54 @@ export function PrivateDocumentForm({
           )}
         </fieldset>
       </form>
+      {choosing && !leaving && (
+        <Dialog
+          open
+          onClose={() => setChoosing(false)}
+          title={t.reuse}
+          // Choosing one takes away the button that opened it.
+          returnFocus={() => attachRef.current}
+          footer={<CancelButton />}
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink-secondary">{t.reuseHint}</p>
+            <ul className="overflow-hidden rounded-card border border-border">
+              {reusable.map((d) => (
+                <li key={d.id} className="border-t border-border first:border-t-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const copy = copyOf(d);
+                      setForm(copy);
+                      setExtras(showsExtras(copy));
+                      setCopiedFrom(d.trip.name);
+                      setChoosing(false);
+                    }}
+                    className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong max-[15rem]:hidden"
+                    >
+                      {DOCUMENT_CODES[d.type]}
+                    </span>
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="text-body font-bold wrap-anywhere">
+                        <bdi>{documentName(d)}</bdi>
+                      </span>
+                      <span className="text-meta text-ink-secondary wrap-anywhere">
+                        <Parts
+                          parts={[d.issuer, d.number, d.trip.name].filter((x) => !!x) as string[]}
+                        />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Dialog>
+      )}
       {/* Out of the way of the question the form asks when Back is pressed over it. */}
       {askingAi && fill && !leaving && (
         <Dialog

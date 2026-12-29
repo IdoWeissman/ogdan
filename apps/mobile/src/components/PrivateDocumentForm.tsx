@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   CreatePrivateDocumentDocument,
+  MyPrivateDocumentsDocument,
   DeletePrivateDocumentFileDocument,
   PrivateDocumentDocument,
   PrivateDocumentListDocument,
@@ -22,6 +23,9 @@ import {
   SLOW_MS,
   somethingTyped,
   canFillIn,
+  copyOf,
+  documentName,
+  fromOtherTrips,
   changeType,
   documentFormFrom,
   documentProblem,
@@ -110,6 +114,9 @@ export function PrivateDocumentForm({
   const [fill, setFill] = useState<Fill<PickedFile> | null>(null);
   /** Kept when its file is removed: the fields still hold what it said. */
   const [marks, setMarks] = useState<FieldMarks>({});
+  const [choosing, setChoosing] = useState(false);
+  /** The other trip these details were copied from. */
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
   const [askingAi, setAskingAi] = useState(false);
   /** A number half typed isn't a mistake yet. */
   const [typingPhone, setTypingPhone] = useState(false);
@@ -154,6 +161,11 @@ export function PrivateDocumentForm({
   });
   const warning = typedWarning(f, listed?.trip?.privateDocuments ?? [], savedId, trip, today);
   const soonAfter = endsSoonAfter(f, trip, today);
+  const { data: myDocuments } = useQuery(MyPrivateDocumentsDocument, {
+    skip: !!existing,
+    fetchPolicy: 'cache-and-network',
+  });
+  const reusable = fromOtherTrips(myDocuments?.myPrivateDocuments ?? [], trip);
   const [discarded, setDiscarded] = useState(false);
   /** Cancel or the phone's Back, waiting for an answer: goes on with it. */
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
@@ -466,6 +478,14 @@ export function PrivateDocumentForm({
                 {t.demo}
               </Text>
             </View>
+          )}
+          {reusable.length > 0 && !savedId && !added.length && !somethingTyped(f, from) && (
+            <Button variant="secondary" label={t.reuse} onPress={() => setChoosing(true)} />
+          )}
+          {!!copiedFrom && (
+            <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
+              {t.reused(copiedFrom)}
+            </Text>
           )}
           <View style={{ gap: space.s }}>
             <Text variant="strong" nativeID="document-type">
@@ -800,6 +820,39 @@ export function PrivateDocumentForm({
           <Text color={colors.inkSecondary}>{t.discardBody}</Text>
         </Sheet>
       )}
+      {choosing && (
+        <Sheet title={t.reuse} onClose={() => setChoosing(false)}>
+          <View style={{ gap: space.s }}>
+            <Text color={colors.inkSecondary}>{t.reuseHint}</Text>
+            {reusable.map((d) => (
+              <Pressable
+                key={d.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  const copy = copyOf(d);
+                  setForm(copy);
+                  setExtras(showsExtras(copy));
+                  setCopiedFrom(d.trip.name);
+                  setChoosing(false);
+                }}
+                style={({ pressed }) => [
+                  styles.reusable,
+                  pressed && { backgroundColor: colors.surfaceMuted },
+                ]}
+              >
+                <Text variant="strong">{documentName(d)}</Text>
+                <Text variant="meta" color={colors.inkSecondary}>
+                  {/* Each on its own: an English issuer mustn't reorder a Hebrew name. */}
+                  {[d.issuer, d.number, d.trip.name]
+                    .filter(Boolean)
+                    .map((part) => `\u2068${part}\u2069`)
+                    .join(' · ')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </Sheet>
+      )}
       {attaching && (
         <AttachSheet
           title={t.attach}
@@ -838,6 +891,16 @@ const styles = StyleSheet.create({
     paddingTop: space.l - 4,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  reusable: {
+    minHeight: 56,
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: space.m,
+    paddingVertical: space.s,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   notes: { minHeight: 96, textAlignVertical: 'top' },
   file: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },

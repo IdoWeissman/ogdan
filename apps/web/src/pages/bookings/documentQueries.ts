@@ -58,6 +58,20 @@ export const PrivateDocumentDocument = graphql(`
   }
 `);
 
+/** The viewer's own on all their trips, to copy one to this trip. */
+export const MyPrivateDocumentsDocument = graphql(`
+  query MyPrivateDocuments {
+    myPrivateDocuments {
+      id
+      ...PrivateDocumentFields
+      trip {
+        id
+        name
+      }
+    }
+  }
+`);
+
 export const CreatePrivateDocumentDocument = graphql(`
   mutation CreatePrivateDocument($tripId: ID!, $id: ID!, $input: PrivateDocumentInput!) {
     createPrivateDocument(tripId: $tripId, id: $id, input: $input) {

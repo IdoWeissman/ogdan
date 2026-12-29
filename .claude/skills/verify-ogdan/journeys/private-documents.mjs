@@ -95,6 +95,19 @@ try {
   check('Save waits for something', await form.getByRole('button', { name: 'Save' }).isDisabled(), true);
   check('fields wait for a type', await form.getByLabel('Insurer').count(), 0);
   await s.shot('02-choose-type');
+  // The seed has two more on a later trip: copied, and private again.
+  await form.getByRole('button', { name: 'Use one from another trip' }).click();
+  const reuse = page.getByRole('dialog', { name: 'Use one from another trip' });
+  await s.shot('02-reuse');
+  await reuse.getByRole('button', { name: /International driving permit/ }).click();
+  await form.getByText(/^Copied from Porto weekend/).waitFor();
+  check('the details are copied', await form.getByLabel('Name', { exact: true }).inputValue(), 'International driving permit');
+  check('and only the owner sees them', await form.getByRole('radio', { name: 'Only me' }).isChecked(), true);
+  await s.shot('02-reused');
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await form.getByRole('button', { name: 'Discard' }).click();
+  await form.waitFor({ state: 'detached' });
+  await section.getByRole('button', { name: 'Add document' }).click();
   await form.getByRole('radio', { name: 'Travel insurance' }).focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');

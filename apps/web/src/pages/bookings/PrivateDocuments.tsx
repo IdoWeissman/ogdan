@@ -25,6 +25,7 @@ import {
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
+import { Parts } from './Parts';
 import { PrivateDocumentDialog, type EditStart } from './PrivateDocumentDialog';
 import { PrivateDocumentsDocument } from './documentQueries';
 
@@ -35,16 +36,6 @@ const rowId = (documentId: string) => `private-document-${documentId}`;
 export interface DialogStep {
   back?: number;
   overDetails?: boolean;
-}
-
-/** Each part on its own: an English insurer mustn't reorder a Hebrew date. */
-function Parts({ parts }: { parts: string[] }) {
-  return parts.map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && ' · '}
-      <bdi>{part}</bdi>
-    </Fragment>
-  ));
 }
 
 /**

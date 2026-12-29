@@ -295,6 +295,7 @@ assistant, AI connections or the calendar feed. An insurance's file is read only
 """
 type PrivateDocument {
   id: ID!
+  trip: Trip!
   type: PrivateDocumentType!
   owner: User!
   "The viewer owns it, so they can change, share and delete it."
@@ -1302,6 +1303,8 @@ type Query {
   myApiTokens: [ApiToken!]!
   "Real places matching the text, near the trip's destination. Trip members only."
   placeSuggestions(tripId: ID!, query: String!): [PlaceMatch!]!
+  "The viewer's own private documents on all their trips, newest first; never one shared with them."
+  myPrivateDocuments: [PrivateDocument!]!
   maps: MapsConfig!
   "A place used by this trip (an activity or a stay), with live details. Trip members only."
   place(tripId: ID!, id: ID!): Place

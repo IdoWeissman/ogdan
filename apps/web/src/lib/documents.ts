@@ -92,6 +92,34 @@ export const documentFormFrom = (d: DocumentLike): DocumentFormState => ({
   sharedWithIds: d.sharedWith.map((u) => u.id),
 });
 
+type Reusable = DocumentLike & { id: string; trip: { id: string; name: string } };
+
+/**
+ * The person's own documents on their other trips that could go on this one (newest first): each
+ * paper once, none this trip has already, and none that ends before it.
+ */
+export function fromOtherTrips<D extends Reusable>(
+  documents: readonly D[],
+  trip: TripDates & { id: string },
+): D[] {
+  const paper = (d: D) =>
+    JSON.stringify([d.type, d.number ?? '', d.number ? '' : (d.title ?? ''), d.issuer ?? '']);
+  const seen = new Set(documents.filter((d) => d.trip.id === trip.id).map(paper));
+  return documents.filter((d) => {
+    if (d.trip.id === trip.id || seen.has(paper(d))) return false;
+    if (d.validUntil && d.validUntil.slice(0, 10) < trip.startDate.slice(0, 10)) return false;
+    seen.add(paper(d));
+    return true;
+  });
+}
+
+/** Another trip's document as a new one here: private again, whoever could see it there. */
+export const copyOf = (d: DocumentLike): DocumentFormState => ({
+  ...documentFormFrom(d),
+  audience: 'ME',
+  sharedWithIds: [],
+});
+
 /** What still stops the form from being saved, or null. */
 export function documentProblem(
   f: DocumentFormState,

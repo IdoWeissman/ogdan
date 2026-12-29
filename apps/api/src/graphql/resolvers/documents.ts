@@ -97,6 +97,15 @@ const typedTexts = {
 
 /** Changes publish no trip event: others would learn that a private document exists. */
 export const documentResolvers: Resolvers = {
+  Query: {
+    myPrivateDocuments: (_p, _a, ctx) =>
+      ctx.db.privateDocument.findMany({
+        where: { ownerId: requireViewer(ctx) },
+        include: documentInclude,
+        orderBy: { createdAt: 'desc' },
+      }),
+  },
+
   Mutation: {
     createPrivateDocument: async (_p, { tripId, input, id: givenId }, ctx) => {
       await requireTripRole(ctx, tripId);
@@ -177,6 +186,11 @@ export const documentResolvers: Resolvers = {
 
   PrivateDocument: {
     ...typedTexts,
+    trip: async (d, _a, ctx) => {
+      const trip = await ctx.loaders.tripById.load(d.tripId);
+      if (!trip) throw notFound('Trip');
+      return trip;
+    },
     owner: async (d, _a, ctx) => {
       const user = await ctx.loaders.userById.load(d.ownerId);
       if (!user) throw notFound('User');

@@ -18,6 +18,8 @@ import {
   DocumentGone,
   isGone,
   somethingTyped,
+  copyOf,
+  fromOtherTrips,
   fieldMark,
   fillFromFile,
   fillIn,
@@ -507,6 +509,45 @@ describe('saving a private document', () => {
     expect(formState({ ...left, removed: 1 })).toMatchObject({ closes: false, dirty: true });
     expect(formState({ ...left, typed: true })).toMatchObject({ closes: false, dirty: true });
     expect(formState({ ...left, stored: false })).toMatchObject({ closes: false, dirty: true });
+  });
+});
+
+describe('using one from another trip', () => {
+  const at = { id: 'here', startDate: '2027-03-01', endDate: '2027-03-09' };
+  const paper = (id: string, trip: string, more: object = {}) => ({
+    ...doc,
+    id,
+    type: 'PASSPORT' as const,
+    issuer: 'Portugal',
+    number: 'X1',
+    title: null,
+    validFrom: null,
+    validUntil: null,
+    trip: { id: trip, name: trip },
+    ...more,
+  });
+  const offered = (...docs: ReturnType<typeof paper>[]) =>
+    fromOtherTrips(docs, at).map((d) => d.id);
+
+  it('offers each paper once, never one that is here or ends before the trip', () => {
+    expect(offered(paper('a', 'Rome'), paper('b', 'Paris'))).toEqual(['a']);
+    expect(offered(paper('a', 'Rome'), paper('b', 'here'))).toEqual([]);
+    expect(offered(paper('a', 'Rome', { number: 'X2' }), paper('b', 'here'))).toEqual(['a']);
+    expect(offered(paper('a', 'Rome', { validUntil: '2027-02-28' }))).toEqual([]);
+    expect(offered(paper('a', 'Rome', { validUntil: '2027-03-02' }))).toEqual(['a']);
+  });
+
+  it('copies the details and nobody it was shared with', () => {
+    const shared = paper('a', 'Rome', {
+      sharedWithAll: true,
+      sharedWith: [{ id: 'u2', name: 'M' }],
+    });
+    expect(copyOf(shared)).toMatchObject({
+      type: 'PASSPORT',
+      number: 'X1',
+      audience: 'ME',
+      sharedWithIds: [],
+    });
   });
 });
 

@@ -6,6 +6,8 @@ A document belongs to a trip membership. Only its owner sees it until they share
 
 The types are insurance, passport or ID, visa, driving licence, health document, and other. Its owner can name any of them, and must name an other one. They share the same columns (issuer, number, phone, validity dates, notes, files) and differ in their words. A new type is a value in `PrivateDocumentType` plus its code in `apps/web/src/lib/documents.ts` and its words in the `documents` i18n area. Phone apps already installed must know a type before the API can return it, so ship it in the app first.
 
+The same passport goes on many trips, so its owner can copy one's details to another trip (`myPrivateDocuments`, their own documents only). The copy is a new document that nobody else sees, without the files: a share given on one trip never reaches another.
+
 ## Considered Options
 
 - **A booking type with a "private" flag**: the least new code, but every booking and attachment query, the assistant's index, the MCP tools and the calendar feed would have to remember the flag, and one that forgot it would leak a policy.

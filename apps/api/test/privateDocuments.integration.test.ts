@@ -474,6 +474,36 @@ describe.runIf(run)('Private documents', () => {
     expect(storage.files.size).toBe(0);
   });
 
+  it('lists a person’s own documents over their trips, never one shared with them', async () => {
+    const other = await db.trip.create({
+      data: {
+        name: 'Another trip',
+        destination: 'Porto',
+        startDate: new Date('2027-06-01'),
+        endDate: new Date('2027-06-03'),
+        members: { create: { userId: ids.editor, role: 'OWNER' } },
+      },
+    });
+    try {
+      const mine = await create('editor');
+      await create('owner', { sharedWithAll: true });
+      const QUERY = '{ myPrivateDocuments { id isMine number trip { id name } } }';
+      const res = await gql('editor', QUERY);
+      expect(res.errors).toBeUndefined();
+      expect(res.data.myPrivateDocuments).toEqual([
+        {
+          id: mine.id,
+          isMine: true,
+          number: expect.any(String),
+          trip: expect.objectContaining({ id: tripId }),
+        },
+      ]);
+      expect((await gql('outsider', QUERY)).data.myPrivateDocuments).toEqual([]);
+    } finally {
+      await db.trip.delete({ where: { id: other.id } });
+    }
+  });
+
   it('goes when its owner leaves the trip, and a share goes when that member leaves', async () => {
     const mine = await create('editor');
     await upload('editor', mine.id).expect(201);
