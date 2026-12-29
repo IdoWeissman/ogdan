@@ -72,6 +72,7 @@ test('picks the screens a change shows', () => {
     '/trips/:trip/itinerary?add',
   ]);
   assert.equal(screenName('/trips/:trip/itinerary?activity=:activity'), 'itinerary-activity');
+  assert.equal(screenName('/trips/:trip/itinerary?activity=:backup'), 'itinerary-activity-backup');
   assert.deepEqual(webScreens(['apps/web/src/pages/bookings/CalendarDialog.tsx'], ''), [
     '/trips/:trip/bookings',
     '/trips/:trip/bookings?calendar',

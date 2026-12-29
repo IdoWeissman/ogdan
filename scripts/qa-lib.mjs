@@ -125,7 +125,7 @@ export async function discover(page) {
     const found = trip
       ? (
           await q(
-            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
+            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description backups { id } } } privateDocuments { id isMine } } }',
             {
               id: trip,
             },
@@ -134,14 +134,16 @@ export async function discover(page) {
       : null;
     const booking = found?.bookings[0]?.id ?? null;
     const expense = found?.expenses.find((e) => !e.isSettlement)?.id ?? null;
-    // An activity with notes and a link, so its sheet shows both.
+    // An activity with notes and a link, and backups when one has those too, so its sheet shows them.
     const planned = found?.days.flatMap((d) => d.activities) ?? [];
-    const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+    const full = planned.filter((a) => a.link && a.description);
+    const activity = (full.find((a) => a.backups.length) ?? full[0] ?? planned[0])?.id ?? null;
+    const backup = planned.flatMap((a) => a.backups)[0]?.id ?? null;
     // A private document of the demo account's own, so its Edit shows.
     const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
     // Tomorrow: the seed puts today third.
     const day = found?.days[3]?.id ?? null;
-    return { trip, laterTrip, booking, expense, activity, day, document };
+    return { trip, laterTrip, booking, expense, activity, backup, day, document };
   });
 }
 

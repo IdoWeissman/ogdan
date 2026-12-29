@@ -174,6 +174,8 @@ async function main() {
       title: 'Presents at Ribeira market',
       location: 'Cais do Sodré',
       part: 'AFTERNOON',
+      // in case the stalls are shut
+      backups: [{ by: maya, title: 'Shops at LX Factory', location: 'Alcântara' }],
     },
     // The evening's is never folded under "done earlier", whenever the screenshots are taken.
     {
