@@ -76,7 +76,7 @@ type KeptFile = Pick<
   'id' | 'fileName' | 'mimeType' | 'sizeBytes'
 >;
 
-/** Add or edit a private document (rules §2 · 08). Nothing is uploaded or removed before Save. */
+/** Add or edit a private document (rules §2 · 08). Nothing is uploaded before Save, nor a stored file removed, but for one an earlier try sent. */
 export function PrivateDocumentForm({
   document: existing,
   type = null,
@@ -195,17 +195,16 @@ export function PrivateDocumentForm({
   const audiences: Audience[] = others.length ? ['ME', 'SOME', 'ALL'] : ['ME', 'ALL'];
   const reading = fill?.status === 'reading';
   const slow = useSlow(saving || reading);
-  // Backwards dates are said on the date itself.
   const why = reading
     ? t.fill.wait
     : problem &&
-      problem !== 'dates' &&
       {
         type: t.chooseType,
         title: t.needsTitle,
         empty: words?.needsSomething,
         phone: typingPhone ? null : t.checkField(words?.phone ?? ''),
         people: t.choosePeople,
+        dates: t.checkField(t.validUntil),
       }[problem];
 
   async function pick(get: () => Promise<PickedFile[]>) {
@@ -274,11 +273,13 @@ export function PrivateDocumentForm({
   }
 
   /** Takes a file being added off the form, and out of the store when an earlier try got it there. */
-  async function removeAdded(file: PickedFile) {
+  function removeAdded(file: PickedFile) {
     setAdded((prev) => prev.filter((x) => x !== file));
-    const left = await removeSent(file, (id) => deleteFile({ variables: { id } }));
-    // Save tries again, and closing asks first.
-    if (left) setRemoved((prev) => [...prev, left]);
+    void removeSent(file, {
+      deleteFile: (id) => deleteFile({ variables: { id } }),
+      hold: (id) => setRemoved((prev) => [...prev, id]),
+      done: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
+    });
   }
 
   const refresh = () =>
@@ -292,8 +293,10 @@ export function PrivateDocumentForm({
    */
   async function overStored(form: TypedForm) {
     const mine = { form, from: { ...from, sharedWithIds: stillHere(from.sharedWithIds) } };
+    // A new one may be stored already, by a try whose answer was lost.
+    const id = savedId ?? (sent.current && newId);
     // Not saved yet, or only files are left.
-    if (!savedId || (detailsSaved && f === from)) return mine;
+    if (!id || (detailsSaved && f === from)) return mine;
     const now = await checkElsewhere({
       ...mine,
       sent: sent.current,
@@ -303,12 +306,13 @@ export function PrivateDocumentForm({
           variables: { id: trip.id },
           fetchPolicy: 'network-only',
         });
-        return data?.trip?.privateDocuments.find((d) => d.id === savedId);
+        return data?.trip?.privateDocuments.find((d) => d.id === id);
       },
     });
     if (!now) return mine;
     setForm(now.form);
     setFrom(now.from);
+    if (showsExtras(now.form)) setExtras(true);
     if (now.fields.length) setError(t.changedElsewhere(now.fields.join(', ')));
     const wrong = !sharingOnly && documentProblem(now.form, kept.length + added.length);
     if (now.fields.length || wrong) return null;
@@ -705,7 +709,7 @@ export function PrivateDocumentForm({
                         },
                       ),
                     )}
-                    {added.map((x) => fileRow(x.uri, x, x, () => void removeAdded(x)))}
+                    {added.map((x) => fileRow(x.uri, x, x, () => removeAdded(x)))}
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setAttaching(true)}

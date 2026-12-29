@@ -854,12 +854,23 @@ describe('filling in from a file', () => {
   });
 });
 
-it('deletes a removed file only when it was sent, and says when that fails', async () => {
+it('deletes a removed file only when it was sent, and holds it for Save until that is done', async () => {
   const file = {};
-  const remove = vi.fn(() => Promise.reject(new Error('offline')));
-  expect(await removeSent(file, remove)).toBeNull();
-  expect(remove).not.toHaveBeenCalled();
+  let held: string[] = [];
+  const remove = (deleteFile: () => Promise<unknown>) =>
+    removeSent(file, {
+      deleteFile,
+      hold: (id) => (held = [...held, id]),
+      done: (id) => (held = held.filter((x) => x !== id)),
+    });
+  const works = vi.fn(() => Promise.resolve(true));
+  await remove(works);
+  expect(works).not.toHaveBeenCalled();
   const id = uploadId(file);
-  expect(await removeSent(file, remove)).toBe(id);
-  expect(await removeSent(file, () => Promise.resolve(true))).toBeNull();
+  const removing = remove(works);
+  expect(held).toEqual([id]);
+  await removing;
+  expect(held).toEqual([]);
+  await remove(() => Promise.reject(new Error('offline')));
+  expect(held).toEqual([id]);
 });

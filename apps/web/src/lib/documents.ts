@@ -167,18 +167,19 @@ const sameSharing = (a: Sharing, b: Sharing) =>
   (a.audience !== 'SOME' ||
     [...a.sharedWithIds].sort().join() === [...b.sharedWithIds].sort().join());
 
-/** `f` with each field that `keep` doesn't hold for taken from `other`; who sees it is one field. */
-function takeFrom(
+/** `f`, with `other`'s value in each field where `a` and `b` say the same; who sees it is one field. */
+function takeWhereSame(
   f: DocumentFormState,
   other: DocumentFormState,
-  keep: (same: (a: DocumentFormState, b: DocumentFormState) => boolean) => boolean,
+  a: DocumentFormState,
+  b: DocumentFormState,
 ): DocumentFormState {
   const { audience, sharedWithIds } = other;
+  const next = sameSharing(a, b) ? { ...f, audience, sharedWithIds } : { ...f };
   /** As it is stored. */
   const text = (v: DocumentFormState[keyof DocumentFormState]) => (v ? String(v).trim() : '');
-  const next = keep(sameSharing) ? { ...f } : { ...f, audience, sharedWithIds };
   const take = <K extends keyof DocumentFormState>(k: K) => {
-    if (!keep((a, b) => text(a[k]) === text(b[k]))) next[k] = other[k];
+    if (text(a[k]) === text(b[k])) next[k] = other[k];
   };
   for (const k of Object.keys(f) as (keyof DocumentFormState)[])
     if (k !== 'audience' && k !== 'sharedWithIds') take(k);
@@ -190,7 +191,7 @@ export const onTopOf = (
   f: DocumentFormState,
   from: DocumentFormState,
   latest: DocumentFormState,
-): DocumentFormState => takeFrom(f, latest, (same) => !same(f, from));
+): DocumentFormState => takeWhereSame(f, latest, f, from);
 
 /** Who a document is shared with, as the form keeps it. */
 export type Sharing = Pick<DocumentFormState, 'audience' | 'sharedWithIds'>;
@@ -751,22 +752,28 @@ export function uploadId(file: object): string {
   uploadIds.set(file, id);
   return id;
 }
-/** The id of a file that was sent, whether or not it was stored; none for one never sent. */
-export const sentAs = (file: object): string | undefined => uploadIds.get(file);
-
-/** One stopped, or without an answer, may be stored after all: removing it deletes it there too. */
+/**
+ * Deletes the stored copy of a file taken off the form: one stopped, or without an answer, may have
+ * arrived. `hold` puts its id among those to delete with Save, and `done` takes it out again: a save
+ * before the answer must not share it.
+ */
 export async function removeSent(
   file: object,
-  deleteFile: (id: string) => Promise<unknown>,
-): Promise<string | null> {
-  const id = sentAs(file);
-  if (!id) return null;
+  q: {
+    deleteFile: (id: string) => Promise<unknown>;
+    hold: (id: string) => void;
+    done: (id: string) => void;
+  },
+): Promise<void> {
+  const id = uploadIds.get(file);
+  if (!id) return;
+  q.hold(id);
   try {
-    await answered(deleteFile(id));
-    return null;
+    await answered(q.deleteFile(id));
   } catch (err) {
-    return isGone(err) ? null : id;
+    if (!isGone(err)) return;
   }
+  q.done(id);
 }
 
 /** The numbers in a phone text, each left to right: Hebrew around them would turn them about. */
@@ -824,7 +831,7 @@ export async function checkElsewhere(q: {
   if (!found) return null;
   const stored = documentFormFrom(found);
   const { sent } = q;
-  const from = sent ? takeFrom(q.from, stored, (same) => !same(stored, sent)) : q.from;
+  const from = sent ? takeWhereSame(q.from, stored, stored, sent) : q.from;
   const fields = changedElsewhere(q.form, from, found);
   const form = onTopOf(q.form, from, stored);
   const changed = Object.keys(changedInput({ ...form, type: q.form.type }, stored)).length > 0;
