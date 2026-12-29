@@ -227,6 +227,7 @@ try {
   check('a file it cannot store is left out', await form.getByRole('button', { name: 'Remove policy.txt' }).count(), 0);
   await form.getByText(/^policy\.txt: Only PDF/).scrollIntoViewIfNeeded();
   await s.shot('02-file-refused');
+  await form.getByRole('button', { name: 'Add a name or notes' }).click();
   await form.getByLabel('Name (optional)').fill('Family');
   await form.locator('input[type=file]').setInputFiles({
     name: 'policy.pdf',

@@ -114,6 +114,9 @@ export function PrivateDocumentForm({
       mounted.current = false;
     };
   }, []);
+  /** The name and notes few need stay out of the way until asked for. */
+  const [extras, setExtras] = useState(!!(from.title && from.type !== 'OTHER') || !!from.notes);
+  const extrasRef = useRef<HTMLDivElement>(null);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -153,6 +156,8 @@ export function PrivateDocumentForm({
     const next = changeType(f, type, aside);
     setForm(next.form);
     setAside(next.aside);
+    // Never hide something typed.
+    if (next.form.notes || (type !== 'OTHER' && next.form.title)) setExtras(true);
     // Its answer would go into another type's fields.
     if (!canFillIn(type)) stopFill();
   }
@@ -291,6 +296,17 @@ export function PrivateDocumentForm({
       )
     );
   };
+
+  const nameField = words && (
+    <TextField
+      label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
+      placeholder={f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder}
+      value={f.title}
+      maxLength={200}
+      autoComplete="off"
+      onChange={(e) => set('title', e.target.value)}
+    />
+  );
 
   const why =
     problem &&
@@ -467,16 +483,7 @@ export function PrivateDocumentForm({
           </div>
           {words && (
             <>
-              <TextField
-                label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
-                placeholder={
-                  f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
-                }
-                value={f.title}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(e) => set('title', e.target.value)}
-              />
+              {f.type === 'OTHER' && nameField}
               <div className="flex flex-col gap-1.5">
                 <h3 className="text-sm font-semibold">{t.files}</h3>
                 {kept.length + added.length > 0 && (
@@ -618,16 +625,33 @@ export function PrivateDocumentForm({
                   </p>
                 )}
               </div>
-              <TextAreaField
-                label={t.notes}
-                placeholder={words.notesPlaceholder}
-                rows={3}
-                maxLength={2000}
-                value={f.notes}
-                onChange={(e) => set('notes', e.target.value)}
-              />
+              {extras ? (
+                <div ref={extrasRef} className="flex flex-col gap-5">
+                  {f.type !== 'OTHER' && nameField}
+                  <TextAreaField
+                    label={t.notes}
+                    placeholder={words.notesPlaceholder}
+                    rows={3}
+                    maxLength={2000}
+                    value={f.notes}
+                    onChange={(e) => set('notes', e.target.value)}
+                  />
+                </div>
+              ) : (
+                <Button
+                  variant="secondary"
+                  className="self-start"
+                  onClick={() => {
+                    flushSync(() => setExtras(true));
+                    extrasRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+                  }}
+                >
+                  <PlusIcon size={16} />
+                  {f.type === 'OTHER' ? t.addNotes : t.addNameNotes}
+                </Button>
+              )}
 
-              <div ref={openAtSharing} className="flex flex-col gap-2">
+              <div ref={openAtSharing} className="flex flex-col gap-2 border-t border-border pt-5">
                 <h3 className="text-sm font-semibold">{t.whoSees}</h3>
                 <Segmented
                   kind="radio"

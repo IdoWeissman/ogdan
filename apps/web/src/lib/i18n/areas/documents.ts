@@ -94,6 +94,8 @@ const en = {
   soonAfterNote:
     'This is soon after the trip. Some countries ask for up to 6 more months, so check what yours asks for.',
   notes: 'Notes',
+  addNameNotes: 'Add a name or notes',
+  addNotes: 'Add notes',
   files: 'Files',
   noFiles: 'No files yet.',
   /** The list folded into one row on a phone. */
@@ -269,6 +271,8 @@ const he: Translation<typeof en> = {
   soonAfterNote:
     'זה זמן קצר אחרי הטיול. יש מדינות שדורשות עד 6 חודשי תוקף נוספים, אז כדאי לבדוק מה נדרש ביעד.',
   notes: 'הערות',
+  addNameNotes: 'להוסיף שם או הערות',
+  addNotes: 'להוסיף הערות',
   files: 'קבצים',
   noFiles: 'אין עדיין קבצים.',
   documentCount: (n) => (n === 1 ? 'מסמך אחד' : `${n} מסמכים`),

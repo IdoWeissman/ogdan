@@ -99,6 +99,8 @@ export function PrivateDocumentForm({
   const [aside, setAside] = useState<SetAside>({});
   /** As it was when the form opened: a save that fails halfway already changes `existing`. */
   const [before] = useState(existing);
+  /** The name and notes few need stay out of the way until asked for. */
+  const [extras, setExtras] = useState(!!(from.title && from.type !== 'OTHER') || !!from.notes);
   const [create] = useMutation(CreatePrivateDocumentDocument);
   const [update] = useMutation(UpdatePrivateDocumentDocument);
   const [deleteFile] = useMutation(DeletePrivateDocumentFileDocument);
@@ -303,6 +305,16 @@ export function PrivateDocumentForm({
     );
   };
 
+  const nameField = words && (
+    <TextField
+      label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
+      placeholder={f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder}
+      value={f.title}
+      maxLength={200}
+      onChangeText={(v) => set('title', v)}
+    />
+  );
+
   const fileRow = (
     key: string,
     row: Fill<PickedFile>['row'],
@@ -442,6 +454,8 @@ export function PrivateDocumentForm({
                     const next = changeType(f, type, aside);
                     setForm(next.form);
                     setAside(next.aside);
+                    // Never hide something typed.
+                    if (next.form.notes || (type !== 'OTHER' && next.form.title)) setExtras(true);
                     // Its answer would go into another type's fields.
                     if (!canFillIn(type)) stopFill();
                   }}
@@ -470,15 +484,7 @@ export function PrivateDocumentForm({
           </View>
           {words && (
             <>
-              <TextField
-                label={f.type === 'OTHER' ? t.documentTitle : t.optionalTitle}
-                placeholder={
-                  f.type === 'OTHER' ? t.documentTitlePlaceholder : t.optionalTitlePlaceholder
-                }
-                value={f.title}
-                maxLength={200}
-                onChangeText={(v) => set('title', v)}
-              />
+              {f.type === 'OTHER' && nameField}
               <View style={{ gap: space.s }}>
                 <Text variant="strong" accessibilityRole="header">
                   {t.files}
@@ -598,15 +604,27 @@ export function PrivateDocumentForm({
                   </Text>
                 )}
               </View>
-              <TextField
-                label={t.notes}
-                placeholder={words.notesPlaceholder}
-                value={f.notes}
-                maxLength={2000}
-                multiline
-                style={styles.notes}
-                onChangeText={(v) => set('notes', v)}
-              />
+              {extras ? (
+                <>
+                  {f.type !== 'OTHER' && nameField}
+                  <TextField
+                    label={t.notes}
+                    placeholder={words.notesPlaceholder}
+                    value={f.notes}
+                    maxLength={2000}
+                    multiline
+                    style={styles.notes}
+                    onChangeText={(v) => set('notes', v)}
+                  />
+                </>
+              ) : (
+                <Button
+                  variant="secondary"
+                  label={f.type === 'OTHER' ? t.addNotes : t.addNameNotes}
+                  icon={<PlusIcon size={16} color={colors.ink} />}
+                  onPress={() => setExtras(true)}
+                />
+              )}
 
               <View
                 style={{ gap: space.s }}
