@@ -19,6 +19,36 @@ export type SceneId =
   | 'sydney'
   | 'singapore'
   | 'sanFrancisco'
+  | 'hongKong'
+  | 'macau'
+  | 'kualaLumpur'
+  | 'seoul'
+  | 'osaka'
+  | 'kyoto'
+  | 'taipei'
+  | 'beijing'
+  | 'shanghai'
+  | 'agra'
+  | 'delhi'
+  | 'mumbai'
+  | 'jaipur'
+  | 'phuket'
+  | 'bali'
+  | 'hoChiMinhCity'
+  | 'cancun'
+  | 'miami'
+  | 'losAngeles'
+  | 'lasVegas'
+  | 'toronto'
+  | 'milan'
+  | 'florence'
+  | 'madrid'
+  | 'dublin'
+  | 'munich'
+  | 'antalya'
+  | 'cairo'
+  | 'jerusalem'
+  | 'telAviv'
   | 'town'
   | 'city'
   | 'beach'
@@ -55,7 +85,7 @@ const CITIES: readonly City[] = [
     scene: 'rome',
     zone: 'Europe/Rome',
     names: ['rome', 'roma', 'רומא'],
-    countries: ['italy', 'איטליה'],
+    countries: ['italy', 'italia', 'איטליה'],
   },
   {
     scene: 'london',
@@ -81,7 +111,7 @@ const CITIES: readonly City[] = [
     scene: 'barcelona',
     zone: 'Europe/Madrid',
     names: ['barcelona', 'ברצלונה'],
-    countries: ['spain', 'ספרד'],
+    countries: ['spain', 'espana', 'ספרד'],
   },
   {
     scene: 'amsterdam',
@@ -99,7 +129,7 @@ const CITIES: readonly City[] = [
     scene: 'berlin',
     zone: 'Europe/Berlin',
     names: ['berlin', 'ברלין'],
-    countries: ['germany', 'גרמניה'],
+    countries: ['germany', 'deutschland', 'גרמניה'],
   },
   {
     scene: 'budapest',
@@ -117,13 +147,13 @@ const CITIES: readonly City[] = [
     scene: 'venice',
     zone: 'Europe/Rome',
     names: ['venice', 'venezia', 'ונציה'],
-    countries: ['italy', 'איטליה'],
+    countries: ['italy', 'italia', 'איטליה'],
   },
   {
     scene: 'istanbul',
     zone: 'Europe/Istanbul',
     names: ['istanbul', 'איסטנבול', 'אסטנבול'],
-    countries: ['turkey', 'türkiye', 'טורקיה'],
+    countries: ['turkey', 'turkiye', 'טורקיה', 'תורכיה'],
   },
   {
     scene: 'newYork',
@@ -171,6 +201,215 @@ const CITIES: readonly City[] = [
       'ארה"ב',
     ],
   },
+  {
+    scene: 'hongKong',
+    zone: 'Asia/Hong_Kong',
+    names: ['hong kong', 'hongkong', 'kowloon', '香港', 'הונג קונג', 'הונגקונג'],
+    countries: [],
+  },
+  {
+    scene: 'macau',
+    zone: 'Asia/Macau',
+    names: ['macau', 'macao', '澳門', 'מקאו', 'מאקאו'],
+    countries: [],
+  },
+  {
+    scene: 'kualaLumpur',
+    zone: 'Asia/Kuala_Lumpur',
+    names: ['kuala lumpur', 'קואלה לומפור'],
+    countries: ['malaysia', 'מלזיה'],
+  },
+  {
+    scene: 'seoul',
+    zone: 'Asia/Seoul',
+    names: ['seoul', '서울', 'סיאול'],
+    countries: ['south korea', 'korea', 'דרום קוריאה', 'קוריאה'],
+  },
+  {
+    scene: 'osaka',
+    zone: 'Asia/Tokyo',
+    names: ['osaka', '大阪', 'אוסקה', 'אוסאקה'],
+    countries: ['japan', 'יפן'],
+  },
+  {
+    scene: 'kyoto',
+    zone: 'Asia/Tokyo',
+    names: ['kyoto', '京都', 'קיוטו'],
+    countries: ['japan', 'יפן'],
+  },
+  {
+    scene: 'taipei',
+    zone: 'Asia/Taipei',
+    names: ['taipei', '台北', 'טאיפיי', 'טייפיי', 'טייפה'],
+    countries: ['taiwan', 'טאיוואן', 'טייוואן'],
+  },
+  {
+    scene: 'beijing',
+    zone: 'Asia/Shanghai',
+    names: ['beijing', 'peking', '北京', "בייג'ינג", "בייג'ין", 'בייגינג'],
+    countries: ['china', 'סין'],
+  },
+  {
+    scene: 'shanghai',
+    zone: 'Asia/Shanghai',
+    names: ['shanghai', '上海', 'שנגחאי', 'שנחאי'],
+    countries: ['china', 'סין'],
+  },
+  {
+    scene: 'agra',
+    zone: 'Asia/Kolkata',
+    names: ['agra', 'taj mahal', 'אגרה', "טאג' מהאל", "טאג' מאהל"],
+    countries: ['india', 'הודו'],
+  },
+  {
+    scene: 'delhi',
+    zone: 'Asia/Kolkata',
+    names: ['delhi', 'new delhi', 'דלהי', 'ניו דלהי'],
+    countries: ['india', 'הודו'],
+  },
+  {
+    scene: 'mumbai',
+    zone: 'Asia/Kolkata',
+    names: ['mumbai', 'bombay', 'מומבאי', 'בומביי'],
+    countries: ['india', 'הודו'],
+  },
+  {
+    scene: 'jaipur',
+    zone: 'Asia/Kolkata',
+    names: ['jaipur', "ג'איפור"],
+    countries: ['india', 'הודו'],
+  },
+  {
+    scene: 'phuket',
+    zone: 'Asia/Bangkok',
+    names: ['phuket', 'phang nga', 'פוקט'],
+    countries: ['thailand', 'תאילנד'],
+  },
+  {
+    scene: 'bali',
+    zone: 'Asia/Makassar',
+    names: ['bali', 'ubud', 'denpasar', 'seminyak', 'canggu', 'באלי', 'אובוד'],
+    countries: ['indonesia', 'אינדונזיה'],
+  },
+  {
+    scene: 'hoChiMinhCity',
+    zone: 'Asia/Ho_Chi_Minh',
+    names: [
+      'ho chi minh city',
+      'ho chi minh',
+      'hcmc',
+      'saigon',
+      'הו צי מין',
+      'הו צי מין סיטי',
+      "הו צ'י מין",
+      "הו צ'י מין סיטי",
+      'סייגון',
+    ],
+    countries: ['vietnam', 'וייטנאם', 'ויאטנם', 'ויטנאם'],
+  },
+  {
+    scene: 'cancun',
+    zone: 'America/Cancun',
+    names: ['cancun', 'chichen itza', 'קנקון', "צ'יצ'ן איצה"],
+    countries: ['mexico', 'מקסיקו'],
+  },
+  {
+    scene: 'miami',
+    zone: 'America/New_York',
+    names: ['miami', 'miami beach', 'מיאמי', "מיאמי ביץ'"],
+    countries: ['florida', 'fl', 'united states', 'usa', 'us', 'פלורידה', 'ארצות הברית', 'ארה"ב'],
+  },
+  {
+    scene: 'losAngeles',
+    zone: 'America/Los_Angeles',
+    names: ['los angeles', 'hollywood', 'santa monica', "לוס אנג'לס", 'לוס אנגלס', 'הוליווד'],
+    countries: [
+      'california',
+      'ca',
+      'united states',
+      'usa',
+      'us',
+      'קליפורניה',
+      'ארצות הברית',
+      'ארה"ב',
+    ],
+  },
+  {
+    scene: 'lasVegas',
+    zone: 'America/Los_Angeles',
+    names: ['las vegas', 'vegas', 'לאס וגאס', 'לאס ווגאס'],
+    countries: ['nevada', 'nv', 'united states', 'usa', 'us', 'נבדה', 'ארצות הברית', 'ארה"ב'],
+  },
+  {
+    scene: 'toronto',
+    zone: 'America/Toronto',
+    names: ['toronto', 'טורונטו'],
+    countries: ['canada', 'ontario', 'on', 'קנדה', 'אונטריו'],
+  },
+  {
+    scene: 'milan',
+    zone: 'Europe/Rome',
+    names: ['milan', 'milano', 'מילאנו', 'מילנו'],
+    countries: ['italy', 'italia', 'איטליה'],
+  },
+  {
+    scene: 'florence',
+    zone: 'Europe/Rome',
+    names: ['florence', 'firenze', 'פירנצה'],
+    countries: ['italy', 'italia', 'איטליה'],
+  },
+  {
+    scene: 'madrid',
+    zone: 'Europe/Madrid',
+    names: ['madrid', 'מדריד'],
+    countries: ['spain', 'espana', 'ספרד'],
+  },
+  {
+    scene: 'dublin',
+    zone: 'Europe/Dublin',
+    names: ['dublin', 'דבלין'],
+    countries: ['ireland', 'אירלנד'],
+  },
+  {
+    scene: 'munich',
+    zone: 'Europe/Berlin',
+    names: ['munich', 'munchen', 'מינכן'],
+    countries: ['germany', 'deutschland', 'גרמניה'],
+  },
+  {
+    scene: 'antalya',
+    zone: 'Europe/Istanbul',
+    names: ['antalya', 'אנטליה'],
+    countries: ['turkey', 'turkiye', 'טורקיה', 'תורכיה'],
+  },
+  {
+    scene: 'cairo',
+    zone: 'Africa/Cairo',
+    names: ['cairo', 'giza', 'קהיר', 'גיזה'],
+    countries: ['egypt', 'מצרים'],
+  },
+  {
+    scene: 'jerusalem',
+    zone: 'Asia/Jerusalem',
+    names: ['jerusalem', 'ירושלים'],
+    countries: ['israel', 'ישראל'],
+  },
+  {
+    scene: 'telAviv',
+    zone: 'Asia/Jerusalem',
+    names: [
+      'tel aviv',
+      'telaviv',
+      'tlv',
+      'tel aviv yafo',
+      'jaffa',
+      'ת"א',
+      'תל אביב',
+      'תל אביב יפו',
+      'יפו',
+    ],
+    countries: ['israel', 'ישראל'],
+  },
 ];
 
 /** Everywhere else gets the kind of place it is. The first list with a match wins. */
@@ -181,23 +420,18 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'beach',
       'island',
       'islands',
-      'phuket',
       'koh samui',
       'krabi',
       'koh phangan',
-      'bali',
       'maldives',
       'seychelles',
       'mauritius',
       'zanzibar',
-      'cancun',
-      'cancún',
       'tulum',
       'punta cana',
       'hawaii',
       'honolulu',
       'maui',
-      'miami',
       'ibiza',
       'mallorca',
       'majorca',
@@ -225,7 +459,6 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'taba',
       'hurghada',
       'marsa alam',
-      'antalya',
       'bodrum',
       'marmaris',
       'fethiye',
@@ -293,18 +526,14 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'חוף',
       'האי',
       'איי',
-      'פוקט',
       'קוסמוי',
       'קראבי',
-      'באלי',
       'המלדיביים',
       'מלדיביים',
       'סיישל',
       'מאוריציוס',
       'זנזיבר',
-      'קנקון',
       'הוואי',
-      'מיאמי',
       'איביזה',
       'מיורקה',
       'סנטוריני',
@@ -328,7 +557,6 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'נואיבה',
       'טאבה',
       'הורגדה',
-      'אנטליה',
       'בודרום',
       'מרמריס',
       'פתחייה',
@@ -558,23 +786,12 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
   {
     scene: 'city',
     names: [
-      'hong kong',
-      'shanghai',
-      'beijing',
-      'seoul',
-      'osaka',
-      'taipei',
-      'kuala lumpur',
-      'mumbai',
-      'delhi',
       'jakarta',
       'manila',
       'melbourne',
-      'toronto',
       'vancouver',
       'montreal',
       'chicago',
-      'los angeles',
       'boston',
       'seattle',
       'philadelphia',
@@ -582,50 +799,29 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'atlanta',
       'dallas',
       'houston',
-      'las vegas',
       'mexico city',
       'sao paulo',
       'são paulo',
       'buenos aires',
       'frankfurt',
       'warsaw',
-      'madrid',
-      'milan',
-      'milano',
       'doha',
       'abu dhabi',
-      'tel aviv',
-      'tel aviv-yafo',
       'johannesburg',
-      'הונג קונג',
-      'שנגחאי',
-      'בייג׳ינג',
-      'סיאול',
-      'אוסקה',
-      'טאיפיי',
-      'קואלה לומפור',
-      'מומבאי',
-      'דלהי',
       'מלבורן',
-      'טורונטו',
       'ונקובר',
       'מונטריאול',
       'שיקגו',
-      'לוס אנג׳לס',
       'בוסטון',
       'סיאטל',
       'וושינגטון',
-      'לאס וגאס',
       'מקסיקו סיטי',
       'סאו פאולו',
       'בואנוס איירס',
       'פרנקפורט',
       'ורשה',
       'וורשה',
-      'מדריד',
-      'מילאנו',
       'אבו דאבי',
-      'תל אביב',
     ],
   },
 ];
@@ -637,16 +833,16 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
 const NAMESAKES: readonly string[] = (
   'alabama|al|arkansas|ar|california|ca|colorado|co|connecticut|ct|delaware|de|florida|fl|georgia|ga|' +
   'idaho|id|illinois|il|indiana|in|iowa|ia|kansas|ks|kentucky|ky|louisiana|la|maine|me|maryland|md|' +
-  'massachusetts|ma|michigan|mi|minnesota|mn|mississippi|ms|missouri|mo|montana|mt|nebraska|ne|' +
-  'new hampshire|nh|new jersey|nj|ny|north carolina|nc|north dakota|nd|ohio|oh|oklahoma|ok|' +
+  'massachusetts|ma|michigan|mi|minnesota|mn|mississippi|ms|missouri|mo|montana|mt|nebraska|ne|nevada|nv|' +
+  'new hampshire|nh|new jersey|nj|new mexico|nm|az|ny|north carolina|nc|north dakota|nd|ohio|oh|oklahoma|ok|' +
   'oregon|or|pennsylvania|pa|south carolina|sc|south dakota|sd|tennessee|tn|texas|tx|vermont|vt|' +
   'virginia|va|west virginia|wv|wisconsin|wi|wyoming|wy|usa|us|united states|' +
-  'ontario|on|nova scotia|ns|new brunswick|nb|manitoba|saskatchewan|canada|' +
+  'ontario|on|quebec|qc|nova scotia|ns|new brunswick|nb|manitoba|saskatchewan|canada|' +
   'venezuela|philippines|colombia|south africa|' +
   "אלבמה|ארקנסו|קליפורניה|קולורדו|קונטיקט|דלאוור|פלורידה|ג'ורג'יה|איידהו|אילינוי|אינדיאנה|" +
-  "איווה|קנזס|קנטקי|לואיזיאנה|מיין|מרילנד|מסצ'וסטס|מישיגן|מינסוטה|מיסיסיפי|מיזורי|מונטנה|נברסקה|" +
-  "ניו המפשייר|ניו ג'רזי|צפון קרוליינה|אוהיו|אוקלהומה|אורגון|פנסילבניה|דרום קרוליינה|טנסי|טקסס|" +
-  'ורמונט|וירג\'יניה|ויסקונסין|ויומינג|ארצות הברית|ארה"ב|אונטריו|נובה סקוטיה|קנדה|ונצואלה|' +
+  "איווה|קנזס|קנטקי|לואיזיאנה|מיין|מרילנד|מסצ'וסטס|מישיגן|מינסוטה|מיסיסיפי|מיזורי|מונטנה|נברסקה|נבדה|" +
+  "ניו המפשייר|ניו ג'רזי|ניו מקסיקו|צפון קרוליינה|אוהיו|אוקלהומה|אורגון|פנסילבניה|דרום קרוליינה|טנסי|טקסס|" +
+  'ורמונט|וירג\'יניה|ויסקונסין|ויומינג|ארצות הברית|ארה"ב|אונטריו|קוויבק|נובה סקוטיה|קנדה|ונצואלה|' +
   'הפיליפינים|קולומביה|דרום אפריקה'
 ).split('|');
 
@@ -677,7 +873,6 @@ const REGIONS: readonly {
       'ויאטנם',
     ],
     cities: [
-      'kyoto',
       'nara',
       'hiroshima',
       'sapporo',
@@ -689,7 +884,6 @@ const REGIONS: readonly {
       'suzhou',
       'hanoi',
       'hoi an',
-      'קיוטו',
       'הירושימה',
       'האנוי',
       'הוי אן',
@@ -726,27 +920,21 @@ const REGIONS: readonly {
       'בחריין',
     ],
     cities: [
-      'jerusalem',
       'haifa',
       'nazareth',
       'tiberias',
       'safed',
-      'jaffa',
-      'cairo',
       'luxor',
       'amman',
       'fez',
       'casablanca',
       'tunis',
       'muscat',
-      'ירושלים',
       'חיפה',
       'נצרת',
       'טבריה',
       'צפת',
-      'יפו',
       'עכו',
-      'קהיר',
       'לוקסור',
       'עמאן',
       'פאס',
@@ -755,9 +943,12 @@ const REGIONS: readonly {
   },
 ];
 
-/** Straight apostrophes and dashes, one space, lower case: how people type a name varies. */
+/** "Kyōto" as "Kyoto". */
+const unaccented = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
+
+/** No accents, straight apostrophes and dashes, one space, lower case: how people type varies. */
 const plain = (text: string) =>
-  text
+  unaccented(text)
     .toLowerCase()
     .replace(/[\u05BE\u2010-\u2015-]/g, ' ')
     .replace(/[\u05F3\u2018\u2019`]/g, "'")
@@ -784,13 +975,15 @@ interface Stop {
 }
 
 const COMMA = /^[,(]$/;
-/** A Hebrew "and" is a letter on the next word, which can itself begin with that letter. */
+/** A Hebrew "and" is a letter on the next word, which can itself begin with it, as Vegas does. */
 const BETWEEN =
-  /([,(;&+/\u2192]|\s[-\u2013\u2014]\s|\band\b|\bto\b|(?<=[^\s,(;&+/\u2192])\s+ו[-\u05BE\s]?(?=[א-ת]{2}))/i;
+  /([,(;&+/\u2192]|\s[-\u2013\u2014]\s|\band\b|\bto\b|(?<=[^\s,(;&+/\u2192])\s+ו(?!ו?גאס)[-\u05BE\s]?(?=[א-ת]{2}))/i;
 
-/** The places a destination names, in order, without the year of "Tokyo 2027". */
+/** The places a destination names, in order, without the year of "Tokyo 2027" or a ZIP code. */
 function stopsOf(destination: string): Stop[] {
-  const pieces = destination.replace(/\b20\d\d\b|\)/g, ' ').split(BETWEEN);
+  const pieces = unaccented(destination)
+    .replace(/\b(20\d\d|\d{5})\b|\)/g, ' ')
+    .split(BETWEEN);
   return pieces
     .map((piece, i) => ({ name: plain(piece), comma: COMMA.test(pieces[i - 1] ?? '') }))
     .filter(({ name }, i) => i % 2 === 0 && name);
@@ -824,15 +1017,27 @@ function cityAt(stops: readonly Stop[], i: number, timeZone: string): SceneId | 
   })?.scene;
 }
 
+const SHORE_NAMES = ['beach', 'island', 'חוף', 'אי'];
+
 /** What the stop at `i` shows by its own name: its drawing, or the kind of place or town it is. */
 function sceneAt(stops: readonly Stop[], i: number, timeZone: string): SceneId | undefined {
-  const { name } = stops[i]!;
+  const { name, comma } = stops[i]!;
+  // "Patong Beach, Phuket" is a part of the city after its comma
+  const partOf =
+    stops[i + 1]?.comma && mentioned(SHORE_NAMES, name)
+      ? cityAt(stops, i + 1, timeZone)
+      : undefined;
   return (
+    partOf ??
     cityAt(stops, i, timeZone) ??
     // the state isn't an island
     KINDS.find((kind) => name !== 'rhode island' && mentioned(kind.names, name))?.scene ??
     // Cairo in Illinois isn't
-    (inNamesake(stops, i) ? undefined : REGIONS.find((region) => named(region.cities, name))?.scene)
+    (inNamesake(stops, i) || (comma && named(NEW_YORK, name))
+      ? undefined
+      : (REGIONS.find((region) => named(region.cities, name))?.scene ??
+        // "Las Vegas Strip" typed at home, where the time zone says nothing
+        CITIES.find((c) => mentioned(c.names, name))?.scene))
   );
 }
 

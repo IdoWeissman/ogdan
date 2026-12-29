@@ -263,6 +263,11 @@ test('fills the demo ids into a route, or gives null when one is missing', () =>
   );
   assert.equal(screenName('/trips/:trip/bookings/document/:document'), 'bookings-document-details');
   assert.equal(screenName('/trips/:trip/bookings?document=:document'), 'bookings-document');
+  assert.equal(
+    fillRoute('/trips/:laterTrip/overview', { trip: 't1', laterTrip: 't2' }),
+    '/trips/t2/overview',
+  );
+  assert.equal(screenName('/trips/:laterTrip/overview'), 'later-trip-overview');
   assert.equal(fillRoute('/settings/ai', {}), '/settings/ai');
   assert.equal(fillRoute('/reset-password/:reset', { reset: 'tok' }), '/reset-password/tok');
   assert.equal(fillRoute('/reset-password/:reset', {}), null);

@@ -108,7 +108,7 @@ export async function fillFromPolicy(page) {
   await form.getByText(/^Filled in:/).waitFor();
 }
 
-/** First trip id and one booking id, so paths can use :trip and :booking. */
+/** The demo data's ids, so paths can use :trip, :laterTrip, :booking and the rest. */
 export async function discover(page) {
   return page.evaluate(async () => {
     const q = (query, variables) =>
@@ -118,8 +118,10 @@ export async function discover(page) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ query, variables }),
       }).then((r) => r.json());
-    const trips = (await q('{ trips { id } }')).data?.trips ?? [];
+    const trips = (await q('{ trips { id name } }')).data?.trips ?? [];
     const trip = trips[0]?.id ?? null;
+    // The seed's later trip, for what Lisbon can't show.
+    const laterTrip = trips.find((t) => t.name === 'Tel Aviv weekend')?.id ?? null;
     const found = trip
       ? (
           await q(
@@ -139,7 +141,7 @@ export async function discover(page) {
     const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
     // Tomorrow: the seed puts today third.
     const day = found?.days[3]?.id ?? null;
-    return { trip, booking, expense, activity, day, document };
+    return { trip, laterTrip, booking, expense, activity, day, document };
   });
 }
 

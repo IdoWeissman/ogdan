@@ -56,10 +56,11 @@ async function main() {
   );
   if (!ido || !maya || !noa || !daniel) throw new Error('Seed users missing');
 
-  // Reset only the demo account's own sample trip (never other visitors' trips).
+  // Reset only the demo account's own sample trips (never other visitors' trips). Porto was the
+  // later one until Tel Aviv took its place.
   await db.trip.deleteMany({
     where: {
-      name: { in: ['Lisbon with the crew', 'Porto weekend'] },
+      name: { in: ['Lisbon with the crew', 'Tel Aviv weekend', 'Porto weekend'] },
       members: { some: { userId: ido.id, role: 'OWNER' } },
     },
   });
@@ -633,11 +634,12 @@ async function main() {
   });
 
   // On a later trip of Ido's own, so Add document on Lisbon offers "Use one from another trip".
-  const porto = await db.trip.create({
+  // Its Overview shows another city's scene than Lisbon's.
+  const telAviv = await db.trip.create({
     data: {
-      name: 'Porto weekend',
-      destination: 'Porto, Portugal',
-      timeZone: 'Europe/Lisbon',
+      name: 'Tel Aviv weekend',
+      destination: 'Tel Aviv, Israel',
+      timeZone: 'Asia/Jerusalem',
       startDate: new Date(start.getTime() + 90 * DAY),
       endDate: new Date(start.getTime() + 92 * DAY),
       members: { create: { userId: ido.id, role: 'OWNER' } },
@@ -650,7 +652,7 @@ async function main() {
     },
   });
   await addDocument({
-    tripId: porto.id,
+    tripId: telAviv.id,
     ownerId: ido.id,
     type: 'OTHER',
     title: 'International driving permit',
@@ -659,7 +661,7 @@ async function main() {
     validUntil: new Date(start.getTime() + 300 * DAY),
   });
   await addDocument({
-    tripId: porto.id,
+    tripId: telAviv.id,
     ownerId: ido.id,
     type: 'PASSPORT',
     title: 'Second passport',

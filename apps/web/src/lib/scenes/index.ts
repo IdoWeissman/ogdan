@@ -11,7 +11,10 @@ import {
   type Scene,
   type Stage,
 } from './draw';
+import * as americas from './americas';
+import * as asia from './asia';
 import * as europe from './europe';
+import * as mediterranean from './mediterranean';
 import { colorsFor, isWet, type Colors, type Light } from './palette';
 import type { SceneId } from './places';
 import * as world from './world';
@@ -22,7 +25,13 @@ export { BLOCK, SCENE_HEIGHT, TEXT } from './draw';
 export type { Light } from './palette';
 export * from './pictures';
 
-const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
+const SCENES: Record<SceneId, Scene> = {
+  ...americas,
+  ...asia,
+  ...europe,
+  ...mediterranean,
+  ...world,
+};
 export const ALL_SCENES = Object.keys(SCENES) as SceneId[];
 
 export interface SceneRequest {

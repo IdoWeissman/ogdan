@@ -35,6 +35,9 @@ export const TEXT = { right: 266, y: 112 } as const;
 const n = (v: number) => String(Math.round(v * 10) / 10);
 const alpha = (opacity: number) => (opacity < 1 ? ` opacity="${opacity}"` : '');
 
+/** A computed path without its long decimals. */
+export const tidy = (d: string) => d.replace(/\d+\.\d{2,}/g, (v) => Number(v).toFixed(1));
+
 export const path = (d: string, fill: string, opacity = 1) =>
   d && `<path d="${d}" fill="${fill}"${alpha(opacity)}/>`;
 export const line = (d: string, stroke: string, width: number) =>
@@ -363,3 +366,135 @@ export const pagoda = (s: Stage, x: number, base = 209) => {
     )
   );
 };
+
+/** A slender palm standing on `y`. */
+export const palm = (s: Stage, x: number, h: number, y = 210) =>
+  line(`M${x} ${y}q3 ${-h / 2} 1 ${-h}`, s.k.tone('#7a4b2a'), 3) +
+  line(
+    (
+      [
+        [-15, 6],
+        [-13, -5],
+        [-5, -11],
+        [6, -11],
+        [14, -4],
+        [15, 7],
+      ] as const
+    )
+      .map(([a, b]) => `M${x + 1} ${y - h}q${n(a * 0.5)} ${n((b - 6) * 0.7)} ${a} ${b + 3}`)
+      .join(''),
+    s.k.tone('#3f8a6a'),
+    2.6,
+  );
+
+/** The path of a camel walking to the end of the scene. */
+export const camel = (x: number, y: number) =>
+  `M${n(x)} ${n(y)}v-12q2 -6 6 -5q3 -8 7 0q3 -7 7 0q4 2 5 4l4 -1l2 -9l6 0v3l-4 1l-2 9l-6 3l-1 7h-2l-1 -8h-16l-2 8z`;
+
+/** A cable car's cabin, hanging from (x, y). */
+export const cabin = (s: Stage, x: number, y: number) =>
+  lines([[x, y, x, y + 7]], s.k.tone('#37626b'), 1.4) +
+  box(x - 8, y + 7, 16, 11, s.k.lit('#d9482b')) +
+  boxes(
+    [
+      [x - 6, y + 9, 5, 4.5],
+      [x + 1, y + 9, 5, 4.5],
+    ],
+    s.k.night ? s.k.window : s.k.tone('#e6f1ee'),
+  );
+
+/** A long wooden boat with a sunshade, `x` to `x + 82`. */
+export const longtail = (s: Stage, x: number) =>
+  path(`M${x} 201q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z`, s.k.tone('#7a4b2a')) +
+  path(`M${x + 16} 194q16 -8 34 0v2h-34z`, s.k.tone('#e2574c')) +
+  lines(
+    [
+      [x + 19, 195, x + 19, 203],
+      [x + 47, 195, x + 47, 203],
+    ],
+    s.k.tone('#7a4b2a'),
+    1.2,
+  );
+
+/** A car standing on `y`, from `x` to `x + 34`. */
+export const car = (s: Stage, x: number, y: number, color: string) =>
+  path(`M${x} ${y - 3}v-5q1 -3 6 -3l5 -6h12l6 6q5 1 5 4v4z`, s.k.lit(color)) +
+  path(`M${x + 8} ${y - 11}l4 -4.500h4v4.500zM${x + 18} ${y - 11}v-4.500h5l4 4.500z`, s.k.window) +
+  dots(
+    [
+      [x + 8, y - 3, 3.2],
+      [x + 26, y - 3, 3.2],
+    ],
+    '#10191b',
+  );
+
+/** A three-wheeled taxi standing on `y`, from `x` to `x + 28`. */
+export const rickshaw = (s: Stage, x: number, y: number) =>
+  path(`M${x} ${y - 4}v-14q0 -4 5 -4h12q4 0 6 5l3 7q2 1 2 6z`, s.k.lit('#f2b632')) +
+  box(x, y - 9, 26, 4, s.k.lit('#2f8a5c')) +
+  path(`M${x + 4} ${y - 10}v-8h7v8zM${x + 13} ${y - 10}v-8h4l4 8z`, s.k.window) +
+  dots(
+    [
+      [x + 6, y - 3, 3],
+      [x + 22, y - 3, 3],
+    ],
+    '#10191b',
+  );
+
+/** Rows of equal boxes, for windows: `columns` by `rows`, `dx` and `dy` apart. */
+export const grid = (
+  x: number,
+  y: number,
+  columns: number,
+  rows: number,
+  dx: number,
+  dy: number,
+  w: number,
+  h: number,
+): Box[] => range(columns).flatMap((c) => range(rows).map((r) => [x + c * dx, y + r * dy, w, h]));
+
+/** Battlements on top of a wall at `y`. */
+export const merlons = (from: number, to: number, y: number): Box[] =>
+  range(Math.floor((to - from) / 8)).map((i) => [from + 1 + i * 8, y - 5, 5, 6]);
+
+/** A big wheel around (x, y). */
+export const bigWheel = (x: number, y: number, r: number, color: string) => {
+  const rim = range(12).map((i) => {
+    const angle = (i * Math.PI) / 6;
+    return [x + r * Math.cos(angle), y + r * Math.sin(angle)] as const;
+  });
+  return (
+    line(`${dot(x, y, r)}${dot(x, y, r - 4)}`, color, 1.6) +
+    lines(
+      rim.map(([a, b]) => [x, y, a, b]),
+      color,
+      0.8,
+    ) +
+    lines(
+      [
+        [x, y, x - r * 0.45, SHORE],
+        [x, y, x + r * 0.45, SHORE],
+      ],
+      color,
+      2.6,
+    ) +
+    dots(
+      rim.map(([a, b]) => [a, b, 2.4]),
+      color,
+    )
+  );
+};
+
+/** The hands of a clock at x, y, which reads the same time in a turned scene. */
+export const clockHands = (s: Stage, x: number, y: number) =>
+  s.asBuilt(
+    x,
+    lines(
+      [
+        [x, y, x, y - 4],
+        [x, y, x + 2.8, y + 1],
+      ],
+      '#10191b',
+      1,
+    ),
+  );
