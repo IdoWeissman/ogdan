@@ -63,7 +63,7 @@ import {
   type PartOfDay,
   type AgendaState,
 } from '../../../../src/lib/shared';
-import { isLargeText } from '../../../../src/lib/textScale';
+import { isLargeText, scaledWidth } from '../../../../src/lib/textScale';
 import { useTrip } from '../../../../src/lib/trip';
 import { useNow } from '../../../../src/lib/useNow';
 import { colors, font, radius, space, TOUCH } from '../../../../src/theme/tokens';
@@ -242,7 +242,7 @@ export default function OverviewScreen() {
   const { data, loading, error, refetch } = useQuery(TripOverviewDocument, {
     variables: { id: trip.id },
   });
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
 
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
@@ -302,9 +302,12 @@ export default function OverviewScreen() {
     setRefreshing(false);
   };
 
+  // The forecast's room is there before it is, so the screen below doesn't move. On a narrow phone
+  // or with large text it can take two lines.
+  const weatherRoom = scaledWidth(20, fontScale) * (width / fontScale < 375 ? 2 : 1);
+
   const header = (
-    // on a narrow phone the forecast can take a second line
-    <View style={[styles.hero, width < 375 && { minHeight: 270 }]}>
+    <View style={styles.hero}>
       <TripScene
         scene={sceneFor(trip.destination, trip.timeZone)}
         light={light}
@@ -322,12 +325,16 @@ export default function OverviewScreen() {
       <Text variant="ui" color={onSky} style={styles.heroStatus}>
         {status}
       </Text>
-      {weather && (
-        <View style={styles.weather}>
-          <WeatherIcon condition={weather.condition} night={light === 'night'} color={onSky} />
-          <Text variant="ui" color={onSky} style={{ flexShrink: 1, fontFamily: font.bold }}>
-            {weatherText(weather, today, time, light)}
-          </Text>
+      {phase !== 'ended' && (
+        <View style={{ minHeight: weatherRoom }}>
+          {weather && (
+            <View style={styles.weather}>
+              <WeatherIcon condition={weather.condition} night={light === 'night'} color={onSky} />
+              <Text variant="ui" color={onSky} style={{ flexShrink: 1, fontFamily: font.bold }}>
+                {weatherText(weather, today, time, light)}
+              </Text>
+            </View>
+          )}
         </View>
       )}
     </View>

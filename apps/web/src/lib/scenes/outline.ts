@@ -78,3 +78,13 @@ export function highest(svg: string, right: number): { y: number; piece: string 
   }
   return best;
 }
+
+/** The lowest y drawn, strokes left out. */
+export const lowest = (svg: string): number =>
+  Math.max(
+    ...[...svg.matchAll(/<path d="([^"]*)"/g)].flatMap(([, d]) =>
+      walk(d!)
+        .flat()
+        .map(([, y]) => y),
+    ),
+  );

@@ -164,7 +164,7 @@ export interface Colors extends Palette {
 const WET: readonly WeatherCondition[] = ['RAIN', 'STORM'];
 
 export const isWet = (c: WeatherCondition | null) => c !== null && WET.includes(c);
-/** By day bad weather changes the whole picture. Unknown weather keeps the light's own colours. */
+/** By day bad weather changes the whole picture. */
 const DAY_SKY: Record<WeatherCondition, Sky | null> = {
   CLEAR: null,
   CLOUDY: 'cloudy',
@@ -176,7 +176,8 @@ const DAY_SKY: Record<WeatherCondition, Sky | null> = {
 
 export function colorsFor(light: Light, condition: WeatherCondition | null): Colors {
   const night = light === 'night';
-  const sky = (!night && condition && DAY_SKY[condition]) || light;
+  // unknown weather gets the pale sky too: a blue one or a sunset would promise a fine day
+  const sky = (!night && (condition ? DAY_SKY[condition] : 'cloudy')) || light;
   const tone = (day: string) => mix(day, ...CAST[sky]);
   return {
     ...SKIES[sky],

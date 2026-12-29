@@ -129,7 +129,7 @@ const CITIES: readonly City[] = [
     scene: 'newYork',
     zone: 'America/New_York',
     names: ['new york', 'nyc', 'manhattan', 'brooklyn', 'ניו יורק'],
-    countries: ['united states', 'usa', 'us', 'ארצות הברית', 'ארה"ב'],
+    countries: ['united states', 'usa', 'us', 'ny', 'ארצות הברית', 'ארה"ב'],
   },
   {
     scene: 'tokyo',
@@ -160,7 +160,16 @@ const CITIES: readonly City[] = [
     scene: 'sanFrancisco',
     zone: 'America/Los_Angeles',
     names: ['san francisco', 'סן פרנסיסקו'],
-    countries: ['united states', 'usa', 'us', 'ארצות הברית', 'ארה"ב'],
+    countries: [
+      'united states',
+      'usa',
+      'us',
+      'california',
+      'ca',
+      'קליפורניה',
+      'ארצות הברית',
+      'ארה"ב',
+    ],
   },
 ];
 
@@ -209,6 +218,78 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'goa',
       'boracay',
       'fiji',
+      'sinai',
+      'dahab',
+      'sharm el sheikh',
+      'nuweiba',
+      'taba',
+      'hurghada',
+      'marsa alam',
+      'antalya',
+      'bodrum',
+      'marmaris',
+      'fethiye',
+      'alanya',
+      'amalfi',
+      'positano',
+      'capri',
+      'sardinia',
+      'sicily',
+      'cinque terre',
+      'french riviera',
+      "côte d'azur",
+      "cote d'azur",
+      'cannes',
+      'saint tropez',
+      'costa brava',
+      'costa del sol',
+      'marbella',
+      'corsica',
+      'malta',
+      'gran canaria',
+      'lanzarote',
+      'fuerteventura',
+      'madeira',
+      'menorca',
+      'formentera',
+      'naxos',
+      'paros',
+      'milos',
+      'halkidiki',
+      'chalkidiki',
+      'limassol',
+      'protaras',
+      'hvar',
+      'budva',
+      'varna',
+      'burgas',
+      'batumi',
+      'pattaya',
+      'koh tao',
+      'koh lanta',
+      'koh chang',
+      'phi phi',
+      'langkawi',
+      'lombok',
+      'palawan',
+      'el nido',
+      'siargao',
+      'phu quoc',
+      'nha trang',
+      'okinawa',
+      'bora bora',
+      'tahiti',
+      'gold coast',
+      'byron bay',
+      'playa del carmen',
+      'cozumel',
+      'cabo san lucas',
+      'bahamas',
+      'jamaica',
+      'barbados',
+      'aruba',
+      'puerto rico',
+      'key west',
       'חוף',
       'האי',
       'איי',
@@ -240,6 +321,51 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'אילת',
       'טנריף',
       'גואה',
+      'סיני',
+      'דהב',
+      'שארם א שייח',
+      'שארם',
+      'נואיבה',
+      'טאבה',
+      'הורגדה',
+      'אנטליה',
+      'בודרום',
+      'מרמריס',
+      'פתחייה',
+      'אלניה',
+      'חוף אמלפי',
+      'אמלפי',
+      'פוזיטאנו',
+      'קפרי',
+      'סרדיניה',
+      'סיציליה',
+      "צ'ינקווה טרה",
+      'הריביירה',
+      'קאן',
+      'קוסטה בראווה',
+      'קוסטה דל סול',
+      'קורסיקה',
+      'מלטה',
+      'לנזרוטה',
+      'מדיירה',
+      'נקסוס',
+      'פארוס',
+      'חלקידיקי',
+      'לימסול',
+      'פרוטראס',
+      'ורנה',
+      'בורגס',
+      'בטומי',
+      'פטאיה',
+      'קו טאו',
+      'קופנגן',
+      'לנגקאווי',
+      'לומבוק',
+      'פלאוואן',
+      'אוקינאווה',
+      'פלאיה דל כרמן',
+      'איי הבהאמה',
+      "ג'מייקה",
     ],
   },
   {
@@ -272,6 +398,52 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'ladakh',
       'patagonia',
       'cortina',
+      'tyrol',
+      'tirol',
+      'kitzbühel',
+      'kitzbuhel',
+      'mayrhofen',
+      'sölden',
+      'solden',
+      'saalbach',
+      'zell am see',
+      'garmisch partenkirchen',
+      'lauterbrunnen',
+      'courchevel',
+      'méribel',
+      'meribel',
+      "val d'isère",
+      "val d'isere",
+      "alpe d'huez",
+      'cervinia',
+      'livigno',
+      'madonna di campiglio',
+      'val gardena',
+      'zakopane',
+      'tatras',
+      'borovets',
+      'pamporovo',
+      'svaneti',
+      'mestia',
+      'pyrenees',
+      'hermon',
+      'vail',
+      'breckenridge',
+      'jackson hole',
+      'lake tahoe',
+      'yosemite',
+      'yellowstone',
+      'rocky mountains',
+      'rockies',
+      'machu picchu',
+      'bariloche',
+      'el chaltén',
+      'el chalten',
+      'torres del paine',
+      'himalayas',
+      'pokhara',
+      'annapurna',
+      'kilimanjaro',
       'אלפים',
       'האלפים',
       'דולומיטים',
@@ -292,6 +464,33 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'קטמנדו',
       'פטגוניה',
       'החרמון',
+      'טירול',
+      'מאיירהופן',
+      'זאלבאך',
+      'צל אם זה',
+      'לאוטרברונן',
+      'קורשבל',
+      "ואל ד'יזר",
+      "צ'רוויניה",
+      'ליביניו',
+      'זקופנה',
+      'הטטרה',
+      'בורובץ',
+      'פמפורובו',
+      'סוונטי',
+      'מסטיה',
+      'הפירנאים',
+      'חרמון',
+      'וייל',
+      'יוסמיטי',
+      'ילוסטון',
+      'הרי הרוקי',
+      "מאצ'ו פיצ'ו",
+      "ברילוצ'ה",
+      'ההימלאיה',
+      'פוקרה',
+      'אנאפורנה',
+      "קילימנג'רו",
     ],
   },
   {
@@ -314,6 +513,23 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'atacama',
       'namibia',
       'uluru',
+      'arava',
+      'timna',
+      'masada',
+      'ein gedi',
+      'siwa',
+      'agafay',
+      'ouarzazate',
+      'zagora',
+      'liwa',
+      'alula',
+      'moab',
+      'joshua tree',
+      'arizona',
+      'antelope canyon',
+      'palm springs',
+      'alice springs',
+      'gobi',
       'מדבר',
       'המדבר',
       'סהרה',
@@ -325,6 +541,18 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
       'מרקש',
       'גרנד קניון',
       'נמיביה',
+      'נגב',
+      'הערבה',
+      'תמנע',
+      'מצדה',
+      'עין גדי',
+      'סיווה',
+      'אריזונה',
+      'מואב',
+      'אנטילופ קניון',
+      'מוניומנט ואלי',
+      'עמק המוות',
+      'אטקמה',
     ],
   },
   {
@@ -400,6 +628,23 @@ const KINDS: readonly { scene: SceneId; names: readonly string[] }[] = [
     ],
   },
 ];
+
+/**
+ * States, provinces and countries with a town named after one of the cities above. After a comma
+ * they say which one is meant ("Paris, Texas"); any other name there is the trip's next stop.
+ */
+const NAMESAKES: readonly string[] = (
+  'alabama|al|arkansas|ar|california|ca|colorado|co|connecticut|ct|delaware|de|florida|fl|georgia|ga|' +
+  'idaho|id|illinois|il|indiana|in|iowa|ia|kansas|ks|kentucky|ky|louisiana|la|maine|me|maryland|md|' +
+  'massachusetts|ma|michigan|mi|minnesota|mn|mississippi|ms|missouri|mo|montana|mt|nebraska|ne|' +
+  'new hampshire|nh|new jersey|nj|new york|ny|north carolina|nc|north dakota|nd|ohio|oh|oklahoma|ok|' +
+  'oregon|or|pennsylvania|pa|south carolina|sc|south dakota|sd|tennessee|tn|texas|tx|vermont|vt|' +
+  'virginia|va|west virginia|wv|wisconsin|wi|wyoming|wy|usa|us|united states|' +
+  'ontario|on|nova scotia|ns|new brunswick|nb|manitoba|saskatchewan|canada|' +
+  'venezuela|philippines|colombia|south africa|' +
+  "טקסס|ג'ורג'יה|אוהיו|קנטקי|טנסי|פלורידה|אילינוי|ניו יורק|ניו ג'רזי|קונטיקט|מיין|וירג'יניה|" +
+  'אונטריו|נובה סקוטיה|קנדה|ארצות הברית|ארה"ב|ונצואלה'
+).split('|');
 
 /** Parts of the world with a town of their own. */
 const REGIONS: readonly {
@@ -524,6 +769,35 @@ function position(text: string, name: string): number {
   }
 }
 
+interface Stop {
+  name: string;
+  /** A comma leads to it: "Paris, Texas" can be one place, "Paris & Texas" is two. */
+  comma: boolean;
+}
+
+/** The places a destination names, in order. A Hebrew "and" is a letter on the next word. */
+function stopsOf(destination: string): Stop[] {
+  const pieces = destination.split(
+    /(,|&|\+|\/|\s[-\u2013\u2014]\s|\band\b|(?<=[^\s,])\s+ו(?=[א-ת]{2}))/i,
+  );
+  return pieces
+    .map((piece, i) => ({ name: plain(piece), comma: pieces[i - 1] === ',' }))
+    .filter(({ name }, i) => i % 2 === 0 && name);
+}
+
+const named = (names: readonly string[], name: string) => names.some((n) => plain(n) === name);
+
+/**
+ * Whether the stop at `i` is a city or country itself, not a namesake: "Paris" is in "Paris,
+ * Lyon", but not in "Paris, Texas". New York is both a city and a state.
+ */
+function isItself(stops: readonly Stop[], i: number): boolean {
+  const next = stops[i + 1];
+  const state = named(NAMESAKES, stops[i]!.name);
+  if (state) return !stops[i]!.comma;
+  return !next?.comma || !named(NAMESAKES, next.name);
+}
+
 /** The named place that comes first in the text; a trip to two cities shows the first one. */
 function first<T extends { names: readonly string[] }>(text: string, list: readonly T[]): T | null {
   let best: T | null = null;
@@ -540,11 +814,8 @@ function first<T extends { names: readonly string[] }>(text: string, list: reado
  * The region whose country ends the destination ("Kyoto, Japan"), or whose places are all it names
  * ("Jerusalem"). Jordan in Minnesota and Cairo in Illinois are in neither.
  */
-function regionOf(destination: string): SceneId | undefined {
-  const parts = destination
-    .split(/,|&|\+|\/|\band\b/i)
-    .map(plain)
-    .filter(Boolean);
+function regionOf(stops: readonly Stop[]): SceneId | undefined {
+  const parts = stops.map((stop) => stop.name);
   const last = parts.at(-1);
   return REGIONS.find(
     ({ countries, cities }) =>
@@ -571,14 +842,26 @@ export function sceneFor(destination: string, timeZone: string): SceneId {
       (c) =>
         timeZone === 'UTC' ||
         c.zone === timeZone ||
-        c.countries.some((name) => position(rest, name) >= 0) ||
-        c.names.some((name) => plain(name) === text),
+        c.countries.some((name) => position(rest, name) >= 0),
     ),
   );
   if (own) return own.scene;
-  const country = CITIES.find((c) => c.countries.some((name) => plain(name) === text));
-  if (country) return country.scene;
+  // a whole name, alone or as one of the trip's stops
+  const stops = stopsOf(destination);
+  const city = (i: number) =>
+    isItself(stops, i) ? CITIES.find((c) => named(c.names, stops[i]!.name)) : undefined;
+  const country = (i: number) =>
+    isItself(stops, i) ? CITIES.find((c) => named(c.countries, stops[i]!.name)) : undefined;
+  const start = stops.length ? (city(0) ?? country(0)) : undefined;
+  if (start) return start.scene;
   // the state isn't an island
   const kind = text.replace('rhode island', '');
-  return KINDS.find((k) => first(kind, [k]))?.scene ?? regionOf(destination) ?? 'town';
+  const fitting = KINDS.find((k) => first(kind, [k]))?.scene ?? regionOf(stops);
+  if (fitting) return fitting;
+  // "Porto and Lisbon": a later stop with a drawing, but not the country of "Nice, France"
+  for (const [i, stop] of stops.entries()) {
+    const found = city(i) ?? (stop.comma ? undefined : country(i));
+    if (found) return found.scene;
+  }
+  return 'town';
 }

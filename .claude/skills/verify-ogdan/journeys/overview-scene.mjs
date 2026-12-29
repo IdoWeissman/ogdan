@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Overview's drawn destination: Lisbon in the demo rain with the weather line, then other
-// skies (the clock and the TripWeather answer are set in the browser), in Hebrew, and with motion off.
+// skies (the clock and the TripWeather answer are set in the browser), a late forecast, in Hebrew, and with motion off.
 // Usage: node .claude/skills/verify-ogdan/journeys/overview-scene.mjs [mobile|desktop]
 import { openSession } from '../scripts/session.mjs';
 
@@ -40,11 +40,13 @@ try {
 
   // Other skies: the browser's clock moves, and the forecast's answer is swapped on its way in.
   let answer = null;
+  let late = 0;
   await page.route('**/graphql', async (route) => {
     if (!route.request().postData()?.includes('TripWeather')) return route.fallback();
     const response = await route.fetch();
     const body = await response.json();
     Object.assign(body.data.trip.weather, answer);
+    await new Promise((done) => setTimeout(done, late));
     return route.fulfill({ response, json: body });
   });
   const today = new Date().toISOString().slice(0, 10);
@@ -64,6 +66,23 @@ try {
     await page.getByText('Your balance').waitFor();
     await s.shot(name);
   }
+
+  // A late forecast on a narrow phone, with a line that takes two rows: nothing below it moves
+  answer = { condition: 'RAIN', temperature: -10, until: '15:00', next: 'STORM' };
+  late = 3000;
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 340, height: 844 });
+  await page.goto(url);
+  await scene.waitFor({ state: 'attached' });
+  const header = () => page.locator('.scene-hero').evaluate((el) => el.offsetHeight);
+  const before = await header();
+  check((await page.locator('.scene-text svg').count()) === 0, 'the forecast was not late');
+  await s.shot('05-waiting-for-the-forecast');
+  await page.locator('.scene-text svg').waitFor();
+  const moved = (await header()) - before;
+  check(moved === 0, `the page moves by ${moved}px when the forecast comes`);
+  late = 0;
+  await page.setViewportSize(size);
 
   answer = { condition: 'CLEAR', temperature: 18, until: '15:00', next: 'RAIN' };
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));

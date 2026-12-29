@@ -111,8 +111,8 @@ function stars(k: Colors, x0: number, x1: number): string {
 const CLOUD =
   'M-46 14Q-58 14 -56 3Q-54 -7 -42 -6Q-38 -22 -20 -20Q-6 -34 12 -22Q32 -24 34 -7Q52 -8 52 4Q52 14 40 14Z';
 
-function clouds(k: Colors, condition: WeatherCondition | null, x0: number, x1: number): string {
-  if (condition === null || condition === 'CLEAR') {
+function clouds(k: Colors, condition: WeatherCondition, x0: number, x1: number): string {
+  if (condition === 'CLEAR') {
     return `<g transform="translate(92 132) scale(.6)">${path(CLOUD, k.cloud, 0.6)}</g>`;
   }
   const next = random(9);
@@ -194,7 +194,7 @@ export function drawScene({
     heavens: clear ? frame(heavens(k, light)) : storm ? frame(lightning(k)) : null,
     // fog has no edges in the sky: it lies in bands over the scene
     clouds:
-      (clear && k.night) || condition === 'FOG'
+      condition === null || (clear && k.night) || condition === 'FOG'
         ? null
         : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
     scene: frame(still),

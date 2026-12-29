@@ -10,6 +10,7 @@ import {
   MARGIN,
   sceneFor,
   BLOCK,
+  SCENE_HEIGHT,
   firstPicture,
   settled,
   TEXT,
@@ -17,7 +18,7 @@ import {
   type Light,
   type SceneId,
 } from './index';
-import { highest } from './outline';
+import { highest, lowest } from './outline';
 import { mix } from './palette';
 
 describe('sceneFor', () => {
@@ -53,6 +54,34 @@ describe('sceneFor', () => {
     ['Jordan, Minnesota', 'America/Chicago', 'town'],
     ['Cairo, Illinois', 'America/Chicago', 'town'],
     ['China Grove, North Carolina', 'America/New_York', 'town'],
+    // a trip to several places shows the first one that has a drawing
+    ['Lisbon & Porto', 'Asia/Jerusalem', 'lisbon'],
+    ['Rome, Florence', 'Asia/Jerusalem', 'rome'],
+    ['Rome and Venice', 'Asia/Jerusalem', 'rome'],
+    ['Paris - London', 'Asia/Jerusalem', 'paris'],
+    ['Porto and Lisbon', 'Asia/Jerusalem', 'lisbon'],
+    ['Florence, Rome & Venice', 'Asia/Jerusalem', 'rome'],
+    ['Florence, Italy', 'Asia/Jerusalem', 'town'],
+    ['Paris & New York', 'Asia/Jerusalem', 'paris'],
+    ['New York, Boston', 'Asia/Jerusalem', 'newYork'],
+    ['Italy and Greece', 'Asia/Jerusalem', 'rome'],
+    ['רומא ופירנצה', 'Asia/Jerusalem', 'rome'],
+    ['פראג, וינה ובודפשט', 'Asia/Jerusalem', 'prague'],
+    ['קרקוב ווינה', 'Asia/Jerusalem', 'vienna'],
+    ['Phuket and Bangkok', 'Asia/Jerusalem', 'beach'],
+    // …but a state or a country after a comma can mean a namesake
+    ['Paris, Texas', 'Asia/Jerusalem', 'town'],
+    ['London, Ontario, Canada', 'Asia/Jerusalem', 'town'],
+    ['Athens, GA', 'Asia/Jerusalem', 'town'],
+    ['Rome, New York', 'Asia/Jerusalem', 'town'],
+    ['San Francisco, CA', 'Asia/Jerusalem', 'sanFrancisco'],
+    ['New York, NY', 'Asia/Jerusalem', 'newYork'],
+    ['Dahab, Egypt', 'Asia/Jerusalem', 'beach'],
+    ['סיני', 'Asia/Jerusalem', 'beach'],
+    ['Amalfi Coast, Italy', 'Asia/Jerusalem', 'beach'],
+    ['אנטליה, טורקיה', 'Asia/Jerusalem', 'beach'],
+    ['Zakopane, Poland', 'Asia/Jerusalem', 'mountains'],
+    ['Sedona, Arizona', 'Asia/Jerusalem', 'desert'],
     // typed at home: the organiser's own time zone says nothing about the place
     ['Krakow', 'Asia/Jerusalem', 'town'],
     ['תל־אביב', 'Asia/Jerusalem', 'city'],
@@ -145,11 +174,21 @@ describe('drawScene', () => {
     expect(mover.y + Math.min(0, dy), mover.piece).toBeGreaterThanOrEqual(TEXT.y - 0.5);
   });
 
+  it.each(ALL_SCENES)('%s brings its boat, tram or bird in above the buttons', (scene) => {
+    const { mover } = drawScene({ scene, light: 'day', condition: 'CLEAR' });
+    // the buttons and panels cover the bottom 22px; a wheel or a keel may touch them
+    expect(lowest(mover.svg)).toBeLessThanOrEqual(SCENE_HEIGHT - 22 + 4);
+  });
+
   it('promises no fine weather while the weather is unknown', () => {
     for (const light of LIGHTS) {
       const drawn = drawScene({ scene: 'city', light, condition: null });
-      expect([drawn.heavens, drawn.stars]).toEqual([null, null]);
+      expect([drawn.heavens, drawn.stars, drawn.clouds]).toEqual([null, null, null]);
     }
+    const sky = (light: Light, condition: WeatherCondition | null) =>
+      drawScene({ scene: 'city', light, condition }).sky;
+    for (const light of ['morning', 'day', 'sunset'] as const)
+      expect(sky(light, null)).not.toEqual(sky(light, 'CLEAR'));
   });
 
   it('keeps the text readable on the clouds behind it (4.5:1)', () => {

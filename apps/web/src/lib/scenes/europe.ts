@@ -150,7 +150,7 @@ export const lisbon: Scene = (s) => {
     water(s) +
     box(38, SHORE - 1, s.x1 - 38, 3, k.tone('#e0bd8a')) +
     sailboat(s, 14) +
-    sailboat(s, -150, SHORE + 10, 1.2);
+    sailboat(s, -150, SHORE - 2, 1.2);
   return { still, mover: { svg: tram(s, 136, SHORE, '#f7c02f'), from: [-94, 0] } };
 };
 
@@ -743,14 +743,7 @@ export const amsterdam: Scene = (s) => {
     ) +
     dots([[X, 112, 3]], k.tone('#5a4030')) +
     water(s) +
-    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.tone('#b98f6a')) +
-    // a canal boat
-    path('M150 214h64l-5 8h-54z', k.tone('#1f4c57')) +
-    box(158, 207, 46, 7, white) +
-    boxes(
-      [161, 169, 177, 185, 193].map((x) => [x, 208.5, 6, 4]),
-      k.window,
-    );
+    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.tone('#b98f6a'));
   return { still, mover: { svg: cyclist(s, 176, SHORE + 1), from: [-116, 0] } };
 };
 
@@ -1029,14 +1022,7 @@ export const budapest: Scene = (s) => {
       k.night ? '#7a4f2c' : dark,
     ) +
     water(s) +
-    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.tone('#cbb48a')) +
-    // a river boat
-    path('M96 214h76l-6 8h-64z', k.walls[0]) +
-    box(106, 207, 54, 7, k.walls[0]) +
-    boxes(
-      range(7).map((i) => [109 + i * 7, 208.5, 5, 4]),
-      k.window,
-    );
+    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.tone('#cbb48a'));
   return { still, mover: { svg: tram(s, 148, SHORE, '#f7c02f'), from: [-110, 0] } };
 };
 
@@ -1168,11 +1154,11 @@ export const venice: Scene = (s) => {
   const lead = k.tone('#9fb7ba');
   const X = 344;
   const gondola =
-    path('M176 212q4 7 14 7h34q12 0 17 -13q-3 17 -17 19h-36q-13 -3 -12 -13z', '#10191b') +
-    line('M226 217L238 188', k.tone('#7a4b2a'), 1.4) +
-    dots([[227, 197, 3]], k.tone('#f0c7a0')) +
-    path('M223 217l2 -17h5l2 17z', k.walls[0]) +
-    box(222.5, 193.5, 9, 1.8, k.tone('#e8cf8d'));
+    path('M176 199q4 7 14 7h34q12 0 17 -13q-3 17 -17 19h-36q-13 -3 -12 -13z', '#10191b') +
+    line('M226 204L238 175', k.tone('#7a4b2a'), 1.4) +
+    dots([[227, 184, 3]], k.tone('#f0c7a0')) +
+    path('M223 204l2 -17h5l2 17z', k.walls[0]) +
+    box(222.5, 180.5, 9, 1.8, k.tone('#e8cf8d'));
   const post = (x: number) =>
     boxes([[x, 186, 3, 32]], k.tone('#5a4030')) +
     boxes(

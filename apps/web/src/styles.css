@@ -291,7 +291,7 @@ html:lang(he) [class*='tracking-[-'] {
   }
   /* under the headline, the text ends where the landmark's side of the scene begins (TEXT in
      lib/scenes); its bottom padding keeps it above the rest of the drawing */
-  .scene-text > p {
+  .scene-text > :not(h1) {
     max-width: min(100% - 108px, 28rem);
   }
   .scene-layer {
@@ -325,7 +325,7 @@ html:lang(he) [class*='tracking-[-'] {
   }
   /* room for the buttons beside the text: the landmark stands between them */
   @container (width >= 952px) {
-    .scene-text > p {
+    .scene-text > :not(h1) {
       max-width: 28rem;
     }
     .scene-hero .scene,

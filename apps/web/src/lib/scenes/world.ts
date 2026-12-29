@@ -331,7 +331,7 @@ export const dubai: Scene = (s) => {
         );
       })
       .join('');
-  return { still, mover: { svg: sailboat(s, 178, 214, 1.4), from: [-80, 0] } };
+  return { still, mover: { svg: sailboat(s, 178, 204, 1.4), from: [-80, 0] } };
 };
 
 export const bangkok: Scene = (s) => {
@@ -376,12 +376,12 @@ export const bangkok: Scene = (s) => {
     );
   };
   const boat =
-    path('M168 214q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z', k.tone('#7a4b2a')) +
-    path('M184 207q16 -8 34 0v2h-34z', k.tone('#e2574c')) +
+    path('M168 201q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z', k.tone('#7a4b2a')) +
+    path('M184 194q16 -8 34 0v2h-34z', k.tone('#e2574c')) +
     lines(
       [
-        [187, 208, 187, 216],
-        [215, 208, 215, 216],
+        [187, 195, 187, 203],
+        [215, 195, 215, 203],
       ],
       k.tone('#7a4b2a'),
       1.2,
@@ -492,8 +492,8 @@ export const sydney: Scene = (s) => {
         shell(336, 24, 34) +
         shell(346, 40, 54),
     ) +
-    sailboat(s, 30, SHORE + 9, 0.7);
-  return { still, mover: { svg: sailboat(s, 150, SHORE + 8, 1.4), from: [-90, 0] } };
+    sailboat(s, 30, SHORE, 0.7);
+  return { still, mover: { svg: sailboat(s, 150, SHORE - 3, 1.4), from: [-90, 0] } };
 };
 
 export const singapore: Scene = (s) => {
@@ -652,8 +652,8 @@ export const sanFrancisco: Scene = (s) => {
           ) + boxes([[x - 13 * w, 210, 26 * w, 7]], k.tone('#b8976a')),
       )
       .join('') +
-    sailboat(s, 236, SHORE + 8, 0.8);
-  return { still, mover: { svg: sailboat(s, 168, SHORE + 7, 1.4), from: [-90, 0] } };
+    sailboat(s, 236, SHORE, 0.8);
+  return { still, mover: { svg: sailboat(s, 168, SHORE - 3, 1.4), from: [-90, 0] } };
 };
 
 /** Any other place: houses and trees between hills, with nothing that belongs to one faith or country. */

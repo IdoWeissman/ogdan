@@ -247,7 +247,7 @@ export const grove = (s: Stage, from: number, to: number, y: number, r: number, 
       : '')
   );
 };
-export const sailboat = (s: Stage, x: number, y = SHORE + 9, size = 1) =>
+export const sailboat = (s: Stage, x: number, y = SHORE - 1, size = 1) =>
   path(
     `M${n(x - 11 * size)} ${n(y)}h${n(22 * size)}l${n(-4 * size)} ${n(5 * size)}h${n(-14 * size)}z`,
     s.k.tone('#7a4b2a'),
@@ -270,19 +270,19 @@ export const tram = (s: Stage, x: number, y: number, color: string) =>
     '#10191b',
   );
 
-/** A low passenger boat, `x` to `x + 84`, on the water. */
+/** A low passenger boat, `x` to `x + 84`, close to the shore: the buttons cover the water. */
 export const ferry = (s: Stage, x: number, hull: string, funnel: string) =>
-  path(`M${x} 212h84l-7 10h-70z`, s.k.tone(hull)) +
+  path(`M${x} 200h84l-7 10h-70z`, s.k.tone(hull)) +
   boxes(
     [
-      [x + 12, 204, 58, 8],
-      [x + 24, 198, 32, 7],
+      [x + 12, 192, 58, 8],
+      [x + 24, 186, 32, 7],
     ],
     s.k.walls[0],
   ) +
-  box(x + 38, 188, 7, 11, s.k.tone(funnel)) +
+  box(x + 38, 176, 7, 11, s.k.tone(funnel)) +
   boxes(
-    range(8).map((i) => [x + 15 + i * 7, 206, 4, 4]),
+    range(8).map((i) => [x + 15 + i * 7, 194, 4, 4]),
     s.k.window,
   );
 
