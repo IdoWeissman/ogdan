@@ -261,11 +261,11 @@ test('asks how the screenshots show the feature in use', () => {
   const files = ['apps/web/src/pages/TripOverviewPage.tsx'];
   const body = template(`| overview | ${img} | ${img} | — |`);
   assert.equal(checkDemoState({ files, body }).length, 1);
-  // Setting up the state in the seed or a Maestro flow answers it.
+  // Setting up the state in the seed answers it; adding steps to the smoke test doesn't.
   assert.deepEqual(checkDemoState({ files: [...files, 'apps/api/prisma/seed.ts'], body }), []);
-  assert.deepEqual(
-    checkDemoState({ files: [...files, 'apps/mobile/.maestro/budget.yaml'], body }),
-    [],
+  assert.equal(
+    checkDemoState({ files: [...files, 'apps/mobile/.maestro/smoke.yaml'], body }).length,
+    1,
   );
   // So does a Demo data line that says what shows it; a bare "no change" or a hidden one doesn't.
   const line = (text) => body.replace('<!-- pr-screenshots:start -->', text);

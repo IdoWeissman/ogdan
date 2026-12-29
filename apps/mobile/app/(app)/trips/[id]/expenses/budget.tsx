@@ -24,7 +24,7 @@ const SaveBudgetDocument = graphql(`
   }
 `);
 
-const SaveMyBudgetDocument = graphql(`
+export const SaveMyBudgetDocument = graphql(`
   mutation SaveMyBudget($tripId: ID!, $budget: String) {
     setMyBudget(tripId: $tripId, budget: $budget) {
       id

@@ -1,16 +1,18 @@
-# Smoke test, part "trip": the release build opens, asks for a password reset link, signs in with the
-# demo account, closes the "new version" dialog on Your trips, and Overview, Itinerary, Bookings and
-# Proposals load with their main action and the whole tab bar on screen. Then the trip assistant, and
-# the app in Hebrew. The other part, smoke-money.yaml, covers Expenses and Google Wallet payments.
+# Smoke test, part "trip": the release build opens and signs in with the demo account; Overview,
+# Itinerary, Bookings and Proposals load with their main action and the whole tab bar on screen; the
+# trip assistant answers; and the app turns to Hebrew. The other part, smoke-money.yaml, covers Google
+# Wallet payments and Expenses.
+#
+# Only what needs the real app on a phone belongs here (apps/mobile/README.md, "Where a new test
+# goes"): that the release build opens, native parts (keyboard, notifications, right to left), and
+# that each main screen loads from the real API with its buttons on screen. What a screen does with a
+# tap, its states and its wording are screen tests (src/__tests__): seconds there, minutes here.
 #
 # CI runs both parts against a local API with the seed data (.github/workflows/mobile-e2e.yml), at the
 # default font size and (when the app changed) at the largest one the app allows: up to four runs at
 # once, each on its own emulator with its own API and database. So a part can't count on anything the
-# other did. Add a new screen's steps to the part it belongs to, or to a new part when both get long:
-# the longest one is how long everybody waits.
-# The large run (FONT=large) checks only what the font size can break: sign-in, every tab with its tab
-# bar, the calendar screen, and adding an expense. Forgot password, the assistant's suggestion and
-# Hebrew run at 1x only.
+# other did. The longest part is how long everybody waits.
+# The large run (FONT=large) is a layout check: it stops before the assistant and Hebrew.
 # Screenshots are named <screen>-<FONT> so both sizes can be compared in the pull request's comment.
 #
 # Run it yourself against a connected phone or emulator with the app installed:
@@ -21,33 +23,6 @@ appId: ${APP_ID}
 - runFlow: launch.yaml
 - takeScreenshot: sign-in-${FONT}
 
-# Forgot password, in the app: ask for a reset link for the demo account (answered like any other,
-# never emailed), see where it went, and come back to sign in.
-- runFlow:
-    when:
-      true: ${FONT == '1x'}
-    commands:
-      - scrollUntilVisible:
-          element: Forgot password\?
-          direction: DOWN
-          timeout: 30000
-      - tapOn: Forgot password\?
-      - extendedWaitUntil:
-          visible: Forgot your password\?
-          timeout: 30000
-      - tapOn:
-          id: forgot-email
-      - inputText: demo@nislope.app
-      - hideKeyboard
-      - tapOn: Send reset link
-      - extendedWaitUntil:
-          visible: Check your email
-          timeout: 30000
-      - takeScreenshot: forgot-password-sent-${FONT}
-      - tapOn: Back to sign in
-      - extendedWaitUntil:
-          visible: Welcome back.*
-          timeout: 30000
 - runFlow: demo-sign-in.yaml
 - tapOn: Lisbon with the crew.*
 
@@ -59,13 +34,6 @@ appId: ${APP_ID}
 - assertNotVisible: Try again
 - runFlow: tab-bar.yaml
 - takeScreenshot: overview-${FONT}
-# During the trip the insurance is one tap away: the demo account's own policy, with its Call button.
-- scrollUntilVisible:
-    element: Call .*
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- takeScreenshot: overview-insurance-${FONT}
 - scrollUntilVisible:
     element: Waiting on the group
     direction: DOWN
@@ -88,107 +56,12 @@ appId: ${APP_ID}
 - runFlow: tab-bar.yaml
 - takeScreenshot: itinerary-${FONT}
 
-# Place details, from today's row at a real place (Pena Palace: CI serves demo places,
-# PLACES_DRIVER=demo, and the seed puts them on the trip), then back to the day.
-# Once over, that row is folded under "done earlier", after the day's rows; while it's on, it leads
-# the day even when something else is already folded. At the largest text around noon it is
-# more than 8 s of scrolling away.
-- scrollUntilVisible:
-    element: .*done earlier
-    direction: DOWN
-    timeout: 25000
-    optional: true
-- runFlow:
-    when:
-      visible: .*done earlier
-    commands:
-      - tapOn: .*done earlier
-      - scrollUntilVisible:
-          element: Place details
-          direction: DOWN
-          timeout: 25000
-          optional: true
-- runFlow:
-    when:
-      notVisible: Place details
-    commands:
-      - scrollUntilVisible:
-          element: Place details
-          direction: UP
-          timeout: 30000
-- tapOn: Place details
-# The hours toggle sits near the top; at 1.6x the buttons under the card are below the fold.
+# The Add plan sheet, with the keyboard up: it shrinks, so its title, the field and its button stay on
+# screen. Nothing is typed, so Close closes it without asking.
+- tapOn: Add plan
 - extendedWaitUntil:
-    visible: All opening hours
+    visible: Add to itinerary
     timeout: 30000
-- assertNotVisible: Try again
-- takeScreenshot: place-details-${FONT}
-- scrollUntilVisible:
-    element: Open in Google Maps
-    direction: DOWN
-    timeout: 30000
-# Back to the day, still scrolled to the row it opened from.
-- back
-- extendedWaitUntil:
-    visible: Place details
-    timeout: 30000
-
-# A plan opens to its notes and link (the seed gives this one both), then its edit form. From the
-# top it's always further down (its Directions button and, before lunch, the day's route name it too), on its own row or in the "done earlier" opened above.
-- scrollUntilVisible:
-    element: Add plan
-    direction: UP
-    timeout: 30000
-- scrollUntilVisible:
-    element: (?!Directions|.*leaves out).*Lunch in Sintra village.*
-    direction: DOWN
-    timeout: 30000
-- tapOn: (?!Directions|.*leaves out).*Lunch in Sintra village.*
-- extendedWaitUntil:
-    visible: Who's joining|Who joined
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: itinerary-plan-${FONT}
-# Edit follows the plan's details while the footer holds I'm in / I'm out.
-- scrollUntilVisible:
-    element: Edit
-    direction: DOWN
-    timeout: 30000
-- tapOn: Edit
-- extendedWaitUntil:
-    visible: Save changes
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: itinerary-plan-edit-${FONT}
-# Its day list has the trip's days in order, then Unplanned.
-- tapOn: 'Day: .*'
-- scrollUntilVisible:
-    element: Unplanned, no day yet
-    direction: DOWN
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: itinerary-plan-day-${FONT}
-- back
-- extendedWaitUntil:
-    visible: Save changes
-    timeout: 30000
-# Its time list keeps Morning, Afternoon and Evening in view above the times.
-- scrollUntilVisible:
-    element: 'Time: .*'
-    direction: DOWN
-    timeout: 30000
-- tapOn: 'Time: .*'
-- extendedWaitUntil:
-    visible: Afternoon
-    timeout: 30000
-- assertVisible: Morning
-- waitForAnimationToEnd
-- takeScreenshot: itinerary-plan-time-${FONT}
-- back
-- extendedWaitUntil:
-    visible: Save changes
-    timeout: 30000
-# With the keyboard up the sheet shrinks: its title, the field and Save stay on screen.
 - scrollUntilVisible:
     element: Cost pp.*
     direction: DOWN
@@ -197,53 +70,12 @@ appId: ${APP_ID}
     id: plan-cost
 - waitForAnimationToEnd
 - takeScreenshot: sheet-keyboard-${FONT}
-- assertVisible: Edit plan
-- assertVisible: Save changes
-# Nothing was typed, so Close goes back to the plan without asking; the second closes that.
+- assertVisible: Add plan
+- assertVisible: Add to itinerary
 - tapOn: Close
 - extendedWaitUntil:
-    visible: Who's joining|Who joined
+    notVisible: Add to itinerary
     timeout: 30000
-- tapOn: Close
-- extendedWaitUntil:
-    visible: (?!Directions|.*leaves out).*Lunch in Sintra village.*
-    timeout: 30000
-# My plans leaves that lunch out: the seed has the demo account say it isn't joining.
-- scrollUntilVisible:
-    element: Add plan
-    direction: UP
-    timeout: 30000
-- tapOn: My plans
-- scrollUntilVisible:
-    element: ".* hidden: you're not joining.*"
-    direction: DOWN
-    timeout: 30000
-- assertNotVisible: (?!Directions|.*leaves out).*Lunch in Sintra village.*
-- takeScreenshot: itinerary-my-day-${FONT}
-- scrollUntilVisible:
-    element: Add plan
-    direction: UP
-    timeout: 30000
-- tapOn: My plans
-# The whole day in Google Maps. Tomorrow's: late in the evening today's is only the way back.
-# At 1.6x the ribbon is wider than the screen and tomorrow starts past its edge.
-- runFlow:
-    when:
-      notVisible: Day 4.*
-    commands:
-      - swipe:
-          from:
-            text: .*, today\..*
-          direction: LEFT
-          duration: 800
-      - waitForAnimationToEnd
-- tapOn: Day 4.*
-- scrollUntilVisible:
-    element: Directions for the day.*
-    direction: DOWN
-    timeout: 30000
-- waitForAnimationToEnd
-- takeScreenshot: itinerary-directions-${FONT}
 
 # Bookings
 - tapOn:
@@ -280,112 +112,19 @@ appId: ${APP_ID}
 - assertNotVisible: Try again
 - takeScreenshot: private-document-${FONT}
 - tapOn: All bookings
-- extendedWaitUntil:
-    visible: Add booking
-    timeout: 30000
-
-# Filling in from the file: a policy added with only its file (scripts/demo-policy.mjs). Ogdan reads
-# what it can, and the AI looks for the phone only after agreeing. Cancelled, so it can run again.
-- scrollUntilVisible:
-    element: Travel insurance, Only you, 1 file
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- tapOn: Travel insurance, Only you, 1 file
-- scrollUntilVisible:
-    element: Edit document
-    direction: DOWN
-    timeout: 30000
-- tapOn: Edit document
-- scrollUntilVisible:
-    element: Fill in from this file
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- tapOn: Fill in from this file
-- extendedWaitUntil:
-    visible: Filled in.*
-    timeout: 30000
-- scrollUntilVisible:
-    element: Let AI read it
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- takeScreenshot: private-document-fill-${FONT}
-- tapOn: Let AI read it
-- extendedWaitUntil:
-    visible: Send to AI
-    timeout: 10000
-- takeScreenshot: private-document-ai-${FONT}
-- tapOn: Send to AI
-- extendedWaitUntil:
-    visible: 'Filled in: Emergency phone.*'
-    timeout: 30000
-# The calendar's month opens the years, so a passport's end is a few taps away.
-- scrollUntilVisible:
-    element: 'Valid until: .*'
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- tapOn: 'Valid until: .*'
-- tapOn:
-    id: choose-month
-- extendedWaitUntil:
-    visible: Later years
-    timeout: 10000
-- waitForAnimationToEnd
-- takeScreenshot: private-document-years-${FONT}
-- tapOn: Close
-# Choosing people brings their names into view, above Save.
-- scrollUntilVisible:
-    element: Some people
-    direction: DOWN
-    timeout: 30000
-- tapOn: Some people
-- extendedWaitUntil:
-    visible: Maya
-    timeout: 10000
-- waitForAnimationToEnd
-- takeScreenshot: private-document-people-${FONT}
-# What was filled in isn't saved, so leaving asks first.
-- tapOn: Cancel
-- extendedWaitUntil:
-    visible: Discard what you typed\?
-    timeout: 10000
-- waitForAnimationToEnd
-- takeScreenshot: private-document-discard-${FONT}
-- tapOn: Discard
-- tapOn: All bookings
 # The list is where it was left, scrolled down to that document.
 - scrollUntilVisible:
     element: Add booking
     direction: UP
     timeout: 30000
 
-# Calendar & reminders, from the bell beside Add booking: the calendar link is there, and a
-# reminder switch flips (against a database used before, it turns the other way).
+# Calendar & reminders, from the bell beside Add booking.
 - tapOn: Calendar & reminders
 - extendedWaitUntil:
     visible: Subscribe in your calendar
     timeout: 30000
 - assertNotVisible: Try again
-# At 1.6x the link sits below the fold.
-- scrollUntilVisible:
-    element: webcal://.*
-    direction: DOWN
-    timeout: 30000
-- scrollUntilVisible:
-    element:
-      id: reminder-startingSoon
-    direction: DOWN
-    timeout: 30000
-- tapOn:
-    id: reminder-startingSoon
 - takeScreenshot: calendar-reminders-${FONT}
-- scrollUntilVisible:
-    element: All bookings
-    direction: UP
-    timeout: 30000
 - tapOn: All bookings
 - extendedWaitUntil:
     visible: Add booking
@@ -401,27 +140,24 @@ appId: ${APP_ID}
 - runFlow: tab-bar.yaml
 - takeScreenshot: proposals-${FONT}
 
-# The trip assistant, from the header's Ask: a question answered from the trip, with its sources (CI
-# serves prepared answers, ASSISTANT_DRIVER=demo; the search and the sources are real).
-- tapOn:
-    id: open-assistant
-- scrollUntilVisible:
-    element: Where are we staying\?
-    direction: DOWN
-    timeout: 30000
-- takeScreenshot: assistant-${FONT}
-- tapOn: Where are we staying\?
-# A long answer is shown from its question, so at 1.6x its sources are below the fold.
-- scrollUntilVisible:
-    element: 'Source: Casa do Largo, Alfama'
-    direction: DOWN
-    timeout: 30000
-- takeScreenshot: assistant-answer-${FONT}
-# Then (1x only) an expense it suggests, sent with the keyboard up and saved on Confirm.
+# The trip assistant (1x only), from the header's Ask: a question answered from the trip, with its
+# sources (CI serves prepared answers, ASSISTANT_DRIVER=demo; the search and the sources are real).
+# Then an expense it suggests, asked for with the keyboard up.
 - runFlow:
     when:
       true: ${FONT == '1x'}
     commands:
+      - tapOn:
+          id: open-assistant
+      - extendedWaitUntil:
+          visible: Where are we staying\?
+          timeout: 30000
+      - tapOn: Where are we staying\?
+      - scrollUntilVisible:
+          element: 'Source: Casa do Largo, Alfama'
+          direction: DOWN
+          timeout: 30000
+      - takeScreenshot: assistant-answer-${FONT}
       - tapOn:
           id: assistant-input
       - inputText: Add an 18 euro taxi expense
@@ -434,24 +170,15 @@ appId: ${APP_ID}
           visible:
             id: assistant-confirm
           timeout: 30000
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - takeScreenshot: assistant-suggestion-${FONT}
       - tapOn:
-          id: assistant-confirm
+          id: close-assistant
       - extendedWaitUntil:
-          visible: Added to the trip
-          timeout: 30000
-      - takeScreenshot: assistant-added-${FONT}
-- tapOn:
-    id: close-assistant
-- extendedWaitUntil:
-    notVisible:
-      id: close-assistant
-    timeout: 10000
+          notVisible:
+            id: close-assistant
+          timeout: 10000
 
 # Hebrew (1x only): pick עברית in Settings, which turns the app right to left after a restart;
-# shoot Your trips, Settings, every tab and Members in Hebrew, then switch back to English (the
+# shoot Your trips, every tab, Members and Settings in Hebrew, then switch back to English (the
 # language is saved on the account, and a later run against the same database signs in with it).
 - runFlow:
     when:
@@ -463,9 +190,6 @@ appId: ${APP_ID}
           direction: DOWN
           timeout: 30000
       - tapOn: 'Language: .*'
-      # The option sheet: the backdrop covers the screen, the choices line up with the title.
-      - waitForAnimationToEnd
-      - takeScreenshot: language-sheet-${FONT}
       - tapOn: עברית
       # Save sits at the end of the form, below the fold.
       - scrollUntilVisible:
@@ -508,18 +232,6 @@ appId: ${APP_ID}
           timeout: 30000
       - assertNotVisible: לנסות שוב
       - takeScreenshot: bookings-he-${FONT}
-      # Reminder switches, on and off: each knob stays inside its track right to left.
-      - tapOn: יומן ותזכורות
-      - extendedWaitUntil:
-          visible: הרשמה ביומן
-          timeout: 30000
-      - scrollUntilVisible:
-          element:
-            id: reminder-email
-          direction: DOWN
-          timeout: 30000
-      - waitForAnimationToEnd
-      - takeScreenshot: calendar-reminders-he-${FONT}
       - tapOn:
           id: tab-proposals
       - extendedWaitUntil:
@@ -533,19 +245,6 @@ appId: ${APP_ID}
           visible: הזמנת אנשים
           timeout: 30000
       - takeScreenshot: members-he-${FONT}
-      # The trip assistant, asked in Hebrew.
-      - tapOn:
-          id: open-assistant
-      - extendedWaitUntil:
-          visible: איפה אנחנו ישנים\?
-          timeout: 30000
-      - tapOn: איפה אנחנו ישנים\?
-      - extendedWaitUntil:
-          visible: 'מקור: Casa do Largo, Alfama'
-          timeout: 30000
-      - takeScreenshot: assistant-answer-he-${FONT}
-      - tapOn:
-          id: close-assistant
       - openLink: ogdan://settings
       - extendedWaitUntil:
           visible: הגדרות

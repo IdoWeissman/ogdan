@@ -11,7 +11,7 @@
      or by hand with `pnpm pr:screenshots <folder> --pr <number>` (see docs/design-rules.md §3).
      Write "App: no change" (or "Web: no change") outside the markers when a platform isn't touched.
      The screenshots must show the feature in use: set up the state it needs (budget, home currency…)
-     in apps/api/prisma/seed.ts or a Maestro flow, or say what in the demo data already shows it:
+     in apps/api/prisma/seed.ts, or say what in the demo data already shows it:
      Demo data: the Lisbon trip's budget makes Left today show -->
 
 <!-- pr-screenshots:start -->

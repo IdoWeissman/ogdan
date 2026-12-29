@@ -47,5 +47,5 @@ Small conventional commits — API (`feat(api): …`), screen (`feat(web): …`)
 When you open the PR (or the user asks for one), show the screen in its description, per `docs/design-rules.md` §3:
 
 - Web: the PR screenshots workflow screenshots the changed pages (and URL-opened dialogs) and fills the table. If the new screen or state isn't reached that way, add a `Screens: /route` line to the PR description.
-- App, when the change reaches `apps/mobile`: the Mobile smoke test opens each changed Expo Router screen on the emulator and adds its screenshot. Add an `App screens: /route` line for screens it can't infer, and look at the images once they're in.
+- App, when the change reaches `apps/mobile`: the Mobile smoke test opens each changed Expo Router screen on the emulator and adds its screenshot. Add an `App screens: /route` line for screens it can't infer, and look at the images once they're in. Cover the screen with a screen test in `apps/mobile/src/__tests__`, not with smoke test steps (`apps/mobile/README.md`, "Where a new test goes").
 - A platform the change doesn't touch gets "Web: no change" or "App: no change" in the Screenshots section, outside the markers. The **PR screenshots / check** job fails otherwise."no change" there instead.

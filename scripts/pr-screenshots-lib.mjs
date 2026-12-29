@@ -312,17 +312,16 @@ export function checkScreenshots({ files, body }) {
 }
 
 /**
- * Files that set up the state the screenshots are taken in: the demo account's seed data (both the
- * web and the app screenshots sign in as it) and the Maestro flows that drive the app first.
+ * The demo account's seed data: the state both the web and the app screenshots are taken in. Not the
+ * Maestro smoke flows: the PR's screens are taken without them, and every PR waits for them.
  */
-export const isDemoState = (f) =>
-  f === 'apps/api/prisma/seed.ts' || /^apps\/mobile\/\.maestro\/.+\.ya?ml$/.test(f);
+export const isDemoState = (f) => f === 'apps/api/prisma/seed.ts';
 
 /**
  * Whether a UI change says how its screenshots come to show the feature in use (docs/design-rules.md
  * §3): the screenshots are taken in the demo account, so a feature that needs state (a budget, a home
- * currency, a settled debt) only shows when the seed or a flow sets that state up. Passes when the
- * PR changes the seed or a Maestro flow, or when the Screenshots section has a `Demo data:` line that
+ * currency, a settled debt) only shows when the seed sets that state up. Passes when the
+ * PR changes the seed, or when the Screenshots section has a `Demo data:` line that
  * says what in the existing demo data shows it ("Demo data: the Lisbon trip's budget of €2,400").
  * Returns the problems ({ platform: 'state', message }); [] when fine or when no UI changed.
  */
@@ -341,7 +340,7 @@ export function checkDemoState({ files, body }) {
     {
       platform: 'state',
       message:
-        'The UI changed, but nothing says how the screenshots show it in use. The screenshots are taken in the demo account, so set up the state the feature needs in `apps/api/prisma/seed.ts` (or a Maestro flow under `apps/mobile/.maestro/`), or add a `Demo data:` line to the Screenshots section saying what in the existing demo data shows it (for example "Demo data: the Lisbon trip already has a budget, so Left today shows").',
+        'The UI changed, but nothing says how the screenshots show it in use. The screenshots are taken in the demo account, so set up the state the feature needs in `apps/api/prisma/seed.ts`, or add a `Demo data:` line to the Screenshots section saying what in the existing demo data shows it (for example "Demo data: the Lisbon trip already has a budget, so Left today shows").',
     },
   ];
 }
