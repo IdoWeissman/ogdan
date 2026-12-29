@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { WeatherCondition } from '../../gql/graphql';
-import { drawScene, FALL, LEAN, lightAt, MARGIN, sceneFor, type Light } from './index';
+import {
+  ALL_SCENES,
+  drawScene,
+  FALL,
+  LEAN,
+  lightAt,
+  MARGIN,
+  sceneFor,
+  TEXT,
+  type Light,
+} from './index';
+import { highest } from './outline';
 
 describe('sceneFor', () => {
   it.each([
@@ -27,6 +38,12 @@ describe('sceneFor', () => {
     ['Koh Samui, Thailand', 'Asia/Bangkok', 'beach'],
     ['Bansko, Bulgaria', 'Europe/Sofia', 'mountains'],
     ['מצפה רמון', 'Asia/Jerusalem', 'desert'],
+    ['Kyoto, Japan', 'Asia/Jerusalem', 'eastAsia'],
+    ['האנוי, וייטנאם', 'Asia/Jerusalem', 'eastAsia'],
+    ['Cairo, Egypt', 'Africa/Cairo', 'oldCity'],
+    ['ירושלים', 'Asia/Jerusalem', 'oldCity'],
+    // typed at home: the organiser's own time zone says nothing about the place
+    ['Krakow', 'Asia/Jerusalem', 'town'],
     ['תל־אביב', 'Asia/Jerusalem', 'city'],
     ["לוס אנג'לס", 'America/Los_Angeles', 'city'],
   ])('%s (%s) shows %s', (destination, zone, scene) =>
@@ -102,6 +119,28 @@ describe('drawScene', () => {
       }
   });
 
+  it.each(ALL_SCENES)('%s stays clear of the text, on wide screens too', (scene) => {
+    const drawn = drawScene({
+      scene,
+      light: 'day',
+      condition: 'CLEAR',
+      before: 1600,
+      after: 900,
+    });
+    const [dx, dy] = drawn.mover.from;
+    const still = highest(drawn.scene, TEXT.right);
+    expect(still.y, still.piece).toBeGreaterThanOrEqual(TEXT.y - 0.5);
+    const mover = highest(drawn.mover.svg, TEXT.right - Math.min(0, dx));
+    expect(mover.y + Math.min(0, dy), mover.piece).toBeGreaterThanOrEqual(TEXT.y - 0.5);
+  });
+
+  it('promises no fine weather while the weather is unknown', () => {
+    for (const light of LIGHTS) {
+      const drawn = drawScene({ scene: 'city', light, condition: null });
+      expect([drawn.heavens, drawn.stars]).toEqual([null, null]);
+    }
+  });
+
   it('has something falling only in rain, storms and snow', () => {
     const falls = CONDITIONS.filter(
       (condition) => drawScene({ scene: 'city', light: 'day', condition }).falling,
@@ -130,6 +169,7 @@ describe('drawScene', () => {
       mirrored: true,
       before: 100,
     });
+    expect(drawn.mover.from[0]).toBeLessThan(0); // the bus comes from the other side
     // the whole scene, then Big Ben back
     expect(drawn.scene.match(/scale\(-1 1\)/g)).toHaveLength(2);
     expect(drawn.scene).toContain('viewBox="0 ');

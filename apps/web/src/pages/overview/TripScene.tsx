@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { WeatherCondition } from '../../gql/graphql';
 import {
   CloudIcon,
@@ -21,27 +21,59 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 const NARROW = { before: 640, after: 0 };
 const WIDE = { before: 1600, after: 900 };
 
-/** The drawn destination behind the overview's header: sky, landmark and weather (rules §2 · 10). */
-export function TripScene({
-  scene,
-  light,
-  condition,
-}: {
+interface SceneProps {
   scene: SceneId;
   light: Light;
   condition: WeatherCondition | null;
-}) {
+}
+
+/**
+ * The drawn destination behind the overview's header: sky, landmark and weather (rules §2 · 10).
+ * When the weather's answer changes the picture, the new one fades in over the old.
+ */
+export function TripScene(props: SceneProps) {
+  const key = `${props.scene} ${props.light} ${props.condition}`;
+  const [shown, setShown] = useState<{ key: string; props: SceneProps }[]>([{ key, props }]);
+  if (shown.at(-1)!.key !== key) setShown([shown.at(-1)!, { key, props }]);
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="trip-scene"
+      data-scene={props.scene}
+      className="scene pointer-events-none"
+    >
+      {shown.map((s, i) => (
+        <Picture
+          key={s.key}
+          {...s.props}
+          fades={i > 0}
+          onShown={() => setShown((now) => now.slice(-1))}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Picture({
+  scene,
+  light,
+  condition,
+  fades,
+  onShown,
+}: SceneProps & { fades: boolean; onShown: () => void }) {
   const mirrored = isRtl(useLocale());
   const reach = useMediaQuery('(min-width: 1024px)') ? WIDE : NARROW;
   const drawn = useMemo(
     () => drawScene({ scene, light, condition, mirrored, ...reach }),
     [scene, light, condition, mirrored, reach],
   );
-  const moving = [
+  const arrives = 'motion-safe:animate-drift';
+  const layers = [
     [drawn.stars, 'motion-safe:animate-twinkle'],
     [drawn.heavens, ''],
-    [drawn.clouds, 'moves motion-safe:animate-drift'],
+    [drawn.clouds, `moves ${arrives}`, [-24, 0]],
     [drawn.scene, ''],
+    [drawn.mover.svg, arrives, drawn.mover.from],
     [
       drawn.falling,
       condition === 'SNOW' ? 'moves motion-safe:animate-snow' : 'moves motion-safe:animate-rain',
@@ -49,10 +81,10 @@ export function TripScene({
   ] as const;
   return (
     <div
-      aria-hidden="true"
-      data-testid="trip-scene"
-      data-scene={scene}
-      className="scene pointer-events-none"
+      className={`absolute inset-0 ${fades ? 'motion-safe:animate-fade-in' : ''}`}
+      onAnimationEnd={(e) => {
+        if (fades && e.target === e.currentTarget) onShown();
+      }}
       style={
         {
           backgroundImage: `linear-gradient(${drawn.sky.join(', ')})`,
@@ -60,13 +92,17 @@ export function TripScene({
         } as CSSProperties
       }
     >
-      {moving.map(
-        ([svg, motion], i) =>
+      {layers.map(
+        ([svg, motion, from], i) =>
           svg && (
             // our own drawing (lib/scenes), never text from the trip
             <div
               key={i}
               className={`scene-layer ${motion}`}
+              style={
+                from &&
+                ({ '--from-x': `${from[0]}px`, '--from-y': `${from[1]}px` } as CSSProperties)
+              }
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           ),

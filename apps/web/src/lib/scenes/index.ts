@@ -7,25 +7,27 @@ import {
   random,
   range,
   SCENE_HEIGHT,
+  type Mover,
   type Scene,
   type Stage,
 } from './draw';
 import * as europe from './europe';
-import { colorsFor, isClear, isWet, type Colors, type Light } from './palette';
+import { colorsFor, isWet, type Colors, type Light } from './palette';
 import type { SceneId } from './places';
 import * as world from './world';
 
 export { lightAt } from './light';
 export { sceneFor, type SceneId } from './places';
-export { BLOCK } from './draw';
+export { BLOCK, TEXT } from './draw';
 export type { Light } from './palette';
 
 const SCENES: Record<SceneId, Scene> = { ...europe, ...world };
+export const ALL_SCENES = Object.keys(SCENES) as SceneId[];
 
 export interface SceneRequest {
   scene: SceneId;
   light: Light;
-  /** Null when the weather isn't known: a fair sky, no line of text. */
+  /** Null when the weather isn't known: a plain sky that promises nothing, no line of text. */
   condition: WeatherCondition | null;
   /** How far the scene runs past its 390px block on each side. */
   before?: number;
@@ -40,6 +42,8 @@ export interface Drawing {
   heavens: string | null;
   clouds: string | null;
   scene: string;
+  /** Comes in from `from` when the scene opens. */
+  mover: Mover;
   /** One tile of rain or snow taller than the scene by `FALL`, so it can loop. */
   falling: string | null;
   sky: readonly [string, string];
@@ -82,7 +86,7 @@ const CLOUD =
   'M-46 14Q-58 14 -56 3Q-54 -7 -42 -6Q-38 -22 -20 -20Q-6 -34 12 -22Q32 -24 34 -7Q52 -8 52 4Q52 14 40 14Z';
 
 function clouds(k: Colors, condition: WeatherCondition | null, x0: number, x1: number): string {
-  if (isClear(condition)) {
+  if (condition === null || condition === 'CLEAR') {
     return `<g transform="translate(92 132) scale(.6)">${path(CLOUD, k.cloud, 0.6)}</g>`;
   }
   const next = random(9);
@@ -122,7 +126,7 @@ function falling(
     }
   }
   const content = snow
-    ? path(d, '#ffffff', night ? 0.4 : 0.9)
+    ? path(d, '#ffffff', night ? 0.3 : 0.9)
     : `<path d="${d}" fill="none" stroke="#f2f7f7" stroke-width="1.3" stroke-linecap="round" opacity="${night ? 0.25 : 0.45}"/>`;
   return svg(x0, width, CANVAS_HEIGHT + FALL, content);
 }
@@ -155,12 +159,18 @@ export function drawScene({
       CANVAS_HEIGHT,
       mirrored ? flip(content, BLOCK / 2) : content,
     );
-  const clear = isClear(condition);
+  // a sun or a starry night says the weather is fine, so it waits until that's known
+  const clear = condition === 'CLEAR';
+  const { still, mover } = SCENES[scene](stage);
   return {
     stars: clear && k.night ? frame(stars(k, x0, x1)) : null,
     heavens: clear ? frame(heavens(k, light)) : null,
     clouds: clear && k.night ? null : frame(clouds(k, condition, x0 - MARGIN, x1 + MARGIN), MARGIN),
-    scene: frame(SCENES[scene](stage)),
+    scene: frame(still),
+    mover: {
+      svg: frame(mover.svg),
+      from: [mirrored ? -mover.from[0] : mover.from[0], mover.from[1]],
+    },
     falling: falling(condition, k.night, x0 - MARGIN, x1 + MARGIN),
     sky: k.sky,
   };

@@ -209,15 +209,16 @@ export function weatherFromEnv(
 }
 
 /**
- * When the weather stops being what it is now: the first hour later today that starts at least two
+ * When the weather stops being what it is now, and what comes then: the first hour later today that starts at least two
  * hours of something else. A single odd hour isn't worth a mention.
  */
-function changesAt(forecast: Forecast, nowLocal: string): string | null {
+function change(forecast: Forecast, nowLocal: string) {
   const today = forecast.hours.filter((h) => h.time.slice(0, 10) === nowLocal.slice(0, 10));
   const later = today.filter((h) => h.time > nowLocal);
   const other = (i: number) => later[i]!.condition !== forecast.now.condition;
   const i = later.findIndex((_, n) => n + 1 < later.length && other(n) && other(n + 1));
-  return i < 0 ? null : later[i]!.time.slice(11, 16);
+  if (i < 0) return { until: null, next: null };
+  return { until: later[i]!.time.slice(11, 16), next: later[i]!.condition };
 }
 
 /** What the overview shows: the weather now during the trip, the first day's before it. */
@@ -231,15 +232,13 @@ export function tripWeather(
   if (today > trip.endDate) return null;
   const during = today >= trip.startDate;
   const day = forecast.days.find((d) => d.date === (during ? today : trip.startDate));
-  // The sky is today's whatever day the line is about, so the sun times are today's too.
-  const sun = forecast.days.find((d) => d.date === today) ?? day;
-  if (!day || !sun) return null;
+  if (!day) return null;
   return {
     date: new Date(`${day.date}T00:00:00Z`),
     temperature: during ? forecast.now.temperature : day.high,
     condition: during ? forecast.now.condition : day.condition,
-    until: during ? changesAt(forecast, nowLocal) : null,
-    sunrise: sun.sunrise,
-    sunset: sun.sunset,
+    ...(during ? change(forecast, nowLocal) : { until: null, next: null }),
+    sunrise: day.sunrise,
+    sunset: day.sunset,
   };
 }

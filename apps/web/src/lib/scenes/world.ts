@@ -1,16 +1,20 @@
 import {
   arches,
+  balloon,
+  birds,
   box,
   boxes,
   buildings,
   dome,
   dots,
+  ferry,
   grove,
   ground,
   hills,
   land,
   line,
   lines,
+  pagoda,
   path,
   poly,
   random,
@@ -20,6 +24,7 @@ import {
   spires,
   water,
   type Scene,
+  type Stage,
 } from './draw';
 
 export const newYork: Scene = (s) => {
@@ -37,7 +42,7 @@ export const newYork: Scene = (s) => {
       94 + 11 * Math.sin(a),
     ] as const;
   });
-  return (
+  const still =
     buildings(s, {
       seed: 21,
       w: [14, 28],
@@ -76,13 +81,13 @@ export const newYork: Scene = (s) => {
     poly(
       [
         [94, 118],
-        [96, 110],
-        [98, 110],
+        [96, 114],
+        [98, 114],
         [100, 118],
       ],
       steel,
     ) +
-    box(96.5, 104, 1, 8, steel) +
+    box(96.5, 112, 1, 3, steel) +
     box(158, 146, 20, 60, k.walls[0]) +
     path('M158 147Q159 132 168 112Q177 132 178 147Z', steel) +
     line(
@@ -90,7 +95,6 @@ export const newYork: Scene = (s) => {
       k.walls[0],
       1,
     ) +
-    box(167.5, 106, 1, 8, steel) +
     boxes(
       range(7).flatMap((i) => [161, 167, 173].map((x) => [x, 152 + i * 7.5, 2.4, 4] as const)),
       k.window,
@@ -164,23 +168,29 @@ export const newYork: Scene = (s) => {
         dots([[X + 1, 98.5, 5]], green) +
         box(X - 4.5, 93, 11, 2.8, deep) +
         lines(crown, deep, 1.3),
-    )
-  );
+    );
+  return { still, mover: { svg: ferry(s, 176, '#d9702f', '#d9702f'), from: [-110, 0] } };
 };
+
+const shinkansen = (s: Stage, x: number, y: number) =>
+  path(`M${x} ${y}v-11h92q10 1 18 8q2 3 -4 3z`, s.k.night ? '#dfe9ea' : s.k.tone('#ffffff')) +
+  box(x, y - 4, 102, 1.6, s.k.tone('#1f5fa8')) +
+  boxes(
+    range(13).map((i) => [x + 4 + i * 6.6, y - 8.5, 3.6, 2.8]),
+    s.k.night ? s.k.window : s.k.tone('#37626b'),
+  );
 
 export const tokyo: Scene = (s) => {
   const { k } = s;
   const red = k.lit('#d9482b');
   const white = k.walls[0];
-  const slate = k.tone('#5f7f8a');
   const X = 345;
   const P = 262;
   const r = random(17);
   const blossom = range(Math.ceil((s.x1 - s.x0) / 11)).map(
     () => [s.x0 + r() * (s.x1 - s.x0), 208 + r() * 8, 5 + r() * 5] as const,
   );
-  const floors = range(5).map((i) => ({ y: 134 + i * 14.3, w: 17 + i * 2.5 }));
-  return (
+  const still =
     // Mount Fuji
     path(
       'M-26 210Q60 176 104 126Q112 120 122 123Q130 119 138 126Q182 178 276 210Z',
@@ -191,7 +201,8 @@ export const tokyo: Scene = (s) => {
       k.tone('#ffffff'),
     ) +
     buildings(s, { seed: 18, w: [13, 29], h: [14, 40], roof: 'flat' }) +
-    // Tokyo Tower
+    // the railway, and Tokyo Tower
+    box(s.x0, 199, s.x1 - s.x0, 3.5, k.tone('#a9b8bb')) +
     path(
       `M${X - 27} 208Q${X - 11} 172 ${X - 7} 134H${X + 7}Q${X + 11} 172 ${X + 27} 208H${X + 18}Q${X + 9} 186 ${X} 186T${X - 18} 208Z`,
       red,
@@ -229,26 +240,7 @@ export const tokyo: Scene = (s) => {
       k.night ? '#ffc9a6' : k.tone('#f3a78d'),
       0.7,
     ) +
-    // a five-storey pagoda
-    box(P - 1, 112, 2, 20, slate) +
-    boxes(
-      floors.map(({ y, w }) => [P - w * 0.52, y + 4, w * 1.04, 11.5]),
-      k.lit('#b23a2a'),
-    ) +
-    boxes(
-      floors.map(({ y, w }) => [P - w * 0.52 + 3, y + 7, w * 1.04 - 6, 5]),
-      k.night ? k.window : k.walls[1],
-    ) +
-    path(
-      floors
-        .map(
-          ({ y, w }) =>
-            `M${P - w} ${y + 5}Q${P - w * 0.6} ${y + 2} ${P - w * 0.4} ${y - 3}H${P + w * 0.4}Q${P + w * 0.6} ${y + 2} ${P + w} ${y + 5}Z`,
-        )
-        .join('')
-        .replace(/\d+\.\d{2,}/g, (v) => Number(v).toFixed(1)),
-      slate,
-    ) +
+    pagoda(s, P) +
     ground(s, k.hill) +
     dots(
       blossom.filter((_, i) => i % 3),
@@ -257,8 +249,8 @@ export const tokyo: Scene = (s) => {
     dots(
       blossom.filter((_, i) => i % 3 === 0),
       k.tone('#ee9db4'),
-    )
-  );
+    );
+  return { still, mover: { svg: shinkansen(s, 92, 199), from: [-150, 0] } };
 };
 
 export const dubai: Scene = (s) => {
@@ -276,7 +268,7 @@ export const dubai: Scene = (s) => {
     [3.2, 82, 64],
     [1.4, 64, 46],
   ] as const;
-  return (
+  const still =
     buildings(s, {
       seed: 33,
       w: [16, 28],
@@ -320,7 +312,7 @@ export const dubai: Scene = (s) => {
     path('M92 206V122Q126 146 130 206Z', k.lit('#ffffff')) +
     path('M92 206V122L87 116V206Z', k.tone('#5f8a92')) +
     line('M92 138Q112 150 116 206M92 160Q102 168 104 206', k.tone('#a9c8d0'), 1) +
-    box(86.4, 106, 1.2, 14, k.tone('#5f8a92')) +
+    box(86.4, 112, 1.2, 8, k.tone('#5f8a92')) +
     box(92, 140, 14, 2.5, k.tone('#c98a4a')) +
     ground(s, k.tone('#f0d6a4'), 203) +
     water(s, 209) +
@@ -336,8 +328,8 @@ export const dubai: Scene = (s) => {
           )
         );
       })
-      .join('')
-  );
+      .join('');
+  return { still, mover: { svg: sailboat(s, 178, 214, 1.4), from: [-80, 0] } };
 };
 
 export const bangkok: Scene = (s) => {
@@ -381,6 +373,17 @@ export const bangkok: Scene = (s) => {
       spires([[x, base - h * 0.92, 1.2, h * 0.1]], gold)
     );
   };
+  const boat =
+    path('M168 214q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z', k.tone('#7a4b2a')) +
+    path('M184 207q16 -8 34 0v2h-34z', k.tone('#e2574c')) +
+    lines(
+      [
+        [187, 208, 187, 216],
+        [215, 208, 215, 216],
+      ],
+      k.tone('#7a4b2a'),
+      1.2,
+    );
   const wat = (x: number, w: number) =>
     boxes([[x, 184, w, 22]], k.walls[0]) +
     spires([[x + w / 2, 186, w * 0.62, 26]], k.tone('#c9552f')) +
@@ -391,7 +394,7 @@ export const bangkok: Scene = (s) => {
       gold,
     ) +
     line(`M${x + w / 2} 161v-9q0 -4 4 -4`, gold, 1.6);
-  return (
+  const still =
     buildings(s, {
       seed: 44,
       w: [16, 28],
@@ -410,19 +413,8 @@ export const bangkok: Scene = (s) => {
     prang(378, 206, 70) +
     prang(332, 206, 158) +
     water(s) +
-    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, stone) +
-    // a long-tail boat
-    path('M168 214q26 6 62 2q14 -2 20 -11q0 15 -16 17h-50q-12 0 -16 -8z', k.tone('#7a4b2a')) +
-    path('M184 207q16 -8 34 0v2h-34z', k.tone('#e2574c')) +
-    lines(
-      [
-        [187, 208, 187, 216],
-        [215, 208, 215, 216],
-      ],
-      k.tone('#7a4b2a'),
-      1.2,
-    )
-  );
+    box(s.x0, SHORE - 1, s.x1 - s.x0, 3, stone);
+  return { still, mover: { svg: boat, from: [-90, 0] } };
 };
 
 export const sydney: Scene = (s) => {
@@ -448,7 +440,7 @@ export const sydney: Scene = (s) => {
       ),
       shade,
     );
-  return (
+  const still =
     hills(s, k.far, 14, 0.9) +
     buildings(s, { seed: 55, w: [14, 26], h: [18, 52], roof: 'flat', gaps: [[-60, 236]] }) +
     // the Harbour Bridge
@@ -498,9 +490,8 @@ export const sydney: Scene = (s) => {
         shell(336, 24, 34) +
         shell(346, 40, 54),
     ) +
-    sailboat(s, 150, SHORE + 11, 0.9) +
-    sailboat(s, 30, SHORE + 9, 0.7)
-  );
+    sailboat(s, 30, SHORE + 9, 0.7);
+  return { still, mover: { svg: sailboat(s, 150, SHORE + 8, 1.4), from: [-90, 0] } };
 };
 
 export const singapore: Scene = (s) => {
@@ -524,7 +515,7 @@ export const singapore: Scene = (s) => {
       box(x - w - 2, y - 2, w * 2 + 4, 2, k.tone('#5fa58c'))
     );
   };
-  return (
+  const still =
     buildings(s, {
       seed: 65,
       w: [14, 24],
@@ -548,8 +539,8 @@ export const singapore: Scene = (s) => {
           poly(
             [
               [x - 6, 206],
-              [x + 4, 108],
-              [x + 14, 108],
+              [x + 4, 130],
+              [x + 14, 130],
               [x + 12, 206],
             ],
             glass,
@@ -557,49 +548,52 @@ export const singapore: Scene = (s) => {
           poly(
             [
               [x + 26, 206],
-              [x + 14, 108],
-              [x + 24, 108],
+              [x + 14, 130],
+              [x + 24, 130],
               [x + 34, 206],
             ],
             pale,
           ) +
           lines(
-            range(11).map((j) => [x + 2 - j * 0.7 + 3, 116 + j * 8, x + 13, 116 + j * 8]),
+            range(9).map((j) => [x + 2 - j * 0.7 + 3, 138 + j * 8, x + 13, 138 + j * 8]),
             k.night ? k.window : k.tone('#5f8a92'),
             0.9,
           )
         );
       })
       .join('') +
-    path(`M${X - 72} 98Q${X - 60} 108 ${X - 40} 108H${X + 66}Q${X + 76} 106 ${X + 80} 97Z`, pale) +
-    box(X - 70, 97, 149, 2.5, k.tone('#5f8a92')) +
-    grove(X - 54, X + 66, 96, 2.6, k.tone('#4f9484')) +
+    path(
+      `M${X - 72} 120Q${X - 60} 130 ${X - 40} 130H${X + 66}Q${X + 76} 128 ${X + 80} 119Z`,
+      pale,
+    ) +
+    box(X - 70, 119, 149, 2.5, k.tone('#5f8a92')) +
+    grove(X - 54, X + 66, 118, 2.6, k.tone('#4f9484')) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.walls[0]) +
     dome(74, 207, 16, 16, k.lit('#cfe0e2')) +
     dome(48, 207, 12, 11, k.lit('#cfe0e2')) +
-    sailboat(s, -80)
-  );
+    sailboat(s, -80);
+  return { still, mover: { svg: birds(s, 176, 128), from: [-90, 8] } };
 };
 
 export const sanFrancisco: Scene = (s) => {
   const { k } = s;
   const red = k.lit('#cf4a2f');
   const near = 326;
-  const span = 340;
+  // the far tower is smaller, so both fit beside the text
+  const far = 112;
   const deck = 174;
-  const towers = [near - span, near];
+  const [left, right] = [far - 90, near + 150];
+  const low = far + (near - far) * 0.42;
   const cable = (x: number) => {
-    const sag = (t: number) => 64 + (deck - 70) * t;
-    if (x < near - span) return sag(((near - span - x) / side) ** 0.8);
-    if (x > near) return sag(((x - near) / side) ** 0.8);
-    return sag(1 - ((2 * (x - near + span)) / span - 1) ** 2);
+    if (x > near) return 64 + (deck - 70) * ((x - near) / (right - near)) ** 0.8;
+    if (x < far) return 118 + (deck - 124) * ((far - x) / (far - left)) ** 0.8;
+    const top = x < low ? 118 : 64;
+    const side = x < low ? low - far : near - low;
+    return deck - 6 - (deck - 6 - top) * ((x - low) / side) ** 2;
   };
-  // the side spans run down to the headlands
-  const side = 150;
-  const [left, right] = [near - span - side, near + side];
   const steps = range(Math.ceil((right - left) / 9) + 1).map((i) => left + i * 9);
-  return (
+  const still =
     hills(s, k.far, 46, 1.4) +
     land(
       s,
@@ -640,80 +634,188 @@ export const sanFrancisco: Scene = (s) => {
       0.9,
     ) +
     box(left, deck + 10.5, right - left, 1.6, red) +
-    towers
+    [
+      { x: far, top: 114, w: 0.7, bars: [114, 131, 150] },
+      { x: near, top: 60, w: 1, bars: [60, 86, 114, 144] },
+    ]
       .map(
-        (x) =>
+        ({ x, top, w, bars }) =>
           boxes(
             [
-              [x - 9, 60, 5.5, 152],
-              [x + 3.5, 60, 5.5, 152],
-              [x - 9, 60, 18, 5],
-              [x - 9, 86, 18, 5],
-              [x - 9, 114, 18, 5.5],
-              [x - 9, 144, 18, 6],
+              [x - 9 * w, top, 5.5 * w, 212 - top],
+              [x + 3.5 * w, top, 5.5 * w, 212 - top],
+              ...bars.map((y) => [x - 9 * w, y, 18 * w, 5 * w] as const),
             ],
             red,
-          ) + boxes([[x - 13, 210, 26, 7]], k.tone('#b8976a')),
+          ) + boxes([[x - 13 * w, 210, 26 * w, 7]], k.tone('#b8976a')),
       )
       .join('') +
-    sailboat(s, 150, SHORE + 12, 1.1) +
-    sailboat(s, 236, SHORE + 8, 0.8)
-  );
+    sailboat(s, 236, SHORE + 8, 0.8);
+  return { still, mover: { svg: sailboat(s, 168, SHORE + 7, 1.4), from: [-90, 0] } };
 };
 
-/** Any smaller place: houses and a church between green hills. */
+/** Any other place: houses and trees between hills, with nothing that belongs to one faith or country. */
 export const town: Scene = (s) => {
   const { k } = s;
-  const X = 322;
-  const stone = k.lit('#f3e2c2');
-  return (
+  const tree = (x: number, r: number) =>
+    box(x - 1.5, 188, 3, 22, k.tone('#7a4b2a')) +
+    dots(
+      [
+        [x, 184, r],
+        [x - r * 0.7, 190, r * 0.7],
+        [x + r * 0.7, 190, r * 0.7],
+      ],
+      k.tone('#4f9484'),
+    );
+  const still =
     hills(s, k.far, 44, 0.8) +
     land(s, k.hill, (x) => 26 + 14 * Math.sin(x / 90 + 2.4)) +
+    buildings(s, { seed: 88, base: 192, w: [18, 28], h: [12, 20], roof: 'gable' }) +
     buildings(s, {
-      seed: 88,
-      base: 192,
-      w: [18, 28],
-      h: [12, 20],
+      seed: 89,
+      base: 210,
+      w: [20, 32],
+      h: [14, 22],
       roof: 'gable',
-      gaps: [[X - 34, X + 22]],
+      gaps: [
+        [216, 246],
+        [360, 384],
+      ],
     }) +
+    [230, 372, 470, -90].map((x, i) => tree(x, i % 2 ? 11 : 13)).join('') +
+    grove(s.x0, s.x1, 212, 6, k.tone('#5f9c80')) +
+    ground(s, k.tone('#7fb08e'), 213);
+  return { still, mover: { svg: balloon(s, 324, 106, 1.5), from: [-30, 34] } };
+};
+
+/** Towns of East Asia: tiled hip roofs, pines and a pagoda under misty hills. */
+export const eastAsia: Scene = (s) => {
+  const { k } = s;
+  const tile = k.tone('#56707a');
+  const pine = (x: number, z: number) =>
+    line(`M${x} 210q${4 * z} ${-14 * z} ${-2 * z} ${-28 * z}`, k.tone('#7a4b2a'), 3 * z) +
+    path(
+      [
+        [-4, -30, 15],
+        [8, -20, 13],
+        [-14, -17, 11],
+      ]
+        .map(
+          ([dx, dy, w]) =>
+            `M${x + (dx! - w!) * z} ${210 + dy! * z}q${w! * z} ${-15 * z} ${w! * 2 * z} 0z`,
+        )
+        .join(''),
+      k.tone('#2f7a66'),
+    );
+  const still =
+    hills(s, k.far, 48, 2.2) +
+    hills(s, k.hill, 22, 0.7) +
+    buildings(s, {
+      seed: 101,
+      base: 196,
+      w: [24, 36],
+      h: [10, 18],
+      roof: 'hip',
+      roofs: [tile, k.tone('#475e68')],
+    }) +
+    pagoda(s, 326, 206) +
+    buildings(s, {
+      seed: 102,
+      base: 211,
+      w: [28, 44],
+      h: [12, 18],
+      roof: 'hip',
+      roofs: [tile, k.tone('#475e68')],
+      walls: [k.walls[0], k.walls[1], k.tone('#c99a6b'), k.walls[3]],
+      gaps: [[296, 356]],
+    }) +
+    [250, 372, 60, -150, 520].map((x, i) => pine(x, 1 + (i % 2) * 0.25)).join('') +
+    ground(s, k.tone('#8fb59a'), 211);
+  return { still, mover: { svg: birds(s, 196, 134), from: [-90, 10] } };
+};
+
+/** Old towns of the Middle East and North Africa: flat stone houses, palms and a gate in the wall. */
+export const oldCity: Scene = (s) => {
+  const { k } = s;
+  const stone = k.lit('#e3c08a');
+  const pale = k.lit('#f3dcae');
+  const shade = k.tone('#9a6d42');
+  const X = 326;
+  const palm = (x: number, h: number) =>
+    line(`M${x} 210q3 ${-h / 2} 1 ${-h}`, k.tone('#7a4b2a'), 3) +
+    line(
+      [
+        [-15, 6],
+        [-13, -5],
+        [-5, -11],
+        [6, -11],
+        [14, -4],
+        [15, 7],
+      ]
+        .map(
+          ([a, b]) =>
+            `M${x + 1} ${210 - h}q${(a! * 0.5).toFixed(1)} ${(b! - 6) * 0.7} ${a} ${b! + 3}`,
+        )
+        .join(''),
+      k.tone('#3f8a6a'),
+      2.6,
+    );
+  const merlons = (from: number, to: number, y: number) =>
+    range(Math.floor((to - from) / 8)).map((i) => [from + 1 + i * 8, y - 5, 5, 6] as const);
+  const walls = [k.walls[1], k.walls[2], k.tone('#ecd2a2'), k.walls[0]];
+  const still =
+    hills(s, k.tone('#d9b98a'), 34, 1.1) +
+    buildings(s, { seed: 111, base: 190, w: [18, 30], h: [16, 36], roof: 'flat', walls }) +
+    buildings(s, { seed: 112, base: 204, w: [20, 34], h: [14, 30], roof: 'flat', walls }) +
+    [40, 118, 196, -130, 470].map((x) => dome(x, 176, 11, 11, pale)).join('') +
+    boxes(
+      [40, 118, 196, -130, 470].map((x) => [x - 12, 175, 24, 24]),
+      pale,
+    ) +
+    // the wall with its gate between two towers
+    boxes([[s.x0, 190, s.x1 - s.x0, 20], ...merlons(s.x0, s.x1, 190)], stone) +
     boxes(
       [
-        [X - 32, 168, 40, 34],
-        [X + 2, 126, 18, 78],
+        [X - 46, 140, 26, 70],
+        [X + 20, 140, 26, 70],
+        [X - 22, 150, 44, 60],
+        ...merlons(X - 47, X - 19, 140),
+        ...merlons(X + 19, X + 47, 140),
+        ...merlons(X - 21, X + 23, 150),
       ],
-      stone,
+      pale,
     ) +
-    poly(
-      [
-        [X - 35, 169],
-        [X - 28, 152],
-        [X + 4, 152],
-        [X + 4, 169],
-      ],
-      k.roofs[0],
-    ) +
-    spires([[X + 11, 127, 12, 40]], k.roofs[1]) +
-    boxes(
-      [
-        [X + 10.3, 78, 1.4, 11],
-        [X + 7.5, 81, 7, 1.4],
-      ],
-      k.lit('#e2b64a'),
-    ) +
+    arches([[X, 210, 28, 46]], shade) +
     arches(
       [
-        [X + 11, 148, 7, 13],
-        [X - 22, 190, 6, 14],
-        [X - 10, 190, 6, 14],
-        [X + 11, 204, 8, 15],
+        [X - 33, 166, 6, 14],
+        [X + 33, 166, 6, 14],
       ],
       k.window,
     ) +
-    dots([[X + 11, 157, 4]], k.walls[0]) +
-    buildings(s, { seed: 89, base: 210, w: [20, 32], h: [14, 22], roof: 'gable' }) +
-    grove(s.x0, s.x1, 212, 6, k.tone('#5f9c80')) +
-    ground(s, k.tone('#7fb08e'), 213)
+    lines(
+      [
+        [X - 46, 178, X - 20, 178],
+        [X + 20, 178, X + 46, 178],
+      ],
+      stone,
+      2,
+    ) +
+    palm(258, 52) +
+    palm(240, 38) +
+    palm(388, 46) +
+    palm(70, 40) +
+    palm(-60, 50) +
+    ground(s, k.tone('#e8cb98'), 209);
+  return { still, mover: { svg: birds(s, 196, 132), from: [-90, 10] } };
+};
+
+const plane = (s: Stage, x: number, y: number) => {
+  const body = s.k.night ? '#dfe9ea' : s.k.tone('#ffffff');
+  return (
+    path(`M${x} ${y - 9}h5l7 7h-9z`, s.k.roofs[0]) +
+    path(`M${x + 2} ${y - 3}h34q8 1 9 4q-2 3 -9 3h-29q-6 -1 -7 -7z`, body) +
+    path(`M${x + 18} ${y + 1}h10l-12 9h-5z`, s.k.tone('#7d9aa3'))
   );
 };
 
@@ -721,7 +823,7 @@ export const town: Scene = (s) => {
 export const city: Scene = (s) => {
   const { k } = s;
   const glass = k.lit('#9cc3cd');
-  return (
+  const still =
     buildings(s, {
       seed: 5,
       w: [18, 30],
@@ -762,8 +864,8 @@ export const city: Scene = (s) => {
     ) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.walls[0]) +
-    sailboat(s, 120)
-  );
+    sailboat(s, 120);
+  return { still, mover: { svg: plane(s, 196, 125), from: [-150, 7] } };
 };
 
 export const beach: Scene = (s) => {
@@ -819,7 +921,7 @@ export const beach: Scene = (s) => {
     );
   };
   const shoreline = (up: number) => (x: number) => up + 8 * Math.sin(x / 70 + 0.6);
-  return (
+  const still =
     land(
       s,
       k.far,
@@ -831,7 +933,6 @@ export const beach: Scene = (s) => {
     ) +
     ground(s, k.tone('#2f9fb0'), 156) +
     box(s.x0, 156, s.x1 - s.x0, 2.5, k.glint, 0.6) +
-    sailboat(s, 96, 166) +
     land(s, k.tone('#a9dfdc'), shoreline(18)) +
     land(s, k.tone('#f6d9a6'), shoreline(12)) +
     palm(352, 212, 96, 1.05, -22) +
@@ -841,9 +942,20 @@ export const beach: Scene = (s) => {
     line('M205 218L198 178', k.walls[0], 2.5) +
     path('M172 186Q178 164 197 166Q219 164 226 178Z', k.lit('#d2683f')) +
     path('M189 182Q190 167 197 166Q207 168 210 180Z', k.walls[0]) +
-    path('M214 217l26 -5l12 -9l2 3l-11 10l-29 5z', k.tone('#006d78'))
-  );
+    path('M214 217l26 -5l12 -9l2 3l-11 10l-29 5z', k.tone('#006d78'));
+  return { still, mover: { svg: sailboat(s, 150, 166, 1.2), from: [-90, 0] } };
 };
+
+const cabin = (s: Stage, x: number, y: number) =>
+  lines([[x, y, x, y + 7]], s.k.tone('#37626b'), 1.4) +
+  box(x - 8, y + 7, 16, 11, s.k.lit('#d9482b')) +
+  boxes(
+    [
+      [x - 6, y + 9, 5, 4.5],
+      [x + 1, y + 9, 5, 4.5],
+    ],
+    s.k.night ? s.k.window : s.k.tone('#e6f1ee'),
+  );
 
 export const mountains: Scene = (s) => {
   const { k } = s;
@@ -881,7 +993,7 @@ export const mountains: Scene = (s) => {
     .filter((x) => x < 178 || x > 262)
     .map((x) => pine(x, 210 + r() * 6, 0.7 + r() * 0.5));
   const wood = k.tone('#8a5534');
-  return (
+  const still =
     peak(60, 134, 90, k.tone('#a9c3cc')) +
     peak(-180, 134, 130, k.tone('#a9c3cc')) +
     peak(480, 118, 130, k.tone('#a9c3cc')) +
@@ -927,8 +1039,10 @@ export const mountains: Scene = (s) => {
       ],
       '#f7c583',
     ) +
-    land(s, k.tone('#dfeaec'), (x) => -8 + 4 * Math.sin(x / 80))
-  );
+    land(s, k.tone('#dfeaec'), (x) => -8 + 4 * Math.sin(x / 80)) +
+    // the cable car's line, up to the ridge
+    lines([[120, 196, 300, 116]], k.tone('#37626b'), 1.2);
+  return { still, mover: { svg: cabin(s, 264, 132), from: [-90, 40] } };
 };
 
 export const desert: Scene = (s) => {
@@ -956,7 +1070,7 @@ export const desert: Scene = (s) => {
     );
   const camel = (x: number, y: number) =>
     `M${x} ${y}v-12q2 -6 6 -5q3 -8 7 0q3 -7 7 0q4 2 5 4l4 -1l2 -9l6 0v3l-4 1l-2 9l-6 3l-1 7h-2l-1 -8h-16l-2 8z`;
-  return (
+  const still =
     mesa(44, 58, 144) +
     mesa(276, 72, 128) +
     mesa(-170, 90, 134) +
@@ -971,6 +1085,6 @@ export const desert: Scene = (s) => {
       k.tone('#5b2f22'),
     ) +
     land(s, k.tone('#f0b673'), (x) => 10 + 12 * Math.sin(x / 85 + 2)) +
-    land(s, k.tone('#d98a52'), (x) => -4 + 12 * Math.sin(x / 95 + 4.6))
-  );
+    land(s, k.tone('#d98a52'), (x) => -4 + 12 * Math.sin(x / 95 + 4.6));
+  return { still, mover: { svg: balloon(s, 196, 134, 1.1), from: [-60, 16] } };
 };

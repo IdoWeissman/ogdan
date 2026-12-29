@@ -36,6 +36,7 @@ describe('tripWeather', () => {
       temperature: 14,
       condition: 'RAIN',
       until: '15:00',
+      next: 'CLEAR',
       sunrise: '07:12',
       sunset: '17:22',
     });
@@ -46,13 +47,14 @@ describe('tripWeather', () => {
     expect(tripWeather(clear, trip, '2026-11-16T18:00')?.until).toBeNull();
   });
 
-  it("is the first day's forecast before the trip, under today's sun", () => {
+  it("is the first day's forecast before the trip, under that day's sun", () => {
     expect(tripWeather(forecast, trip, '2026-11-14T09:00')).toMatchObject({
       date: new Date('2026-11-15T00:00:00Z'),
       temperature: 21,
       condition: 'CLOUDY',
       until: null,
-      sunrise: '07:10',
+      next: null,
+      sunrise: '07:11',
     });
   });
 

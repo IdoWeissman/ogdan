@@ -10,6 +10,7 @@ export const TripWeatherDocument = graphql(`
         temperature
         condition
         until
+        next
         sunrise
         sunset
       }

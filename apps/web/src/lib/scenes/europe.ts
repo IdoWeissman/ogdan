@@ -1,12 +1,15 @@
 import {
   arches,
   at,
+  balloon,
+  birds,
   box,
   boxes,
   buildings,
   dome,
   dot,
   dots,
+  ferry,
   grove,
   ground,
   hills,
@@ -20,8 +23,10 @@ import {
   sailboat,
   SHORE,
   spires,
+  tram,
   water,
   type Scene,
+  type Stage,
 } from './draw';
 
 const STONE = '#e6c391';
@@ -48,7 +53,7 @@ export const lisbon: Scene = (s) => {
   ]);
   // Alfama climbs the hill to the castle
   const height = (x: number) =>
-    62 * Math.exp(-(((x - 282) / 95) ** 2)) +
+    56 * Math.exp(-(((x - 282) / 95) ** 2)) +
     34 * Math.exp(-(((x - 470) / 90) ** 2)) +
     44 * Math.exp(-(((x - 680) / 110) ** 2)) +
     30 * Math.exp(-(((x - 900) / 90) ** 2)) +
@@ -93,7 +98,7 @@ export const lisbon: Scene = (s) => {
     [303, 12, 22],
   ] as const;
   const wall = k.lit('#e0bd8a');
-  return (
+  const still =
     hills(s) +
     // Cristo Rei, on the far bank
     land(s, k.hill, (x) => 26 * Math.exp(-(((x + 390) / 70) ** 2))) +
@@ -137,27 +142,9 @@ export const lisbon: Scene = (s) => {
     houses.join('') +
     water(s) +
     box(38, SHORE - 1, s.x1 - 38, 3, k.tone('#e0bd8a')) +
-    // tram 28
-    box(138, SHORE - 15, 27, 12, k.lit('#f7c02f')) +
-    boxes(
-      [
-        [136, SHORE - 17, 31, 3],
-        [141, SHORE - 13, 5, 5],
-        [148, SHORE - 13, 5, 5],
-        [155, SHORE - 13, 5, 5],
-      ],
-      k.night ? '#fff1c2' : k.tone('#37626b'),
-    ) +
-    dots(
-      [
-        [144, SHORE - 2.5, 2],
-        [159, SHORE - 2.5, 2],
-      ],
-      '#10191b',
-    ) +
     sailboat(s, 14) +
-    sailboat(s, -150, SHORE + 10, 1.2)
-  );
+    sailboat(s, -150, SHORE + 10, 1.2);
+  return { still, mover: { svg: tram(s, 136, SHORE, '#f7c02f'), from: [-94, 0] } };
 };
 
 export const paris: Scene = (s) => {
@@ -183,7 +170,7 @@ export const paris: Scene = (s) => {
   ];
   const white = k.tone('#ffffff');
   const slate = k.tone(SLATE);
-  return (
+  const still =
     hills(s, k.far, 34, 1.2) +
     // Sacré-Cœur on Montmartre
     dome(72, 156, 8, 24, white) +
@@ -231,8 +218,8 @@ export const paris: Scene = (s) => {
         .map((i) => `M${-70 + i * 68} 206h68v14h-7q0 -12 -27 -12t-27 12h-7z`)
         .join(''),
       k.walls[2],
-    )
-  );
+    );
+  return { still, mover: { svg: balloon(s, 214, 131, 0.95), from: [-64, 14] } };
 };
 
 export const rome: Scene = (s) => {
@@ -265,7 +252,7 @@ export const rome: Scene = (s) => {
       k.hill,
     );
   const slate = k.tone('#7793a0');
-  return (
+  const still =
     hills(s) +
     // St Peter's
     boxes(
@@ -312,12 +299,32 @@ export const rome: Scene = (s) => {
       edge,
       1.5,
     ) +
-    pine(388, 214, 1.05)
-  );
+    pine(388, 214, 1.05);
+  return { still, mover: { svg: birds(s, 168, 134), from: [-90, 10] } };
 };
 
 export const london: Scene = (s) => {
   const { k } = s;
+  const bus =
+    box(270, 185, 32, 16, k.lit('#d0342a')) +
+    box(270, 192.5, 32, 1.3, k.walls[1]) +
+    boxes(
+      [273, 279, 285, 291, 296].flatMap(
+        (x) =>
+          [
+            [x, 187, 4, 4],
+            [x, 195, 4, 3.5],
+          ] as const,
+      ),
+      '#ffe9c4',
+    ) +
+    dots(
+      [
+        [277, 201, 2.3],
+        [295, 201, 2.3],
+      ],
+      '#10191b',
+    );
   const steel = k.tone('#7d9aa3');
   const stone = k.lit('#d9bd8a');
   const light = k.lit('#f0dcb4');
@@ -328,7 +335,7 @@ export const london: Scene = (s) => {
   const spoke = (i: number, of: number, r: number) =>
     [X + r * Math.cos((i * 2 * Math.PI) / of), Y + r * Math.sin((i * 2 * Math.PI) / of)] as const;
   const B = 336;
-  return (
+  const still =
     buildings(s, {
       seed: 12,
       w: [16, 34],
@@ -432,81 +439,62 @@ export const london: Scene = (s) => {
         box(B - 0.6, 43, 1.2, 9, dark),
     ) +
     water(s) +
-    // Westminster Bridge and a bus
+    // Westminster Bridge
     box(226, 201, s.x1 - 226, 5, k.tone('#3f7f6d')) +
     path(
       range(Math.ceil((s.x1 - 226) / 52))
         .map((i) => `M${226 + i * 52} 205h52v13h-6q-6 -11 -20 -11t-20 11h-6z`)
         .join(''),
       k.tone('#3f7f6d'),
-    ) +
-    box(270, 185, 32, 16, k.lit('#d0342a')) +
-    box(270, 192.5, 32, 1.3, k.walls[1]) +
-    boxes(
-      [273, 279, 285, 291, 296].flatMap(
-        (x) =>
-          [
-            [x, 187, 4, 4],
-            [x, 195, 4, 3.5],
-          ] as const,
-      ),
-      '#ffe9c4',
-    ) +
-    dots(
-      [
-        [277, 201, 2.3],
-        [295, 201, 2.3],
-      ],
-      '#10191b',
-    )
-  );
+    );
+  return { still, mover: { svg: bus, from: [104, 0] } };
 };
 
 export const athens: Scene = (s) => {
   const { k } = s;
   const marble = k.lit('#fff6e2');
   const shade = k.tone('#c9a878');
-  const L = 228;
-  const step = 14.5;
+  const L = 276;
+  const step = 13.3;
   const W = 8 * step;
   const cypress = (x: number, size: number) =>
     `M${x - 5 * size} 210q0 ${-28 * size} ${5 * size} ${-42 * size}q${5 * size} ${14 * size} ${5 * size} ${42 * size}z`;
-  return (
+  const still =
     hills(s, k.far, 40, 2) +
     // the Acropolis
     poly(
       [
-        [146, 210],
-        [166, 172],
-        [184, 166],
-        [196, 152],
-        [216, 148],
-        [372, 148],
-        [384, 160],
-        [404, 168],
-        [426, 210],
+        [190, 210],
+        [210, 172],
+        [228, 166],
+        [240, 152],
+        [260, 148],
+        [416, 148],
+        [428, 160],
+        [448, 168],
+        [470, 210],
       ],
       k.tone('#c9a577'),
     ) +
     poly(
       [
-        [184, 166],
-        [196, 152],
-        [216, 148],
-        [372, 148],
-        [380, 155],
-        [300, 158],
-        [232, 156],
-        [206, 164],
+        [228, 166],
+        [240, 152],
+        [260, 148],
+        [416, 148],
+        [424, 155],
+        [344, 158],
+        [276, 156],
+        [250, 164],
       ],
       k.tone('#e0c496'),
     ) +
     lines(
       [
-        [212, 166, 206, 182],
-        [250, 164, 246, 186],
-        [296, 166, 300, 186],
-        [340, 164, 346, 182],
+        [256, 166, 250, 182],
+        [294, 164, 290, 186],
+        [340, 166, 344, 186],
+        [384, 164, 390, 182],
       ],
       k.tone('#a88257'),
       2,
@@ -538,7 +526,7 @@ export const athens: Scene = (s) => {
       0.7,
     ) +
     boxes(
-      range(16).map((i) => [L - 1 + i * 7.3, 99, 2.6, 5]),
+      range(16).map((i) => [L - 1 + i * 6.7, 99, 2.6, 5]),
       shade,
     ) +
     poly(
@@ -576,8 +564,8 @@ export const athens: Scene = (s) => {
         .join(''),
       k.hill,
     ) +
-    ground(s, k.tone('#d9bf8c'), 208)
-  );
+    ground(s, k.tone('#d9bf8c'), 208);
+  return { still, mover: { svg: birds(s, 176, 132), from: [-90, 10] } };
 };
 
 export const barcelona: Scene = (s) => {
@@ -593,7 +581,7 @@ export const barcelona: Scene = (s) => {
     [345, 62],
     [362, 76],
   ] as const;
-  return (
+  const still =
     hills(s, k.far, 40, 0.6) +
     // Torre Glòries
     path('M88 206V152Q88 122 99 122T110 152V206Z', k.lit('#4d7fa8')) +
@@ -650,7 +638,22 @@ export const barcelona: Scene = (s) => {
     ) +
     grove(s.x0, 270, 206, 7, k.hill) +
     grove(388, s.x1, 206, 7, k.hill) +
-    ground(s, k.tone('#e7d3a8'), 207)
+    ground(s, k.tone('#e7d3a8'), 207);
+  return { still, mover: { svg: birds(s, 206, 134), from: [-90, 10] } };
+};
+
+const cyclist = (s: Stage, x: number, y: number) => {
+  const pale = s.k.tone('#fff6e6');
+  return (
+    line(dot(x, y - 6, 5.5) + dot(x + 20, y - 6, 5.5), pale, 1.6) +
+    line(
+      `M${x} ${y - 6}l6 -10h10l4 10M${x + 6} ${y - 16}l5 10l5 -10M${x + 16} ${y - 21}v5`,
+      pale,
+      1.6,
+    ) +
+    line(`M${x + 6} ${y - 18}l5 11`, s.k.tone('#1f4c57'), 3) +
+    line(`M${x + 5} ${y - 19}l4 -12l7 9`, s.k.tone('#f7c02f'), 4.4) +
+    dots([[x + 10.5, y - 36, 3.8]], s.k.tone('#e8b48f'))
   );
 };
 
@@ -698,7 +701,7 @@ export const amsterdam: Scene = (s) => {
   };
   const sails = [28, 118, 208, 298].map(sail);
   const reed = k.lit('#8a6242');
-  return (
+  const still =
     grove(s.x0, s.x1, 200, 9, k.far) +
     bodies.map((d, i) => path(tidy(d), brick[i]!)).join('') +
     path(tidy(trim), white) +
@@ -740,8 +743,8 @@ export const amsterdam: Scene = (s) => {
     boxes(
       [161, 169, 177, 185, 193].map((x) => [x, 208.5, 6, 4]),
       k.window,
-    )
-  );
+    );
+  return { still, mover: { svg: cyclist(s, 176, SHORE + 1), from: [-116, 0] } };
 };
 
 export const prague: Scene = (s) => {
@@ -750,7 +753,7 @@ export const prague: Scene = (s) => {
   const roof = k.tone('#c9603c');
   const slate = k.tone('#566f78');
   const height = (x: number) => 44 * Math.exp(-(((x - 318) / 120) ** 2)) + 10;
-  return (
+  const still =
     hills(s, k.far, 30, 0.4) +
     land(s, k.hill, height) +
     // the castle around St Vitus
@@ -863,8 +866,8 @@ export const prague: Scene = (s) => {
     boxes(
       [-120, -74, -28, 18, 64, 156, 202, 248, 294, 340, 386, 432].map((x) => [x, 187, 2.5, 7]),
       k.tone('#6d5a44'),
-    )
-  );
+    );
+  return { still, mover: { svg: birds(s, 188, 138), from: [-90, 10] } };
 };
 
 export const berlin: Scene = (s) => {
@@ -875,7 +878,7 @@ export const berlin: Scene = (s) => {
   const dark = k.tone('#ad8653');
   const X = 338;
   const G = 170;
-  return (
+  const still =
     buildings(s, {
       seed: 71,
       w: [20, 36],
@@ -945,8 +948,8 @@ export const berlin: Scene = (s) => {
       `M${G - 14} 148v-4l4 -5l3 4v5zM${G - 5} 148v-4l4 -5l3 4v5zM${G + 6} 148v-9h8v9zM${G + 9} 139v-9l3 -2v11zM${G + 12} 130l5 -4l-1 6z`,
       k.lit(COPPER),
     ) +
-    ground(s, k.tone('#cdbf9f'), SHORE)
-  );
+    ground(s, k.tone('#cdbf9f'), SHORE);
+  return { still, mover: { svg: tram(s, 82, SHORE + 1, '#f7c02f'), from: [-100, 0] } };
 };
 
 export const budapest: Scene = (s) => {
@@ -956,7 +959,7 @@ export const budapest: Scene = (s) => {
   const roof = k.lit('#a5503c');
   const X = 306;
   const bays = range(28).map((i) => X - 82 + i * 6);
-  return (
+  const still =
     hills(s, k.far, 40, 2.6) +
     // Buda Castle, across the river
     boxes([[20, 160, 96, 20]], k.walls[1]) +
@@ -1026,8 +1029,8 @@ export const budapest: Scene = (s) => {
     boxes(
       range(7).map((i) => [109 + i * 7, 208.5, 5, 4]),
       k.window,
-    )
-  );
+    );
+  return { still, mover: { svg: tram(s, 148, SHORE, '#f7c02f'), from: [-110, 0] } };
 };
 
 export const vienna: Scene = (s) => {
@@ -1049,7 +1052,7 @@ export const vienna: Scene = (s) => {
       color,
       2,
     );
-  return (
+  const still =
     hills(s, k.far, 32, 1.8) +
     // the Riesenrad
     lines(
@@ -1147,8 +1150,8 @@ export const vienna: Scene = (s) => {
       ],
       dark,
     ) +
-    ground(s, k.tone('#d9c7a3'), 207)
-  );
+    ground(s, k.tone('#d9c7a3'), 207);
+  return { still, mover: { svg: tram(s, 184, SHORE + 1, '#c8372d'), from: [-110, 0] } };
 };
 
 export const venice: Scene = (s) => {
@@ -1157,6 +1160,12 @@ export const venice: Scene = (s) => {
   const white = k.lit('#fbeedb');
   const lead = k.tone('#9fb7ba');
   const X = 344;
+  const gondola =
+    path('M176 212q4 7 14 7h34q12 0 17 -13q-3 17 -17 19h-36q-13 -3 -12 -13z', '#10191b') +
+    line('M226 217L238 188', k.tone('#7a4b2a'), 1.4) +
+    dots([[227, 197, 3]], k.tone('#f0c7a0')) +
+    path('M223 217l2 -17h5l2 17z', k.walls[0]) +
+    box(222.5, 193.5, 9, 1.8, k.tone('#e8cf8d'));
   const post = (x: number) =>
     boxes([[x, 186, 3, 32]], k.tone('#5a4030')) +
     boxes(
@@ -1166,12 +1175,12 @@ export const venice: Scene = (s) => {
       ],
       k.tone('#f6ead2'),
     );
-  return (
+  const still =
     hills(s, k.far, 16, 0.3) +
     // Santa Maria della Salute
     dome(84, 158, 25, 34, lead) +
     box(81, 116, 6, 9, white) +
-    spires([[84, 117, 4, 9]], lead) +
+    spires([[84, 117, 4, 5]], lead) +
     dome(122, 166, 13, 19, lead) +
     boxes(
       [
@@ -1249,14 +1258,9 @@ export const venice: Scene = (s) => {
     dots([[X, 44, 1.8]], k.lit('#f7c583')) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, white) +
-    // a gondola between its poles
-    path('M176 212q4 7 14 7h34q12 0 17 -13q-3 17 -17 19h-36q-13 -3 -12 -13z', '#10191b') +
-    line('M226 217L238 188', k.tone('#7a4b2a'), 1.4) +
-    dots([[227, 197, 3]], k.tone('#f0c7a0')) +
-    path('M223 217l2 -17h5l2 17z', k.walls[0]) +
-    box(222.5, 193.5, 9, 1.8, k.tone('#e8cf8d')) +
-    [160, 252, 300, -40, -160].map(post).join('')
-  );
+    // poles for the gondola
+    [160, 252, 300, -40, -160].map(post).join('');
+  return { still, mover: { svg: gondola, from: [-86, 0] } };
 };
 
 export const istanbul: Scene = (s) => {
@@ -1274,13 +1278,13 @@ export const istanbul: Scene = (s) => {
       ],
       stone,
     ) + spires([[x, top + 20, 3.4, 22]], lead);
-  return (
+  const still =
     hills(s, k.far, 34, 3.1) +
     // the Galata Tower on its hill
     land(s, k.hill, (x) => 30 * Math.exp(-(((x - 70) / 90) ** 2))) +
     box(60, 138, 20, 46, k.lit('#d9bf94')) +
     box(58, 136, 24, 4, k.lit(STONE)) +
-    spires([[70, 136, 11, 26]], k.tone('#566f78')) +
+    spires([[70, 136, 11, 24]], k.tone('#566f78')) +
     boxes(
       [
         [64, 144, 3, 7],
@@ -1290,10 +1294,10 @@ export const istanbul: Scene = (s) => {
       k.window,
     ) +
     buildings(s, { seed: 97, w: [16, 28], h: [14, 30], roof: 'hip', gaps: [[222, 392]] }) +
-    minaret(238, 98) +
-    minaret(374, 98) +
-    minaret(262, 88) +
-    minaret(350, 88) +
+    minaret(238, 114) +
+    minaret(374, 114) +
+    minaret(271, 88) +
+    minaret(341, 88) +
     // the Blue Mosque's domes, one on another
     boxes(
       [
@@ -1319,20 +1323,6 @@ export const istanbul: Scene = (s) => {
       k.night ? k.window : dark,
     ) +
     grove(224, 392, 207, 5, k.hill) +
-    water(s) +
-    // a Bosphorus ferry
-    path('M120 212h84l-7 10h-70z', k.tone('#1f4c57')) +
-    boxes(
-      [
-        [132, 204, 58, 8],
-        [144, 198, 32, 7],
-      ],
-      k.walls[0],
-    ) +
-    box(158, 188, 7, 11, k.tone('#e2a13a')) +
-    boxes(
-      range(8).map((i) => [135 + i * 7, 206, 4, 4]),
-      k.window,
-    )
-  );
+    water(s);
+  return { still, mover: { svg: ferry(s, 120, '#1f4c57', '#e2a13a'), from: [-96, 0] } };
 };

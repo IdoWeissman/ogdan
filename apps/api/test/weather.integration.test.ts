@@ -49,7 +49,7 @@ describe.runIf(run)('Trip weather', () => {
   const weather = async () => {
     const { body } = await owner.post('/graphql').send({
       query: `query($id: ID!) { trip(id: $id) {
-        weather { date temperature condition until sunrise sunset }
+        weather { date temperature condition until next sunrise sunset }
       } }`,
       variables: { id: tripId },
     });

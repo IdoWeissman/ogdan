@@ -7,6 +7,9 @@ const rain: Weather = {
   temperature: 14,
   condition: 'RAIN',
   until: '15:00',
+  next: 'CLEAR',
+  sunrise: '07:20',
+  sunset: '17:20',
 };
 
 describe('weatherText', () => {
@@ -21,6 +24,17 @@ describe('weatherText', () => {
     const clear: Weather = { ...rain, condition: 'CLEAR', until: null };
     expect(weatherText(clear, '2026-11-16', '09:20', 'night')).toBe('14° · Clear');
     expect(weatherText(clear, '2026-11-12', '09:20', 'night')).toBe('Mon, Nov 16: 14° · Sunny');
+  });
+
+  it('says what comes next when that is the news', () => {
+    const at = (w: Partial<Weather>) =>
+      weatherText({ ...rain, ...w }, '2026-11-16', '09:20', 'day');
+    expect(at({ condition: 'CLEAR', next: 'RAIN' })).toBe('14° · Sunny, rain from 15:00');
+    expect(at({ next: 'STORM' })).toBe('14° · Rain, thunderstorms from 15:00');
+    expect(at({ condition: 'CLOUDY' })).toBe('14° · Cloudy, sunny from 15:00');
+    expect(at({ condition: 'CLOUDY', until: '19:00' })).toBe('14° · Cloudy, clear from 19:00');
+    setLocale('he');
+    expect(at({ condition: 'CLEAR', next: 'RAIN' })).toBe('14° · שמשי, גשם מ-15:00');
   });
 
   it('drops a time that has passed', () => {

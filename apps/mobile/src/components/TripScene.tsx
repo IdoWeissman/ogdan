@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState, type ComponentProps } from 'react';
 import { Animated, Easing, I18nManager, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import {
@@ -11,30 +11,45 @@ import {
   type Light,
   type SceneId,
 } from '../../../web/src/lib/scenes';
+import { motion } from '../theme/tokens';
 import { useMotionAllowed } from '../lib/useReduceMotion';
 import type { WeatherCondition } from '../gql/graphql';
 import { CloudIcon, FogIcon, MoonIcon, RainIcon, SnowIcon, StormIcon, SunIcon } from './Icons';
 
-/** Runs 0 → 1 for as long as `on`, there and back or over again. Native driver: no work in JS. */
-function useLoop(on: boolean, duration: number, back = false) {
-  const [value] = useState(() => new Animated.Value(0));
+/** The scene moves for this long when the screen opens, then rests (rules §1.8). */
+const MOVES_MS = 5000;
+const SETTLE = Easing.out(Easing.quad);
+
+/**
+ * Each run goes 0 → 1 and rests at 1; the last one slows down. Native driver: no work in JS.
+ * Without motion it is at rest from the start.
+ */
+function useRuns(on: boolean, linearRuns: number, runMs: number, lastMs: number) {
+  const [value] = useState(() => new Animated.Value(1));
   useEffect(() => {
     if (!on) return;
-    const to = (toValue: number) =>
-      Animated.timing(value, {
-        toValue,
-        duration,
-        easing: back ? Easing.inOut(Easing.ease) : Easing.linear,
-        useNativeDriver: true,
-      });
-    const loop = Animated.loop(back ? Animated.sequence([to(1), to(0)]) : to(1));
-    loop.start();
+    const run = (duration: number, easing: (t: number) => number) =>
+      Animated.sequence([
+        Animated.timing(value, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(value, { toValue: 1, duration, easing, useNativeDriver: true }),
+      ]);
+    const all = Animated.sequence([
+      ...Array.from({ length: linearRuns }, () => run(runMs, Easing.linear)),
+      run(lastMs, SETTLE),
+    ]);
+    all.start();
     return () => {
-      loop.stop();
-      value.setValue(0);
+      all.stop();
+      value.setValue(1);
     };
-  }, [on, duration, back, value]);
+  }, [on, linearRuns, runMs, lastMs, value]);
   return value;
+}
+
+interface SceneProps {
+  scene: SceneId;
+  light: Light;
+  condition: WeatherCondition | null;
 }
 
 /**
@@ -42,15 +57,37 @@ function useLoop(on: boolean, duration: number, back = false) {
  * the same drawings as the web's. It fills its parent and stands on the parent's bottom, so the
  * sky grows with the text.
  */
-export function TripScene({
+export function TripScene(props: SceneProps) {
+  const key = `${props.scene} ${props.light} ${props.condition}`;
+  const [shown, setShown] = useState<{ key: string; props: SceneProps }[]>([{ key, props }]);
+  if (shown.at(-1)!.key !== key) setShown([shown.at(-1)!, { key, props }]);
+  return (
+    <View
+      testID="trip-scene"
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+    >
+      {shown.map((s, i) => (
+        <Picture
+          key={s.key}
+          {...s.props}
+          fades={i > 0}
+          onShown={() => setShown((now) => now.slice(-1))}
+        />
+      ))}
+    </View>
+  );
+}
+
+function Picture({
   scene,
   light,
   condition,
-}: {
-  scene: SceneId;
-  light: Light;
-  condition: WeatherCondition | null;
-}) {
+  fades,
+  onShown,
+}: SceneProps & { fades: boolean; onShown: () => void }) {
   const { width } = useWindowDimensions();
   const drawn = useMemo(
     () =>
@@ -66,20 +103,40 @@ export function TripScene({
   const focused = useIsFocused();
   const moves = useMotionAllowed() && focused;
   const snow = condition === 'SNOW';
-  const drift = useLoop(moves && !!drawn.clouds, 40_000, true);
-  const twinkle = useLoop(moves && !!drawn.stars, 4000, true);
-  const fall = useLoop(moves && !!drawn.falling, snow ? 9000 : 900);
+  const arrive = useRuns(moves, 0, 0, MOVES_MS);
+  // one tile of rain every 0.9s, then a slow last one
+  const rain = useRuns(moves && !!drawn.falling && !snow, 3, 900, 1800);
+  const twinkle = useRuns(moves && !!drawn.stars, 1, MOVES_MS / 2, MOVES_MS / 2);
+  const fall = snow ? arrive : rain;
+  const from = (start: number) =>
+    arrive.interpolate({ inputRange: [0, 1], outputRange: [start, 0] });
+
+  const [opacity] = useState(() => new Animated.Value(fades ? 0 : 1));
+  const shown = useEffectEvent(onShown);
+  useEffect(() => {
+    if (!fades) return;
+    if (!moves) {
+      opacity.setValue(1);
+      shown();
+      return;
+    }
+    const fade = Animated.timing(opacity, {
+      toValue: 1,
+      duration: motion.slide.duration,
+      useNativeDriver: true,
+    });
+    fade.start(({ finished }) => finished && shown());
+    return () => fade.stop();
+    // the picture fades in once, whatever the motion setting does later
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <View
-      testID="trip-scene"
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+    <Animated.View
       style={[
         StyleSheet.absoluteFill,
         {
-          overflow: 'hidden',
+          opacity,
           // the horizon's colour, for platforms that don't draw the gradient
           backgroundColor: drawn.sky[1],
           experimental_backgroundImage: `linear-gradient(${drawn.sky.join(', ')})`,
@@ -89,29 +146,30 @@ export function TripScene({
       {drawn.stars && (
         <Layer
           xml={drawn.stars}
-          motion={{
-            opacity: twinkle.interpolate({ inputRange: [0, 1], outputRange: [1, 0.35] }),
+          move={{
+            opacity: twinkle.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.35, 1] }),
           }}
         />
       )}
       {drawn.heavens && <Layer xml={drawn.heavens} />}
       {drawn.clouds && (
-        <Layer
-          xml={drawn.clouds}
-          wide
-          motion={{
-            transform: [
-              { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-24, 24] }) },
-            ],
-          }}
-        />
+        <Layer xml={drawn.clouds} wide move={{ transform: [{ translateX: from(-24) }] }} />
       )}
       <Layer xml={drawn.scene} />
+      <Layer
+        xml={drawn.mover.svg}
+        move={{
+          transform: [
+            { translateX: from(drawn.mover.from[0]) },
+            { translateY: from(drawn.mover.from[1]) },
+          ],
+        }}
+      />
       {drawn.falling && (
         <Layer
           xml={drawn.falling}
           wide
-          motion={{
+          move={{
             transform: [
               { translateY: fall.interpolate({ inputRange: [0, 1], outputRange: [0, FALL] }) },
               {
@@ -124,25 +182,25 @@ export function TripScene({
           }}
         />
       )}
-    </View>
+    </Animated.View>
   );
 }
 
 function Layer({
   xml,
   wide = false,
-  motion,
+  move,
 }: {
   xml: string;
   /** Drawn wider than the screen, as it moves sideways. */
   wide?: boolean;
-  motion?: ComponentProps<typeof Animated.View>['style'];
+  move?: ComponentProps<typeof Animated.View>['style'];
 }) {
   const picture = useMemo(() => <SvgXml xml={xml} />, [xml]);
   // `right`, which React Native turns around for Hebrew: the block's far edge is the screen's
   const place = { position: 'absolute', bottom: 0, right: wide ? -MARGIN : 0 } as const;
-  return motion ? (
-    <Animated.View style={[place, motion]}>{picture}</Animated.View>
+  return move ? (
+    <Animated.View style={[place, move]}>{picture}</Animated.View>
   ) : (
     <View style={place}>{picture}</View>
   );

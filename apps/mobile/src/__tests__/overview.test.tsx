@@ -57,6 +57,7 @@ const weather = {
           temperature: 21,
           condition: 'RAIN',
           until: null,
+          next: null,
           sunrise: '06:40',
           sunset: '20:30',
         },

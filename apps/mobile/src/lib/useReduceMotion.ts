@@ -29,7 +29,7 @@ export function useReduceMotion() {
   return reduce;
 }
 
-/** For motion that never ends: re-renders on a change, and is false until the setting is known. */
+/** For motion that starts on its own: re-renders on a change, and is false until the setting is known. */
 export function useMotionAllowed() {
   const [allowed, setAllowed] = useState(false);
   const listen = useCallback((on: boolean) => setAllowed(!on), []);

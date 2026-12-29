@@ -26,6 +26,11 @@ try {
   );
   check(overflow <= 0, `the page scrolls sideways by ${overflow}px`);
   await s.shot('01-rain');
+  await page.waitForTimeout(5500);
+  const still = await page.evaluate(
+    () => document.getAnimations().filter((a) => a.effect.target?.closest('.scene')).length,
+  );
+  check(still === 0, 'the scene still moves after five seconds');
 
   // Other skies: the browser's clock moves, and the forecast's answer is swapped on its way in.
   let answer = null;
@@ -52,16 +57,16 @@ try {
     await s.shot(name);
   }
 
-  answer = { condition: 'CLEAR', temperature: 18, until: '15:00' };
+  answer = { condition: 'CLEAR', temperature: 18, until: '15:00', next: 'RAIN' };
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   await page.goto(`${url}?lang=he`);
-  await page.getByText(/שמשי עד/).waitFor();
+  await page.getByText(/שמשי, גשם מ-15:00/).waitFor();
   await page.getByText('היתרה שלך').first().waitFor();
   await s.shot('06-hebrew');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const moving = await scene.evaluate(
-    (el) => [...el.children].filter((c) => getComputedStyle(c).animationName !== 'none').length,
+    (el) => [...el.querySelectorAll('*')].filter((c) => getComputedStyle(c).animationName !== 'none').length,
   );
   check(moving === 0, 'the scene still moves with reduced motion');
   verdict = 'pass';

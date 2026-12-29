@@ -134,33 +134,38 @@
       transform: translateY(-35%) rotateX(55deg);
     }
   }
-  /* the overview scene's weather (rules §1.8): the only motion that never ends. One loop moves the
-     falling layer by exactly one of its tiles (FALL and LEAN in lib/scenes). */
-  --animate-rain: scene-rain 0.9s linear infinite;
+  /* the overview scene (rules §1.8) moves for five seconds when it opens, then rests. Rain and snow
+     move by whole tiles (FALL and LEAN in lib/scenes), so they rest where they began. */
+  --animate-rain:
+    scene-rain 0.9s linear 3, scene-rain 1.8s cubic-bezier(0.5, 1, 0.89, 1) 2.7s backwards;
   @keyframes scene-rain {
     to {
       transform: translate(-14.4px, 80px);
     }
   }
-  --animate-snow: scene-snow 9s linear infinite;
+  --animate-snow: scene-snow 5s cubic-bezier(0.5, 1, 0.89, 1);
   @keyframes scene-snow {
     to {
       transform: translateY(80px);
     }
   }
-  --animate-drift: scene-drift 40s ease-in-out infinite alternate;
-  @keyframes scene-drift {
+  --animate-drift: scene-arrive 5s cubic-bezier(0.5, 1, 0.89, 1);
+  @keyframes scene-arrive {
     from {
-      transform: translateX(-24px);
-    }
-    to {
-      transform: translateX(24px);
+      transform: translate(var(--from-x), var(--from-y));
     }
   }
-  --animate-twinkle: scene-twinkle 4s ease-in-out infinite alternate;
+  --animate-twinkle: scene-twinkle 1.25s ease-in-out 4 alternate;
   @keyframes scene-twinkle {
     to {
       opacity: 0.35;
+    }
+  }
+  /* the weather's answer changes the sky without a jump */
+  --animate-fade-in: fade-in 200ms ease-out;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
     }
   }
 }
@@ -284,6 +289,11 @@ html:lang(he) [class*='tracking-[-'] {
   .scene-hero:not(:has(a)) .scene {
     bottom: -46px;
   }
+  /* under the headline, the text ends where the landmark's side of the scene begins (TEXT in
+     lib/scenes); its bottom padding keeps it above the rest of the drawing */
+  .scene-text > p {
+    max-width: min(100% - 108px, 28rem);
+  }
   .scene-layer {
     position: absolute;
     bottom: 0;
@@ -315,6 +325,9 @@ html:lang(he) [class*='tracking-[-'] {
   }
   /* room for the buttons beside the text: the landmark stands between them */
   @container (width >= 952px) {
+    .scene-text > p {
+      max-width: 28rem;
+    }
     .scene-hero .scene,
     .scene-hero:not(:has(a)) .scene {
       --scene-end: 340px;

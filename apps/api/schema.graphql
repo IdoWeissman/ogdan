@@ -1340,7 +1340,9 @@ type TripWeather {
   condition: WeatherCondition!
   "When it changes later today; null when it doesn't, and for a forecast."
   until: String
-  "Today's sunrise and sunset; the same time twice when the sun doesn't rise, 00:00 to 24:00 when it doesn't set."
+  "What it changes to at `until`."
+  next: WeatherCondition
+  "That day's sunrise and sunset; the same time twice when the sun doesn't rise, 00:00 to 24:00 when it doesn't set."
   sunrise: String!
   sunset: String!
 }

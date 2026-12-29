@@ -15,7 +15,12 @@ export interface Stage {
   /** Hebrew flips the scene; a landmark goes through here to keep its true shape. */
   asBuilt: (centerX: number, svg: string) => string;
 }
-export type Scene = (s: Stage) => string;
+/** One thing that comes in when the scene opens, from `from` away to where it is drawn. */
+export interface Mover {
+  svg: string;
+  from: readonly [dx: number, dy: number];
+}
+export type Scene = (s: Stage) => { still: string; mover: Mover };
 type Point = readonly [number, number];
 type Box = readonly [x: number, y: number, w: number, h: number];
 
@@ -24,6 +29,8 @@ export const SHORE = 206;
 export const SCENE_HEIGHT = 230;
 /** The part every phone shows; the landmark stands in it. */
 export const BLOCK = 390;
+/** The text stands left of `right` and above `y`; nothing is drawn there but the sky (a test checks). */
+export const TEXT = { right: 266, y: 112 } as const;
 
 const n = (v: number) => String(Math.round(v * 10) / 10);
 const alpha = (opacity: number) => (opacity < 1 ? ` opacity="${opacity}"` : '');
@@ -214,3 +221,102 @@ export const sailboat = (s: Stage, x: number, y = SHORE + 9, size = 1) =>
   ) +
   spires([[x - 4 * size, y - 2, 5.5 * size, 22 * size]], s.k.walls[0]) +
   spires([[x + 5 * size, y - 2, 4.5 * size, 17 * size]], s.k.roofs[0]);
+
+/** A tram standing on `y`, from `x`. */
+export const tram = (s: Stage, x: number, y: number, color: string) =>
+  box(x + 2, y - 15, 27, 12, s.k.lit(color)) +
+  boxes(
+    [[x, y - 17, 31, 3], ...[5, 12, 19].map((d) => [x + d, y - 13, 5, 5] as const)],
+    s.k.night ? '#fff1c2' : s.k.tone('#37626b'),
+  ) +
+  dots(
+    [
+      [x + 8, y - 2.5, 2],
+      [x + 23, y - 2.5, 2],
+    ],
+    '#10191b',
+  );
+
+/** A low passenger boat, `x` to `x + 84`, on the water. */
+export const ferry = (s: Stage, x: number, hull: string, funnel: string) =>
+  path(`M${x} 212h84l-7 10h-70z`, s.k.tone(hull)) +
+  boxes(
+    [
+      [x + 12, 204, 58, 8],
+      [x + 24, 198, 32, 7],
+    ],
+    s.k.walls[0],
+  ) +
+  box(x + 38, 188, 7, 11, s.k.tone(funnel)) +
+  boxes(
+    range(8).map((i) => [x + 15 + i * 7, 206, 4, 4]),
+    s.k.window,
+  );
+
+/** A few birds around (x, y). */
+export const birds = (s: Stage, x: number, y: number) =>
+  line(
+    [
+      [0, 0, 1],
+      [-17, 6, 0.8],
+      [-15, -8, 0.8],
+      [-33, 11, 0.65],
+      [-31, -11, 0.65],
+    ]
+      .map(([dx, dy, z]) => {
+        const wing = `q${n(4 * z!)} ${n(-5 * z!)} ${n(8 * z!)} 0`;
+        return `M${n(x + dx!)} ${n(y + dy!)}${wing}${wing}`;
+      })
+      .join(''),
+    s.k.night ? s.k.walls[2] : s.k.tone('#37626b'),
+    1.7,
+  );
+
+/** A hot-air balloon whose middle is at (x, y). */
+export const balloon = (s: Stage, x: number, y: number, size = 1) => {
+  const r = 17 * size;
+  const bottom = y + r * 1.5;
+  const drop = (w: number) =>
+    `M${n(x)} ${n(y - r)}C${n(x + w)} ${n(y - r)} ${n(x + w * 1.15)} ${n(y + r * 0.5)} ${n(x + w * 0.22)} ${n(bottom)}H${n(x - w * 0.22)}C${n(x - w * 1.15)} ${n(y + r * 0.5)} ${n(x - w)} ${n(y - r)} ${n(x)} ${n(y - r)}Z`;
+  return (
+    path(drop(r * 1.3), s.k.lit('#d9573c')) +
+    path(drop(r * 0.85), s.k.lit('#f7c583')) +
+    path(drop(r * 0.4), s.k.lit('#d9573c')) +
+    lines(
+      [
+        [x - r * 0.25, bottom, x - r * 0.2, bottom + r * 0.4],
+        [x + r * 0.25, bottom, x + r * 0.2, bottom + r * 0.4],
+      ],
+      s.k.tone('#7a4b2a'),
+      0.8,
+    ) +
+    box(x - r * 0.25, bottom + r * 0.4, r * 0.5, r * 0.4, s.k.tone('#7a4b2a'))
+  );
+};
+
+/** A pagoda standing on `base`, a little smaller with every floor. */
+export const pagoda = (s: Stage, x: number, base = 209) => {
+  const { k } = s;
+  const slate = k.tone('#5f7f8a');
+  const floors = range(5).map((i) => ({ y: base - 75 + i * 14.3, w: 17 + i * 2.5 }));
+  return (
+    box(x - 1, base - 97, 2, 20, slate) +
+    boxes(
+      floors.map(({ y, w }) => [x - w * 0.52, y + 4, w * 1.04, 11.5]),
+      k.lit('#b23a2a'),
+    ) +
+    boxes(
+      floors.map(({ y, w }) => [x - w * 0.52 + 3, y + 7, w * 1.04 - 6, 5]),
+      k.night ? k.window : k.walls[1],
+    ) +
+    path(
+      floors
+        .map(
+          ({ y, w }) =>
+            `M${n(x - w)} ${n(y + 5)}Q${n(x - w * 0.6)} ${n(y + 2)} ${n(x - w * 0.4)} ${n(y - 3)}H${n(x + w * 0.4)}Q${n(x + w * 0.6)} ${n(y + 2)} ${n(x + w)} ${n(y + 5)}Z`,
+        )
+        .join(''),
+      slate,
+    )
+  );
+};

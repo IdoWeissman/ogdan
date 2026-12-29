@@ -135,6 +135,7 @@ export const TripWeatherDocument = graphql(`
         temperature
         condition
         until
+        next
         sunrise
         sunset
       }
@@ -262,7 +263,7 @@ export default function OverviewScreen() {
         ? o.starts(inDays(today, startDate), tripDays, trip.destination)
         : o.ended(tripDays, trip.destination);
 
-  // Without a forecast (none yet, the service is down, the trip is over) the scene has a fair sky.
+  // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
   const weatherQuery = useQuery(TripWeatherDocument, {
     variables: { id: trip.id },
     skip: phase === 'ended',
@@ -270,7 +271,8 @@ export default function OverviewScreen() {
   });
   const weather = weatherQuery.data?.trip?.weather ?? null;
   const time = nowHHMM(trip.timeZone, new Date(nowMs));
-  const light = lightAt(time, weather);
+  // Before the trip the picture is of the day you arrive, which is what the forecast is about.
+  const light = phase === 'before' ? 'day' : lightAt(time, weather);
   const onSky = light === 'night' ? colors.surface : colors.ink;
 
   const refetchTripDates = useRefetchTripDates();
@@ -1047,21 +1049,21 @@ function WaitingRow({
 const styles = StyleSheet.create({
   // The scene runs from edge to edge under the header; the first panel overlaps its bottom.
   hero: {
-    minHeight: 246,
+    minHeight: 250,
     marginTop: -space.l,
     marginHorizontal: -space.m,
     marginBottom: -(space.l + 22),
     paddingTop: space.l,
     paddingHorizontal: space.m,
     // room for the drawing under text of any size
-    paddingBottom: 118,
+    paddingBottom: 122,
     gap: space.xs,
   },
   // the end of the line is the moon's, as white as the text at night
   heroTitle: { paddingEnd: 36 },
   // clear of the landmark
-  heroStatus: { maxWidth: 250 },
-  weather: { flexDirection: 'row', alignItems: 'center', gap: space.s, maxWidth: 250 },
+  heroStatus: { marginEnd: 108 },
+  weather: { flexDirection: 'row', alignItems: 'center', gap: space.s, marginEnd: 108 },
   content: { padding: space.m, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   strip: {
     flexDirection: 'row',

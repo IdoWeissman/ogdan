@@ -22,9 +22,21 @@ const en = {
       STORM: 'Thunderstorms',
     },
     clearNight: 'Clear',
+    /** What comes next, inside a sentence. */
+    later: {
+      CLEAR: 'sunny',
+      CLOUDY: 'cloudy',
+      FOG: 'fog',
+      RAIN: 'rain',
+      SNOW: 'snow',
+      STORM: 'thunderstorms',
+    },
+    clearNightLater: 'clear',
     now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
     until: (degrees: string, condition: string, time: string) =>
       `${degrees} · ${condition} until ${time}`,
+    then: (degrees: string, condition: string, next: string, time: string) =>
+      `${degrees} · ${condition}, ${next} from ${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: ${degrees} · ${condition}`,
   },
@@ -220,9 +232,20 @@ const he: Translation<typeof en> = {
       STORM: 'סופות רעמים',
     },
     clearNight: 'בהיר',
+    later: {
+      CLEAR: 'שמשי',
+      CLOUDY: 'מעונן',
+      FOG: 'ערפל',
+      RAIN: 'גשם',
+      SNOW: 'שלג',
+      STORM: 'סופות רעמים',
+    },
+    clearNightLater: 'בהיר',
     now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
     until: (degrees: string, condition: string, time: string) =>
       `${degrees} · ${condition} עד ${time}`,
+    then: (degrees: string, condition: string, next: string, time: string) =>
+      `${degrees} · ${condition}, ${next} מ-${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: ${degrees} · ${condition}`,
   },

@@ -194,7 +194,7 @@ export function OverviewPage() {
         ? o.starts(inDays(today, startDate), tripDays, trip.destination)
         : o.ended(tripDays, trip.destination);
 
-  // Without a forecast (none yet, the service is down, the trip is over) the scene has a fair sky.
+  // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
   const { data: weatherData } = useQuery(TripWeatherDocument, {
     variables: { id: trip.id },
     skip: phase === 'ended',
@@ -203,7 +203,8 @@ export function OverviewPage() {
   });
   const weather = weatherData?.trip?.weather ?? null;
   const time = nowHHMM(trip.timeZone, new Date(nowMs));
-  const light = lightAt(time, weather);
+  // Before the trip the picture is of the day you arrive, which is what the forecast is about.
+  const light = phase === 'before' ? 'day' : lightAt(time, weather);
   const dark = light === 'night';
 
   // On phones the first screen belongs to the day: the day as the headline, one row of the two
@@ -211,7 +212,7 @@ export function OverviewPage() {
   // aside when the board already offers it (no departures yet) and once the trip is over.
   const header = (showAddBooking: boolean) => (
     <div
-      className={`scene-hero relative flex min-h-44 flex-col justify-between gap-x-4 gap-y-3 @min-[952px]:min-h-[150px] @min-[952px]:flex-row @min-[952px]:items-end ${
+      className={`scene-hero relative flex min-h-44 flex-col justify-between gap-x-4 gap-y-3 @min-[952px]:flex-row @min-[952px]:items-end ${
         dark ? 'on-scene-dark text-white' : 'on-scene text-ink'
       }`}
     >
@@ -221,13 +222,13 @@ export function OverviewPage() {
         condition={weather?.condition ?? null}
       />
       <div
-        className={`flex min-w-0 flex-col gap-1 self-stretch ${canEdit ? 'min-h-[188px] @min-[952px]:min-h-0' : ''}`}
+        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px]' : 'min-h-[183px] pb-[76px]'}`}
       >
         {/* the end of the line is the moon's, as white as the text at night */}
         <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
           {title}
         </h1>
-        <p className="max-w-[250px] text-sm sm:max-w-md md:text-body">
+        <p className="text-sm md:text-body">
           <bdi>{status}</bdi>
         </p>
         {weather && (
