@@ -39,6 +39,7 @@ jobs:
       mobile: ${{ steps.filter.outputs.mobile }}
       api: ${{ steps.filter.outputs.api }}
       runs: ${{ steps.runs.outputs.runs }}
+      large: ${{ steps.runs.outputs.large }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
@@ -70,6 +71,7 @@ jobs:
               {id: "money-large", flow: "smoke-money.yaml", font: "large", scale: "1.6"}),
             (select($pr == "true") | {id: "pr", flow: "", font: "1x", scale: "1.0"})
           ] | "runs=\(tojson)"' -r >> "$GITHUB_OUTPUT"
+          echo "large=$LARGE_FONT" >> "$GITHUB_OUTPUT"
 
   # The APK every smoke job installs, handed over through the cache.
   build:
@@ -373,15 +375,15 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           OUTCOME: ${{ needs.smoke.result }}
-          LARGE_FONT: ${{ needs.changes.outputs.mobile }}
+          LARGE_FONT: ${{ needs.changes.outputs.large }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash apps/mobile/.maestro/comment.sh
 
   # The one check to mark as required in the branch rules: passes when every part of the smoke test
-  # passed or wasn't needed, fails when one failed, was cancelled, or the change check itself broke.
+  # passed (and its screenshots reached the pull request) or wasn't needed, fails when one failed, was cancelled, or the change check itself broke.
   result:
     name: Mobile smoke test
-    needs: [changes, build, smoke]
+    needs: [changes, build, smoke, report]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -389,9 +391,12 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           BUILD: ${{ needs.build.result }}
           SMOKE: ${{ needs.smoke.result }}
+          REPORT: ${{ needs.report.result }}
         run: |
-          echo "changes: $CHANGES, build: $BUILD, smoke: $SMOKE"
+          echo "changes: $CHANGES, build: $BUILD, smoke: $SMOKE, report: $REPORT"
           [ "$CHANGES" = success ] || { echo "Couldn't tell what changed."; exit 1; }
           # Not needed: nothing was built. (After a failed build the smoke jobs are skipped too.)
           [ "$BUILD" = skipped ] && [ "$SMOKE" = skipped ] && exit 0
           [ "$BUILD" = success ] && [ "$SMOKE" = success ] || { echo "The smoke test did not pass."; exit 1; }
+          # Skipped on main and for forks.
+          [ "$REPORT" = success ] || [ "$REPORT" = skipped ] || { echo "The screenshots did not reach the pull request."; exit 1; }

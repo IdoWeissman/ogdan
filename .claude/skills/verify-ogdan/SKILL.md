@@ -7,7 +7,7 @@ description: Drive the real Ogdan web app (React site + API + Postgres, seeded d
 
 You prove a feature by using the website the way a person would: sign in, click through it, and check what changed on screen and in the API. Everything here was run end to end in a cloud container on 2026-12-14, every journey included.
 
-**Surfaces.** The website (`apps/web`, port 5173) is the one this skill drives. It talks to the API (`apps/api`, port 4000) through Vite's proxy. The phone app (`apps/mobile`) needs an Android emulator; CI's Mobile smoke test drives it with Maestro (`apps/mobile/.maestro/smoke.yaml`) and posts screenshots on the PR. Don't try to drive the phone app from this skill.
+**Surfaces.** The website (`apps/web`, port 5173) is the one this skill drives. It talks to the API (`apps/api`, port 4000) through Vite's proxy. The phone app (`apps/mobile`) needs an Android emulator; CI's Mobile smoke test drives it with Maestro (`apps/mobile/.maestro/smoke.yaml` and `smoke-money.yaml`) and posts screenshots on the PR. Don't try to drive the phone app from this skill.
 
 **Isolation.** One instance per machine: the ports are fixed (the website's proxy always points at API port 4000). `up.sh` refuses to start when 4000 or 5173 is taken. On Ido's PC those ports are often his own `pnpm dev`: never stop it. Ask, or drive his instance only if he says so.
 
