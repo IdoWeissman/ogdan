@@ -15,6 +15,13 @@ import {
   formState,
   foldedWarning,
   answered,
+  changedElsewhere,
+  FileRefused,
+  isolateNumbers,
+  listName,
+  looksDamaged,
+  nextStep,
+  onTopOf,
   DocumentGone,
   isGone,
   somethingTyped,
@@ -415,6 +422,7 @@ describe('saving a private document', () => {
   ) => {
     const log: string[] = [];
     const sent: unknown[] = [];
+    const stop = new AbortController();
     const step = async (name: string) => {
       log.push(name);
       if (fail[name]) throw fail[name];
@@ -445,8 +453,11 @@ describe('saving a private document', () => {
         onSaved: (docId) => log.push(`saved ${docId}`),
         onUploaded: (_file, fileId) => log.push(`uploaded ${fileId}`),
         messageFrom: (err) => (err as Error).message,
+        stop: stop.signal,
+        onLate: () => log.push('late'),
+        onRefused: (file) => log.push(`refused ${file.name}`),
       });
-    return { log, sent, save };
+    return { log, sent, save, stop };
   };
 
   it('deletes removed files before the document can be shared', async () => {
@@ -476,6 +487,15 @@ describe('saving a private document', () => {
     await expect(save(null)).rejects.toThrow(/b\.pdf.*too big/);
     expect(log).toContain('saved new');
     expect(log).toContain('uploaded new/a.pdf');
+  });
+
+  it('lets a file that hangs be stopped, and drops one the server refuses', async () => {
+    const { save, stop } = setup({ 'upload b.pdf': new Error('never asked') });
+    stop.abort();
+    await expect(save(null)).rejects.toThrow(/a\.pdf.*You stopped it/);
+    const refusing = setup({ 'upload a.pdf': new FileRefused('Damaged.') });
+    await expect(refusing.save(null)).rejects.toThrow(/Damaged/);
+    expect(refusing.log).toContain('refused a.pdf');
   });
 
   it('sends only the files when the details are stored, and still says who sees them', async () => {
@@ -555,12 +575,28 @@ describe('waiting for an answer', () => {
   it('gives up when none comes, so the form can be used again', async () => {
     vi.useFakeTimers();
     const waiting = expect(answered(new Promise(() => undefined))).rejects.toThrow(
-      'Ogdan didn’t answer. Check your connection and try again.',
+      /^Ogdan didn’t answer/,
     );
     await vi.runAllTimersAsync();
     await waiting;
     vi.useRealTimers();
     await expect(answered(Promise.resolve(1))).resolves.toBe(1);
+  });
+
+  it('hears about an answer that comes after giving up', async () => {
+    vi.useFakeTimers();
+    const onLate = vi.fn();
+    let answer = () => undefined as void;
+    const work = new Promise<void>((resolve) => (answer = resolve));
+    const waiting = expect(answered(work, onLate)).rejects.toThrow();
+    await vi.runAllTimersAsync();
+    await waiting;
+    vi.useRealTimers();
+    expect(onLate).not.toHaveBeenCalled();
+    answer();
+    await work;
+    await Promise.resolve();
+    expect(onLate).toHaveBeenCalledOnce();
   });
 
   it('takes a document deleted meanwhile, by its answer or its files’, as gone', () => {
@@ -571,10 +607,87 @@ describe('waiting for an answer', () => {
 
 it('counts anything but the type of a new document as typed', () => {
   const empty = newDocument();
-  expect(somethingTyped(empty, empty)).toBe(false);
-  expect(somethingTyped({ ...empty, type: 'VISA' }, empty)).toBe(false);
-  expect(somethingTyped({ ...empty, type: 'VISA', number: '1' }, empty)).toBe(true);
-  expect(somethingTyped({ ...form, type: 'VISA' }, form)).toBe(true);
+  expect(somethingTyped(empty, empty, {})).toBe(false);
+  expect(somethingTyped({ ...empty, type: 'VISA' }, empty, {})).toBe(false);
+  expect(somethingTyped({ ...empty, type: 'VISA', number: '1' }, empty, {})).toBe(true);
+  expect(somethingTyped({ ...form, type: 'VISA' }, form, {})).toBe(true);
+  // Typed as an insurance, before choosing a passport.
+  const aside = { INSURANCE: { issuer: '', number: '42', phone: '' } };
+  expect(somethingTyped({ ...empty, type: 'PASSPORT' }, empty, aside)).toBe(true);
+});
+
+describe('changed on another device while the form was open', () => {
+  const from = { ...form, number: 'OLD', phone: '112' };
+  const stored = {
+    ...doc,
+    type: from.type,
+    title: from.title,
+    issuer: from.issuer,
+    notes: from.notes,
+    validFrom: from.validFrom,
+    validUntil: from.validUntil,
+    phone: '911',
+    sharedWithAll: true,
+    sharedWith: [],
+  };
+
+  it('names only the fields both changed', () => {
+    const mine = { ...from, number: 'MINE' };
+    expect(changedElsewhere(mine, from, { ...stored, number: 'OLD' })).toEqual([]);
+    expect(changedElsewhere(mine, from, { ...stored, number: 'THEIRS' })).toEqual([
+      'Policy number',
+    ]);
+    expect(changedElsewhere(mine, from, { ...stored, number: 'MINE' })).toEqual([]);
+  });
+
+  it('keeps what was typed here over what is stored now', () => {
+    const latest = { ...from, number: 'THEIRS', phone: '911', audience: 'ME' as const };
+    expect(onTopOf({ ...from, number: 'MINE' }, from, latest)).toEqual({
+      ...latest,
+      number: 'MINE',
+    });
+  });
+});
+
+it('says which days a policy leaves out, and what to do', () => {
+  const at = { startDate: '2027-03-01', endDate: '2027-03-09' };
+  const policy = (validFrom: string | null, validUntil: string | null) => ({
+    type: 'INSURANCE' as const,
+    isMine: true,
+    validFrom,
+    validUntil,
+  });
+  const short = policy('2027-02-01', '2027-03-08');
+  const say = (d: typeof short, all = [d]) => nextStep(d, all, at, '2027-02-20');
+  expect(say(short)).toMatch(/^This day isn’t covered: Mar 9, 2027\./);
+  expect(say(policy('2027-03-03', '2027-03-07'))).toMatch(
+    /^These days aren’t covered: Mar 1, 2027 – Mar 2, 2027, Mar 8, 2027 – Mar 9, 2027\./,
+  );
+  expect(say(short, [short, policy('2027-03-09', '2027-03-20')])).toBeNull();
+  expect(nextStep({ ...short, isMine: false }, [short], at, '2027-02-20')).toBeNull();
+});
+
+it('tells two policies apart by their insurer', () => {
+  const one = { type: 'INSURANCE' as const, title: null, issuer: 'Example Cover' };
+  const two = { ...one, issuer: 'Other Cover' };
+  expect(listName(one, [one])).toEqual({ name: 'Travel insurance', hasIssuer: false });
+  expect(listName(one, [one, two])).toEqual({
+    name: 'Travel insurance · Example Cover',
+    hasIssuer: true,
+  });
+});
+
+it('keeps each number of a phone text left to right', () => {
+  expect(isolateNumbers('טלפון: +972 3-555-0101 או 112')).toBe(
+    'טלפון: \u2066+972 3-555-0101\u2069 או \u2066112\u2069',
+  );
+});
+
+it('finds a damaged file as it is picked', async () => {
+  const file = (name: string, start: string) => new File([start], name);
+  expect(await looksDamaged(file('a.pdf', 'hello'))).toBe(true);
+  expect(await looksDamaged(file('a.pdf', '%PDF-1.7'))).toBe(false);
+  expect(await looksDamaged(file('mail.eml', 'hello'))).toBe(false);
 });
 
 it('attaches the same file once', () => {

@@ -27,6 +27,7 @@ import { colors, motion, radius, space, TOUCH } from '../theme/tokens';
 import { Button } from './Button';
 import { Text } from './Text';
 import { useMessages } from '../lib/language';
+import { useSlow } from '../lib/slow';
 
 /**
  * The sheet's rise from the bottom edge (rules §1.8 `slide`), apart from the backdrop, which
@@ -368,6 +369,7 @@ export function ConfirmSheet({
   confirmLabel,
   busy: saving = false,
   busyLabel,
+  slowNote,
   onConfirm,
   onClose,
 }: {
@@ -380,6 +382,8 @@ export function ConfirmSheet({
   confirmLabel: string;
   busy?: boolean;
   busyLabel?: string;
+  /** Said when it has worked for a while. */
+  slowNote?: string;
   /** Its promise keeps the dialog working until it settles: the refresh after a delete, too. */
   onConfirm: () => unknown;
   onClose: () => void;
@@ -387,6 +391,7 @@ export function ConfirmSheet({
   const t = useMessages();
   const [working, setWorking] = useState(false);
   const busy = saving || working;
+  const slow = useSlow(busy);
   async function confirm() {
     setWorking(true);
     try {
@@ -425,6 +430,11 @@ export function ConfirmSheet({
     >
       <Text color={colors.inkSecondary}>{body}</Text>
       {children}
+      {slow && slowNote ? (
+        <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
+          {slowNote}
+        </Text>
+      ) : null}
       {error ? (
         <Text
           accessibilityRole="alert"

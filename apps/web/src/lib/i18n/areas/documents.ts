@@ -3,6 +3,7 @@ import type { Translation } from '../translation';
 /** Private documents on a trip (Bookings): the section, a document and its form. */
 const en = {
   title: 'Private documents',
+  loading: 'Loading your private documents',
   loadFailed: "We couldn't load your private documents.",
   empty:
     'Keep your travel insurance, passport, visa and other papers here. Only you see them unless you share them.',
@@ -85,6 +86,7 @@ const en = {
   attach: 'Attach a file',
   alreadyAttached: 'It’s already attached.',
   attached: (names: string) => `Attached: ${names}`,
+  damaged: 'This file is damaged, or isn’t the kind its name says. Attach another copy of it.',
   peopleHint: 'They see its details and files. Ogdan doesn’t notify them, so tell them.',
   validFrom: 'Valid from',
   validUntil: 'Valid until',
@@ -95,9 +97,16 @@ const en = {
   endsEarly: (date: string) => `Ends ${date}, before the trip does`,
   startsLate: (date: string) => `Starts ${date}, after the trip does`,
   onlyPart: (dates: string) => `Only valid ${dates}, not the whole trip`,
-  soonAfter: 'Soon after the trip',
+  soonAfter: 'Ends soon after the trip, check the entry rules',
   soonAfterNote:
     'This is soon after the trip. Some countries ask for up to 6 more months, so check what yours asks for.',
+  /** What to do about a document that doesn't cover the trip. */
+  nextStep: {
+    insurance: (days: string, n: number) =>
+      `${n === 1 ? 'This day isn’t' : 'These days aren’t'} covered: ${days}. Ask your insurer to extend it, or add a second policy.`,
+    renew: 'Check if you need to renew it. Then change its dates here.',
+    addPolicy: 'Add a second policy',
+  },
   notes: 'Notes',
   addNameNotes: 'Add a name or notes',
   addNotes: 'Add notes',
@@ -134,11 +143,13 @@ const en = {
   holdToCopy: 'Press and hold the number to copy it.',
   copyNumber: (number: string) => `Copy number ${number}`,
   copied: 'Copied',
+  numberCopied: (number: string) => `Copied ${number}`,
   copyFailed: "Couldn't copy. Select the number and copy it by hand.",
   datesBackwards: 'The end date must be on or after the start date.',
   notRead: 'Files are only stored. Ogdan’s assistant and AI import never read them.',
   /** Filling the form in from an attached file. */
   fill: {
+    stop: 'Stop reading',
     button: 'Fill in from this file',
     hint: 'Ogdan reads a file only when you ask it to fill in the details. AI gets it only if you agree.',
     reading: 'Reading the file…',
@@ -172,7 +183,12 @@ const en = {
     ALL: 'Saved. Everyone on the trip can see it now.',
   },
   slow: 'This is taking longer than usual. The connection may be slow.',
-  noAnswer: 'Ogdan didn’t answer. Check your connection and try again.',
+  noAnswer:
+    'Ogdan didn’t answer, so this may or may not be done. Check your connection and try again: nothing is done twice.',
+  stop: 'Stop',
+  stopped: 'You stopped it.',
+  changedElsewhere: (fields: string) =>
+    `Changed on another device meanwhile: ${fields}. Save again to keep what is here.`,
   saveFailed: "Couldn't save. Please try again.",
   deletedMeanwhile:
     'This document was deleted while you were editing it. Save adds it again as a new one, without the files it had.',
@@ -194,6 +210,7 @@ const en = {
 
 const he: Translation<typeof en> = {
   title: 'מסמכים פרטיים',
+  loading: 'טוען את המסמכים הפרטיים',
   loadFailed: 'לא הצלחנו לטעון את המסמכים הפרטיים.',
   empty:
     'כאן שומרים ביטוח נסיעות, דרכון, ויזה ומסמכים אחרים. אף אחד אחר לא רואה אותם, אלא אם משתפים.',
@@ -275,6 +292,7 @@ const he: Translation<typeof en> = {
   attach: 'צירוף קובץ',
   alreadyAttached: 'הקובץ כבר מצורף.',
   attached: (names) => `קבצים שצורפו: ${names}`,
+  damaged: 'הקובץ פגום, או שהוא לא מהסוג שכתוב בשם שלו. כדאי לצרף עותק אחר שלו.',
   peopleHint: 'הם רואים את הפרטים ואת הקבצים. אוגדן לא שולח להם הודעה, אז כדאי לספר להם.',
   validFrom: 'בתוקף מתאריך',
   validUntil: 'בתוקף עד תאריך',
@@ -285,9 +303,15 @@ const he: Translation<typeof en> = {
   endsEarly: (date) => `בתוקף רק עד ${date}, לפני סוף הטיול`,
   startsLate: (date) => `בתוקף רק מ־${date}, אחרי תחילת הטיול`,
   onlyPart: (dates) => `בתוקף רק ${dates}, לא לכל הטיול`,
-  soonAfter: 'זמן קצר אחרי הטיול',
+  soonAfter: 'נגמר זמן קצר אחרי הטיול, כדאי לבדוק את תנאי הכניסה',
   soonAfterNote:
     'זה זמן קצר אחרי הטיול. יש מדינות שדורשות עד 6 חודשי תוקף נוספים, אז כדאי לבדוק מה נדרש ביעד.',
+  nextStep: {
+    insurance: (days, n) =>
+      `${n === 1 ? 'היום הזה לא מכוסה' : 'הימים האלה לא מכוסים'}: ${days}. אפשר לבקש מחברת הביטוח להאריך, או להוסיף פוליסה שנייה.`,
+    renew: 'כדאי לבדוק אם צריך לחדש. אחר כך מעדכנים כאן את התאריכים.',
+    addPolicy: 'הוספת פוליסה שנייה',
+  },
   notes: 'הערות',
   addNameNotes: 'להוסיף שם או הערות',
   addNotes: 'להוסיף הערות',
@@ -322,10 +346,12 @@ const he: Translation<typeof en> = {
   holdToCopy: 'לחיצה ארוכה על המספר מעתיקה אותו.',
   copyNumber: (number) => `העתקת המספר \u2066${number}\u2069`,
   copied: 'הועתק',
+  numberCopied: (number) => `הועתק \u2066${number}\u2069`,
   copyFailed: 'ההעתקה לא הצליחה. אפשר לסמן את המספר ולהעתיק ידנית.',
   datesBackwards: 'תאריך הסיום צריך להיות ביום ההתחלה או אחריו.',
   notRead: 'הקבצים רק נשמרים. העוזר של אוגדן וייבוא ה-AI אף פעם לא קוראים אותם.',
   fill: {
+    stop: 'להפסיק לקרוא',
     button: 'מילוי הפרטים מהקובץ',
     hint: 'אוגדן קורא קובץ רק כשמבקשים ממנו למלא את הפרטים. הקובץ נשלח ל-AI רק אם מסכימים.',
     reading: 'קורא את הקובץ…',
@@ -359,7 +385,12 @@ const he: Translation<typeof en> = {
     ALL: 'נשמר. עכשיו כל מי שבטיול רואה את זה.',
   },
   slow: 'זה לוקח יותר מהרגיל. אולי החיבור איטי.',
-  noAnswer: 'לא הגיעה תשובה מאוגדן. כדאי לבדוק את החיבור ולנסות שוב.',
+  noAnswer:
+    'לא הגיעה תשובה מאוגדן, אז לא ברור אם זה בוצע. כדאי לבדוק את החיבור ולנסות שוב: שום דבר לא יתבצע פעמיים.',
+  stop: 'עצירה',
+  stopped: 'עצרת את השליחה.',
+  changedElsewhere: (fields) =>
+    `השתנה בינתיים במכשיר אחר: ${fields}. שמירה נוספת תשאיר את מה שכאן.`,
   saveFailed: 'השמירה לא הצליחה. אפשר לנסות שוב.',
   deletedMeanwhile: 'המסמך נמחק בזמן העריכה. שמירה תוסיף אותו שוב כמסמך חדש, בלי הקבצים שהיו בו.',
   fileFailed: (name, why) => `הפרטים נשמרו, אבל הקובץ ${name} לא: ${why}`,

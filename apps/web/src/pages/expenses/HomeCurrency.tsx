@@ -51,7 +51,8 @@ export function HomeCurrencyDialog({
       open
       onClose={onClose}
       title={t.yourCurrency}
-      dirty={value !== (current ?? NONE) && !loading}
+      dirty={value !== (current ?? NONE)}
+      saving={loading}
       footer={
         <>
           <CancelButton />

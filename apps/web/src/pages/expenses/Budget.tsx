@@ -189,7 +189,8 @@ export function BudgetDialog({
       open
       onClose={onClose}
       title={current ? copy.change : copy.set}
-      dirty={value !== saved && !loading}
+      dirty={value !== saved}
+      saving={loading}
       footer={
         <>
           {current && (

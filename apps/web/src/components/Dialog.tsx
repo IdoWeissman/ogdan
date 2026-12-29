@@ -27,6 +27,10 @@ interface DialogProps {
   footer?: ReactNode;
   /** Something was typed: Cancel, Esc, the backdrop and Close ask before throwing it away. */
   dirty?: boolean;
+  /** It is being saved: closing asks nothing then (`onClose` decides), but leaving the page still does. */
+  saving?: boolean;
+  /** Why the last try failed: stays over the question about discarding. */
+  error?: string | null;
   /** Set while the browser's Back waits for the same question (react-router's blocked `useBlocker`). */
   leaving?: { proceed: () => void; reset: () => void } | null;
   /** Where focus goes on closing when what opened it is gone (its row was deleted, a menu item). */
@@ -66,6 +70,8 @@ function OpenDialog({
   extraWide = false,
   footer,
   dirty = false,
+  saving = false,
+  error,
   leaving = null,
   returnFocus,
   describedBy,
@@ -126,9 +132,9 @@ function OpenDialog({
   }, [dirty]);
 
   const close = useCallback(() => {
-    if (!dirty) return onClose();
+    if (!dirty || saving) return onClose();
     setClosing(true);
-  }, [dirty, onClose]);
+  }, [dirty, saving, onClose]);
   const keepEditing = () => {
     setClosing(false);
     leaving?.reset();
@@ -191,6 +197,7 @@ function OpenDialog({
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
               <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>
+                {error && <p className="w-full text-sm text-negative-ink">{error}</p>}
                 <p className="me-auto text-sm font-semibold max-sm:w-full">{t.common.discardAsk}</p>
                 {/* Together, so a narrow dialog moves both under the question, never one alone. */}
                 <div className="flex flex-wrap justify-end gap-3">

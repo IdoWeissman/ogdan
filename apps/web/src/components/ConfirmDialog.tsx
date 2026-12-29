@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Button } from './Button';
 import { CancelButton, Dialog } from './Dialog';
 import { useMessages } from '../lib/language';
+import { useSlow } from '../lib/slow';
 
 interface Props {
   title: string;
@@ -10,6 +11,8 @@ interface Props {
   error?: string | null;
   confirmLabel: string;
   busy?: boolean;
+  /** Said when it has worked for a while. */
+  slowNote?: string;
   /** What the button says while it works, when that isn't deleting. */
   busyLabel?: string;
   /** Its promise keeps the dialog working until it settles: the refresh after a delete, too. */
@@ -27,6 +30,7 @@ export function ConfirmDialog({
   confirmLabel,
   busy: saving = false,
   busyLabel,
+  slowNote,
   onConfirm,
   onClose,
   returnFocus,
@@ -35,6 +39,7 @@ export function ConfirmDialog({
   const bodyId = useId();
   const [working, setWorking] = useState(false);
   const busy = saving || working;
+  const slow = useSlow(busy);
   async function confirm() {
     setWorking(true);
     try {
@@ -71,6 +76,9 @@ export function ConfirmDialog({
       <div id={bodyId} className="text-sm whitespace-pre-line text-ink-secondary wrap-anywhere">
         {body}
       </div>
+      <p role="status" className="mt-4 text-meta text-ink-muted empty:mt-0">
+        {slow && slowNote}
+      </p>
       {error && (
         <p role="alert" className="mt-4 text-sm text-negative-ink">
           {error}

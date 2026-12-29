@@ -168,6 +168,22 @@ describe.runIf(run)('Private documents', () => {
     expect(await list('viewer')).toEqual([]);
   });
 
+  it('stores a file sent twice once, and says when one is damaged', async () => {
+    const doc = await create('owner');
+    const other = await create('owner');
+    const id = randomUUID();
+    const send = (documentId: string) => upload('owner', documentId).field('id', id);
+    expect((await send(doc.id).expect(201)).body).toEqual({ id });
+    expect((await send(doc.id).expect(201)).body).toEqual({ id });
+    expect((await list('owner')).find((d: { id: string }) => d.id === doc.id).files).toHaveLength(
+      1,
+    );
+    // The same id can't reach another document's file.
+    await send(other.id).expect(500);
+    const damaged = await upload('owner', doc.id, Buffer.from('not a PDF')).expect(415);
+    expect(damaged.body.error).toMatch(/damaged/);
+  });
+
   it('lets only its owner change it, even when shared with everyone', async () => {
     const doc = await create('editor', { sharedWithAll: true });
     await upload('editor', doc.id).expect(201);

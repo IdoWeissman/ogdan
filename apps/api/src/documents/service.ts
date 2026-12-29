@@ -7,9 +7,15 @@ export const MAX_FILES = 10;
 const MAX_FIELD = 200;
 const MAX_NOTES = 2000;
 
+/** Someone's own private documents, on every trip of theirs: to use one again on another trip. */
+export const ownDocuments = (viewerId: string): Prisma.PrivateDocumentWhereInput => ({
+  ownerId: viewerId,
+});
+
 /**
  * The private documents one person can see on a trip: their own, and those shared with them.
- * Every read for a viewer goes through this. Nothing else may query PrivateDocument for display:
+ * Every read for a viewer goes through this or `ownDocuments`. Nothing else may query
+ * PrivateDocument for display:
  * the trip assistant, MCP tools, importer and calendar feed never touch the table (ADR 0004).
  */
 export const visibleDocuments = (

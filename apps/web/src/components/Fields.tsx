@@ -47,9 +47,10 @@ function FieldShell({ label, error, hint, warning, aside, children }: FieldShell
           key="warning"
           id={msgId}
           role="status"
-          className="flex items-center gap-1.5 text-meta font-semibold text-attention-ink"
+          // On a wash of its own, so it doesn't read as the red of an error, which stops Save.
+          className="flex gap-2 rounded-control bg-tint-orange px-3 py-2 text-meta text-ink"
         >
-          <AlertIcon size={14} className="shrink-0" />
+          <AlertIcon size={16} className="mt-px shrink-0 text-attention-ink" />
           {warning}
         </p>
       ) : hint ? (

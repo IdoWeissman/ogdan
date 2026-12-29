@@ -15,27 +15,35 @@ import {
   audienceOf,
   audienceText,
   documentName,
-  DOCUMENT_CODES,
   endsSoonAfter,
   firstDocuments,
   foldedWarning,
+  listName,
   validityText,
   documentWarning,
 } from '../../lib/documents';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
+import { DocumentChip } from './DocumentChip';
 import { Parts } from './Parts';
 import { PrivateDocumentDialog, type EditStart } from './PrivateDocumentDialog';
+import type { PrivateDocumentType } from '../../gql/graphql';
 import { PrivateDocumentsDocument } from './documentQueries';
 
 const LIST_TITLE = 'private-documents';
+/** Closing a document goes back in the browser's history, which takes a moment. */
+const SETTLED_MS = 150;
 const rowId = (documentId: string) => `private-document-${documentId}`;
 
-/** What a document's address remembers: how many steps back it was opened, and from its details. */
+/**
+ * What a document's address remembers: how many steps back it was opened, from its details, and what
+ * a new one is when that is known.
+ */
 export interface DialogStep {
   back?: number;
   overDetails?: boolean;
+  type?: PrivateDocumentType;
 }
 
 /**
@@ -88,15 +96,30 @@ export function PrivateDocuments() {
     if (!added || open) return;
     const row = document.getElementById(rowId(added));
     row?.focus({ preventScroll: true });
-    row?.scrollIntoView?.({ block: 'center' });
+    // After the browser has put back where the page was scrolled to.
+    const scroll = setTimeout(() => row?.scrollIntoView?.({ block: 'center' }), SETTLED_MS);
     const timer = setTimeout(() => setAdded(null), 3000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(scroll);
+      clearTimeout(timer);
+    };
   }, [added, open]);
+
+  // The row of a deleted one goes, and the keyboard focus with it.
+  const [deleted, setDeleted] = useState(false);
+  useEffect(() => {
+    if (!deleted || open) return;
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) document.getElementById(LIST_TITLE)?.focus();
+      setDeleted(false);
+    }, SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [deleted, open]);
 
   const add = (
     <Button
       variant="secondary"
-      className="shrink-0 whitespace-nowrap max-sm:px-3"
+      className="max-w-full max-sm:px-3"
       onClick={() => setParams(search('new'), { state: { back: 1 } satisfies DialogStep })}
     >
       <PlusIcon size={16} />
@@ -118,7 +141,9 @@ export function PrivateDocuments() {
         {!!documents?.length && add}
       </div>
       {!documents && loading ? (
-        <Skeleton className="h-16" />
+        <div role="status" aria-label={t.loading}>
+          <Skeleton className="h-16" />
+        </div>
       ) : !documents ? (
         <ErrorState message={t.loadFailed} onRetry={() => refetch()} />
       ) : documents.length === 0 ? (
@@ -169,8 +194,9 @@ export function PrivateDocuments() {
           >
             {documents.map((d) => {
               const warning = documentWarning(d, documents, trip, today);
+              const { name, hasIssuer } = listName(d, documents);
               const meta = [
-                d.issuer,
+                !hasIssuer && d.issuer,
                 !warning && validityText(d),
                 !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
                 d.files.length > 0 && t.fileCount(d.files.length),
@@ -179,7 +205,7 @@ export function PrivateDocuments() {
               return (
                 <li
                   key={d.id}
-                  className={`border-t border-border transition-colors duration-500 first:border-t-0 ${d.id === added ? 'bg-accent-tint' : ''} ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
+                  className={`border-t border-border motion-safe:transition-colors motion-safe:duration-(--duration-slide) first:border-t-0 ${d.id === added ? 'bg-accent-tint' : ''} ${all || first.has(d.id) ? '' : 'sm:hidden'}`}
                 >
                   <Link
                     id={rowId(d.id)}
@@ -187,16 +213,11 @@ export function PrivateDocuments() {
                     state={{ back: 1 } satisfies DialogStep}
                     className="flex min-h-16 items-center gap-4 px-4 py-3 text-ink no-underline max-[20rem]:gap-2 hover:bg-accent-tint/40 hover:text-ink focus-visible:-outline-offset-2 sm:px-5"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="w-12 shrink-0 rounded-chip max-[15rem]:hidden bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong"
-                    >
-                      {DOCUMENT_CODES[d.type]}
-                    </span>
+                    <DocumentChip type={d.type} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="text-body font-bold wrap-anywhere">
-                          <bdi>{documentName(d)}</bdi>
+                        <span className="line-clamp-2 text-body font-bold wrap-anywhere">
+                          <bdi>{name}</bdi>
                         </span>
                         <span className="flex items-center gap-1.5 text-meta text-ink-muted">
                           <Who size={14} className="shrink-0" />
@@ -204,7 +225,7 @@ export function PrivateDocuments() {
                         </span>
                       </span>
                       {meta.length > 0 && (
-                        <span className="text-meta text-ink-secondary wrap-anywhere">
+                        <span className="line-clamp-3 text-meta text-ink-secondary wrap-anywhere">
                           <Parts parts={meta} />
                         </span>
                       )}
@@ -249,9 +270,21 @@ export function PrivateDocuments() {
             step?.overDetails ? void navigate(-1) : setParams(search(open), { replace: true })
           }
           onClose={close}
+          newType={step?.type ?? null}
           onAdded={(id) => {
             setAll(true); // so the new one shows
             setAdded(id);
+            // One added again while it was edited is only in the list, wherever that was opened from.
+            if (open === 'new') close();
+            else setParams(search(null), { replace: true });
+          }}
+          onAddPolicy={() =>
+            setParams(search('new'), {
+              state: { back: (step?.back ?? 0) + 1, type: 'INSURANCE' } satisfies DialogStep,
+            })
+          }
+          onDeleted={() => {
+            setDeleted(true);
             close();
           }}
           returnFocus={() => {

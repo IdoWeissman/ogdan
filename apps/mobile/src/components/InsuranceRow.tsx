@@ -1,13 +1,14 @@
 import { useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
 import { useMessages } from '../lib/language';
-import { DOCUMENT_CODES, documentName, insuranceForOverview } from '../lib/shared';
-import { isLargeText } from '../lib/textScale';
+import { documentName, insuranceForOverview } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
+import { CodePlate } from './CodePlate';
+import { DocumentChip } from './DocumentParts';
 import { AlertIcon, PhoneIcon } from './Icons';
 import { ErrorBlock } from './States';
 import { Text } from './Text';
@@ -21,7 +22,6 @@ export function InsuranceRow({ today }: { today: string }) {
   const { trip } = useTrip();
   const t = useMessages().documents;
   const toast = useToast();
-  const stacked = isLargeText(useWindowDimensions().fontScale);
   const { data, error, refetch } = useQuery(PrivateDocumentListDocument, {
     variables: { id: trip.id },
     fetchPolicy: 'cache-and-network',
@@ -33,30 +33,23 @@ export function InsuranceRow({ today }: { today: string }) {
   if (!shown) return null;
   const { document: d, warnings, tel } = shown;
   const name = documentName(d);
-  const number = t.types.INSURANCE.number;
   const details = [d.issuer, d.isMine ? null : t.sharedBy(d.owner.name)].filter(
     (line): line is string => !!line,
   );
   return (
-    <View style={[styles.row, stacked && styles.stacked]} testID="overview-insurance">
+    <View style={styles.row} testID="overview-insurance">
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={[name, ...details, d.number && `${number} ${d.number}`, ...warnings]
-          .filter(Boolean)
-          .join(', ')}
+        accessibilityLabel={[name, ...details, ...warnings].join(', ')}
         onPress={() =>
           router.navigate({
             pathname: '/trips/[id]/bookings/document/[documentId]',
             params: { id: trip.id, documentId: d.id, from: 'overview' },
           })
         }
-        style={[styles.open, !stacked && { flex: 1 }]}
+        style={styles.open}
       >
-        <View style={styles.chip}>
-          <Text variant="label" color={colors.accentStrong} style={{ fontFamily: font.extrabold }}>
-            {DOCUMENT_CODES.INSURANCE}
-          </Text>
-        </View>
+        <DocumentChip type="INSURANCE" />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="strong">{name}</Text>
           {details.map((line) => (
@@ -64,14 +57,6 @@ export function InsuranceRow({ today }: { today: string }) {
               {line}
             </Text>
           ))}
-          {d.number && (
-            <Text variant="meta" color={colors.inkMuted}>
-              {number} {/* Left to right in Hebrew too. */}
-              <Text variant="meta" style={{ fontFamily: 'monospace', fontWeight: '700' }}>
-                {`\u2066${d.number}\u2069`}
-              </Text>
-            </Text>
-          )}
           {warnings.map((line) => (
             <View key={line} style={styles.warning}>
               <AlertIcon size={14} color={colors.attentionInk} />
@@ -86,22 +71,24 @@ export function InsuranceRow({ today }: { today: string }) {
           ))}
         </View>
       </Pressable>
-      {tel && (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={t.call(tel.number)}
-          onPress={() =>
-            void Linking.openURL(tel.href).catch(() => toast(t.callFailed(tel.number), 'error'))
-          }
-          style={({ pressed }) => [
-            styles.call,
-            stacked && styles.callStacked,
-            pressed && { borderColor: colors.borderInput },
-          ]}
-        >
-          <PhoneIcon size={16} color={colors.ink} />
-          <Text variant="strong">{t.callShort}</Text>
-        </Pressable>
+      {/* Under the name, across the card: the number to read out, then who to call. */}
+      {(d.number || tel) && (
+        <View style={styles.actions}>
+          {d.number && <CodePlate code={d.number} label={t.types.INSURANCE.number} />}
+          {tel && (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={t.call(tel.number)}
+              onPress={() =>
+                void Linking.openURL(tel.href).catch(() => toast(t.callFailed(tel.number), 'error'))
+              }
+              style={({ pressed }) => [styles.call, pressed && { borderColor: colors.borderInput }]}
+            >
+              <PhoneIcon size={16} color={colors.ink} />
+              <Text variant="strong">{t.callShort}</Text>
+            </Pressable>
+          )}
+        </View>
       )}
     </View>
   );
@@ -109,21 +96,19 @@ export function InsuranceRow({ today }: { today: string }) {
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.s,
-    paddingRight: space.m - 4,
     borderRadius: radius.card,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
   },
-  // With large text there is no room beside the name: Call goes under it, full width.
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 0, paddingRight: 0 },
-  callStacked: {
-    justifyContent: 'center',
-    marginHorizontal: space.m - 4,
-    marginBottom: space.m - 4,
+  // Wraps when a long number or large text leaves no room for both.
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.s,
+    paddingHorizontal: space.m,
+    paddingBottom: space.m - 4,
   },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   open: {
@@ -131,18 +116,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.m - 4,
-    paddingLeft: space.m,
+    paddingHorizontal: space.m,
     paddingVertical: space.m - 4,
   },
-  chip: {
-    minWidth: TOUCH,
-    alignItems: 'center',
-    borderRadius: radius.chip,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    backgroundColor: colors.accentTint,
-  },
   call: {
+    flexGrow: 1,
+    justifyContent: 'center',
     minHeight: TOUCH,
     flexDirection: 'row',
     alignItems: 'center',

@@ -85,7 +85,7 @@ try {
     check('a wide screen starts with four', await rows.count(), 4);
     await section.getByRole('button', { name: 'Show all 6' }).click();
     check('and shows the rest', await rows.count(), 6);
-    await section.getByText('Soon after the trip').waitFor();
+    await section.getByText(/^Ends soon after the trip/).waitFor();
     await s.shot('01-all');
     await section.getByRole('button', { name: 'Show fewer' }).click();
   }
@@ -157,6 +157,7 @@ try {
   check('no insurer as a country', await value('Issuing country'), '');
   await form.getByText(/^Not saved with this type: Insurer/).waitFor();
   await s.shot('02-type-changed');
+  check('nothing was looked for in a passport', await form.getByText('Not found in the file').count(), 0);
   await form.getByRole('radio', { name: 'Travel insurance' }).click();
   check('the insurer is back', await value('Insurer'), 'Example Travel Cover');
 
@@ -281,6 +282,10 @@ try {
   await s.shot('03-saving');
   await form.waitFor({ state: 'detached' });
   await page.unroute('**/graphql');
+  await page.waitForTimeout(400); // the new row is brought into view
+  const row = await section.getByRole('link', { name: new RegExp(number) }).boundingBox();
+  check('the new document is in view', row.y > 60 && row.y + row.height < page.viewportSize().height - 80, true);
+  await s.shot('03-added');
   check(
     'saved once',
     (await s.gql(QUERY, { id: tripId })).trip.privateDocuments.filter((d) => d.number === number).length,
@@ -342,11 +347,25 @@ try {
   await change.scrollIntoViewIfNeeded();
   await s.shot('05-change');
   await change.click();
-  const chosen = edit.getByRole('radio', { name: 'Some people' });
+  const who = page.getByRole('dialog', { name: 'Who can see it', exact: true });
+  const chosen = who.getByRole('radio', { name: 'Some people' });
   await chosen.waitFor();
   const focused = (el) => el.evaluate((node) => node === document.activeElement);
   check('Change opens at who can see it', await focused(chosen), true);
+  check('and shows nothing else', await who.getByRole('textbox').count(), 0);
   await s.shot('05-change-form');
+  await who.getByRole('button', { name: 'Cancel' }).click();
+  await change.waitFor();
+  check('and comes back to Change', await focused(change), true);
+  const editButton = details.getByRole('button', { name: 'Edit document' });
+  await editButton.click();
+  await edit.locator('input[type=file]').setInputFiles({
+    name: 'broken.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('not a PDF'),
+  });
+  await edit.getByText(/^broken\.pdf: This file is damaged/).waitFor();
+  await s.shot('05-damaged');
   await edit.locator('input[type=file]').setInputFiles({
     name: 'receipt.pdf',
     mimeType: 'application/pdf',
@@ -359,14 +378,17 @@ try {
   await s.shot('05-upload-failed');
   check('the details are stored, so it closes', await edit.getByRole('button', { name: 'Cancel' }).count(), 0);
   await page.unroute(uploads);
+  // One that hangs can be stopped, and sent again.
+  await page.route(uploads, () => undefined);
+  await edit.getByRole('button', { name: 'Try again' }).click();
+  await edit.getByRole('button', { name: 'Stop', exact: true }).click();
+  await edit.getByText(/receipt\.pdf wasn’t: You stopped it/).waitFor();
+  await page.unroute(uploads);
   await edit.getByRole('button', { name: 'Try again' }).click();
   await edit.waitFor({ state: 'detached' });
-  await change.waitFor();
-  check('and comes back to Change', await focused(change), true);
   check('the second try stored it', (await mine()).files.length, 2);
 
   // Back from an untouched form returns to the document, and to the button that opened it.
-  const editButton = details.getByRole('button', { name: 'Edit document' });
   await editButton.click();
   await edit.waitFor();
   await page.goBack();
@@ -416,6 +438,10 @@ try {
   const confirm = page.getByRole('dialog', { name: 'Delete Travel insurance · Family?' });
   check('says what goes', await confirm.getByText(/details and 2 files are deleted/).count(), 1);
   await s.shot('06-delete');
+  await page.goBack();
+  await confirm.waitFor({ state: 'detached' });
+  check('Back closes the question alone', await details.isVisible(), true);
+  await details.getByRole('button', { name: 'Delete document' }).click();
   await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));
   await confirm.getByRole('button', { name: 'Delete document' }).click();
   await confirm.getByRole('alert').waitFor();
@@ -441,6 +467,12 @@ try {
   await details.waitFor({ state: 'detached' });
   await page.unroute('**/graphql');
   check('deleted', (await mine()) === undefined, true);
+  await page.waitForTimeout(400); // the list takes the focus once the row is gone
+  check(
+    'the focus goes to the section',
+    await page.evaluate(() => document.activeElement?.id),
+    'private-documents',
+  );
 
   // No answer from the API is a connection to retry, not a session that ended.
   await page.route('**/graphql', (route) => route.fulfill({ status: 503, body: '' }));

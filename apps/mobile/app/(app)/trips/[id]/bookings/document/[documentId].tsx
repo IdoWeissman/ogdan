@@ -1,12 +1,17 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../../../../src/components/Button';
 import { CodePlate } from '../../../../../../src/components/CodePlate';
 import { FileChip } from '../../../../../../src/components/FileChip';
-import { AlertIcon, ChevronLeftIcon, PhoneIcon } from '../../../../../../src/components/Icons';
+import {
+  AlertIcon,
+  ChevronLeftIcon,
+  PhoneIcon,
+  PlusIcon,
+} from '../../../../../../src/components/Icons';
 import { ConfirmSheet } from '../../../../../../src/components/Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
 import { Text } from '../../../../../../src/components/Text';
@@ -33,6 +38,8 @@ import {
   phoneToCall,
   validityText,
   documentWarning,
+  isolateNumbers,
+  nextStep,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
@@ -95,6 +102,7 @@ export default function PrivateDocumentScreen() {
           onRetry={() => refetch()}
           documents={all}
           onGone={back}
+          from={from}
         />
       ) : loading ? (
         <>
@@ -123,6 +131,7 @@ function Details({
   onRetry,
   documents,
   onGone,
+  from,
 }: {
   document: Listed;
   /** Null until they have loaded. */
@@ -132,6 +141,8 @@ function Details({
   /** All the viewer sees: policies in a row count together. */
   documents: Listed[];
   onGone: () => void;
+  /** Where it was opened from, kept while it is edited. */
+  from?: string;
 }) {
   const { trip } = useTrip();
   const msgs = useMessages();
@@ -147,11 +158,12 @@ function Details({
   const validity = validityText(d);
   const today = todayIn(trip.timeZone);
   const warning = documentWarning(d, documents, trip, today);
+  const next = nextStep(d, documents, trip, today);
 
   const edit = (at?: 'sharing') =>
     router.push({
       pathname: '/trips/[id]/bookings/document/edit/[documentId]',
-      params: { id: trip.id, documentId: d.id, ...(at && { at }) },
+      params: { id: trip.id, documentId: d.id, ...(at && { at }), ...(from && { from }) },
     });
 
   /** A file's link lasts 5 minutes and this screen can stay open for longer: ask for a new one. */
@@ -175,7 +187,7 @@ function Details({
   async function confirmDelete() {
     setFailed(null);
     try {
-      await answered(remove({ variables: { id: d.id } }));
+      await answered(remove({ variables: { id: d.id } }), deleted);
     } catch (err) {
       // Already deleted, on another device or by a try whose answer was lost: it is done.
       if (!isGone(err)) {
@@ -183,8 +195,24 @@ function Details({
         return;
       }
     }
-    setConfirming(false);
-    onGone();
+    deleted();
+  }
+
+  const done = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  function deleted() {
+    if (done.current) return;
+    done.current = true;
+    if (mounted.current) {
+      setConfirming(false);
+      onGone();
+    }
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });
     client.cache.gc();
@@ -223,8 +251,7 @@ function Details({
           {/* A second number or a note beside it, which Call leaves out. */}
           {tel.number !== d.phone!.trim() && (
             <Text variant="ui" color={colors.inkSecondary} selectable>
-              {/* Left to right in Hebrew too, or the groups of a number swap places. */}
-              {`\u2066${d.phone}\u2069`}
+              {isolateNumbers(d.phone!)}
             </Text>
           )}
           {d.type === 'INSURANCE' && (
@@ -265,6 +292,24 @@ function Details({
                 </Text>
               </View>
             )}
+            {next && (
+              <Text variant="ui" color={colors.inkSecondary}>
+                {next}
+              </Text>
+            )}
+            {next && d.type === 'INSURANCE' && (
+              <Button
+                variant="secondary"
+                label={t.nextStep.addPolicy}
+                icon={<PlusIcon size={16} color={colors.ink} />}
+                onPress={() =>
+                  router.push({
+                    pathname: '/trips/[id]/bookings/document/add',
+                    params: { id: trip.id, type: 'INSURANCE' },
+                  })
+                }
+              />
+            )}
             {endsSoonAfter(d, trip, today) && (
               <Text variant="ui" color={colors.inkSecondary}>
                 {t.soonAfterNote}
@@ -297,6 +342,14 @@ function Details({
             <Text variant="ui" color={colors.inkMuted}>
               {t.noFiles}
             </Text>
+          )}
+          {d.files.length === 0 && (
+            <Button
+              variant="secondary"
+              label={t.attach}
+              icon={<PlusIcon size={16} color={colors.ink} />}
+              onPress={() => edit()}
+            />
           )}
           {!files &&
             d.files.length > 0 &&
@@ -343,6 +396,7 @@ function Details({
           {...deleteQuestion(d)}
           confirmLabel={t.delete}
           error={failed}
+          slowNote={t.slow}
           onConfirm={() => confirmDelete()}
           onClose={() => {
             setConfirming(false);

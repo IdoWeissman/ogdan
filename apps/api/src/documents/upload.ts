@@ -1,17 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
+import { z } from 'zod';
 import { sessionFromRequest } from '../auth/session.js';
 import { sniff } from '../bookings/parse/index.js';
-import { singleFile, UNSUPPORTED_FILE, uploadedName, uploadError } from '../bookings/upload.js';
+import { singleFile, uploadedName, uploadError } from '../bookings/upload.js';
 import type { Env } from '../config.js';
-import type { Db } from '../db.js';
+import { isUniqueViolation, type Db } from '../db.js';
 import { deleteStored, type Storage } from '../storage.js';
 import { putPrivateFile, sealFileName } from './sealed.js';
 import { lockDocuments, MAX_FILES } from './service.js';
 import { vaultFor } from './vault.js';
 
+export const DAMAGED_FILE =
+  'This file is damaged, or isn’t the kind its name says. Attach another copy of it.';
+
 /**
- * POST /api/documents/:documentId/files  (multipart, field "file", one file per request)
+ * POST /api/documents/:documentId/files  (multipart, field "file", one file per request; an "id"
+ * made by the client, so that sending it again after a lost answer doesn't store it twice)
  * Adds a file to the signed-in person's own private document. Unlike a booking's file it is only
  * stored: nothing is read from it here (`read.ts` reads one, when its owner asks).
  */
@@ -37,9 +42,17 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
       res.status(400).json({ error: 'Choose a file to upload.' });
       return;
     }
+    const given = z.uuid().safeParse((req.body as { id?: unknown }).id);
+    const id = given.success ? given.data : randomUUID();
+    /** Stored already by a try whose answer was lost. */
+    const again = () => db.privateDocumentFile.findFirst({ where: { id, documentId } });
+    if (given.success && (await again())) {
+      res.status(201).json({ id });
+      return;
+    }
     const detected = sniff(req.file.buffer);
     if (!detected) {
-      res.status(415).json({ error: UNSUPPORTED_FILE });
+      res.status(415).json({ error: DAMAGED_FILE });
       return;
     }
 
@@ -56,6 +69,7 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
           return 'full';
         return tx.privateDocumentFile.create({
           data: {
+            id,
             documentId,
             fileName: sealFileName(vault, storageKey, fileName),
             mimeType,
@@ -67,6 +81,11 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
       });
     } catch (err) {
       await deleteStored(storage, [{ storageKey }]);
+      // Both arrived together: the other one stored it.
+      if (isUniqueViolation(err) && (await again())) {
+        res.status(201).json({ id });
+        return;
+      }
       throw err;
     }
     if (typeof saved === 'object') {

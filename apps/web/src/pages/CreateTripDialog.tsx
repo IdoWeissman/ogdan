@@ -16,7 +16,8 @@ export function CreateTripDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={t.trips.newTrip}
-      dirty={form.dirty && !form.loading}
+      dirty={form.dirty}
+      saving={form.loading}
       footer={
         <>
           <CancelButton />

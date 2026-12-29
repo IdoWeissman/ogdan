@@ -5,7 +5,7 @@ import { FileChip } from '../../components/Bits';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
-import { AlertIcon, CopyIcon, PhoneIcon } from '../../components/Icons';
+import { AlertIcon, CopyIcon, PhoneIcon, PlusIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
 import { fileSize } from '../../lib/bookings';
@@ -20,12 +20,14 @@ import {
   phoneToCall,
   validityText,
   documentWarning,
+  isolateNumbers,
+  nextStep,
 } from '../../lib/documents';
 import { messageFromError } from '../../lib/errors';
 import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { useTrip } from '../../lib/trip';
-import type { PrivateDocumentsQuery } from '../../gql/graphql';
+import type { PrivateDocumentsQuery, PrivateDocumentType } from '../../gql/graphql';
 import { PrivateDocumentForm } from './PrivateDocumentForm';
 import {
   DeletePrivateDocumentDocument,
@@ -46,10 +48,18 @@ interface Props {
   onEdit: (start: EditStart) => void;
   onView: () => void;
   onClose: () => void;
+  /** What a new one is, when that is known. */
+  newType: PrivateDocumentType | null;
+  /** To add another policy, for the days this one leaves out. */
+  onAddPolicy: () => void;
+  onDeleted: () => void;
   /** A new one is in the list. */
   onAdded: (id: string) => void;
   returnFocus: () => HTMLElement | null;
 }
+
+/** A longer name doesn't fit in the dialog's title. */
+const LONG_NAME = 60;
 
 /** File links last 5 minutes: fetch new ones before that while the dialog is open. */
 const RENEW_LINKS_MS = 4 * 60_000;
@@ -61,6 +71,9 @@ export function PrivateDocumentDialog({
   onView,
   onClose,
   onAdded,
+  newType,
+  onAddPolicy,
+  onDeleted,
   returnFocus,
 }: Props) {
   const { trip } = useTrip();
@@ -86,7 +99,15 @@ export function PrivateDocumentDialog({
     fetchPolicy: 'cache-only',
   });
   if (!id)
-    return <PrivateDocumentForm onClose={onClose} onSaved={onAdded} returnFocus={returnFocus} />;
+    return (
+      <PrivateDocumentForm
+        type={newType}
+        // Its details may be in the list already, with only a file left to add.
+        onClose={(savedId) => (savedId ? onAdded(savedId) : onClose())}
+        onSaved={onAdded}
+        returnFocus={returnFocus}
+      />
+    );
   if (document && editing && document.isMine)
     return (
       <PrivateDocumentForm
@@ -111,6 +132,8 @@ export function PrivateDocumentDialog({
         editedFrom={editedFrom}
         onEdit={onEdit}
         onClose={onClose}
+        onAddPolicy={onAddPolicy}
+        onDeleted={onDeleted}
         returnFocus={returnFocus}
       />
     );
@@ -153,6 +176,8 @@ function Details({
   editedFrom,
   onEdit,
   onClose,
+  onAddPolicy,
+  onDeleted,
   returnFocus,
 }: {
   document: Listed;
@@ -165,6 +190,8 @@ function Details({
   editedFrom: EditStart | null;
   onEdit: (start: EditStart) => void;
   onClose: () => void;
+  onAddPolicy: () => void;
+  onDeleted: () => void;
   returnFocus: () => HTMLElement | null;
 }) {
   const { trip } = useTrip();
@@ -189,16 +216,23 @@ function Details({
   }, []);
   // The browser's Back waits for the answer, like Cancel does.
   const back = useBlocker(
-    ({ historyAction }) => deleting && !deletedIt.current && historyAction === 'POP',
+    ({ historyAction }) =>
+      (deleting || confirming) && !deletedIt.current && historyAction === 'POP',
   );
   useEffect(() => {
-    if (back.state === 'blocked') back.reset();
-  }, [back]);
+    if (back.state !== 'blocked') return;
+    queueMicrotask(() => {
+      back.reset();
+      // Back closes the question alone, not the document under it.
+      if (!deleting) setConfirming(false);
+    });
+  }, [back, deleting]);
   const tel = phoneToCall(d.phone);
   const who = audienceDetails(d);
   const validity = validityText(d);
   const today = todayIn(trip.timeZone);
   const warning = documentWarning(d, documents, trip, today);
+  const next = nextStep(d, documents, trip, today);
 
   async function copy(number: string) {
     try {
@@ -214,7 +248,7 @@ function Details({
     setDeleting(true);
     setDeleteError(null);
     try {
-      await answered(remove({ variables: { id: d.id } }));
+      await answered(remove({ variables: { id: d.id } }), deleted);
     } catch (err) {
       // Already deleted, on another device or by a try whose answer was lost: it is done.
       if (!isGone(err)) {
@@ -225,9 +259,14 @@ function Details({
         return;
       }
     }
+    deleted();
+  }
+
+  function deleted() {
+    if (deletedIt.current) return;
     deletedIt.current = true;
     // Another document may be open by now; this one may already show as gone.
-    if (new URLSearchParams(window.location.search).get('document') === d.id) onClose();
+    if (new URLSearchParams(window.location.search).get('document') === d.id) onDeleted();
     toast(t.deleted);
     client.cache.evict({ id: client.cache.identify({ __typename: 'PrivateDocument', id: d.id }) });
     client.cache.gc();
@@ -257,6 +296,14 @@ function Details({
       }
     >
       <div className="flex flex-col gap-5">
+        {/* The title stops after three lines. */}
+        {(d.title?.length ?? 0) > LONG_NAME && (
+          <dl>
+            <Row label={t.documentTitle}>
+              <bdi>{d.title}</bdi>
+            </Row>
+          </dl>
+        )}
         {d.number && (
           <div className="flex flex-wrap items-center gap-3">
             {/* Copy goes under it rather than break it over more lines. */}
@@ -290,7 +337,7 @@ function Details({
               {/* A second number or a note beside it, which Call leaves out. */}
               {tel.number !== d.phone.trim() && (
                 <p className="text-sm text-ink-secondary wrap-anywhere">
-                  <bdi>{d.phone}</bdi>
+                  <bdi>{isolateNumbers(d.phone)}</bdi>
                 </p>
               )}
               {d.type === 'INSURANCE' && <p className="text-meta text-ink-muted">{t.keepNumber}</p>}
@@ -319,6 +366,17 @@ function Details({
                 <span className="flex items-center gap-1.5 text-sm text-attention-ink">
                   <AlertIcon size={16} className="shrink-0" />
                   {warning}
+                </span>
+              )}
+              {next && (
+                <span className="mt-1 flex flex-col items-start gap-2 text-sm font-normal text-ink-secondary">
+                  {next}
+                  {d.type === 'INSURANCE' && (
+                    <Button variant="secondary" onClick={onAddPolicy}>
+                      <PlusIcon size={16} />
+                      {t.nextStep.addPolicy}
+                    </Button>
+                  )}
                 </span>
               )}
               {endsSoonAfter(d, trip, today) && (
@@ -358,7 +416,15 @@ function Details({
             <h3 id="doc-files" className="text-body font-bold">
               {t.files}
             </h3>
-            {d.files.length === 0 && <p className="text-sm text-ink-muted">{t.noFiles}</p>}
+            {d.files.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p className="text-sm text-ink-muted">{t.noFiles}</p>
+                <Button variant="secondary" onClick={() => onEdit('details')}>
+                  <PlusIcon size={16} />
+                  {t.attach}
+                </Button>
+              </div>
+            )}
             {!files &&
               d.files.length > 0 &&
               (filesFailed ? (
@@ -393,6 +459,7 @@ function Details({
           {...deleteQuestion(d)}
           confirmLabel={t.delete}
           busy={deleting}
+          slowNote={t.slow}
           error={deleteError}
           onClose={() => {
             setConfirming(false);

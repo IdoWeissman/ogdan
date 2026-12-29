@@ -8,6 +8,7 @@ import {
   DocumentInputError,
   filesToDelete,
   MAX_DOCUMENTS,
+  ownDocuments,
   toDocumentData,
   visibleDocuments,
 } from '../../documents/service.js';
@@ -100,7 +101,7 @@ export const documentResolvers: Resolvers = {
   Query: {
     myPrivateDocuments: (_p, _a, ctx) =>
       ctx.db.privateDocument.findMany({
-        where: { ownerId: requireViewer(ctx) },
+        where: ownDocuments(requireViewer(ctx)),
         include: documentInclude,
         orderBy: { createdAt: 'desc' },
       }),

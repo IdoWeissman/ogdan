@@ -120,7 +120,8 @@ function CreateTokenDialog({
       open
       onClose={onClose}
       title={token ? msg.copyToken : msg.createToken}
-      dirty={!!name.trim() && !token && !loading}
+      dirty={!!name.trim() && !token}
+      saving={loading}
       footer={
         token ? (
           <Button onClick={onClose}>{msg.done}</Button>

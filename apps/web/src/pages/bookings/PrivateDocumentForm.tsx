@@ -17,12 +17,13 @@ import {
   answered,
   isGone,
   showsExtras,
-  SLOW_MS,
+  changedElsewhere,
+  looksDamaged,
+  onTopOf,
   somethingTyped,
   canFillIn,
   changeType,
   copyOf,
-  DOCUMENT_CODES,
   documentName,
   fromOtherTrips,
   documentFormFrom,
@@ -54,6 +55,8 @@ import { todayIn } from '../../lib/format';
 import { useMessages } from '../../lib/language';
 import { optionForKey } from '../../lib/rovingKeys';
 import { useTrip } from '../../lib/trip';
+import { useSlow } from '../../lib/slow';
+import { DocumentChip } from './DocumentChip';
 import { Parts } from './Parts';
 import type { PrivateDocumentType } from '../../gql/graphql';
 import {
@@ -71,16 +74,22 @@ type KeptFile = Pick<
   'id' | 'fileName' | 'mimeType' | 'sizeBytes'
 >;
 
+/** A look at what is stored before saving over it; without an answer it saves anyway. */
+const CHECK_MS = 5_000;
+
 /** Add or edit a private document — rules §2 · 08. Nothing is uploaded or removed before Save. */
 export function PrivateDocumentForm({
   document: existing,
+  type = null,
   atSharing = false,
   onClose,
   onSaved,
   returnFocus,
 }: {
   document?: PrivateDocumentFull;
-  /** Opens at who can see it. */
+  /** What a new one is, when that is known. */
+  type?: PrivateDocumentType | null;
+  /** Only who can see it, without the rest of the form. */
   atSharing?: boolean;
   /** With the document's id once something was stored. */
   onClose: (id: string | null) => void;
@@ -99,7 +108,9 @@ export function PrivateDocumentForm({
   const fileRef = useRef<HTMLInputElement>(null);
   const whoSees = useRef<HTMLDivElement>(null);
   const [from, setFrom] = useState(() => (existing ? documentFormFrom(existing) : newDocument()));
-  const [f, setForm] = useState<DocumentFormState>(from);
+  const [f, setForm] = useState<DocumentFormState>(() =>
+    type && !from.type ? { ...from, type } : from,
+  );
   const [kept, setKept] = useState<KeptFile[]>(existing?.files ?? []);
   const [removed, setRemoved] = useState<string[]>([]);
   const [added, setAdded] = useState<File[]>([]);
@@ -115,15 +126,9 @@ export function PrivateDocumentForm({
   const [detailsSaved, setDetailsSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!saving) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [saving]);
+  /** The details are stored and a file is being sent, which can be stopped. */
+  const [sending, setSending] = useState(false);
+  const stop = useRef(new AbortController());
   const [fill, setFill] = useState<Fill<File> | null>(null);
   /** Kept when its file is removed: the fields still hold what it said. */
   const [marks, setMarks] = useState<FieldMarks>({});
@@ -146,7 +151,7 @@ export function PrivateDocumentForm({
 
   const { closes, retry, dirty } = formState({
     stored: detailsSaved,
-    typed: somethingTyped(f, from),
+    typed: somethingTyped(f, from, aside),
     removed: removed.length,
     added: added.length,
     failed: !!error,
@@ -158,14 +163,32 @@ export function PrivateDocumentForm({
   const stillHere = (ids: string[]) => ids.filter((id) => others.some((u) => u.id === id));
   const picked = stillHere(f.sharedWithIds);
   const email = trip.members.find((m) => m.user.id === viewerId)?.user.email ?? '';
-  const problem = documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
+  // Deleted meanwhile, it is added again, with everything in it.
+  const sharingOnly = atSharing && !!savedId;
+  const nobody = f.audience === 'SOME' && !picked.length;
+  const problem = sharingOnly
+    ? nobody
+      ? 'people'
+      : null
+    : documentProblem({ ...f, sharedWithIds: picked }, kept.length + added.length);
   // The browser's Back asks like Esc does. While saving it waits: a save that works closes the form,
   // and one that fails then asks. `closing`: the form itself goes back.
   const closing = useRef(false);
   const back = useBlocker(
-    ({ historyAction }) => (dirty || saving) && !closing.current && historyAction === 'POP',
+    ({ historyAction }) =>
+      (dirty || saving || choosing || askingAi) && !closing.current && historyAction === 'POP',
   );
-  const leaving = back.state === 'blocked' && !saving ? back : null;
+  const onTop = choosing || askingAi;
+  const leaving = back.state === 'blocked' && !saving && !onTop ? back : null;
+  // Back closes the dialog over the form alone.
+  useEffect(() => {
+    if (back.state !== 'blocked' || !onTop) return;
+    queueMicrotask(() => {
+      back.reset();
+      setChoosing(false);
+      setAskingAi(false);
+    });
+  }, [back, onTop]);
   const today = todayIn(trip.timeZone);
   // The other policies count too: two in a row can cover the trip together.
   const { data: listed } = useQuery(PrivateDocumentsDocument, {
@@ -181,12 +204,14 @@ export function PrivateDocumentForm({
     const next = changeType(f, type, aside);
     setForm(next.form);
     setAside(next.aside);
+    setRefused([]);
     if (showsExtras(next.form)) setExtras(true);
     // Its answer would go into another type's fields.
     if (!canFillIn(type)) stopFill();
   }
 
   const reading = fill?.status === 'reading';
+  const slow = useSlow(saving || reading);
   // What is typed while a file is read counts as typed.
   const latest = useRef(f);
   useEffect(() => {
@@ -209,7 +234,6 @@ export function PrivateDocumentForm({
       if (!el || !atSharing || openedAt.current) return;
       openedAt.current = true;
       el.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus();
-      el.scrollIntoView?.({ block: 'nearest' });
     },
     [atSharing],
   );
@@ -239,6 +263,49 @@ export function PrivateDocumentForm({
     });
   }
 
+  const refresh = () =>
+    client
+      .refetchQueries({ include: [PrivateDocumentsDocument, PrivateDocumentDocument] })
+      .catch(() => undefined);
+
+  /** Files as they are picked: those that can't be stored are said at once, not after the save. */
+  async function attach(files: File[]) {
+    const damaged = await Promise.all(files.map(looksDamaged));
+    const { accepted, refused: others } = acceptFiles(
+      files.filter((_, i) => !damaged[i]),
+      (file) => file.type,
+      [...kept.map((x) => ({ name: x.fileName, size: x.sizeBytes })), ...added],
+    );
+    setAdded((prev) => [...prev, ...accepted]);
+    setRefused([
+      ...files.filter((_, i) => damaged[i]).map(({ name }) => ({ name, why: t.damaged })),
+      ...others,
+    ]);
+    setPicks((n) => n + 1);
+    setAttached(accepted.map((file) => file.name));
+  }
+
+  /** What another device changed in the fields this form is about to overwrite: asks once. */
+  async function changedMeanwhile(form: DocumentFormState & { type: PrivateDocumentType }) {
+    if (!savedId || detailsSaved) return false;
+    const query = { query: PrivateDocumentsDocument, variables: { id: trip.id } };
+    const latest = await answered(
+      client.query({ ...query, fetchPolicy: 'network-only' }),
+      undefined,
+      CHECK_MS,
+    ).then(
+      ({ data }) => data?.trip?.privateDocuments.find((d) => d.id === savedId),
+      () => undefined,
+    );
+    const fields = latest ? changedElsewhere(form, from, latest) : [];
+    if (!latest || !fields.length) return false;
+    const stored = documentFormFrom(latest);
+    setForm(onTopOf(f, from, stored));
+    setFrom(stored);
+    setError(t.changedElsewhere(fields.join(', ')));
+    return true;
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (problem || saving || reading || !f.type) return;
@@ -247,11 +314,10 @@ export function PrivateDocumentForm({
     setSaving(true);
     setError(null);
     let storedId = savedId;
-    const refresh = () =>
-      client
-        .refetchQueries({ include: [PrivateDocumentsDocument, PrivateDocumentDocument] })
-        .catch(() => undefined);
+    stop.current = new AbortController();
     try {
+      if (await changedMeanwhile({ ...f, type: f.type, sharedWithIds: picked })) return;
+      setSending(detailsSaved && f === from);
       const sharing = await saveDocument({
         id: savedId,
         from: { ...from, sharedWithIds: stillHere(from.sharedWithIds) },
@@ -267,11 +333,15 @@ export function PrivateDocumentForm({
           (await update({ variables: { id, input } })).data!.updatePrivateDocument,
         deleteFile: (id) => deleteFile({ variables: { id } }),
         upload: uploadDocumentFile,
+        stop: stop.current.signal,
+        onLate: () => void refresh(),
+        onRefused: (file) => setAdded((prev) => prev.filter((x) => x !== file)),
         onRemoved: (id) => setRemoved((prev) => prev.filter((x) => x !== id)),
         onSaved: (id, shared) => {
           storedId = id;
           setSavedId(id);
           setDetailsSaved(true);
+          setSending(added.length > 0);
           const now = { ...f, ...shared };
           setForm(now);
           setFrom(now);
@@ -286,6 +356,7 @@ export function PrivateDocumentForm({
         },
         messageFrom: messageFromError,
       });
+      setSending(false);
       // So a new one is there when the form closes.
       await answered(refresh()).catch(() => undefined);
       closing.current = true;
@@ -305,15 +376,17 @@ export function PrivateDocumentForm({
       void refresh();
     } finally {
       setSaving(false);
+      setSending(false);
     }
   }
 
   const mark = (field: ReadField) => {
-    const m = fieldMark(marks, f, field);
+    // Only a type whose files are read.
+    const m = canFillIn(f.type) && fieldMark(marks, f, field);
     return (
       m && (
         <span
-          className={`text-xs font-semibold ${m === 'read' ? 'text-accent-strong' : 'text-attention-ink'}`}
+          className={`text-xs font-semibold ${{ read: 'text-accent-strong', check: 'text-attention-ink', missing: 'text-ink-muted' }[m]}`}
         >
           {
             {
@@ -338,12 +411,19 @@ export function PrivateDocumentForm({
     />
   );
 
-  // A field says what is wrong with itself; here, which one it is.
   const { data: myDocuments } = useQuery(MyPrivateDocumentsDocument, {
     skip: !!existing,
     fetchPolicy: 'cache-and-network',
   });
   const reusable = fromOtherTrips(myDocuments?.myPrivateDocuments ?? [], trip);
+  function reuse(d: (typeof reusable)[number]) {
+    const copy = copyOf(d);
+    setForm(copy);
+    setExtras(showsExtras(copy));
+    setCopiedFrom(d.trip.name);
+    setChoosing(false);
+  }
+  // A field says what is wrong with itself; here, which one it is.
   const why = reading
     ? t.fill.wait
     : problem &&
@@ -360,10 +440,13 @@ export function PrivateDocumentForm({
   const close = () => {
     if (saving) return;
     closing.current = true;
+    // A try that got no answer may have been stored.
+    if (error) void refresh();
     onClose(savedId);
   };
   const dropped = () => {
     setError(null);
+    setRefused([]);
     // The row and its button are gone.
     attachRef.current?.focus();
   };
@@ -400,17 +483,29 @@ export function PrivateDocumentForm({
         </div>
         {canFillIn(f.type) && (
           <>
-            <Button
-              variant="secondary"
-              className="self-start"
-              // The one that reads keeps the keyboard focus, so it isn't disabled.
-              disabled={(reading && !mine) || saving}
-              aria-busy={mine?.status === 'reading'}
-              aria-label={mine?.status === 'reading' ? undefined : t.fill.buttonFor(file.name)}
-              onClick={() => !reading && fillFrom(row, file.name, false)}
-            >
-              {mine?.status === 'reading' ? t.fill.reading : t.fill.button}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                // The one that reads keeps the keyboard focus, so it isn't disabled.
+                disabled={(reading && !mine) || saving}
+                aria-busy={mine?.status === 'reading'}
+                aria-label={mine?.status === 'reading' ? undefined : t.fill.buttonFor(file.name)}
+                onClick={() => !reading && fillFrom(row, file.name, false)}
+              >
+                {mine?.status === 'reading' ? t.fill.reading : t.fill.button}
+              </Button>
+              {mine?.status === 'reading' && (
+                <Button
+                  variant="secondary"
+                  onClick={(e) => {
+                    (e.currentTarget.previousElementSibling as HTMLElement).focus();
+                    stopFill();
+                  }}
+                >
+                  {t.fill.stop}
+                </Button>
+              )}
+            </div>
             <div role="status">
               {mine && mine.lines.length > 0 && (
                 <div
@@ -440,13 +535,67 @@ export function PrivateDocumentForm({
     );
   };
 
+  const sharing = (
+    <div
+      ref={openAtSharing}
+      className={`flex flex-col gap-2 ${sharingOnly ? '' : 'border-t border-border pt-5'}`}
+    >
+      {sharingOnly && existing ? (
+        <p className="text-body font-bold wrap-anywhere">
+          <bdi>{documentName(existing)}</bdi>
+        </p>
+      ) : (
+        <h3 className="text-sm font-semibold">{t.whoSees}</h3>
+      )}
+      <Segmented
+        kind="radio"
+        label={t.whoSees}
+        value={f.audience}
+        onChange={(v) => {
+          // The people to choose from would open under the bottom edge.
+          flushSync(() => set('audience', v));
+          whoSees.current?.scrollIntoView?.({ block: 'nearest' });
+        }}
+        options={audiences.map((value) => ({ value, label: t.audience[value] }))}
+      />
+      {f.audience === 'SOME' && (
+        <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
+          {others.map((u) => {
+            const on = f.sharedWithIds.includes(u.id);
+            return (
+              <button
+                key={u.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() =>
+                  set(
+                    'sharedWithIds',
+                    on ? f.sharedWithIds.filter((id) => id !== u.id) : [...f.sharedWithIds, u.id],
+                  )
+                }
+                className={chipCls(on)}
+              >
+                <bdi>{u.name}</bdi>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-meta text-ink-muted">
+        {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
+      </p>
+    </div>
+  );
+
   return (
     <Dialog
       open
       onClose={close}
-      title={existing ? t.edit : t.add}
-      wide
-      dirty={dirty && !saving}
+      title={sharingOnly ? t.whoSees : existing ? t.edit : t.add}
+      wide={!sharingOnly}
+      dirty={dirty}
+      saving={saving}
+      error={error}
       returnFocus={returnFocus}
       leaving={leaving}
       footer={
@@ -461,9 +610,15 @@ export function PrivateDocumentForm({
             role="status"
             className="me-auto text-meta text-ink-muted max-sm:w-full"
           >
-            {saving && slow ? t.slow : why}
+            {slow ? t.slow : why}
           </p>
-          <CancelButton disabled={saving} label={closes ? msgs.common.close : undefined} />
+          {sending ? (
+            <Button variant="secondary" onClick={() => stop.current.abort()}>
+              {t.stop}
+            </Button>
+          ) : (
+            <CancelButton disabled={saving} label={closes ? msgs.common.close : undefined} />
+          )}
           <Button
             ref={saveRef}
             type="submit"
@@ -484,268 +639,233 @@ export function PrivateDocumentForm({
       >
         {/* Off while it saves: what is typed then would be lost when the form closes. */}
         <fieldset disabled={saving} className="flex min-w-0 flex-col gap-5">
-          {isDemoAccount(email) && (
-            <p className="flex gap-3 rounded-card border border-attention bg-tint-orange px-4 py-3 text-sm">
-              <AlertIcon size={20} className="shrink-0 text-attention-ink" />
-              {t.demo}
-            </p>
-          )}
-          {reusable.length > 0 && !savedId && !added.length && !somethingTyped(f, from) && (
-            <Button variant="secondary" className="self-start" onClick={() => setChoosing(true)}>
-              <CopyIcon size={16} />
-              {t.reuse}
-            </Button>
-          )}
-          <p role="status" className="text-meta text-ink-secondary empty:hidden">
-            {copiedFrom && t.reused(copiedFrom)}
-          </p>
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
-            <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
-              {DOCUMENT_TYPE_ORDER.map((type, i) => (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={type === f.type}
-                  // One tab stop: the chosen one, or the first while nothing is.
-                  tabIndex={type === (f.type ?? DOCUMENT_TYPE_ORDER[0]) ? 0 : -1}
-                  onKeyDown={(e) => {
-                    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
-                    const next = optionForKey(e, i, DOCUMENT_TYPE_ORDER.length, rtl);
-                    if (next === null) return;
-                    e.preventDefault();
-                    chooseType(DOCUMENT_TYPE_ORDER[next]!);
-                    (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
-                  }}
-                  onClick={() => chooseType(type)}
-                  className={chipCls(type === f.type)}
-                >
-                  {t.types[type].name}
-                </button>
-              ))}
-            </div>
-            <p role="status" className="text-meta text-ink-muted empty:hidden">
-              {setAsideLines(f.type, aside).join(' ')}
-            </p>
-          </div>
-          {words && (
+          {sharingOnly ? (
+            sharing
+          ) : (
             <>
-              {f.type === 'OTHER' && nameField}
-              <div className="flex flex-col gap-1.5">
-                <h3 className="text-sm font-semibold">{t.files}</h3>
-                {kept.length + added.length > 0 && (
-                  <ul className="flex flex-col">
-                    {kept.map((x) =>
-                      fileRow(
-                        x.id,
-                        x.id,
-                        { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
-                        () => {
-                          setKept((prev) => prev.filter((y) => y.id !== x.id));
-                          setRemoved((prev) => [...prev, x.id]);
-                        },
-                      ),
-                    )}
-                    {added.map((x, i) =>
-                      fileRow(
-                        `new-${i}`,
-                        x,
-                        { name: x.name, mimeType: x.type, size: x.size },
-                        () => {
-                          setAdded((prev) => prev.filter((y) => y !== x));
-                          setAttached([]); // so attaching it again is said again
-                        },
-                      ),
-                    )}
-                  </ul>
-                )}
-                <button
-                  ref={attachRef}
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
-                >
-                  <PlusIcon size={16} />
-                  {t.attach}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  accept={ACCEPT}
-                  className="hidden"
-                  onChange={(e) => {
-                    // Copy first: clearing the input below empties the live FileList.
-                    const files = acceptFiles([...(e.target.files ?? [])], (file) => file.type, [
-                      ...kept.map((x) => ({ name: x.fileName, size: x.sizeBytes })),
-                      ...added,
-                    ]);
-                    setAdded((prev) => [...prev, ...files.accepted]);
-                    setRefused(files.refused);
-                    setPicks((n) => n + 1);
-                    setAttached(files.accepted.map((file) => file.name));
-                    e.target.value = '';
-                  }}
-                />
-                <p role="status" className="sr-only">
-                  {attached.length > 0 && t.attached(attached.join(', '))}
+              {isDemoAccount(email) && (
+                <p className="flex gap-3 rounded-card border border-attention bg-tint-orange px-4 py-3 text-sm">
+                  <AlertIcon size={20} className="shrink-0 text-attention-ink" />
+                  {t.demo}
                 </p>
-                {refused.length > 0 && (
-                  // A new one per pick, so refusing the same file again is said again.
-                  <div
-                    key={picks}
-                    // Under the footer otherwise, on a phone.
-                    ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}
-                    role="alert"
-                    className="text-meta text-negative-ink wrap-anywhere"
-                  >
-                    {refused.map((file, i) => (
-                      <p key={i}>
-                        <bdi>{file.name}</bdi>: {file.why}
-                      </p>
-                    ))}
-                  </div>
-                )}
-                <p className="text-meta text-ink-muted">
-                  {canFillIn(f.type) ? t.fill.hint : t.notRead}
-                </p>
-              </div>
-              <TextField
-                label={words.issuer}
-                aside={mark('issuer')}
-                placeholder={words.issuerPlaceholder}
-                value={f.issuer}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(e) => set('issuer', e.target.value)}
-              />
-              <TextField
-                label={words.number}
-                aside={mark('number')}
-                value={f.number}
-                maxLength={200}
-                autoComplete="off"
-                dir="ltr"
-                className="font-mono rtl:text-right"
-                onChange={(e) => set('number', e.target.value)}
-              />
-              <TextField
-                label={words.phone}
-                aside={mark('phone')}
-                hint={t.phoneHint}
-                warning={!typingPhone && lacksCountryCode(f.phone) ? t.noCountryCode : null}
-                error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
-                onFocus={() => setTypingPhone(true)}
-                onBlur={() => setTypingPhone(false)}
-                type="tel"
-                value={f.phone}
-                maxLength={200}
-                autoComplete="off"
-                dir="ltr"
-                className="rtl:text-right"
-                onChange={(e) => set('phone', e.target.value)}
-              />
-              <div className="grid gap-5 sm:grid-cols-2">
-                <DateInputField
-                  label={t.validFrom}
-                  aside={mark('validFrom')}
-                  value={f.validFrom}
-                  onChange={(v) => set('validFrom', v)}
-                />
-                <DateInputField
-                  label={t.validUntil}
-                  aside={mark('validUntil')}
-                  value={f.validUntil}
-                  min={f.validFrom || undefined}
-                  error={problem === 'dates' ? t.datesBackwards : null}
-                  onChange={(v) => set('validUntil', v)}
-                />
-                <p
-                  role="status"
-                  className="-mt-3 flex items-center gap-1.5 text-meta font-semibold text-attention-ink empty:hidden sm:col-span-2"
-                >
-                  {warning && problem !== 'dates' && (
-                    <>
-                      <AlertIcon size={14} className="shrink-0" />
-                      {warning}
-                    </>
-                  )}
-                </p>
-                {soonAfter && (
-                  <p className="-mt-3 text-meta text-ink-secondary sm:col-span-2">
-                    {t.soonAfterNote}
-                  </p>
-                )}
-              </div>
-              {extras ? (
-                <div ref={extrasRef} className="flex flex-col gap-5">
-                  {f.type !== 'OTHER' && nameField}
-                  <TextAreaField
-                    label={t.notes}
-                    placeholder={words.notesPlaceholder}
-                    rows={3}
-                    maxLength={2000}
-                    value={f.notes}
-                    onChange={(e) => set('notes', e.target.value)}
-                  />
-                </div>
-              ) : (
-                <Button
-                  variant="secondary"
-                  className="self-start"
-                  onClick={() => {
-                    flushSync(() => setExtras(true));
-                    extrasRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
-                  }}
-                >
-                  <PlusIcon size={16} />
-                  {f.type === 'OTHER' ? t.addNotes : t.addNameNotes}
-                </Button>
               )}
-
-              <div ref={openAtSharing} className="flex flex-col gap-2 border-t border-border pt-5">
-                <h3 className="text-sm font-semibold">{t.whoSees}</h3>
-                <Segmented
-                  kind="radio"
-                  label={t.whoSees}
-                  value={f.audience}
-                  onChange={(v) => {
-                    // The people to choose from would open under the bottom edge.
-                    flushSync(() => set('audience', v));
-                    whoSees.current?.scrollIntoView?.({ block: 'nearest' });
-                  }}
-                  options={audiences.map((value) => ({ value, label: t.audience[value] }))}
-                />
-                {f.audience === 'SOME' && (
-                  <div role="group" aria-label={t.choosePeople} className="flex flex-wrap gap-1.5">
-                    {others.map((u) => {
-                      const on = f.sharedWithIds.includes(u.id);
-                      return (
-                        <button
-                          key={u.id}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() =>
-                            set(
-                              'sharedWithIds',
-                              on
-                                ? f.sharedWithIds.filter((id) => id !== u.id)
-                                : [...f.sharedWithIds, u.id],
-                            )
-                          }
-                          className={chipCls(on)}
-                        >
-                          <bdi>{u.name}</bdi>
-                        </button>
-                      );
-                    })}
-                  </div>
+              {reusable.length > 0 &&
+                !savedId &&
+                !added.length &&
+                !somethingTyped(f, from, aside) && (
+                  <Button
+                    variant="secondary"
+                    className="self-start"
+                    onClick={() => setChoosing(true)}
+                  >
+                    <CopyIcon size={16} />
+                    {t.reuse}
+                  </Button>
                 )}
-                <p className="text-meta text-ink-muted">
-                  {f.audience === 'SOME' ? t.peopleHint : t.audienceHint[f.audience]}
+              <p role="status" className="text-meta text-ink-secondary empty:-mb-5">
+                {copiedFrom && t.reused(copiedFrom)}
+              </p>
+              <div className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">{t.whatIsIt}</h3>
+                <div role="radiogroup" aria-label={t.whatIsIt} className="flex flex-wrap gap-1.5">
+                  {DOCUMENT_TYPE_ORDER.map((type, i) => (
+                    <button
+                      key={type}
+                      type="button"
+                      role="radio"
+                      aria-checked={type === f.type}
+                      // One tab stop: the chosen one, or the first while nothing is.
+                      tabIndex={type === (f.type ?? DOCUMENT_TYPE_ORDER[0]) ? 0 : -1}
+                      onKeyDown={(e) => {
+                        const rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+                        const next = optionForKey(e, i, DOCUMENT_TYPE_ORDER.length, rtl);
+                        if (next === null) return;
+                        e.preventDefault();
+                        chooseType(DOCUMENT_TYPE_ORDER[next]!);
+                        (e.currentTarget.parentElement?.children[next] as HTMLElement).focus();
+                      }}
+                      onClick={() => chooseType(type)}
+                      className={chipCls(type === f.type)}
+                    >
+                      {t.types[type].name}
+                    </button>
+                  ))}
+                </div>
+                <p role="status" className="text-meta text-ink-muted empty:-mb-2">
+                  {setAsideLines(f.type, aside).join(' ')}
                 </p>
               </div>
+              {words && (
+                <>
+                  {f.type === 'OTHER' && nameField}
+                  <div className="flex flex-col gap-1.5">
+                    <h3 className="text-sm font-semibold">{t.files}</h3>
+                    {kept.length + added.length > 0 && (
+                      <ul className="flex flex-col">
+                        {kept.map((x) =>
+                          fileRow(
+                            x.id,
+                            x.id,
+                            { name: x.fileName, mimeType: x.mimeType, size: x.sizeBytes },
+                            () => {
+                              setKept((prev) => prev.filter((y) => y.id !== x.id));
+                              setRemoved((prev) => [...prev, x.id]);
+                            },
+                          ),
+                        )}
+                        {added.map((x, i) =>
+                          fileRow(
+                            `new-${i}`,
+                            x,
+                            { name: x.name, mimeType: x.type, size: x.size },
+                            () => {
+                              setAdded((prev) => prev.filter((y) => y !== x));
+                              setAttached([]); // so attaching it again is said again
+                            },
+                          ),
+                        )}
+                      </ul>
+                    )}
+                    <button
+                      ref={attachRef}
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="flex min-h-12 items-center justify-center gap-2 rounded-card border-[1.5px] border-dashed border-border-input text-sm font-semibold text-ink-secondary hover:bg-surface-muted"
+                    >
+                      <PlusIcon size={16} />
+                      {t.attach}
+                    </button>
+                    <input
+                      ref={fileRef}
+                      type="file"
+                      multiple
+                      accept={ACCEPT}
+                      className="hidden"
+                      onChange={(e) => {
+                        // Copy first: clearing the input below empties the live FileList.
+                        void attach([...(e.target.files ?? [])]);
+                        e.target.value = '';
+                      }}
+                    />
+                    <p role="status" className="sr-only">
+                      {attached.length > 0 && t.attached(attached.join(', '))}
+                    </p>
+                    {refused.length > 0 && (
+                      // A new one per pick, so refusing the same file again is said again.
+                      <div
+                        key={picks}
+                        // Under the footer otherwise, on a phone.
+                        ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}
+                        role="alert"
+                        className="text-meta text-negative-ink wrap-anywhere"
+                      >
+                        {refused.map((file, i) => (
+                          <p key={i}>
+                            <bdi>{file.name}</bdi>: {file.why}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-meta text-ink-muted">
+                      {canFillIn(f.type) ? t.fill.hint : t.notRead}
+                    </p>
+                  </div>
+                  <TextField
+                    label={words.issuer}
+                    aside={mark('issuer')}
+                    placeholder={words.issuerPlaceholder}
+                    value={f.issuer}
+                    maxLength={200}
+                    autoComplete="off"
+                    onChange={(e) => set('issuer', e.target.value)}
+                  />
+                  <TextField
+                    label={words.number}
+                    aside={mark('number')}
+                    value={f.number}
+                    maxLength={200}
+                    autoComplete="off"
+                    dir="ltr"
+                    className="font-mono rtl:text-right"
+                    onChange={(e) => set('number', e.target.value)}
+                  />
+                  <TextField
+                    label={words.phone}
+                    aside={mark('phone')}
+                    hint={t.phoneHint}
+                    warning={!typingPhone && lacksCountryCode(f.phone) ? t.noCountryCode : null}
+                    error={problem === 'phone' && !typingPhone ? t.notAPhone : null}
+                    onFocus={() => setTypingPhone(true)}
+                    onBlur={() => setTypingPhone(false)}
+                    type="tel"
+                    value={f.phone}
+                    maxLength={200}
+                    autoComplete="off"
+                    dir="ltr"
+                    className="rtl:text-right"
+                    onChange={(e) => set('phone', e.target.value)}
+                  />
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <DateInputField
+                      label={t.validFrom}
+                      aside={mark('validFrom')}
+                      value={f.validFrom}
+                      onChange={(v) => set('validFrom', v)}
+                    />
+                    <DateInputField
+                      label={t.validUntil}
+                      aside={mark('validUntil')}
+                      value={f.validUntil}
+                      min={f.validFrom || undefined}
+                      error={problem === 'dates' ? t.datesBackwards : null}
+                      onChange={(v) => set('validUntil', v)}
+                    />
+                    <p
+                      role="status"
+                      className="-mt-3 flex items-center gap-1.5 text-meta font-semibold text-attention-ink empty:-mt-5 sm:col-span-2"
+                    >
+                      {warning && problem !== 'dates' && (
+                        <>
+                          <AlertIcon size={14} className="shrink-0" />
+                          {warning}
+                        </>
+                      )}
+                    </p>
+                    {soonAfter && (
+                      <p className="-mt-3 text-meta text-ink-secondary sm:col-span-2">
+                        {t.soonAfterNote}
+                      </p>
+                    )}
+                  </div>
+                  {extras ? (
+                    <div ref={extrasRef} className="flex flex-col gap-5">
+                      {f.type !== 'OTHER' && nameField}
+                      <TextAreaField
+                        label={t.notes}
+                        placeholder={words.notesPlaceholder}
+                        rows={3}
+                        maxLength={2000}
+                        value={f.notes}
+                        onChange={(e) => set('notes', e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      className="self-start"
+                      onClick={() => {
+                        flushSync(() => setExtras(true));
+                        extrasRef.current?.querySelector<HTMLElement>('input, textarea')?.focus();
+                      }}
+                    >
+                      <PlusIcon size={16} />
+                      {f.type === 'OTHER' ? t.addNotes : t.addNameNotes}
+                    </Button>
+                  )}
+
+                  {sharing}
+                </>
+              )}
             </>
           )}
         </fieldset>
@@ -766,21 +886,10 @@ export function PrivateDocumentForm({
                 <li key={d.id} className="border-t border-border first:border-t-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      const copy = copyOf(d);
-                      setForm(copy);
-                      setExtras(showsExtras(copy));
-                      setCopiedFrom(d.trip.name);
-                      setChoosing(false);
-                    }}
+                    onClick={() => reuse(d)}
                     className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-start hover:bg-accent-tint/40 focus-visible:-outline-offset-2"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="w-12 shrink-0 rounded-chip bg-accent-tint py-0.5 text-center text-xs font-extrabold tracking-[0.04em] text-accent-strong max-[15rem]:hidden"
-                    >
-                      {DOCUMENT_CODES[d.type]}
-                    </span>
+                    <DocumentChip type={d.type} />
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="text-body font-bold wrap-anywhere">
                         <bdi>{documentName(d)}</bdi>
@@ -804,6 +913,7 @@ export function PrivateDocumentForm({
           open
           onClose={() => setAskingAi(false)}
           title={t.fill.aiTitle}
+          describedBy={`${formId}-ai`}
           // Agreeing takes away the button that opened it.
           returnFocus={() => attachRef.current}
           footer={
@@ -820,7 +930,9 @@ export function PrivateDocumentForm({
             </>
           }
         >
-          <p className="text-sm text-ink-secondary">{t.fill.aiBody(fill.name)}</p>
+          <p id={`${formId}-ai`} className="text-sm text-ink-secondary">
+            {t.fill.aiBody(fill.name)}
+          </p>
         </Dialog>
       )}
     </Dialog>

@@ -9,9 +9,9 @@ import {
   audienceOf,
   audienceText,
   documentName,
-  DOCUMENT_CODES,
   endsSoonAfter,
   foldedWarning,
+  listName,
   validityText,
   documentWarning,
 } from '../lib/shared';
@@ -25,28 +25,9 @@ import {
   PlusIcon,
   UsersIcon,
 } from './Icons';
+import { DocumentChip, Parts } from './DocumentParts';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
-
-/**
- * A text of its own per part: an English insurer mustn't reorder a Hebrew date, and Android scrambles
- * a direction mark's text when it wraps.
- */
-function Parts({ parts, warning = false }: { parts: string[]; warning?: boolean }) {
-  const look = warning
-    ? { variant: 'meta' as const, color: colors.attentionInk, style: styles.warningPart }
-    : { variant: 'ui' as const, color: colors.inkSecondary, style: { flexShrink: 1 } };
-  return (
-    <View style={[styles.meta, { flexShrink: 1 }]}>
-      {parts.map((part, n) => (
-        <View key={n} style={styles.metaPart}>
-          <Text {...look}>{part}</Text>
-          {n < parts.length - 1 && <Text {...look}>·</Text>}
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /**
  * Private documents on Bookings (rules §2 · 08): the viewer's own papers for the trip and the ones
@@ -125,11 +106,11 @@ export function PrivateDocuments() {
             </Pressable>
           )}
           {(folds && !unfolded ? [] : documents).map((d, i) => {
-            const name = documentName(d);
+            const { name, hasIssuer } = listName(d, documents);
             const who = audienceText(d);
             const warning = documentWarning(d, documents, trip, today);
             const meta = [
-              d.issuer,
+              !hasIssuer && d.issuer,
               !warning && validityText(d),
               !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
               d.files.length > 0 && t.fileCount(d.files.length),
@@ -152,14 +133,12 @@ export function PrivateDocuments() {
                   pressed && { backgroundColor: colors.bg },
                 ]}
               >
-                <View style={styles.chip}>
-                  <Text variant="label" color={colors.accentStrong} style={styles.chipText}>
-                    {DOCUMENT_CODES[d.type]}
-                  </Text>
-                </View>
+                <DocumentChip type={d.type} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <View style={styles.nameLine}>
-                    <Text variant="strong">{name}</Text>
+                    <Text variant="strong" numberOfLines={2}>
+                      {name}
+                    </Text>
                     <View style={styles.who}>
                       <Who size={14} color={colors.inkMuted} />
                       <Text variant="meta" color={colors.inkMuted}>
@@ -219,25 +198,12 @@ const styles = StyleSheet.create({
     paddingVertical: space.m - 4,
   },
   rule: { borderTopWidth: 1, borderTopColor: colors.border },
-  chip: {
-    // One width, so the names line up.
-    minWidth: TOUCH,
-    alignItems: 'center',
-    borderRadius: radius.chip,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    backgroundColor: colors.accentTint,
-  },
-  chipText: { fontFamily: font.extrabold },
   nameLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: space.m - 4,
   },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
-  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: space.xs },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  warningPart: { flexShrink: 1, fontFamily: font.semibold },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

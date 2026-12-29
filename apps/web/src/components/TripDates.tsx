@@ -270,7 +270,8 @@ export function TripDatesDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title={m.dialogTitle}
-      dirty={(start !== day(trip.startDate) || end !== day(trip.endDate)) && !loading}
+      dirty={start !== day(trip.startDate) || end !== day(trip.endDate)}
+      saving={loading}
       footer={
         <>
           <CancelButton />

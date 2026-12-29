@@ -6,6 +6,9 @@ import { FileError, logRequestError } from './errors';
 import { loadToken } from './session';
 import {
   DocumentGone,
+  FileRefused,
+  refusesFile,
+  uploadId,
   documentFilesPath,
   documentReadFields,
   documentReadPath,
@@ -33,7 +36,7 @@ const TIMEOUT_MS = 120_000;
  * reading the file through expo-file-system instead is refused in Expo Go ("Missing 'READ'
  * permission"). React Native's networking reads the picked file from its uri natively.
  */
-function post(url: string, body: FormData, token: string | null) {
+function post(url: string, body: FormData, token: string | null, signal?: AbortSignal) {
   return new Promise<{ status: number; text: string }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
@@ -43,6 +46,11 @@ function post(url: string, body: FormData, token: string | null) {
     xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
     xhr.onerror = () => reject(new Error('Network request failed'));
     xhr.ontimeout = () => reject(new Error(`Timed out after ${TIMEOUT_MS / 1000}s`));
+    // A file nobody waits for any more isn't sent on.
+    signal?.addEventListener('abort', () => {
+      xhr.abort();
+      reject(new Error('Stopped'));
+    });
     xhr.send(body);
   });
 }
@@ -56,6 +64,7 @@ async function sendFile<T>(
   path: string,
   f: PickedFile,
   fields: Record<string, string> = {},
+  signal?: AbortSignal,
 ): Promise<T> {
   if (f.size && f.size > MAX_UPLOAD_BYTES) throw new FileError(messagesFor().bookingText.tooBig);
   const body = new FormData();
@@ -64,14 +73,19 @@ async function sendFile<T>(
   if (Platform.OS === 'web' && f.file) body.append('file', f.file, f.name);
   else body.append('file', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
   const what = `Upload ${f.name} (${f.mimeType}${f.size ? `, ${f.size} bytes` : ''}, ${f.uri.split(':')[0]}:)`;
-  return sendForm<T>(path, body, what);
+  return sendForm<T>(path, body, what, signal);
 }
 
-async function sendForm<T>(path: string, body: FormData, what: string): Promise<T> {
+async function sendForm<T>(
+  path: string,
+  body: FormData,
+  what: string,
+  signal?: AbortSignal,
+): Promise<T> {
   const token = await loadToken();
   let res: { status: number; text: string };
   try {
-    res = await post(`${API_URL}${path}`, body, token);
+    res = await post(`${API_URL}${path}`, body, token, signal);
   } catch (err) {
     logRequestError(what, err);
     throw new FileError(messagesFor().common.unreachable, {
@@ -101,11 +115,19 @@ export const uploadBookingFile = (tripId: string, f: PickedFile) =>
   sendFile<UploadResult>(`/api/trips/${tripId}/attachments`, f);
 
 /** Adds a file to a saved private document, which only stores it; returns the stored file's id. */
-export async function uploadDocumentFile(documentId: string, f: PickedFile): Promise<string> {
+export async function uploadDocumentFile(
+  documentId: string,
+  f: PickedFile,
+  signal?: AbortSignal,
+): Promise<string> {
   try {
-    return (await sendFile<{ id: string }>(documentFilesPath(documentId), f)).id;
+    return (
+      await sendFile<{ id: string }>(documentFilesPath(documentId), f, { id: uploadId(f) }, signal)
+    ).id;
   } catch (err) {
     if (err instanceof FileError && err.status === 404) throw new DocumentGone();
+    if (err instanceof FileError && err.status && refusesFile(err.status))
+      throw new FileRefused(err.message);
     throw err;
   }
 }

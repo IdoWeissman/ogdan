@@ -1,6 +1,6 @@
 # Private documents are kept apart from bookings
 
-A travel insurance policy is one person's paper, not the group's: it can hold ID numbers and medical details. Everything stored as a booking or an attachment is the group's. Members and viewers read it, the importer sends it to an AI model, the trip assistant searches its text and the calendar link carries its code. So private documents have their own tables (`PrivateDocument`, its files and its shares), their own upload route and one filter for every read (`visibleDocuments` in `apps/api/src/documents/service.ts`).
+A travel insurance policy is one person's paper, not the group's: it can hold ID numbers and medical details. Everything stored as a booking or an attachment is the group's. Members and viewers read it, the importer sends it to an AI model, the trip assistant searches its text and the calendar link carries its code. So private documents have their own tables (`PrivateDocument`, its files and its shares), their own upload route and one place for what a read may return (`apps/api/src/documents/service.ts`: `visibleDocuments` for a trip, `ownDocuments` for the person's own on all of theirs).
 
 A document belongs to a trip membership. Only its owner sees it until they share it with members they choose or with everyone on the trip; the trip's owner gets no special access. Leaving the trip deletes it, and a member who leaves loses what was shared with them.
 

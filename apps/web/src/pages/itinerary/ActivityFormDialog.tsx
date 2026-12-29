@@ -171,7 +171,8 @@ export function ActivityFormDialog({
     <Dialog
       open
       onClose={onClose}
-      dirty={dirty && !saving}
+      dirty={dirty}
+      saving={saving}
       title={a ? t.editTitle : t.addTitle}
       footer={
         <>

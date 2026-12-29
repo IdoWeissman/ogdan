@@ -1,4 +1,5 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { ToldError } from '../../../web/src/lib/documents';
 import { messagesFor } from '../../../web/src/lib/i18n/messages';
 import { API_URL } from './config';
 
@@ -35,7 +36,7 @@ export function messageFromError(
     if ((USER_CODES.has(code) || code.startsWith('GOOGLE_')) && first?.message)
       return first.message;
   }
-  return err instanceof FileError ? err.message : fallback;
+  return err instanceof FileError || err instanceof ToldError ? err.message : fallback;
 }
 
 /** The API's error code (extensions.code), e.g. 'ACCOUNT_EXISTS', or null. */

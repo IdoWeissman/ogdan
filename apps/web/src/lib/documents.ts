@@ -70,10 +70,19 @@ export const newDocument = (): DocumentFormState => ({
 export const showsExtras = (f: DocumentFormState): boolean =>
   !!f.notes || (f.type !== 'OTHER' && !!f.title);
 
-/** Anything but the type of a new document, which is one tap to choose again. */
-export const somethingTyped = (f: DocumentFormState, from: DocumentFormState): boolean =>
+/**
+ * Anything but the type of a new document, which is one tap to choose again; also what was typed
+ * under a type chosen before (`aside`).
+ */
+export const somethingTyped = (
+  f: DocumentFormState,
+  from: DocumentFormState,
+  aside: SetAside,
+): boolean =>
   f !== from &&
-  (from.type !== null || JSON.stringify({ ...f, type: null }) !== JSON.stringify(from));
+  (from.type !== null ||
+    JSON.stringify({ ...f, type: null }) !== JSON.stringify(from) ||
+    Object.values(aside).some((left) => Object.values(left).some((v) => v.trim())));
 
 /** Who the owner shares it with now. */
 export const audienceOf = (d: Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'>): Audience =>
@@ -103,7 +112,10 @@ export function fromOtherTrips<D extends Reusable>(
   trip: TripDates & { id: string },
 ): D[] {
   const paper = (d: D) =>
-    JSON.stringify([d.type, d.number ?? '', d.number ? '' : (d.title ?? ''), d.issuer ?? '']);
+    // Without a number, only the same words in every field make it the same paper.
+    d.number
+      ? JSON.stringify([d.type, d.number, d.issuer ?? ''])
+      : JSON.stringify([d.type, toDocumentInput(copyOf(d))]);
   const seen = new Set(documents.filter((d) => d.trip.id === trip.id).map(paper));
   return documents.filter((d) => {
     if (d.trip.id === trip.id || seen.has(paper(d))) return false;
@@ -148,6 +160,20 @@ export const toDocumentInput = (f: DocumentFormState): PrivateDocumentInput => (
   // People picked before switching back to "Only me" must not be shared with.
   sharedWithIds: f.audience === 'SOME' ? f.sharedWithIds : [],
 });
+
+/** The form over what is stored now: what was changed in it stays, the rest is taken from there. */
+export function onTopOf(
+  f: DocumentFormState,
+  from: DocumentFormState,
+  latest: DocumentFormState,
+): DocumentFormState {
+  const same = (k: keyof DocumentFormState) => JSON.stringify(f[k]) === JSON.stringify(from[k]);
+  const sharing = same('audience') && same('sharedWithIds');
+  const taken = (Object.keys(f) as (keyof DocumentFormState)[]).filter((k) =>
+    k === 'audience' || k === 'sharedWithIds' ? sharing : same(k),
+  );
+  return { ...f, ...Object.fromEntries(taken.map((k) => [k, latest[k]])) };
+}
 
 /** Who a document is shared with, as the form keeps it. */
 export type Sharing = Pick<DocumentFormState, 'audience' | 'sharedWithIds'>;
@@ -243,6 +269,16 @@ export function documentName(d: Pick<DocumentLike, 'type' | 'title'>): string {
   const type = messagesFor().documents.types[d.type].name;
   if (!d.title) return type;
   return d.type === 'OTHER' ? d.title : `${type} · ${d.title}`;
+}
+
+/** Its name in the list: two policies with no name of their own are told apart by who issued them. */
+export function listName<D extends Pick<DocumentLike, 'type' | 'title' | 'issuer'>>(
+  d: D,
+  documents: readonly D[],
+): { name: string; hasIssuer: boolean } {
+  const twin = documents.some((x) => x !== d && x.type === d.type && !x.title);
+  const hasIssuer = !d.title && !!d.issuer && twin;
+  return { name: documentName(hasIssuer ? { ...d, title: d.issuer } : d), hasIssuer };
 }
 
 /** What the delete question says: which document, and how much goes with it. */
@@ -473,6 +509,60 @@ export function insuranceForOverview<D extends Policy & Pick<DocumentLike, 'type
   return { document, warnings, tel };
 }
 
+/**
+ * The days of the trip still ahead that a document leaves out, as text, or null: "Jan 1, 2027",
+ * "Dec 27, 2026 – Dec 29, 2026". Someone's policies in a row count together.
+ */
+function uncoveredDays(
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): { text: string; count: number } | null {
+  const end = trip.endDate.slice(0, 10);
+  const start = trip.startDate.slice(0, 10);
+  const same = documents.filter(
+    (x) =>
+      x === d ||
+      (x.type === 'INSURANCE' &&
+        x.isMine === d.isMine &&
+        (d.isMine || x.owner?.id === d.owner?.id)),
+  );
+  const covers = (x: Policy, day: string) =>
+    (!x.validFrom || x.validFrom.slice(0, 10) <= day) &&
+    // One without an end can't vouch for another.
+    (x.validUntil ? x.validUntil.slice(0, 10) >= day : x === d);
+  const spans: [string, string][] = [];
+  let count = 0;
+  for (let day = today > start ? today : start; day <= end; day = nextDay(day)) {
+    if (same.some((x) => covers(x, day))) continue;
+    count++;
+    const last = spans.at(-1);
+    if (last && nextDay(last[1]) === day) last[1] = day;
+    else spans.push([day, day]);
+  }
+  if (!count) return null;
+  const text = spans
+    .map(([a, b]) => (a === b ? fullDate(a) : `${fullDate(a)} – ${fullDate(b)}`))
+    .join(', ');
+  return { text, count };
+}
+
+/** What to do about a document that doesn't cover the trip, for its owner; null when it does. */
+export function nextStep(
+  d: Policy,
+  documents: readonly Policy[],
+  trip: TripDates,
+  today: string,
+): string | null {
+  if (!d.isMine || today > trip.endDate.slice(0, 10)) return null;
+  if (!documentWarning(d, documents, trip, today)) return null;
+  const t = messagesFor().documents.nextStep;
+  if (d.type !== 'INSURANCE') return t.renew;
+  const days = uncoveredDays(d, documents, trip, today);
+  return days && t.insurance(days.text, days.count);
+}
+
 /** Who sees it, in a few words: "Only you", "You and 2 others", "Shared by Maya". */
 export function audienceText(d: DocumentLike): string {
   const t = messagesFor().documents;
@@ -571,8 +661,42 @@ export function acceptFiles<F extends { name: string; size?: number | null }>(
   return { accepted, refused };
 }
 
+/** What the start of a file of each kind looks like; an email can start in many ways. */
+const FILE_STARTS: [ending: RegExp, starts: number[]][] = [
+  [/\.pdf$/i, [0x25, 0x50, 0x44, 0x46, 0x2d]],
+  [/\.png$/i, [0x89, 0x50, 0x4e, 0x47]],
+  [/\.jpe?g$/i, [0xff, 0xd8, 0xff]],
+];
+
+/** A file whose contents aren't what its name says, which the server would refuse after the save. */
+export async function looksDamaged(file: File): Promise<boolean> {
+  if (!FILE_STARTS.some(([ending]) => ending.test(file.name))) return false;
+  try {
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    // A photo renamed to another photo's ending still opens.
+    return !FILE_STARTS.some(([, start]) => start.every((byte, i) => head[i] === byte));
+  } catch {
+    return false; // the server says it
+  }
+}
+
 /** The document was deleted while its files were being added. */
 export class DocumentGone extends Error {}
+
+/** Its message is in words for the person. */
+export class ToldError extends Error {}
+
+/** The server won't store this file, however often it is sent: damaged, too large, one too many. */
+export class FileRefused extends ToldError {}
+/** Whether an answer to an upload means that. */
+export const refusesFile = (status: number) => [400, 413, 415].includes(status);
+
+/** Nothing came back in time, so nobody knows whether it was done. */
+export class NoAnswer extends ToldError {
+  constructor() {
+    super(messagesFor().documents.noAnswer);
+  }
+}
 
 /** Saving or deleting found the document already deleted, on another device or by an earlier try. */
 export const isGone = (err: unknown) =>
@@ -580,34 +704,97 @@ export const isGone = (err: unknown) =>
 
 /** How long a save or a delete waits for its answer. Trying again is safe: neither is done twice. */
 const ANSWER_MS = 20_000;
+
 /** After this long it says that the connection is slow. */
 export const SLOW_MS = 6_000;
+/** A file gets longer: at least this many bytes a second, on a poor connection. */
+const UPLOAD_SPEED = 50_000;
+/** Reading a long PDF, and the AI above all, takes a while. */
+const READ_MS = 90_000;
 
-/** Gives up on an answer that doesn't come, so nobody is left waiting without a way out. */
-export function answered<T>(work: Promise<T>): Promise<T> {
+/**
+ * Gives up on an answer that doesn't come, so nobody is left waiting without a way out. `onLate`
+ * hears when it was done after all.
+ */
+export function answered<T>(work: Promise<T>, onLate?: () => void, ms = ANSWER_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(messagesFor().documents.noAnswer)), ANSWER_MS);
+    timer = setTimeout(() => {
+      reject(new NoAnswer());
+      if (onLate) work.then(onLate, () => undefined);
+    }, ms);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+/** One id per file, so sending it again after a lost answer can't store it twice. */
+const uploadIds = new WeakMap<object, string>();
+export function uploadId(file: object): string {
+  const id = uploadIds.get(file) ?? newDocumentId();
+  uploadIds.set(file, id);
+  return id;
+}
+
+/** The numbers in a phone text, each left to right: Hebrew around them would turn them about. */
+export const isolateNumbers = (text: string): string =>
+  text.replace(/[+*#(]*\d[\d\s().*#/-]*\d/g, '\u2066$&\u2069');
+
+/**
+ * What another device changed since the form opened that this form is about to overwrite, in words.
+ * Fields only one side changed are kept without asking.
+ */
+export function changedElsewhere(
+  f: TypedForm,
+  from: DocumentFormState,
+  latest: DocumentLike,
+): string[] {
+  const t = messagesFor().documents;
+  const words = t.types[f.type];
+  const names: Record<string, string> = {
+    type: t.whatIsIt,
+    title: t.documentTitle,
+    issuer: words.issuer,
+    number: words.number,
+    phone: words.phone,
+    validFrom: t.validFrom,
+    validUntil: t.validUntil,
+    notes: t.notes,
+    sharedWithAll: t.whoSees,
+    sharedWithIds: t.whoSees,
+  };
+  const text = (v: unknown) => (Array.isArray(v) ? [...v].sort().join() : v);
+  const was = toDocumentInput(from);
+  const now = toDocumentInput(documentFormFrom(latest));
+  const fields = Object.entries(changedInput(f, from)).filter(([k, mine]) => {
+    const key = k as keyof PrivateDocumentInput;
+    return text(now[key]) !== text(was[key]) && text(now[key]) !== text(mine);
+  });
+  return [...new Set(fields.map(([k]) => names[k]!))];
 }
 
 export const documentFilesPath = (documentId: string) => `/api/documents/${documentId}/files`;
 
 /** Adds a file to a saved document; returns the stored file's id. */
-export async function uploadDocumentFile(documentId: string, file: File): Promise<string> {
+export async function uploadDocumentFile(
+  documentId: string,
+  file: File,
+  signal?: AbortSignal,
+): Promise<string> {
   const t = messagesFor().bookingText;
-  if (file.size > MAX_UPLOAD_BYTES) throw new Error(t.tooBig);
+  if (file.size > MAX_UPLOAD_BYTES) throw new FileRefused(t.tooBig);
   const body = new FormData();
+  body.append('id', uploadId(file));
   body.append('file', file);
   const res = await fetch(documentFilesPath(documentId), {
     method: 'POST',
     body,
     credentials: 'include',
     headers: { 'accept-language': getLocale() },
+    signal,
   });
   const json = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
   if (res.status === 404) throw new DocumentGone();
+  if (refusesFile(res.status)) throw new FileRefused(json.error ?? t.uploadFailed);
   if (!res.ok || !json.id) throw new Error(json.error ?? t.uploadFailed);
   return json.id;
 }
@@ -729,7 +916,11 @@ export async function fillFromFile<F>(q: FillRequest<F>): Promise<void> {
   const base = { row, name, values: q.values, marks: q.marks };
   q.onFill({ ...base, status: 'reading', lines: [], offerAi: false });
   try {
-    const read = await q.read(typeof row === 'string' ? { fileId: row } : row, ai);
+    const read = await answered(
+      q.read(typeof row === 'string' ? { fileId: row } : row, ai),
+      undefined,
+      READ_MS,
+    );
     if (!q.wanted()) return;
     const { form, values, ...result } = fillIn(q.current(), read, ai ? q.values : {});
     q.onForm(form);
@@ -785,7 +976,7 @@ export async function readDocumentFile(
 type Stored = Pick<DocumentLike, 'sharedWithAll' | 'sharedWith'> & { id: string };
 
 /** Saving the form: what to save, how each client sends it, and what the form hears about it. */
-interface DocumentSave<F extends { name: string }> {
+interface DocumentSave<F extends { name: string; size?: number | null }> {
   /** Null for a document that isn't saved yet. */
   id: string | null;
   form: TypedForm;
@@ -799,7 +990,13 @@ interface DocumentSave<F extends { name: string }> {
   create: (input: PrivateDocumentInput) => Promise<Stored>;
   update: (id: string, input: PrivateDocumentInput) => Promise<Stored>;
   deleteFile: (id: string) => Promise<unknown>;
-  upload: (id: string, file: F) => Promise<string>;
+  upload: (id: string, file: F, signal: AbortSignal) => Promise<string>;
+  /** Stops the file being sent; the details are stored by then. */
+  stop: AbortSignal;
+  /** A step that seemed to fail was done after all. */
+  onLate: () => void;
+  /** The server won't take this file, so trying again won't help. */
+  onRefused: (file: F) => void;
   /** Called as each part is done, so trying again after a failure repeats none of them. */
   onRemoved: (fileId: string) => void;
   /** With who sees it now, which another device may have changed. */
@@ -829,12 +1026,12 @@ export function formState(s: {
  * Saves the form one step at a time. Removed files go first: a save that also shares the document
  * must never show them to anyone. Returns who sees it now.
  */
-export async function saveDocument<F extends { name: string }>(
+export async function saveDocument<F extends { name: string; size?: number | null }>(
   s: DocumentSave<F>,
 ): Promise<Sharing> {
   for (const fileId of s.removed) {
     try {
-      await answered(s.deleteFile(fileId));
+      await answered(s.deleteFile(fileId), s.onLate);
     } catch (err) {
       // Already gone: an earlier try deleted it and its answer was lost.
       if (!isGone(err)) throw err;
@@ -846,6 +1043,7 @@ export async function saveDocument<F extends { name: string }>(
   if (!id || !s.stored) {
     const stored = await answered(
       id ? s.update(id, changedInput(s.form, s.from)) : s.create(toDocumentInput(s.form)),
+      s.onLate,
     );
     id = stored.id;
     sharing = sharingOf(stored);
@@ -853,14 +1051,27 @@ export async function saveDocument<F extends { name: string }>(
   }
   for (const file of s.added) {
     let fileId: string;
+    const t = messagesFor().documents;
+    // A connection that hangs is let go too: `answered` alone would leave it sending.
+    const sending = new AbortController();
+    const stopped = new Promise<never>((_resolve, reject) => {
+      const stop = () => reject(new ToldError(t.stopped));
+      if (s.stop.aborted) stop();
+      else s.stop.addEventListener('abort', stop, { once: true });
+    });
     try {
-      fileId = await s.upload(id, file);
+      fileId = await answered(
+        Promise.race([s.upload(id, file, sending.signal), stopped]),
+        undefined,
+        ANSWER_MS + ((file.size ?? 0) / UPLOAD_SPEED) * 1000,
+      );
     } catch (err) {
+      sending.abort();
       if (isGone(err)) throw err;
-      const t = messagesFor().documents;
+      if (err instanceof FileRefused) s.onRefused(file);
       // The details are out already, to everyone they are shared with.
       const shared = sharing.audience !== 'ME' && t.alreadyShared[sharing.audience];
-      throw new Error(
+      throw new ToldError(
         [t.fileFailed(file.name, s.messageFrom(err)), shared].filter(Boolean).join(' '),
         { cause: err },
       );

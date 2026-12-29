@@ -11,7 +11,11 @@ import { radius, space } from '../../../../../../../src/theme/tokens';
 
 /** Edit a private document (rules §2 · 08): the add form, filled in. Its owner only. */
 export default function EditPrivateDocumentScreen() {
-  const { documentId, at } = useLocalSearchParams<{ documentId: string; at?: string }>();
+  const { documentId, at, from } = useLocalSearchParams<{
+    documentId: string;
+    at?: string;
+    from?: string;
+  }>();
   const { trip } = useTrip();
   const t = useMessages().documents;
   const { data, loading, error, refetch } = useQuery(PrivateDocumentDocument, {
@@ -25,7 +29,7 @@ export default function EditPrivateDocumentScreen() {
   const done = (savedId = documentId) =>
     router.dismissTo({
       pathname: '/trips/[id]/bookings/document/[documentId]',
-      params: { id: trip.id, documentId: savedId },
+      params: { id: trip.id, documentId: savedId, ...(from && { from }) },
     });
   if (document)
     return <PrivateDocumentForm document={document} atSharing={at === 'sharing'} onDone={done} />;

@@ -555,7 +555,8 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
         onClose={() => setEditing(null)}
         title={t.editTitle}
         wide
-        dirty={editing !== editingFrom && !saving}
+        dirty={editing !== editingFrom}
+        saving={saving}
         footer={
           editing && (
             <>

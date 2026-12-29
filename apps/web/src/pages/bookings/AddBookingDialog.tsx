@@ -314,7 +314,8 @@ export function AddBookingDialog({
       title={step === 'collect' ? t.title : t.reviewTitle}
       wide={step === 'collect'}
       extraWide={step === 'review'}
-      dirty={(!!pasteText.trim() || unsaved) && !saving}
+      dirty={!!pasteText.trim() || unsaved}
+      saving={saving}
       footer={footer}
     >
       {step === 'collect' ? (

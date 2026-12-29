@@ -3,14 +3,8 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
-import {
-  AlertIcon,
-  BellIcon,
-  ChevronDownIcon,
-  CopyIcon,
-  ExternalIcon,
-  PlusIcon,
-} from '../components/Icons';
+import { CodePlate } from '../components/CodePlate';
+import { AlertIcon, BellIcon, ChevronDownIcon, ExternalIcon, PlusIcon } from '../components/Icons';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import {
@@ -478,15 +472,12 @@ function BookingLine({
       {(b.confirmationCode || b.bookingUrl) && (
         <span className="relative z-10 col-start-2 flex items-center gap-1 sm:col-start-3">
           {b.confirmationCode && (
-            <button
-              type="button"
-              onClick={() => void copy()}
-              aria-label={m.copyCode(b.confirmationCode)}
-              className={`flex min-h-11 items-center gap-2 rounded-control border border-border bg-bg px-3 font-mono text-[15px] font-extrabold tracking-[0.1em] hover:border-border-input ${done ? 'text-ink-muted' : 'text-sign'}`}
-            >
-              {b.confirmationCode}
-              <CopyIcon size={16} className="text-ink-muted" />
-            </button>
+            <CodePlate
+              code={b.confirmationCode}
+              label={m.copyCode(b.confirmationCode)}
+              onCopy={() => void copy()}
+              muted={done}
+            />
           )}
           {b.bookingUrl && (
             <a
