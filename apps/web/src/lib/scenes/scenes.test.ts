@@ -12,6 +12,7 @@ import {
   BLOCK,
   SCENE_HEIGHT,
   firstPicture,
+  fitTo,
   settled,
   TEXT,
   withPicture,
@@ -255,6 +256,18 @@ describe('drawScene', () => {
     expect(still.y, still.piece).toBeGreaterThanOrEqual(TEXT.y - 0.5);
     const mover = highest(drawn.mover.svg, TEXT.right - Math.min(0, dx));
     expect(mover.y + Math.min(0, dy), mover.piece).toBeGreaterThanOrEqual(TEXT.y - 0.5);
+  });
+
+  it('shows the whole block on a narrow phone, smaller, under a sky of full width', () => {
+    const request = { scene: 'lisbon', light: 'day', condition: 'RAIN' } as const;
+    const size = (svg: string | null) => /width="([\d.]+)" height="([\d.]+)"/.exec(svg!)!.slice(1);
+    const small = drawScene({ ...request, fit: fitTo(312) });
+    const full = drawScene({ ...request, fit: fitTo(430) });
+    expect(size(small.scene)).toEqual(['312', '368']);
+    expect(size(small.mover.svg)).toEqual(['312', '368']);
+    expect(size(full.scene)).toEqual(['390', '460']);
+    expect(small.clouds).toBe(full.clouds);
+    expect(small.falling).toBe(full.falling);
   });
 
   it.each(ALL_SCENES)('%s brings its boat, tram or bird in above the buttons', (scene) => {

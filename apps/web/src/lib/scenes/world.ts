@@ -405,9 +405,9 @@ export const bangkok: Scene = (s) => {
     wat(150, 44) +
     wat(440, 56) +
     wat(-120, 56) +
-    prang(286, 206, 70) +
-    prang(378, 206, 70) +
-    prang(332, 206, 158) +
+    prang(274, 206, 70) +
+    prang(366, 206, 70) +
+    prang(320, 206, 158) +
     water(s) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, stone);
   return { still, mover: { svg: longtail(s, 168), from: [-90, 0] } };
@@ -418,8 +418,8 @@ export const sydney: Scene = (s) => {
   const steel = k.tone('#5d7680');
   const white = k.lit('#fffaf0');
   const shade = k.tone('#c9d2cf');
-  const arch = (x: number, h: number) => 188 - h * (1 - ((x - 80) / 118) ** 2);
-  const ribs = range(19).map((i) => -20 + i * 11);
+  const arch = (x: number, h: number) => 188 - h * (1 - ((x - 95.5) / 98) ** 2);
+  const ribs = range(16).map((i) => 13 + i * 11);
   // the Opera House shells, each a sail with its dark mouth
   const shell = (x: number, w: number, h: number) =>
     path(
@@ -436,7 +436,7 @@ export const sydney: Scene = (s) => {
     );
   const still =
     hills(s, k.far, 14, 0.9) +
-    buildings(s, { seed: 55, w: [14, 26], h: [18, 52], roof: 'flat', gaps: [[-60, 236]] }) +
+    buildings(s, { seed: 55, w: [14, 26], h: [18, 52], roof: 'flat', gaps: [[-60, 392]] }) +
     // the Harbour Bridge
     line(`M${ribs.map((x) => `${x} ${Math.round(arch(x, 62))}`).join('L')}`, steel, 3) +
     line(`M${ribs.map((x) => `${x} ${Math.round(arch(x, 48))}`).join('L')}`, steel, 2) +
@@ -454,14 +454,14 @@ export const sydney: Scene = (s) => {
     boxes([[-80, 184, 324, 4]], steel) +
     boxes(
       [
-        [-34, 158, 12, 50],
+        [1, 158, 12, 50],
         [182, 158, 12, 50],
       ],
       k.tone('#d8c19a'),
     ) +
     boxes(
       [
-        [-36, 156, 16, 3],
+        [-1, 156, 16, 3],
         [180, 156, 16, 3],
       ],
       k.tone('#c3a87c'),
@@ -469,20 +469,20 @@ export const sydney: Scene = (s) => {
     water(s) +
     // Bennelong Point
     s.asBuilt(
-      310,
-      boxes([[226, 194, 168, 16]], k.tone('#d9b48e')) +
+      302,
+      boxes([[218, 194, 168, 16]], k.tone('#d9b48e')) +
         boxes(
           [
-            [226, 194, 168, 3],
-            [234, 201, 152, 2],
+            [218, 194, 168, 3],
+            [226, 201, 152, 2],
           ],
           k.tone('#f0d3b0'),
         ) +
-        shell(238, 40, 40) +
-        shell(258, 50, 66) +
-        shell(284, 58, 94) +
-        shell(336, 24, 34) +
-        shell(346, 40, 54),
+        shell(230, 40, 40) +
+        shell(250, 50, 66) +
+        shell(276, 58, 94) +
+        shell(328, 24, 34) +
+        shell(338, 40, 54),
     ) +
     sailboat(s, 30, SHORE, 0.7);
   return { still, mover: { svg: sailboat(s, 150, SHORE - 3, 1.4), from: [-90, 0] } };
@@ -786,7 +786,7 @@ export const oldCity: Scene = (s) => {
     ) +
     palm(s, 258, 52) +
     palm(s, 240, 38) +
-    palm(s, 388, 46) +
+    palm(s, 416, 46) +
     palm(s, 70, 40) +
     palm(s, -60, 50) +
     ground(s, k.tone('#e8cb98'), 209);

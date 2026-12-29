@@ -40,16 +40,16 @@ const COPPER = '#6fb3a0';
 export const lisbon: Scene = (s) => {
   const { k } = s;
   const red = k.tone('#c94f35');
-  // the 25 de Abril bridge comes in from the left, over the river
+  // the 25 de Abril bridge comes in from the left, over the river, with a tower in view on a phone
   const deck = 176;
-  const cables = `M-420 ${deck}Q-330 164 -250 132Q-145 206 -40 132Q30 164 78 ${deck}`;
+  const cables = `M-356 ${deck}Q-266 164 -186 132Q-81 206 24 132Q60 156 100 ${deck}`;
   const hangers = range(16).map((i) => {
     const t = (i + 1) / 17;
     const y = (1 - t) ** 2 * 132 + 2 * t * (1 - t) * 206 + t * t * 132;
-    const x = -250 + t * 210;
+    const x = -186 + t * 210;
     return [x, y, x, deck] as const;
   });
-  const towers = [-250, -40].flatMap((x) => [
+  const towers = [-186, 24].flatMap((x) => [
     [x - 6, 128, 3.5, SHORE - 128] as const,
     [x + 2.5, 128, 3.5, SHORE - 128] as const,
     ...[136, 150, 164, 188].map((y) => [x - 6, y, 12, 3] as const),
@@ -57,7 +57,7 @@ export const lisbon: Scene = (s) => {
   // Alfama climbs the hill to the castle
   const height = (x: number) =>
     56 * Math.exp(-(((x - 282) / 95) ** 2)) +
-    34 * Math.exp(-(((x - 470) / 90) ** 2)) +
+    34 * Math.exp(-(((x - 520) / 90) ** 2)) +
     44 * Math.exp(-(((x - 680) / 110) ** 2)) +
     30 * Math.exp(-(((x - 900) / 90) ** 2)) +
     16 * Math.min(1, Math.max(0, (x - 40) / 70));
@@ -129,7 +129,7 @@ export const lisbon: Scene = (s) => {
     dots([[-386.5, 132, 2.6]], k.walls[0]) +
     line(cables, red, 2) +
     lines(hangers, red, 0.8) +
-    boxes([...towers, [-420, deck - 2, 500, 4.5]], red) +
+    boxes([...towers, [-356, deck - 2, 456, 4.5]], red) +
     land(s, k.hill, (x) => (x < 34 ? -20 : height(x))) +
     boxes(
       castle.map(([x, w, h]) => [x, base - h, w, h + 4]),
@@ -151,7 +151,7 @@ export const lisbon: Scene = (s) => {
     houses.join('') +
     water(s) +
     box(38, SHORE - 1, s.x1 - 38, 3, k.tone('#e0bd8a')) +
-    sailboat(s, 14) +
+    sailboat(s, -60) +
     sailboat(s, -150, SHORE - 2, 1.2);
   return { still, mover: { svg: tram(s, 136, SHORE, '#f7c02f'), from: [-94, 0] } };
 };
@@ -308,7 +308,7 @@ export const rome: Scene = (s) => {
       edge,
       1.5,
     ) +
-    pine(388, 214, 1.05);
+    pine(462, 214, 1.05);
   return { still, mover: { svg: birds(s, 168, 134), from: [-90, 10] } };
 };
 
@@ -958,7 +958,7 @@ export const budapest: Scene = (s) => {
   const stone = k.lit('#f0dcb8');
   const dark = k.tone('#a98257');
   const roof = k.lit('#a5503c');
-  const X = 306;
+  const X = 298;
   const bays = range(28).map((i) => X - 82 + i * 6);
   const still =
     hills(s, k.far, 40, 2.6) +
@@ -1382,7 +1382,7 @@ export const dublin: Scene = (s) => {
       0.8,
     ) +
     lines(
-      [0.55, 0.75, 0.97].map((t, i) => [...pylon(t), 392 - i * 6, deck] as const),
+      [0.55, 0.75, 0.97].map((t, i) => [...pylon(t), 386 - i * 6, deck] as const),
       white,
       1.4,
     ) +
@@ -1472,7 +1472,7 @@ export const munich: Scene = (s) => {
       walls: ['#f3d093', '#f8e2c0', '#e9b8a0', '#dfe6d2'].map(k.tone),
       gaps: [
         [62, 188],
-        [284, 390],
+        [268, 376],
       ],
     }) +
     // the New Town Hall
@@ -1504,29 +1504,29 @@ export const munich: Scene = (s) => {
       k.night ? k.window : k.tone('#8f7f62'),
     ) +
     // the Frauenkirche
-    boxes([[334, 156, 56, 51]], brick) +
+    boxes([[318, 156, 56, 51]], brick) +
     poly(
       [
-        [330, 158],
-        [342, 128],
-        [392, 128],
-        [392, 158],
+        [314, 158],
+        [326, 128],
+        [376, 128],
+        [376, 158],
       ],
       k.lit('#b5482f'),
     ) +
     arches(
       [
-        [366, 200, 6, 32],
-        [380, 200, 6, 32],
+        [350, 200, 6, 32],
+        [364, 200, 6, 32],
       ],
       k.night ? k.window : k.tone('#6d3f30'),
     ) +
-    boxes([[300, 144, 40, 63]], brick) +
-    arches([[320, 207, 10, 24]], k.tone('#6d3f30')) +
-    tower(299) +
-    tower(341) +
+    boxes([[284, 144, 40, 63]], brick) +
+    arches([[304, 207, 10, 24]], k.tone('#6d3f30')) +
+    tower(283) +
+    tower(325) +
     grove(s, s.x0, 62, 207, 7, k.hill) +
-    grove(s, 192, 284, 207, 6, k.hill) +
+    grove(s, 192, 268, 207, 6, k.hill) +
     ground(s, k.tone('#b8b5a4'), 206);
   return { still, mover: { svg: tram(s, 196, SHORE + 2, '#2f6fa8'), from: [-110, 0] } };
 };

@@ -1,5 +1,5 @@
 import { fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { setLocale } from '../../lib/i18n/locale';
 import { TripScene } from './TripScene';
@@ -37,6 +37,17 @@ describe('TripScene', () => {
     expect(scene.children).toHaveLength(2);
     animationEnd(scene.lastElementChild!);
     expect(scene.children).toHaveLength(1);
+  });
+
+  it('is drawn smaller on a page narrower than its block, and again when that changes', () => {
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(195);
+    const { container } = render(<TripScene scene="paris" light="day" condition={null} />);
+    const height = () => container.querySelector('svg')!.getAttribute('height');
+    expect(height()).toBe('230');
+    width.mockReturnValue(1280);
+    fireEvent(window, new Event('resize'));
+    expect(height()).toBe('460');
+    width.mockRestore();
   });
 
   it('turns around in Hebrew', () => {

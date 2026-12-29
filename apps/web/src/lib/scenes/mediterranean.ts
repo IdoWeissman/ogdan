@@ -494,7 +494,7 @@ export const cairo: Scene = (s) => {
   const darkSide = k.lit('#cf9f62');
   const pale = k.lit('#fbeecb');
   const sand = k.tone('#ecca92');
-  const X = 318;
+  const X = 304;
   const pyramid = (x: number, y: number, w: number) =>
     poly(
       [
@@ -536,24 +536,24 @@ export const cairo: Scene = (s) => {
     }) +
     land(s, k.tone('#e0b878'), (x) => 14 + 5 * Math.sin(x / 70)) +
     pyramid(208, 128, 66) +
-    pyramid(X, 72, 104) +
+    pyramid(X, 80, 84) +
     // the casing that is left on the top
     poly(
       [
-        [X, 72],
-        [X - 14.2, 90],
-        [X - 8, 87],
-        [X - 2, 92],
-        [X + 4.2, 90],
+        [X, 80],
+        [X - 12.2, 98],
+        [X - 7, 95],
+        [X - 2, 100],
+        [X + 3.7, 98],
       ],
       pale,
     ) +
     poly(
       [
-        [X, 72],
-        [X + 4.2, 90],
-        [X + 9, 87],
-        [X + 14.2, 90],
+        [X, 80],
+        [X + 3.7, 98],
+        [X + 8, 95],
+        [X + 12.2, 98],
       ],
       k.lit('#dcb87c'),
     ) +
@@ -788,7 +788,7 @@ export const telAviv: Scene = (s) => {
     palm(s, 126, 34, 200) +
     palm(s, 172, 40, 200) +
     palm(s, 246, 42, 200) +
-    palm(s, 392, 40, 200) +
+    palm(s, 416, 40, 200) +
     palm(s, 470, 44, 200) +
     land(s, k.tone('#f6d9a6'), (x) => 12 + 3 * Math.sin(x / 44)) +
     // parasols, closed when nobody sits under them

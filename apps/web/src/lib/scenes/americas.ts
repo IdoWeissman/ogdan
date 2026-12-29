@@ -140,7 +140,7 @@ export const miami: Scene = (s) => {
     boxes([[X - 24, 188, 48, 5]], mint) +
     boxes([[X - 7, 193, 14, 14]], k.window) +
     palm(s, 262, 62) +
-    palm(s, 386, 74) +
+    palm(s, 416, 74) +
     palm(s, 104, 58) +
     palm(s, 28, 48) +
     palm(s, -90, 58) +
@@ -317,7 +317,7 @@ export const toronto: Scene = (s) => {
   const { k } = s;
   const concrete = k.lit('#d9dedb');
   const glass = k.lit('#8fb8c6');
-  const X = 312;
+  const X = 306;
   const still =
     buildings(s, {
       seed: 260,
@@ -333,7 +333,7 @@ export const toronto: Scene = (s) => {
       h: [26, 70],
       roof: 'flat',
       walls: [glass, k.walls[0], k.walls[3], k.walls[1]],
-      gaps: [[286, 386]],
+      gaps: [[280, 384]],
     }) +
     // the CN Tower
     path(
@@ -363,11 +363,11 @@ export const toronto: Scene = (s) => {
       k.lit('#d2483a'),
     ) +
     // the stadium's round roof
-    path('M328 186Q332 160 358 158Q384 160 388 186Z', k.lit('#f4f6f3')) +
-    line('M340 168Q356 176 380 170M334 178Q358 188 386 180', k.tone('#a9b8bb'), 1.2) +
-    boxes([[326, 185, 64, 21]], k.lit('#c9bda9')) +
-    boxes(grid(330, 190, 8, 1, 7.4, 0, 4.4, 9), k.window, 0.85) +
-    grove(s, s.x0, 280, 207, 5, k.tone('#c8683f')) +
+    path('M322 186Q326 160 352 158Q378 160 382 186Z', k.lit('#f4f6f3')) +
+    line('M334 168Q350 176 374 170M328 178Q352 188 380 180', k.tone('#a9b8bb'), 1.2) +
+    boxes([[320, 185, 64, 21]], k.lit('#c9bda9')) +
+    boxes(grid(324, 190, 8, 1, 7.4, 0, 4.4, 9), k.window, 0.85) +
+    grove(s, s.x0, 274, 207, 5, k.tone('#c8683f')) +
     box(s.x0, SHORE - 1, s.x1 - s.x0, 3, k.walls[0]) +
     water(s);
   return { still, mover: { svg: ferry(s, 150, '#f4f6f3', '#d2483a'), from: [-100, 0] } };
