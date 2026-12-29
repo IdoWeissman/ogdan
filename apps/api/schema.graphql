@@ -295,10 +295,13 @@ assistant, AI connections or the calendar feed. An insurance's file is read only
 """
 type PrivateDocument {
   id: ID!
+  trip: Trip!
   type: PrivateDocumentType!
   owner: User!
   "The viewer owns it, so they can change, share and delete it."
   isMine: Boolean!
+  "Shared with the viewer, who hasn't opened it yet."
+  isNew: Boolean!
   "Its name in its owner's words, such as whose it is. OTHER always has one."
   title: String
   "Who issued it: the insurer, the country, the clinic."
@@ -326,10 +329,11 @@ type PrivateDocumentFile {
   url: String!
 }
 
-"Every field is replaced: one left out is cleared."
+"Creating: a field left out is empty. Updating: it stays as it is, and null clears it."
 input PrivateDocumentInput {
-  type: PrivateDocumentType!
-  "Required for OTHER, ignored for the rest."
+  "Required for a new document."
+  type: PrivateDocumentType
+  "Required for OTHER."
   title: String
   issuer: String
   number: String
@@ -337,9 +341,13 @@ input PrivateDocumentInput {
   validFrom: Date
   validUntil: Date
   notes: String
-  sharedWithAll: Boolean! = false
+  """
+  Who sees it: sharedWithAll and sharedWithIds go together. Leave out both, or send null in both, to
+  keep it; a new document starts private.
+  """
+  sharedWithAll: Boolean
   "Members of the trip who can see it; ignored when sharedWithAll is on."
-  sharedWithIds: [ID!]! = []
+  sharedWithIds: [ID!]
 }
 
 "What a new trip still needs. Shown to the owner on Today until done or hidden."
@@ -1297,6 +1305,8 @@ type Query {
   myApiTokens: [ApiToken!]!
   "Real places matching the text, near the trip's destination. Trip members only."
   placeSuggestions(tripId: ID!, query: String!): [PlaceMatch!]!
+  "The viewer's own private documents on all their trips, newest first; never one shared with them."
+  myPrivateDocuments: [PrivateDocument!]!
   maps: MapsConfig!
   "A place used by this trip (an activity or a stay), with live details. Trip members only."
   place(tripId: ID!, id: ID!): Place
@@ -1423,12 +1433,19 @@ type Mutation {
   move to `moveTo`: a usual category or another of the trip's own (Other when left out).
   """
   deleteTripCategory(id: ID!, moveTo: String): Boolean!
+  "The viewer opened a document shared with them, so it isn't new to them any more. Its owner isn't told."
+  seePrivateDocument(id: ID!): PrivateDocument!
   """
   Any member, viewers too, for themselves. Files are added after with
   POST /api/documents/:id/files (multipart, field "file").
   """
-  createPrivateDocument(tripId: ID!, input: PrivateDocumentInput!): PrivateDocument!
-  "Its owner only. Replaces every field and who can see it; its files stay."
+  createPrivateDocument(
+    tripId: ID!
+    input: PrivateDocumentInput!
+    "A UUID made by the client. Sending it again, when the answer was lost, changes that document instead of adding another."
+    id: ID
+  ): PrivateDocument!
+  "Its owner only. Changes the fields given; its files stay."
   updatePrivateDocument(id: ID!, input: PrivateDocumentInput!): PrivateDocument!
   "Its owner only. Deletes its files too."
   deletePrivateDocument(id: ID!): Boolean!

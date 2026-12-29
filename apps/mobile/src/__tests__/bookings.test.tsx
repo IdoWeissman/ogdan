@@ -52,6 +52,7 @@ const insurance: PrivateDocument = {
   type: 'INSURANCE',
   title: null,
   isMine: true,
+  isNew: false,
   issuer: 'Example Travel Cover',
   number: 'ETC-1',
   phone: null,
@@ -106,6 +107,7 @@ describe('Bookings', () => {
       ...insurance,
       id: 'document-2',
       isMine: false,
+      isNew: false,
       validUntil: '2030-05-03',
       owner: { ...insurance.owner, id: 'user-2', name: 'Maya' },
     };

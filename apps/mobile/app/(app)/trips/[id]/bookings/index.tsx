@@ -175,7 +175,7 @@ export default function BookingsScreen() {
       </>
     );
   } else if (!data?.trip || lostAccess(error)) {
-    body = <ErrorBlock message={m.loadFailed} onRetry={() => void refetch()} />;
+    body = <ErrorBlock message={m.loadFailed} onRetry={() => refetch()} />;
   } else if (data.trip.bookings.length === 0) {
     body = (
       <EmptyBlock

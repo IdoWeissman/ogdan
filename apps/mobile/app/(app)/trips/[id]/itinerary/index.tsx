@@ -788,7 +788,7 @@ export default function ItineraryScreen() {
             <Skeleton style={{ height: 240, borderRadius: radius.card }} />
           </>
         ) : !data?.trip ? (
-          <ErrorBlock message={it.loadFailed} onRetry={() => void refetch()} />
+          <ErrorBlock message={it.loadFailed} onRetry={() => refetch()} />
         ) : (
           <>
             <NearMissNotice />
@@ -827,7 +827,7 @@ export default function ItineraryScreen() {
               agendaQuery.loading && !agendaQuery.data ? (
                 <Skeleton style={{ height: 320, borderRadius: radius.card }} />
               ) : agendaQuery.error && !agendaQuery.data ? (
-                <ErrorBlock message={t.placesFailed} onRetry={() => void agendaQuery.refetch()} />
+                <ErrorBlock message={t.placesFailed} onRetry={() => agendaQuery.refetch()} />
               ) : (
                 <TripMap
                   key={dayId}
@@ -852,10 +852,7 @@ export default function ItineraryScreen() {
                     <AgendaSkeleton />
                   ) : agendaQuery.error && !agendaQuery.data ? (
                     <View style={{ padding: space.m }}>
-                      <ErrorBlock
-                        message={t.planFailed}
-                        onRetry={() => void agendaQuery.refetch()}
-                      />
+                      <ErrorBlock message={t.planFailed} onRetry={() => agendaQuery.refetch()} />
                     </View>
                   ) : fullAgenda.length === 0 ? (
                     <>

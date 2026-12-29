@@ -20,6 +20,7 @@ export const PrivateDocumentListDocument = graphql(`
     type
     title
     isMine
+    isNew
     issuer
     number
     phone
@@ -58,10 +59,29 @@ export const PrivateDocumentDocument = graphql(`
   }
 `);
 
-export const CreatePrivateDocumentDocument = graphql(`
-  mutation CreatePrivateDocument($tripId: ID!, $input: PrivateDocumentInput!) {
-    createPrivateDocument(tripId: $tripId, input: $input) {
+/** The viewer's own on all their trips, to copy one to this trip. */
+export const MyPrivateDocumentsDocument = graphql(`
+  query MyPrivateDocuments {
+    myPrivateDocuments {
       id
+      ...PrivateDocumentFields
+      trip {
+        id
+        name
+      }
+    }
+  }
+`);
+
+export const CreatePrivateDocumentDocument = graphql(`
+  mutation CreatePrivateDocument($tripId: ID!, $id: ID!, $input: PrivateDocumentInput!) {
+    createPrivateDocument(tripId: $tripId, id: $id, input: $input) {
+      id
+      sharedWithAll
+      sharedWith {
+        id
+        name
+      }
     }
   }
 `);
@@ -70,6 +90,21 @@ export const UpdatePrivateDocumentDocument = graphql(`
   mutation UpdatePrivateDocument($id: ID!, $input: PrivateDocumentInput!) {
     updatePrivateDocument(id: $id, input: $input) {
       id
+      sharedWithAll
+      sharedWith {
+        id
+        name
+      }
+    }
+  }
+`);
+
+/** Shared with the viewer and opened now: no longer new. */
+export const SeePrivateDocumentDocument = graphql(`
+  mutation SeePrivateDocument($id: ID!) {
+    seePrivateDocument(id: $id) {
+      id
+      isNew
     }
   }
 `);

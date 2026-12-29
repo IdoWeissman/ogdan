@@ -27,6 +27,7 @@ import { colors, motion, radius, space, TOUCH } from '../theme/tokens';
 import { Button } from './Button';
 import { Text } from './Text';
 import { useMessages } from '../lib/language';
+import { useSlow } from '../lib/slow';
 
 /**
  * The sheet's rise from the bottom edge (rules §1.8 `slide`), apart from the backdrop, which
@@ -366,8 +367,9 @@ export function ConfirmSheet({
   children,
   error,
   confirmLabel,
-  busy = false,
+  busy: saving = false,
   busyLabel,
+  slowNote,
   onConfirm,
   onClose,
 }: {
@@ -380,28 +382,47 @@ export function ConfirmSheet({
   confirmLabel: string;
   busy?: boolean;
   busyLabel?: string;
-  onConfirm: () => void;
+  /** Said when it has worked for a while. */
+  slowNote?: string;
+  /** Its promise keeps the dialog working until it settles: the refresh after a delete, too. */
+  onConfirm: () => unknown;
   onClose: () => void;
 }) {
   const t = useMessages();
+  const [working, setWorking] = useState(false);
+  const busy = saving || working;
+  const slow = useSlow(busy);
+  async function confirm() {
+    setWorking(true);
+    try {
+      await onConfirm();
+    } finally {
+      setWorking(false);
+    }
+  }
+  // Too late to cancel: closing would look as if nothing happened, and hide a failure.
+  const close = () => {
+    if (!busy) onClose();
+  };
   return (
     <Sheet
       title={title}
-      onClose={onClose}
+      onClose={close}
       footer={
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <Button
             variant="secondary"
             label={t.common.cancel}
             testID="confirm-cancel"
-            onPress={onClose}
+            disabled={busy}
+            onPress={close}
             style={{ flex: 1 }}
           />
           <Button
             variant="confirmDelete"
             label={busy ? (busyLabel ?? t.shell.deleting) : confirmLabel}
             busy={busy}
-            onPress={onConfirm}
+            onPress={() => void confirm()}
             style={{ flex: 1 }}
           />
         </View>
@@ -409,6 +430,11 @@ export function ConfirmSheet({
     >
       <Text color={colors.inkSecondary}>{body}</Text>
       {children}
+      {slow && slowNote ? (
+        <Text variant="meta" color={colors.inkMuted} accessibilityLiveRegion="polite">
+          {slowNote}
+        </Text>
+      ) : null}
       {error ? (
         <Text
           accessibilityRole="alert"

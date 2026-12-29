@@ -69,9 +69,7 @@ export function PlaceSheet({
             <Skeleton className="h-5 w-1/2 rounded-control" />
           </div>
         )}
-        {(error || (data && !d)) && (
-          <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />
-        )}
+        {(error || (data && !d)) && <ErrorState message={t.loadFailed} onRetry={() => refetch()} />}
         {d && (
           <>
             {d.photoUrl && (

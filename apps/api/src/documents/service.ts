@@ -7,9 +7,15 @@ export const MAX_FILES = 10;
 const MAX_FIELD = 200;
 const MAX_NOTES = 2000;
 
+/** Someone's own private documents, on every trip of theirs: to use one again on another trip. */
+export const ownDocuments = (viewerId: string): Prisma.PrivateDocumentWhereInput => ({
+  ownerId: viewerId,
+});
+
 /**
  * The private documents one person can see on a trip: their own, and those shared with them.
- * Every read for a viewer goes through this. Nothing else may query PrivateDocument for display:
+ * Every read for a viewer goes through this or `ownDocuments`. Nothing else may query
+ * PrivateDocument for display:
  * the trip assistant, MCP tools, importer and calendar feed never touch the table (ADR 0004).
  */
 export const visibleDocuments = (
@@ -22,6 +28,7 @@ export const visibleDocuments = (
 
 export const documentInclude = {
   shares: true,
+  seen: true,
   files: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.PrivateDocumentInclude;
 
@@ -41,7 +48,7 @@ export async function filesToDelete(tx: Tx, document: Prisma.PrivateDocumentWher
 export class DocumentInputError extends Error {}
 
 interface DocumentInput {
-  type: PrivateDocumentType;
+  type?: PrivateDocumentType | null;
   title?: string | null;
   issuer?: string | null;
   number?: string | null;
@@ -49,8 +56,8 @@ interface DocumentInput {
   validFrom?: Date | null;
   validUntil?: Date | null;
   notes?: string | null;
-  sharedWithAll?: boolean;
-  sharedWithIds?: string[];
+  sharedWithAll?: boolean | null;
+  sharedWithIds?: string[] | null;
 }
 
 function text(value: string | null | undefined, max = MAX_FIELD) {
@@ -61,6 +68,7 @@ function text(value: string | null | undefined, max = MAX_FIELD) {
 
 /** The input as columns, and who it is shared with by name. */
 export function toDocumentData(input: DocumentInput, ownerId: string, memberIds: Set<string>) {
+  if (!input.type) throw new DocumentInputError('Choose what the document is.');
   const validFrom = input.validFrom ?? null;
   const validUntil = input.validUntil ?? null;
   if (validFrom && validUntil && validUntil < validFrom)
@@ -70,7 +78,7 @@ export function toDocumentData(input: DocumentInput, ownerId: string, memberIds:
   const sharedWithAll = input.sharedWithAll ?? false;
   const shareIds = sharedWithAll
     ? []
-    : [...new Set(input.sharedWithIds)].filter((id) => id !== ownerId);
+    : [...new Set(input.sharedWithIds ?? [])].filter((id) => id !== ownerId);
   if (shareIds.some((id) => !memberIds.has(id)))
     throw new DocumentInputError('Documents can only be shared with members of this trip.');
   return {

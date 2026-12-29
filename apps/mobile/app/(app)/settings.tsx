@@ -371,12 +371,7 @@ export default function SettingsScreen() {
             <Skeleton style={{ height: 150, borderRadius: radius.card }} />
           </>
         )}
-        {error && !me && (
-          <ErrorBlock
-            message={s.loadFailed}
-            onRetry={() => void refetch().catch(() => undefined)}
-          />
-        )}
+        {error && !me && <ErrorBlock message={s.loadFailed} onRetry={() => refetch()} />}
         {/* Instant switches first, so they never sit under the profile's Save changes. */}
         {me && walletCaptureSupported() && (
           <Section title={t.wallet.paymentsTitle} line={t.wallet.paymentsLine}>

@@ -200,7 +200,7 @@ export function ProposalsPage() {
           />
         </div>
 
-        {error && <ErrorState message={t.loadFailed} onRetry={() => void refetch()} />}
+        {error && <ErrorState message={t.loadFailed} onRetry={() => refetch()} />}
         {loading &&
           !data &&
           Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-40" />)}

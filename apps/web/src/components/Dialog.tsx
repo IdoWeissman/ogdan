@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { dialogOpened } from './dialogStack';
 import { Button } from './Button';
 import { CloseIcon } from './Icons';
@@ -16,16 +25,34 @@ interface DialogProps {
   extraWide?: boolean;
   /** The actions, on the bottom edge outside the scrolling part, so they never cover it. */
   footer?: ReactNode;
-  /** Something was typed: Esc, the backdrop and Close ask before throwing it away. */
+  /** Something was typed: Cancel, Esc, the backdrop and Close ask before throwing it away. */
   dirty?: boolean;
+  /** It is being saved: closing asks nothing then (`onClose` decides), but leaving the page still does. */
+  saving?: boolean;
+  /** Why the last try failed: stays over the question about discarding. */
+  error?: string | null;
   /** Set while the browser's Back waits for the same question (react-router's blocked `useBlocker`). */
   leaving?: { proceed: () => void; reset: () => void } | null;
   /** Where focus goes on closing when what opened it is gone (its row was deleted, a menu item). */
   returnFocus?: () => HTMLElement | null | undefined;
+  /** The id of what it says, for a question read out as it opens. */
+  describedBy?: string;
 }
 
 const FOOTER =
   'flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]';
+
+const CloseContext = createContext<() => void>(() => undefined);
+
+/** Only in a dialog's `footer`: its Cancel closes it the way Esc does, so it asks first once something was typed. */
+export function CancelButton({ disabled, label }: { disabled?: boolean; label?: string }) {
+  const t = useMessages();
+  return (
+    <Button variant="secondary" onClick={useContext(CloseContext)} disabled={disabled}>
+      {label ?? t.common.cancel}
+    </Button>
+  );
+}
 
 /**
  * Native <dialog>: focus trapping, Esc and backdrop come from the browser. Focus starts on the
@@ -43,8 +70,11 @@ function OpenDialog({
   extraWide = false,
   footer,
   dirty = false,
+  saving = false,
+  error,
   leaving = null,
   returnFocus,
+  describedBy,
 }: DialogProps) {
   const t = useMessages();
   const ref = useRef<HTMLDialogElement>(null);
@@ -93,10 +123,18 @@ function OpenDialog({
     keepRef.current?.focus();
   }, [asking]);
 
+  // Reloading or closing the tab: the browser asks, in its own words.
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
+
   const close = useCallback(() => {
-    if (!dirty) return onClose();
+    if (!dirty || saving) return onClose();
     setClosing(true);
-  }, [dirty, onClose]);
+  }, [dirty, saving, onClose]);
   const keepEditing = () => {
     setClosing(false);
     leaving?.reset();
@@ -107,7 +145,15 @@ function OpenDialog({
     <dialog
       ref={ref}
       // React passes a nested dialog's close up here too; closing that one mustn't close this one.
-      onClose={(e) => e.target === ref.current && onClose()}
+      onClose={(e) => {
+        const el = ref.current;
+        if (!el || e.target !== el) return;
+        onClose();
+        // Android's second Back closes it without asking: back up when it may not close now.
+        setTimeout(() => {
+          if (el.isConnected && !el.open) el.showModal();
+        });
+      }}
       // Esc: a list open inside the dialog takes it first (and marks it handled).
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -123,16 +169,17 @@ function OpenDialog({
       }}
       onClick={(e) => e.target === ref.current && close()}
       aria-label={title}
-      className={`m-0 h-full max-h-none w-full max-w-none bg-surface p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-fit sm:max-h-[90vh] sm:overflow-hidden sm:rounded-card sm:border sm:border-border ${
+      aria-describedby={describedBy}
+      className={`m-0 h-full max-h-none w-full max-w-none bg-surface p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-fit sm:max-h-[90vh] sm:rounded-card sm:border sm:border-border ${
         extraWide ? 'sm:max-w-[1000px]' : wide ? 'sm:max-w-[560px]' : 'sm:max-w-[440px]'
       }`}
     >
       {container && (
         <PortalContainerContext.Provider value={container}>
-          {/* Phones: full-height sheet. From sm: as tall as the content, capped at 90vh minus the 2px border so the dialog itself never scrolls; only the body does. */}
+          {/* Phones: full-height sheet. From sm: as tall as the content, capped at 90vh minus the 2px border so the dialog itself never scrolls; only the body does, unless large text or a low screen leaves it no room. */}
           <div className="flex h-full flex-col sm:h-auto sm:max-h-[calc(90vh-2px)]">
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-              <h2 className="min-w-0 text-[17px] font-bold text-balance wrap-anywhere">
+              <h2 className="min-w-0 text-card-title font-bold text-balance line-clamp-3 wrap-anywhere">
                 <bdi dir="auto">{title}</bdi>
               </h2>
               <button
@@ -146,13 +193,14 @@ function OpenDialog({
               </button>
             </header>
             {/* relative: hidden screen-reader text is positioned, and would stretch the dialog instead */}
-            <div className="relative min-h-0 flex-1 overflow-y-auto p-5">{children}</div>
+            <div className="relative min-h-24 flex-1 overflow-y-auto p-5">{children}</div>
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
               <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>
+                {error && <p className="w-full text-sm text-negative-ink">{error}</p>}
                 <p className="me-auto text-sm font-semibold max-sm:w-full">{t.common.discardAsk}</p>
                 {/* Together, so a narrow dialog moves both under the question, never one alone. */}
-                <div className="flex gap-3">
+                <div className="flex flex-wrap justify-end gap-3">
                   <Button ref={keepRef} variant="secondary" onClick={keepEditing}>
                     {t.common.keepEditing}
                   </Button>
@@ -163,9 +211,9 @@ function OpenDialog({
               </div>
             ) : (
               footer && (
-                <div key="footer" className={FOOTER}>
-                  {footer}
-                </div>
+                <CloseContext.Provider key="footer" value={close}>
+                  <div className={FOOTER}>{footer}</div>
+                </CloseContext.Provider>
               )
             )}
           </div>

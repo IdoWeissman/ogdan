@@ -120,7 +120,7 @@ export function MoveBookingSheet({
             <Skeleton style={styles.skeleton} />
           </View>
         ) : error && !data ? (
-          <ErrorBlock message={m.loadFailed} onRetry={() => void refetch()} />
+          <ErrorBlock message={m.loadFailed} onRetry={() => refetch()} />
         ) : targets.length === 0 ? (
           <EmptyBlock message={m.noTargetApp} />
         ) : (

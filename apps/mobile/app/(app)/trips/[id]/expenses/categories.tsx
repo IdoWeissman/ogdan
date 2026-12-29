@@ -93,7 +93,7 @@ export default function CategoriesScreen() {
           {loading && !categories ? (
             <Skeleton style={{ height: 112, borderRadius: radius.control }} />
           ) : !categories ? (
-            error && <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+            error && <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
           ) : own.length === 0 ? (
             <EmptyBlock message={t.none} />
           ) : (
@@ -229,7 +229,7 @@ function DeleteCategory({
       error={error && messageFromError(error)}
       confirmLabel={t.deleteConfirm}
       busy={loading || refreshing}
-      onConfirm={() => void confirm()}
+      onConfirm={() => confirm()}
       onClose={onClose}
     >
       {count > 0 && (

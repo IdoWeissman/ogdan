@@ -142,7 +142,7 @@ export function TripLayout() {
   if (error && !noAccess && !ctx) {
     return (
       <Centered>
-        <ErrorState message={sh.loadTripFailed} onRetry={() => void refetch()} />
+        <ErrorState message={sh.loadTripFailed} onRetry={() => refetch()} />
       </Centered>
     );
   }

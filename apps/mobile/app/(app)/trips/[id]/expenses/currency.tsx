@@ -1,8 +1,9 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
-import { router } from 'expo-router';
+import { router, usePreventRemove } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '../../../../../src/components/Button';
+import { DiscardSheet } from '../../../../../src/components/DiscardSheet';
 import { PickerField } from '../../../../../src/components/PickerField';
 import { Text } from '../../../../../src/components/Text';
 import { useToast } from '../../../../../src/components/Toast';
@@ -47,12 +48,19 @@ export default function HomeCurrencyScreen() {
   const back = () =>
     router.dismissTo({ pathname: '/trips/[id]/expenses', params: { id: trip.id } });
 
+  const dirty = value !== (current ?? NONE);
+  /** Cancel or the phone's Back, waiting for an answer: goes on with it. */
+  const [leave, setLeave] = useState<{ go: () => void } | null>(null);
+  const [discarded, setDiscarded] = useState(false);
+  const letGo = usePreventRemove(dirty && !discarded, ({ repeat }) => setLeave({ go: repeat }));
+
   async function run() {
     const currency = value === NONE ? null : value;
     try {
       await save({ variables: { currency } });
       await client.refetchQueries({ include: 'active' });
       toast(currency ? t.alsoShown(currency) : t.tripOnly);
+      letGo();
       back();
     } catch (err) {
       toast(messageFromError(err, t.app.currencySaveFailed), 'error');
@@ -85,6 +93,16 @@ export default function HomeCurrencyScreen() {
           onPress={() => void run()}
         />
       </View>
+      {leave && !loading && (
+        <DiscardSheet
+          onKeep={() => setLeave(null)}
+          onDiscard={() => {
+            setLeave(null);
+            setDiscarded(true);
+            leave.go();
+          }}
+        />
+      )}
     </View>
   );
 }

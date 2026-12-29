@@ -9,11 +9,11 @@ import {
   audienceOf,
   audienceText,
   documentName,
-  DOCUMENT_CODES,
   endsSoonAfter,
   foldedWarning,
+  listName,
   validityText,
-  validityWarning,
+  documentWarning,
 } from '../lib/shared';
 import { useTrip } from '../lib/trip';
 import { colors, font, radius, space, text, TOUCH } from '../theme/tokens';
@@ -25,28 +25,9 @@ import {
   PlusIcon,
   UsersIcon,
 } from './Icons';
+import { DocumentChip, NewPill, Parts } from './DocumentParts';
 import { EmptyBlock, ErrorBlock, Skeleton } from './States';
 import { Text } from './Text';
-
-/**
- * A text of its own per part: an English insurer mustn't reorder a Hebrew date, and Android scrambles
- * a direction mark's text when it wraps.
- */
-function Parts({ parts, warning = false }: { parts: string[]; warning?: boolean }) {
-  const look = warning
-    ? { variant: 'meta' as const, color: colors.attentionInk, style: styles.warningPart }
-    : { variant: 'ui' as const, color: colors.inkSecondary, style: { flexShrink: 1 } };
-  return (
-    <View style={[styles.meta, { flexShrink: 1 }]}>
-      {parts.map((part, n) => (
-        <View key={n} style={styles.metaPart}>
-          <Text {...look}>{part}</Text>
-          {n < parts.length - 1 && <Text {...look}>·</Text>}
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /**
  * Private documents on Bookings (rules §2 · 08): the viewer's own papers for the trip and the ones
@@ -65,6 +46,7 @@ export function PrivateDocuments() {
   // One row until asked for: the list would push today's bookings off the screen.
   const [unfolded, setUnfolded] = useState(false);
   const folds = (documents?.length ?? 0) > 1;
+  const fresh = documents?.filter((d) => d.isNew).length ?? 0;
   const short = foldedWarning(documents ?? [], trip, today);
   const add = () => {
     setUnfolded(true); // to show the new one on the way back
@@ -92,7 +74,7 @@ export function PrivateDocuments() {
       {!documents && loading ? (
         <Skeleton style={{ height: 64, borderRadius: radius.card }} />
       ) : !documents ? (
-        <ErrorBlock message={t.loadFailed} onRetry={() => void refetch()} />
+        <ErrorBlock message={t.loadFailed} onRetry={() => refetch()} />
       ) : documents.length === 0 ? (
         <EmptyBlock message={t.empty} action={{ label: t.add, onPress: add }} />
       ) : (
@@ -106,7 +88,10 @@ export function PrivateDocuments() {
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.bg }]}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                <View style={styles.nameLine}>
+                  <Text variant="strong">{t.documentCount(documents.length)}</Text>
+                  {!unfolded && fresh > 0 && <NewPill label={t.newCount(fresh)} />}
+                </View>
                 {!unfolded && (
                   <Text variant="ui" color={colors.inkSecondary} numberOfLines={1}>
                     {documents.map((d) => documentName(d)).join(', ')}
@@ -125,11 +110,11 @@ export function PrivateDocuments() {
             </Pressable>
           )}
           {(folds && !unfolded ? [] : documents).map((d, i) => {
-            const name = documentName(d);
+            const { name, hasIssuer } = listName(d, documents);
             const who = audienceText(d);
-            const warning = validityWarning(d, trip, today);
+            const warning = documentWarning(d, documents, trip, today);
             const meta = [
-              d.issuer,
+              !hasIssuer && d.issuer,
               !warning && validityText(d),
               !warning && endsSoonAfter(d, trip, today) && t.soonAfter,
               d.files.length > 0 && t.fileCount(d.files.length),
@@ -139,7 +124,13 @@ export function PrivateDocuments() {
               <Pressable
                 key={d.id}
                 accessibilityRole="link"
-                accessibilityLabel={[name, who, ...meta, ...(warning ? [warning] : [])].join(', ')}
+                accessibilityLabel={[
+                  name,
+                  ...(d.isNew ? [t.isNew] : []),
+                  who,
+                  ...meta,
+                  ...(warning ? [warning] : []),
+                ].join(', ')}
                 onPress={() =>
                   router.push({
                     pathname: '/trips/[id]/bookings/document/[documentId]',
@@ -152,14 +143,13 @@ export function PrivateDocuments() {
                   pressed && { backgroundColor: colors.bg },
                 ]}
               >
-                <View style={styles.chip}>
-                  <Text variant="label" color={colors.accentStrong} style={styles.chipText}>
-                    {DOCUMENT_CODES[d.type]}
-                  </Text>
-                </View>
+                <DocumentChip type={d.type} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <View style={styles.nameLine}>
-                    <Text variant="strong">{name}</Text>
+                    <Text variant="strong" numberOfLines={4}>
+                      {name}
+                    </Text>
+                    {d.isNew && <NewPill label={t.isNew} />}
                     <View style={styles.who}>
                       <Who size={14} color={colors.inkMuted} />
                       <Text variant="meta" color={colors.inkMuted}>
@@ -219,25 +209,12 @@ const styles = StyleSheet.create({
     paddingVertical: space.m - 4,
   },
   rule: { borderTopWidth: 1, borderTopColor: colors.border },
-  chip: {
-    // One width, so the names line up.
-    minWidth: TOUCH,
-    alignItems: 'center',
-    borderRadius: radius.chip,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    backgroundColor: colors.accentTint,
-  },
-  chipText: { fontFamily: font.extrabold },
   nameLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: space.m - 4,
   },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
-  metaPart: { maxWidth: '100%', flexDirection: 'row', gap: space.xs },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  warningPart: { flexShrink: 1, fontFamily: font.semibold },
   who: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

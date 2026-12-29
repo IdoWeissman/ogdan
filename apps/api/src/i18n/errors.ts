@@ -113,6 +113,7 @@ const EXACT: Record<string, string> = {
   'You can’t add documents to this trip.': 'אי אפשר להוסיף מסמכים לטיול הזה.',
   'The end date must be on or after the start date.':
     'תאריך הסיום צריך להיות ביום ההתחלה או אחריו.',
+  'Choose what the document is.': 'צריך לבחור איזה מסמך זה.',
   'Give the document a name.': 'צריך לתת למסמך שם.',
   'Documents can only be shared with members of this trip.':
     'אפשר לשתף מסמכים רק עם משתתפים בטיול.',
@@ -124,6 +125,8 @@ const EXACT: Record<string, string> = {
   'Choose a file to upload.': 'בוחרים קובץ להעלאה.',
   'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.':
     'אפשר להעלות רק PDF, אימייל (‎.eml או ‎.msg של Outlook), PNG ו-JPG.',
+  'This file is damaged, or isn’t the kind its name says. Attach another copy of it.':
+    'הקובץ פגום, או שהוא לא מהסוג שכתוב בשם שלו. כדאי לצרף עותק אחר שלו.',
   'Files can be up to 15 MB.': 'קבצים יכולים להיות עד 15MB.',
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',

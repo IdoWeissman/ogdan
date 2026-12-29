@@ -82,10 +82,10 @@ model User {
   createdAt         DateTime  @default(now())
 
   memberships         TripMember[]
-  activities          Activity[]           @relation("ActivityCreatedBy")
+  activities          Activity[]            @relation("ActivityCreatedBy")
   votes               Vote[]
   attendances         Attendance[]
-  expensesPaid        Expense[]            @relation("ExpensePaidBy")
+  expensesPaid        Expense[]             @relation("ExpensePaidBy")
   expenseSplits       ExpenseSplit[]
   bookings            Booking[]
   attachments         Attachment[]
@@ -94,6 +94,7 @@ model User {
   assistantUsage      AssistantUsage[]
   assistantConfirms   AssistantConfirm[]
   identities          AuthIdentity[]
+  seenDocuments       PrivateDocumentSeen[]
 }
 
 model Trip {
@@ -445,6 +446,7 @@ model PrivateDocument {
 
   owner  TripMember             @relation(fields: [tripId, ownerId], references: [tripId, userId], onDelete: Cascade)
   shares PrivateDocumentShare[]
+  seen   PrivateDocumentSeen[]
   files  PrivateDocumentFile[]
 
   @@index([tripId, ownerId])
@@ -461,6 +463,18 @@ model PrivateDocumentShare {
 
   @@id([documentId, userId])
   @@index([tripId, userId])
+}
+
+/// Someone it was shared with has opened it, so it is no longer "New" to them. Its owner isn't told.
+model PrivateDocumentSeen {
+  documentId String @db.Uuid
+  userId     String @db.Uuid
+
+  document PrivateDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, userId])
+  @@index([userId])
 }
 
 model PrivateDocumentFile {

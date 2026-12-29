@@ -193,7 +193,7 @@ export function ExpensesPage() {
       <div className="flex flex-col gap-6">
         {header}
         {tabs}
-        <ErrorState message={m.loadFailed} onRetry={() => void refetch()} />
+        <ErrorState message={m.loadFailed} onRetry={() => refetch()} />
       </div>
     );
 

@@ -205,7 +205,7 @@ export default function DeleteAccountScreen() {
           body={t.confirmBody}
           confirmLabel={t.deleteAccount}
           busy={loading}
-          onConfirm={() => void confirm()}
+          onConfirm={() => confirm()}
           onClose={closeSheet}
         />
       )}
