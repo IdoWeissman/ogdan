@@ -146,7 +146,7 @@ export function PrivateDocuments() {
                 <DocumentChip type={d.type} />
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <View style={styles.nameLine}>
-                    <Text variant="strong" numberOfLines={2}>
+                    <Text variant="strong" numberOfLines={4}>
                       {name}
                     </Text>
                     {d.isNew && <NewPill label={t.isNew} />}

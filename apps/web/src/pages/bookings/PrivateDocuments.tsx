@@ -226,7 +226,7 @@ export function PrivateDocuments() {
                     <DocumentChip type={d.type} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="line-clamp-2 text-body font-bold wrap-anywhere">
+                        <span className="line-clamp-4 text-body font-bold wrap-anywhere">
                           <bdi>{name}</bdi>
                         </span>
                         {d.isNew && <NewPill>{t.isNew}</NewPill>}
