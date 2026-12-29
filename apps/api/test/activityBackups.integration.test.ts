@@ -1,0 +1,198 @@
+/**
+ * Backups: what the group can do instead of a plan, at the same time. Builds its own trip.
+ * Run with:  pnpm --filter @ogdan/api test:integration
+ */
+import 'dotenv/config';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp, type App } from '../src/app.js';
+import { buildChunks } from '../src/assistant/chunks.js';
+import { loadEnv } from '../src/config.js';
+import { createDb, type Db } from '../src/db.js';
+import { MemoryStorage } from '../src/storage.js';
+
+const run = process.env.INTEGRATION === '1';
+
+describe.runIf(run)('Backups', () => {
+  let db: Db;
+  let server: App;
+  let owner: ReturnType<typeof request.agent>;
+  let tripId = '';
+  let days: { id: string }[] = [];
+  let walk = '';
+  let museum = '';
+  let aquarium = '';
+
+  const send = async (query: string, variables: Record<string, unknown> = {}) =>
+    (await owner.post('/graphql').send({ query, variables })).body as {
+      data?: any;
+      errors?: { message: string }[];
+    };
+  const gql = async (query: string, variables: Record<string, unknown> = {}) => {
+    const res = await send(query, variables);
+    expect(res.errors).toBeUndefined();
+    return res.data;
+  };
+  const refused = async (query: string, variables: Record<string, unknown>) =>
+    (await send(query, variables)).errors?.[0]?.message;
+
+  const PROPOSE = 'mutation($i: ProposeActivityInput!) { proposeActivity(input: $i) { id } }';
+  const SWITCH = 'mutation($id: ID!) { switchToBackup(activityId: $id) { id startTime } }';
+  const SET = 'mutation($id: ID!, $p: ID) { setBackupFor(activityId: $id, planId: $p) { id } }';
+  const REMOVE = 'mutation($id: ID!) { removeActivity(activityId: $id) }';
+  const RESTORE = 'mutation($id: ID!) { restoreActivity(activityId: $id) { id status } }';
+  const UPDATE = 'mutation($i: UpdateActivityInput!) { updateActivity(input: $i) { id title } }';
+  const add = async (input: Record<string, unknown>) =>
+    (await gql(PROPOSE, { i: { tripId, ...input } })).proposeActivity.id as string;
+  /** The first day as people see it: each plan with its time and its backups' titles. */
+  const board = async (day = 0) => {
+    const { trip } = await gql(
+      `query($id: ID!) { trip(id: $id) { days { activities {
+        title startTime partOfDay backups { title } } } } }`,
+      { id: tripId },
+    );
+    return trip.days[day].activities.map((a: any) => [
+      a.title,
+      a.startTime ?? a.partOfDay,
+      a.backups.map((b: any) => b.title),
+    ]);
+  };
+
+  beforeAll(async () => {
+    const env = loadEnv({ ...process.env, NODE_ENV: 'test', GOOGLE_PLACES_API_KEY: '' });
+    db = createDb(env.DATABASE_URL);
+    server = await createApp(env, db, new MemoryStorage(), { mailer: null });
+    owner = request.agent(server.app);
+    await gql('mutation($i: SignInInput!) { signIn(input: $i) { user { id } } }', {
+      i: { email: 'demo@nislope.app', password: 'nislope-demo' },
+    });
+  });
+
+  beforeEach(async () => {
+    if (tripId) await db.trip.delete({ where: { id: tripId } });
+    const { createTrip } = await gql(
+      'mutation($i: CreateTripInput!) { createTrip(input: $i) { id days { id } } }',
+      {
+        i: {
+          name: 'Backups trip',
+          destination: 'Lisbon',
+          startDate: '2027-06-01',
+          endDate: '2027-06-03',
+          timeZone: 'Europe/Lisbon',
+        },
+      },
+    );
+    tripId = createTrip.id;
+    days = createTrip.days;
+    walk = await add({ title: 'Walk', dayId: days[0]!.id, startTime: '14:30', scheduleNow: true });
+    museum = await add({ title: 'Museum', backupFor: walk });
+    aquarium = await add({ title: 'Aquarium', backupFor: walk });
+  });
+
+  afterAll(async () => {
+    if (tripId) await db.trip.delete({ where: { id: tripId } });
+    await server.stop();
+    await db.$disconnect();
+  });
+
+  it('stay beside their plan, not on the day', async () => {
+    expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
+    const { trip } = await gql(
+      'query($id: ID!) { trip(id: $id) { proposals { id } unplannedActivities { id } days { plan { stops { activity { title } } } } } }',
+      { id: tripId },
+    );
+    expect(trip.proposals).toEqual([]);
+    expect(trip.unplannedActivities).toEqual([]);
+    expect(trip.days[0].plan.stops).toHaveLength(1);
+  });
+
+  it('switching takes the day and time, and switching back puts everything as it was', async () => {
+    await gql(SWITCH, { id: aquarium });
+    expect(await board()).toEqual([['Aquarium', '14:30', ['Museum', 'Walk']]]);
+    await gql(SWITCH, { id: walk });
+    expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
+  });
+
+  it('keeps a part of the day, and follows a plan to another day', async () => {
+    await gql(UPDATE, { i: { activityId: walk, dayId: days[1]!.id, partOfDay: 'AFTERNOON' } });
+    await gql(SWITCH, { id: museum });
+    expect(await board(1)).toEqual([['Museum', 'AFTERNOON', ['Walk', 'Aquarium']]]);
+  });
+
+  it('settles two people switching at once on one plan', async () => {
+    await Promise.all([send(SWITCH, { id: museum }), send(SWITCH, { id: aquarium })]);
+    const day = await board();
+    expect(day).toHaveLength(1);
+    expect([day[0][0], ...day[0][2]].sort()).toEqual(['Aquarium', 'Museum', 'Walk']);
+  });
+
+  it('takes a booked plan’s time from its booking, which stays', async () => {
+    await gql(
+      'mutation($t: ID!, $i: BookingInput!) { createBooking(tripId: $t, input: $i) { id } }',
+      { t: tripId, i: { type: 'DINING', title: 'Taberna da Rua', startLocal: '2027-06-01T19:30' } },
+    );
+    const dinner = await add({ title: 'Taberna da Rua', dayId: days[0]!.id, scheduleNow: true });
+    const pizza = await add({ title: 'Pizza', backupFor: dinner });
+    expect((await gql(SWITCH, { id: pizza })).switchToBackup.startTime).toBe('19:30');
+    const { trip } = await gql('query($id: ID!) { trip(id: $id) { bookings { title } } }', {
+      id: tripId,
+    });
+    expect(trip.bookings).toHaveLength(1);
+  });
+
+  it('go and come back with their plan, and one can go by itself', async () => {
+    await gql(REMOVE, { id: walk });
+    expect(await board()).toEqual([]);
+    expect(await refused(SWITCH, { id: museum })).toBe('That plan just changed. Please try again.');
+    await gql(RESTORE, { id: walk });
+    await gql(REMOVE, { id: museum });
+    expect(await board()).toEqual([['Walk', '14:30', ['Aquarium']]]);
+    // the plan was switched meanwhile: the removed backup comes back to the new one
+    await gql(SWITCH, { id: aquarium });
+    expect((await gql(RESTORE, { id: museum })).restoreActivity.status).toBe('BACKUP');
+    expect((await board())[0][2].sort()).toEqual(['Museum', 'Walk']);
+  });
+
+  it('an idea can become a backup, and go back to the ideas with its day', async () => {
+    const idea = await add({ title: 'Surf', dayId: days[2]!.id });
+    await gql(SET, { id: idea, p: walk });
+    expect((await board())[0][2]).toEqual(['Museum', 'Aquarium', 'Surf']);
+    await gql(SET, { id: idea, p: null });
+    expect(await db.activity.findUnique({ where: { id: idea } })).toMatchObject({
+      status: 'PROPOSED',
+      dayId: days[2]!.id,
+      backupForId: null,
+    });
+    expect(await refused(SET, { id: walk, p: museum })).toBe('Only open ideas can become backups.');
+  });
+
+  it('refuses a time of its own, a backup of a backup and a sixth one', async () => {
+    const own = 'A backup has the day and time of its plan.';
+    expect(await refused(UPDATE, { i: { activityId: museum, startTime: '10:00' } })).toBe(own);
+    expect(
+      await refused(PROPOSE, { i: { tripId, title: 'X', backupFor: walk, startTime: '10:00' } }),
+    ).toBe(own);
+    expect(
+      await refused('mutation($id: ID!) { setActivityTiming(activityId: $id) { id } }', {
+        id: museum,
+      }),
+    ).toBe(own);
+    expect(await refused(PROPOSE, { i: { tripId, title: 'X', backupFor: museum } })).toBe(
+      'Only plans on the itinerary can have backups.',
+    );
+    for (const title of ['3', '4', '5']) await add({ title, backupFor: walk });
+    expect(await refused(PROPOSE, { i: { tripId, title: '6', backupFor: walk } })).toBe(
+      'A plan can have at most 5 backups.',
+    );
+    await gql(UPDATE, { i: { activityId: museum, title: 'Tile museum' } });
+    expect((await board())[0][2][0]).toBe('Tile museum');
+  });
+
+  it('the assistant knows a backup isn’t planned', async () => {
+    const chunk = (await buildChunks(db, tripId)).find((c) => c.sourceId === museum)!;
+    expect(chunk.content).toContain(
+      'Backup, not planned: only if "Walk" on 2027-06-01 can\'t happen',
+    );
+    expect(chunk.content).toContain('Time: 14:30');
+  });
+});

@@ -16,6 +16,8 @@ enum ActivityStatus {
   DECLINED
   "Taken off the itinerary. Never listed; restoreActivity brings it back within a day."
   REMOVED
+  "Kept beside a plan in case that one can't happen (Activity.backups). Not on the itinerary itself."
+  BACKUP
 }
 
 enum BookingType {
@@ -1013,6 +1015,11 @@ type Activity {
   place: Place
   "How long it takes, in minutes, when the group set it."
   durationMinutes: Int
+  """
+  What the group can do instead, at the same time, when this plan can't happen: at most 5, in order.
+  A backup takes this plan's day and time when it's switched to, so it has none that count until then.
+  """
+  backups: [Activity!]!
 }
 
 "Who a valid reset link is for — shown on the reset screen."
@@ -1168,6 +1175,8 @@ input ProposeActivityInput {
   durationMinutes: Int
   "A web page for it: http or https."
   link: String
+  "Add it as a backup of this plan, in place of a day and a time (editors and owners)."
+  backupFor: ID
 }
 
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
@@ -1443,6 +1452,13 @@ type Mutation {
   removeActivity(activityId: ID!): Boolean!
   "Editors and owners. Undoes removeActivity: the plan returns to its day (or Unplanned, if the day is gone)."
   restoreActivity(activityId: ID!): Activity!
+  """
+  Editors and owners. Does this backup instead: it takes its plan's day and time, for everyone, and
+  that plan becomes a backup in its place. Switching back is the same call with the other one.
+  """
+  switchToBackup(activityId: ID!): Activity!
+  "Editors and owners. Keeps an open idea as a backup of a plan; planId null sends a backup to the ideas."
+  setBackupFor(activityId: ID!, planId: ID): Activity!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """

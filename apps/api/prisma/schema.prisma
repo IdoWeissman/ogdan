@@ -27,6 +27,8 @@ enum ActivityStatus {
   DECLINED
   /// Taken off the itinerary; kept for a day so Undo works, then deleted.
   REMOVED
+  /// Kept beside a plan, in case that one can't happen (Activity.backupForId). Not on the itinerary itself.
+  BACKUP
 }
 
 enum SplitMethod {
@@ -192,6 +194,9 @@ model Activity {
   createdAt       DateTime       @default(now())
   /// When it was removed (status REMOVED).
   removedAt       DateTime?
+  /// The plan this one stands in for (status BACKUP). It has no day or time of its own: it takes
+  /// that plan's when the group switches to it.
+  backupForId     String?        @db.Uuid
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
   day         Day?         @relation(fields: [dayId], references: [id], onDelete: SetNull)
@@ -199,9 +204,12 @@ model Activity {
   place       Place?       @relation(fields: [placeId], references: [id], onDelete: SetNull)
   votes       Vote[]
   attendances Attendance[]
+  backupFor   Activity?    @relation("ActivityBackups", fields: [backupForId], references: [id], onDelete: Cascade)
+  backups     Activity[]   @relation("ActivityBackups")
 
   @@index([tripId, status])
   @@index([dayId, position])
+  @@index([backupForId, position])
 }
 
 /// One member's answer to "Who's joining" on a plan. No row = they haven't said.

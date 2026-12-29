@@ -74,6 +74,13 @@ const EXACT: Record<string, string> = {
   'At least 5 minutes.': 'לפחות 5 דקות.',
   'At most 16 hours.': 'עד 16 שעות.',
   'Only plans on the itinerary can be changed.': 'אפשר לשנות רק תוכניות שנמצאות במסלול.',
+  'Only plans on the itinerary can have backups.':
+    'רק לתוכניות שנמצאות במסלול יכולות להיות חלופות.',
+  'A plan can have at most 5 backups.': 'לתוכנית יכולות להיות עד 5 חלופות.',
+  'A backup has the day and time of its plan.': 'היום והשעה של חלופה הם אלה של התוכנית שלה.',
+  'Only open ideas can become backups.': 'רק הצעות פתוחות יכולות להפוך לחלופות.',
+  'That backup is no longer on the itinerary.': 'החלופה הזו כבר לא במסלול.',
+  'That plan just changed. Please try again.': 'התוכנית הזו השתנתה הרגע. אפשר לנסות שוב.',
   'Only plans on the itinerary can be joined.': 'אפשר להצטרף רק לתוכניות שנמצאות במסלול.',
   'That plan can no longer be brought back.': 'אי אפשר להחזיר את התוכנית הזו יותר.',
   'Links must be a web address, like https://example.com.':
