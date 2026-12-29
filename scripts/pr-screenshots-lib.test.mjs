@@ -227,6 +227,18 @@ test('maps app files to their screens', () => {
   assert.deepEqual(screensFromBody('App screens: /trips/:trip/members'), []);
 });
 
+test('takes no screenshots of a platform that says "no change", except screens named', () => {
+  const app = ['apps/mobile/app/forgot-password.tsx'];
+  const web = ['apps/web/src/pages/MembersPage.tsx'];
+  const said = (text) => `## Screenshots (UI changes)\n\n${text}\n`;
+  assert.deepEqual(appScreens(app, said('App: no change')), []);
+  assert.deepEqual(webScreens(web, said('Web: no change')), []);
+  assert.deepEqual(webScreens(web, said('App: no change')), ['/trips/:trip/members']);
+  assert.deepEqual(appScreens(app, said('App: no change\nApp screens: /settings')), ['/settings']);
+  // The template's own hint, in a comment, says nothing.
+  assert.deepEqual(appScreens(app, said('<!-- "App: no change" -->')), ['/forgot-password']);
+});
+
 test('fills the demo ids into a route, or gives null when one is missing', () => {
   const ids = { trip: 't1', booking: 'b1', expense: 'e1' };
   assert.equal(fillRoute('/trips/:trip/expenses?edit=:expense', ids), '/trips/t1/expenses?edit=e1');

@@ -103,7 +103,8 @@ export function screensFromBody(body, label = 'Screens') {
 export function webScreens(files, body) {
   const screens = new Set();
   let shared = false;
-  for (const file of files.filter(isWebUi)) {
+  // "Web: no change": only the screens the description names.
+  for (const file of saysNoChange(body).web ? [] : files.filter(isWebUi)) {
     const page = /^apps\/web\/src\/pages\/(.+)$/.exec(file)?.[1];
     const matches = page ? PAGE_SCREENS.filter(([pattern]) => pattern.test(page)) : [];
     if (matches.length === 0) shared = true;
@@ -169,7 +170,8 @@ export function appScreens(files, body) {
   const screens = new Set();
   let shared = false;
   const routes = [];
-  for (const file of files.filter(isAppUi)) {
+  // "App: no change": only the screens the description names.
+  for (const file of saysNoChange(body).app ? [] : files.filter(isAppUi)) {
     const linked = APP_LINK_SCREENS.filter(([re]) => re.test(file)).flatMap(([, r]) => r);
     const route = appRoute(file);
     if (route) routes.push(route);
@@ -253,6 +255,16 @@ function screenshotSection(body) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
+/** The platforms the Screenshots section says nothing visible changed on ("App: no change"). */
+function saysNoChange(body) {
+  const section = screenshotSection(body);
+  const both = /\bno (ui|visual) changes?\b/i.test(section);
+  return {
+    web: both || /\bweb\s*:\s*no changes?\b/i.test(section),
+    app: both || /\b(app|phone app|mobile)\s*:\s*no changes?\b/i.test(section),
+  };
+}
+
 const hasImage = (cell) =>
   /<img\s|!\[[^\]]*\]\([^)]+\)|github\.com\/user-attachments\//i.test(cell);
 const cells = (row) =>
@@ -289,12 +301,8 @@ function platformsWithImages(section) {
 export function checkScreenshots({ files, body }) {
   const needs = { web: files.some(isWebUi), app: files.some(isAppUi) };
   const section = screenshotSection(body);
-  if (/\bno (ui|visual) changes?\b/i.test(section)) return [];
   const images = platformsWithImages(section);
-  const noChange = {
-    web: /\bweb\s*:\s*no changes?\b/i.test(section),
-    app: /\b(app|phone app|mobile)\s*:\s*no changes?\b/i.test(section),
-  };
+  const noChange = saysNoChange(body);
   const problems = [];
   if (needs.web && !images.web && !noChange.web)
     problems.push({
@@ -327,10 +335,8 @@ export const isDemoState = (f) => f === 'apps/api/prisma/seed.ts';
  */
 export function checkDemoState({ files, body }) {
   const section = screenshotSection(body);
-  if (/\bno (ui|visual) changes?\b/i.test(section)) return [];
-  const shown =
-    (files.some(isWebUi) && !/\bweb\s*:\s*no changes?\b/i.test(section)) ||
-    (files.some(isAppUi) && !/\b(app|phone app|mobile)\s*:\s*no changes?\b/i.test(section));
+  const noChange = saysNoChange(body);
+  const shown = (files.some(isWebUi) && !noChange.web) || (files.some(isAppUi) && !noChange.app);
   if (!shown || files.some(isDemoState)) return [];
   const said = section.match(/^\s*[-*]?\s*\**demo data\**\s*:\**\s*(.*)$/im)?.[1].trim() ?? '';
   const explained =
