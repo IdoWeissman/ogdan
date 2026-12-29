@@ -450,11 +450,7 @@ const FIRST_DOCUMENTS = 4;
  */
 export function firstDocuments<
   D extends Policy & Pick<DocumentLike, 'type'> & { id: string; isNew?: boolean },
->(
-  documents: readonly D[],
-  trip: TripDates,
-  today: string,
-): Set<string> {
+>(documents: readonly D[], trip: TripDates, today: string): Set<string> {
   const short = documents.filter((d) => d.isNew || documentWarning(d, documents, trip, today));
   const toCheck = documents.filter((d) => endsSoonAfter(d, trip, today));
   const count = Math.max(FIRST_DOCUMENTS, short.length);
