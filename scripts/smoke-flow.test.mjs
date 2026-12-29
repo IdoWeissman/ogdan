@@ -7,7 +7,7 @@ const dir = new URL('../apps/mobile/.maestro/', import.meta.url);
 // Every pull request waits for the longest part of the smoke test. It once tripled in a month, one
 // feature's details at a time.
 // Lower a limit when its part shrinks; raise one only for a step that needs a real phone.
-const MAX_STEPS = { 'smoke.yaml': 120, 'smoke-money.yaml': 85, default: 60 };
+const MAX_STEPS = { 'smoke.yaml': 120, 'smoke-money.yaml': 80, default: 60 };
 
 test('no part of the phone smoke test grows past its limit', () => {
   const parts = readdirSync(dir).filter((f) => /\.yaml$/.test(f));

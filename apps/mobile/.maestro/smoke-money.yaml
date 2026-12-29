@@ -1,8 +1,8 @@
 # Smoke test, part "money": Google Wallet payments, Expenses and Mine. What belongs in the smoke test,
 # how its parts run, and how to run one yourself, is at the top of smoke.yaml.
-# Settings turns on "Add payments from Google Wallet" and simulates a payment made with it: its
-# confirmation notification shows (1x), and unanswered it waits in To review on the Mine tab, where it
-# is filed as Shared. Then an expense is added by hand and shows up in the list.
+# Settings turns on "Add payments from Google Wallet" and simulates a payment made with it. It waits
+# in To review on the Mine tab, where it is filed as Shared. Then an expense is added by hand and shows
+# up in the list.
 appId: ${APP_ID}
 ---
 - runFlow: launch.yaml
@@ -61,23 +61,6 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: Captured €23\.40 at Café Roma.*
     timeout: 30000
-# The confirmation it posts shows as a heads-up banner over the app (launchApp grants the
-# notification permission). Best effort, at 1x: a banner Android doesn't show in time only skips
-# the screenshot, it never fails the run (the shade isn't opened, so nothing needs closing). It's
-# left unanswered, so the payment waits in To review below.
-- runFlow:
-    when:
-      true: ${FONT == '1x'}
-    commands:
-      - extendedWaitUntil:
-          visible: Personal, Shared, or Not a trip expense\?
-          timeout: 10000
-          optional: true
-      - runFlow:
-          when:
-            visible: Personal, Shared, or Not a trip expense\?
-          commands:
-            - takeScreenshot: payment-confirmation-${FONT}
 - scrollUntilVisible:
     element: Back to your trips
     direction: UP
@@ -161,7 +144,7 @@ appId: ${APP_ID}
 - scrollUntilVisible:
     element: To review
     direction: UP
-    timeout: 30000
+    timeout: 5000
     optional: true
 - scrollUntilVisible:
     element: Not a trip expense

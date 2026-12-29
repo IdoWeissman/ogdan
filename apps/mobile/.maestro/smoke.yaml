@@ -4,7 +4,7 @@
 # Wallet payments and Expenses.
 #
 # Only what needs the real app on a phone belongs here (apps/mobile/README.md, "Where a new test
-# goes"): that the release build opens, native parts (keyboard, notifications, right to left), and
+# goes"): that the release build opens, native parts (keyboard, payment capture, right to left), and
 # that each main screen loads from the real API with its buttons on screen. What a screen does with a
 # tap, its states and its wording are screen tests (src/__tests__): seconds there, minutes here.
 #
