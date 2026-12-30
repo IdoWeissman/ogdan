@@ -12,6 +12,9 @@ import { screenReaderChanged, undoTime } from '../lib/undoTime';
 import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { Text } from './Text';
 
+/** How far up a toast sits, over the tab bar; the room a page leaves so its end isn't covered. */
+export const TOAST_BOTTOM = 112;
+
 type Kind = 'info' | 'error';
 
 /** One text button on a toast: Undo, View. */
@@ -113,7 +116,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   // clears the tab bar (56px + its bottom padding)
-  wrap: { position: 'absolute', left: space.m, right: space.m, bottom: 112, alignItems: 'center' },
+  wrap: {
+    position: 'absolute',
+    left: space.m,
+    right: space.m,
+    bottom: TOAST_BOTTOM,
+    alignItems: 'center',
+  },
   toast: {
     borderRadius: radius.control,
     paddingHorizontal: space.m,

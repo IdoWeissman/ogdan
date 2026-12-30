@@ -33,7 +33,7 @@ import { DayRouteLinks } from '../../../../../src/components/itinerary/DayRouteL
 import { DayStrips } from '../../../../../src/components/DayStrips';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../src/components/States';
 import { Text } from '../../../../../src/components/Text';
-import { useToast } from '../../../../../src/components/Toast';
+import { TOAST_BOTTOM, useToast } from '../../../../../src/components/Toast';
 import {
   NearMissNotice,
   OutsideTripBookings,
@@ -56,6 +56,7 @@ import {
   endsAt,
   asksWho,
   backupsById,
+  costText,
   hourOf,
   MAX_BACKUPS,
   type NewPlanTime,
@@ -781,6 +782,9 @@ export default function ItineraryScreen() {
           </BackupSwipe>
         )
       : undefined;
+  /** "Belém · €12.00 pp", as on a backup: the price doesn't go once it's the plan. */
+  const placeAndCost = (p: Plan) =>
+    [p.location, costText(p.costPerPerson, trip.currency, it)].filter(Boolean).join(' · ');
   const agendaRow = (a: (typeof agenda)[number], i: number, first: boolean) => {
     // A booked plan reads as its booking's row, and still opens like any plan.
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
@@ -796,7 +800,7 @@ export default function ItineraryScreen() {
     return (
       <AgendaRow
         key={`${a.kind}-${a.booking?.id ?? a.activity?.id ?? i}`}
-        item={a}
+        item={plan && !a.booking ? { ...a, subtitle: placeAndCost(plan) } : a}
         state={states[i]}
         first={first}
         leads
@@ -1056,7 +1060,7 @@ export default function ItineraryScreen() {
                         item={{
                           time: p.startTime,
                           title: p.title,
-                          subtitle: p.location,
+                          subtitle: placeAndCost(p),
                           activity: p,
                         }}
                         first={i === 0}
@@ -1245,7 +1249,7 @@ export default function ItineraryScreen() {
 
 const styles = StyleSheet.create({
   // tight at the top: Now and Next must fit a small phone's first screen
-  content: { padding: space.m, paddingBottom: space.xl, gap: space.m - 4 },
+  content: { padding: space.m, paddingBottom: TOAST_BOTTOM, gap: space.m - 4 },
   add: {
     width: TOUCH,
     height: TOUCH,

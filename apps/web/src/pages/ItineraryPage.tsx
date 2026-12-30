@@ -75,6 +75,8 @@ export function ItineraryPage() {
   const t = useMessages().itinerary;
   const avatarIndex = useMemberIndexOf();
   const isDesktop = useIsDesktop();
+  /** Which option each plan's card shows (BackupActions). */
+  const [showing] = useState(() => new Map<string, number>());
   const toast = useToast();
   const { data, loading, error, refetch } = useQuery(ItineraryDocument, {
     variables: { id: trip.id },
@@ -301,6 +303,7 @@ export function ItineraryPage() {
             : {
                 action: {
                   label: t.sheet.undo,
+                  undo: true,
                   onAction: () => void undoRef.current(activityId, from.id, at),
                 },
               },
@@ -343,7 +346,7 @@ export function ItineraryPage() {
       await refreshBoard();
       const kept = a.backups.length;
       toast(kept ? t.backups.removedWith(a.title, kept) : t.sheet.removed(a.title), {
-        action: { label: t.sheet.undo, onAction: () => void bringBack(a) },
+        action: { label: t.sheet.undo, undo: true, onAction: () => void bringBack(a) },
       });
     } catch (err) {
       setRemoveFailed(messageFromError(err, t.sheet.removeFailed));
@@ -376,10 +379,12 @@ export function ItineraryPage() {
   };
   /** Does `to` instead of `from`; Undo switches back. */
   const switchTo = (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
+    // each card starts on its plan again
+    showing.clear();
     const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title, isGroup)));
     return doSwitch(to.id, () =>
       toast(t.backups.switched(to.title, isGroup, from.booking && from.title), {
-        action: { label: t.sheet.undo, onAction: back },
+        action: { label: t.sheet.undo, undo: true, onAction: back },
       }),
     );
   };
@@ -392,6 +397,7 @@ export function ItineraryPage() {
     }
   };
   const backupActions: BackupActions = {
+    showing,
     switching,
     onOpen: (id) => show('activity', id),
     onSwitch: canEdit ? (plan, b) => void switchTo(plan, b) : undefined,
@@ -570,7 +576,8 @@ export function ItineraryPage() {
   const pickingFor = planParam('ideas');
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
+    // room under the last card for a toast, which would cover the buttons just pressed
+    <div className="flex flex-col gap-4 pb-24 md:gap-6 lg:pb-14">
       {header}
 
       <OutsideDatesNotice />
@@ -783,7 +790,7 @@ export function ItineraryPage() {
             await refreshBoard();
             hide('backup');
             toast(t.backups.added(saved.title), {
-              action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
+              action: { label: t.sheet.undo, undo: true, onAction: () => void takeBack(saved.id) },
             });
           }}
         />
@@ -803,7 +810,11 @@ export function ItineraryPage() {
             await refreshBoard();
             hide('ideas');
             toast(t.backups.added(idea.title), {
-              action: { label: t.sheet.undo, onAction: () => void backToIdeas(idea.id) },
+              action: {
+                label: t.sheet.undo,
+                undo: true,
+                onAction: () => void backToIdeas(idea.id),
+              },
             });
           }}
         />
@@ -833,7 +844,7 @@ export function ItineraryPage() {
             await refreshBoard();
             hide('add');
             const undo = {
-              action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
+              action: { label: t.sheet.undo, undo: true, onAction: () => void takeBack(saved.id) },
             };
             if (saved.asBackup) {
               toast(t.backups.added(saved.title), undo);

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@apollo/client/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, type ButtonProps } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, PlusIcon } from '../../components/Icons';
@@ -24,6 +24,8 @@ export interface BackupActions {
   onSwitch?: (plan: ItineraryActivity, backup: Backup) => void;
   /** The one being switched to, while that is saved. */
   switching: string | null;
+  /** Which option each plan shows, for a card that's drawn anew when the window gets wider. */
+  showing?: Map<string, number>;
 }
 
 function InsteadButton({
@@ -88,12 +90,26 @@ export function BackupTrack({
   const swipes = !useIsDesktop();
   const track = useRef<HTMLDivElement>(null);
   /** Null until someone moves: only then is what shows read out. */
-  const [at, setAt] = useState<number | null>(null);
+  const [at, setAt] = useState<number | null>(() => actions.showing?.get(plan.id) ?? null);
   /** Where a press is taking it: what it passes on the way doesn't count. */
   const heading = useRef<number | null>(null);
   const n = plan.backups.length;
   const shown = Math.min(at ?? 0, n);
   const backup = plan.backups[shown - 1];
+
+  useEffect(() => {
+    if (at !== null) actions.showing?.set(plan.id, at);
+  }, [actions.showing, at, plan.id]);
+  useLayoutEffect(() => {
+    const [first, slide] = [track.current?.children[0], track.current?.children[at ?? 0]];
+    if (at && first && slide)
+      track.current?.scrollTo?.({
+        left: (slide as HTMLElement).offsetLeft - (first as HTMLElement).offsetLeft,
+        behavior: 'instant',
+      });
+    // only where it starts: later moves are `go`'s and the finger's
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const go = (i: number) => {
     const el = track.current;
@@ -129,7 +145,7 @@ export function BackupTrack({
   );
   const when = whenText(plan);
   const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
-  const slide = `flex flex-none snap-start flex-col gap-1 ${swipes ? 'w-[calc(100%-1.5rem)]' : 'w-full'}`;
+  const slide = `flex flex-none snap-start flex-col gap-1 w-full`;
 
   return (
     <>
@@ -139,7 +155,7 @@ export function BackupTrack({
         onTouchStart={() => (heading.current = null)}
         // room for the focus rings, which the scrolling would cut off
         className={`relative -m-1 flex snap-x overflow-y-hidden snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
-          swipes ? 'overflow-x-auto pe-7 [scrollbar-width:none]' : 'overflow-x-hidden'
+          swipes ? 'overflow-x-auto pe-13 [scrollbar-width:none]' : 'overflow-x-hidden'
         }`}
       >
         <div className={`relative ${slide}`} inert={shown !== 0}>
@@ -149,7 +165,7 @@ export function BackupTrack({
           <div
             key={b.id}
             inert={shown !== i + 1}
-            className={`relative ${slide} rounded-control border-[1.5px] border-dashed border-border-input p-2.5`}
+            className={`relative ${slide} rounded-control border-[1.5px] border-dashed border-ink-muted p-2.5`}
           >
             {/* the hour stays while the options change */}
             <span className="flex min-h-7 flex-wrap items-center gap-x-2 text-xs font-bold text-ink-secondary">
@@ -200,7 +216,7 @@ export function BackupTrack({
                 {Array.from({ length: n + 1 }, (_, i) => (
                   <span
                     key={i}
-                    className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
+                    className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted'}`}
                   />
                 ))}
               </span>
@@ -294,7 +310,7 @@ export function BackupsSection({
           {plan.backups.map((b) => (
             <li
               key={b.id}
-              className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border-[1.5px] border-dashed border-border-input px-3 py-2"
+              className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border-[1.5px] border-dashed border-ink-muted px-3 py-2"
             >
               <span className="flex min-w-32 flex-1 flex-col">
                 <button

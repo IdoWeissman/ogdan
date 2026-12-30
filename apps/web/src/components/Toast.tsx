@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useOpenDialogs } from './dialogStack';
 import { TOAST_BUTTON, TOAST_PLATE } from './toastStyle';
@@ -8,6 +16,8 @@ type Tone = 'info' | 'error';
 interface ToastAction {
   label: string;
   onAction: () => void;
+  /** It takes back what was just done: Ctrl+Z (⌘Z) does it too, from anywhere on the page. */
+  undo?: boolean;
 }
 interface Toast {
   id: number;
@@ -21,6 +31,8 @@ type Push = (message: string, how?: Tone | { action: ToastAction }) => () => voi
 const SHOW_FOR = 4000;
 /** Undo needs longer to read, reach and press. */
 const SHOW_ACTION_FOR = 8000;
+
+const APPLE = /mac|iphone|ipad/i.test(navigator.platform);
 
 const ToastContext = createContext<Push>(() => () => {});
 
@@ -60,6 +72,22 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
     [drop, dropLater],
   );
 
+  const undo = toasts.find((t) => t.action?.undo);
+  useEffect(() => {
+    if (!undo) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== 'KeyZ') return;
+      // in a field it takes back typing
+      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))
+        return;
+      e.preventDefault();
+      drop(undo.id);
+      undo.action?.onAction();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [undo, drop]);
+
   // The page and every open dialog keep a live region of their own from the start, since a screen
   // reader can miss text that arrives together with its region. The one on top holds the toasts:
   // under a dialog they'd be dimmed, covered and not announced.
@@ -93,9 +121,18 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
                 drop(t.id);
                 t.action?.onAction();
               }}
+              aria-keyshortcuts={t.action.undo ? 'Control+Z Meta+Z' : undefined}
               className={TOAST_BUTTON}
             >
               {t.action.label}
+              {t.action.undo && (
+                <kbd
+                  aria-hidden="true"
+                  className="ms-2 inline-block font-sans text-xs font-medium text-sign-ink-soft no-underline max-lg:hidden"
+                >
+                  {APPLE ? '⌘Z' : 'Ctrl+Z'}
+                </kbd>
+              )}
             </button>
           )}
         </div>

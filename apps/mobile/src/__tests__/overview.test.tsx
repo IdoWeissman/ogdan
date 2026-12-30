@@ -1,5 +1,6 @@
 import { describe, expect, jest, test } from '@jest/globals';
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { Dimensions } from 'react-native';
 import OverviewScreen, {
   DayAgendaDocument,
@@ -93,6 +94,63 @@ describe('Overview', () => {
       mocks: [overview, emptyAgenda, weather, tripDatesFit],
     });
     expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+  });
+
+  test("what's next says it has backups, and opens the one there is", async () => {
+    // on the trip's first day, in the morning
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2030-05-01T09:00:00Z'));
+    const agenda = (backups: { __typename: 'Activity'; id: string; title: string }[]) => ({
+      ...emptyAgenda,
+      result: {
+        data: {
+          __typename: 'Query' as const,
+          trip: {
+            __typename: 'Trip' as const,
+            id: trip.id,
+            agenda: [
+              {
+                __typename: 'AgendaItem' as const,
+                kind: 'ACTIVITY' as const,
+                time: '15:00',
+                title: 'Riverside walk',
+                subtitle: null,
+                booking: null,
+                activity: {
+                  __typename: 'Activity' as const,
+                  id: 'walk',
+                  viewerJoining: null,
+                  durationMinutes: null,
+                  backups,
+                  partOfDay: null,
+                  location: null,
+                  place: null,
+                  booking: null,
+                },
+              },
+            ],
+          },
+        } satisfies DayAgendaQuery,
+      },
+    });
+    const museum = { __typename: 'Activity' as const, id: 'museum', title: 'MAAT museum' };
+    const open = jest.mocked(router.navigate);
+    try {
+      const shown = await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, agenda([museum]), weather, tripDatesFit],
+      });
+      await fireEvent.press(await screen.findByLabelText('1 backup: MAAT museum'));
+      expect(open).toHaveBeenLastCalledWith(`/trips/${trip.id}/itinerary?activity=museum`);
+      await shown.unmount();
+      await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, agenda([museum, { ...museum, id: 'b' }]), weather, tripDatesFit],
+      });
+      await fireEvent.press(await screen.findByLabelText('2 backups: Riverside walk'));
+      expect(open).toHaveBeenLastCalledWith(`/trips/${trip.id}/itinerary?activity=walk`);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   test('scene: the forecast sits under the headline', async () => {

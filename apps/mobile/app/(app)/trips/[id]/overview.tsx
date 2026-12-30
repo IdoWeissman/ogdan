@@ -177,6 +177,10 @@ export const DayAgendaDocument = graphql(`
           id
           viewerJoining
           durationMinutes
+          backups {
+            id
+            title
+          }
           partOfDay
           location
           place {
@@ -408,6 +412,7 @@ export default function OverviewScreen() {
         <BookingBoard
           upNext={boardBooking}
           label={later ? o.nextBooking(localDay(upNextDay) ?? '') : o.upNext}
+          plan={later ? null : nextToday?.activity}
           later={later}
           nowMs={nowMs}
           during={later ? null : during}
@@ -591,14 +596,17 @@ function PlanBoard({
               {subtitle}
             </Text>
           ) : null}
-          {way && (
+          {(way || !!activity?.backups.length) && (
             <View style={styles.boardLink}>
-              <SignLink
-                label={o.directions}
-                name={`${o.directions}, ${title}`}
-                hint={o.app.opensMaps}
-                onPress={() => void Linking.openURL(way)}
-              />
+              {way && (
+                <SignLink
+                  label={o.directions}
+                  name={`${o.directions}, ${title}`}
+                  hint={o.app.opensMaps}
+                  onPress={() => void Linking.openURL(way)}
+                />
+              )}
+              {activity && <SignBackups plan={activity} title={title} />}
             </View>
           )}
         </View>
@@ -611,6 +619,7 @@ function PlanBoard({
 function BookingBoard({
   upNext,
   label,
+  plan,
   later,
   nowMs,
   reminder,
@@ -618,6 +627,8 @@ function BookingBoard({
 }: {
   upNext: UpNext;
   label: string;
+  /** The plan it stands for, when it has one. */
+  plan?: During['plans'][number]['activity'];
   later: boolean;
   nowMs: number;
   reminder?: { title: string; when: string } | undefined;
@@ -728,6 +739,7 @@ function BookingBoard({
       </View>
       {during && <DuringPlans during={during} label={o.alsoUntil(during.end)} />}
       <View style={styles.boardFoot}>
+        {plan && <SignBackups plan={plan} title={b.title} />}
         {route && (
           <SignLink
             label={o.directions}
@@ -822,6 +834,28 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
   );
 }
 
+/** What else could be done then. Opens the backup, or the plan when there are more. */
+function SignBackups({
+  plan,
+  title,
+}: {
+  plan: NonNullable<During['plans'][number]['activity']>;
+  title: string;
+}) {
+  const t = useMessages().itinerary.backups;
+  const { id } = useTrip().trip;
+  const n = plan.backups.length;
+  if (n === 0) return null;
+  const to = n === 1 ? plan.backups[0]! : { id: plan.id, title };
+  return (
+    <SignLink
+      label={t.count(n)}
+      name={`${t.count(n)}${t.forTitle(to.title)}`}
+      onPress={() => router.navigate(`/trips/${id}/itinerary?activity=${to.id}`)}
+    />
+  );
+}
+
 function SignLink({
   label,
   name = label,
@@ -830,7 +864,7 @@ function SignLink({
 }: {
   label: string;
   name?: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
 }) {
   return (
@@ -1120,7 +1154,13 @@ const styles = StyleSheet.create({
   },
   duringRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   // its text lines up with the title above it
-  boardLink: { alignSelf: 'flex-start', marginStart: -space.s, marginBottom: -space.s },
+  boardLink: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    marginStart: -space.s,
+    marginBottom: -space.s,
+  },
   boardTitle: { minHeight: TOUCH, justifyContent: 'center' },
   duringTitle: { flex: 1, minHeight: TOUCH, justifyContent: 'center' },
   pad: { paddingHorizontal: space.m + 4, paddingVertical: space.m + 4, gap: space.s },

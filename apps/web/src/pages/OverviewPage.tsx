@@ -78,6 +78,10 @@ const DayAgendaDocument = graphql(`
           id
           viewerJoining
           durationMinutes
+          backups {
+            id
+            title
+          }
           partOfDay
           location
           place {
@@ -349,7 +353,7 @@ export function OverviewPage() {
     : '';
   const board: BoardContent = nextToday
     ? nextToday.booking && upNext && nextToday.booking.id === upNext.booking.id
-      ? { kind: 'booking', upNext, label: o.upNext, later: false }
+      ? { kind: 'booking', upNext, label: o.upNext, plan: nextToday.activity, later: false }
       : {
           kind: 'plan',
           item: nextToday,
@@ -651,6 +655,8 @@ type BoardContent =
       kind: 'booking';
       upNext: NonNullable<Overview['upNext']>;
       label: string;
+      /** The plan it stands for, when it has one. */
+      plan?: AgendaItem['activity'];
       /** On another day than today: a compact board without the sand time. */
       later: boolean;
     }
@@ -766,6 +772,7 @@ function DepartureBoard({
     <BookingBoard
       upNext={board.upNext}
       label={board.label}
+      plan={board.plan}
       later={board.later}
       nowMs={nowMs}
       reminder={reminder}
@@ -820,6 +827,23 @@ function SignDirections({ to, title }: { to: string; title: string }) {
         , {title} {o.newTab}
       </span>
     </a>
+  );
+}
+
+/** On the sign: what else could be done then. Opens the backup, or the plan when there are more. */
+function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { title: string } }) {
+  const t = useMessages().itinerary.backups;
+  const n = plan.backups.length;
+  if (n === 0) return null;
+  return (
+    <Link
+      to={`../itinerary?activity=${n === 1 ? plan.backups[0]!.id : plan.id}`}
+      relative="path"
+      className="flex min-h-11 shrink-0 items-center text-sm font-bold text-white hover:text-white hover:underline"
+    >
+      {t.count(n)}
+      <span className="sr-only">{t.forTitle(n === 1 ? plan.backups[0]!.title : plan.title)}</span>
+    </Link>
   );
 }
 
@@ -928,9 +952,10 @@ function PlanBoard({
             </span>
           )}
           {reminder && <ReminderLine reminder={reminder} />}
-          {way && (
-            <span className="-mb-2 flex">
-              <SignDirections to={way} title={a.title} />
+          {(way || a.activity?.backups.length) && (
+            <span className="-mb-2 flex flex-wrap gap-x-5">
+              {way && <SignDirections to={way} title={a.title} />}
+              {a.activity && <SignBackups plan={{ ...a.activity, title: a.title }} />}
             </span>
           )}
         </span>
@@ -952,6 +977,7 @@ function PlanBoard({
 function BookingBoard({
   upNext,
   label,
+  plan,
   later,
   nowMs,
   reminder,
@@ -959,6 +985,7 @@ function BookingBoard({
 }: {
   upNext: NonNullable<Overview['upNext']>;
   label: string;
+  plan?: AgendaItem['activity'];
   later: boolean;
   nowMs: number;
   reminder?: BoardReminder;
@@ -1093,6 +1120,7 @@ function BookingBoard({
             {o.documents(b.attachments.length)}
           </span>
         )}
+        {plan && <SignBackups plan={{ ...plan, title: b.title }} />}
         <Link
           to={`../bookings/${b.id}`}
           relative="path"

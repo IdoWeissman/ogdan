@@ -113,7 +113,7 @@ try {
   await dialog.getByLabel('What').first().fill(TAKEN);
   await dialog.getByLabel('Time', { exact: true }).click();
   await page.getByRole('option', { name: AT.replace(':00', ':30'), exact: true }).click();
-  await dialog.getByText(`Already planned around then: ${PLAN}`).waitFor();
+  await dialog.locator("label").getByText(`Already planned around then: ${PLAN}`).waitFor();
   await s.shot('08b-offered-as-backup');
   await dialog.getByLabel('Add this as a backup').check();
   await dialog.getByRole('button', { name: 'Add backup', exact: true }).click();
@@ -130,7 +130,8 @@ try {
   await page.waitForTimeout(100);
   const focused = await page.evaluate(() => document.activeElement?.textContent);
   if (focused !== BACKUP) throw new Error(`focus went to ${focused}`);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  // Undo is far from there by Tab, so it has a shortcut
+  await page.keyboard.press('Control+z');
   await page.getByText(`${PLAN} is now the plan for everyone.`).waitFor();
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}&lang=he`);

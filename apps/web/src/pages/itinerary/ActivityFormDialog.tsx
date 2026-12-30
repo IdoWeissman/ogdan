@@ -298,13 +298,21 @@ export function ActivityFormDialog({
             ]}
           />
         </div>
+        {/* the offer comes from a choice above it, so it's read out */}
+        <p role="status" className="sr-only">
+          {taken &&
+            !full &&
+            !asBackup &&
+            `${m.backups.taken(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime)} ${m.backups.asBackup}`}
+          {taken && full && m.backups.takenFull(taken.title, MAX_BACKUPS)}
+        </p>
         {taken && full && (
           <p className="text-meta wrap-anywhere text-ink-secondary">
             {m.backups.takenFull(taken.title, MAX_BACKUPS)}
           </p>
         )}
         {taken && !full && (
-          <label className="flex min-h-11 items-center gap-3 rounded-control border-[1.5px] border-dashed border-border-input px-3 py-2">
+          <label className="flex min-h-11 items-center gap-3 rounded-control border-[1.5px] border-dashed border-ink-muted px-3 py-2">
             <input
               type="checkbox"
               className="size-5 shrink-0 accent-accent"
