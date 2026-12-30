@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { bookingsAmong, fixedBooking, stopEdit, stopFits, stopLength, stopWhen } from './stopText';
+import {
+  bookingsAmong,
+  fixedBooking,
+  stopEdit,
+  stopFits,
+  stopLength,
+  stopWhen,
+  needsPlaces,
+  orderNow,
+  stopWas,
+} from './stopText';
 
 const stop = (activity = {}, rest = {}) => ({
   start: '14:30',
@@ -60,7 +70,7 @@ describe('a stop of the day plan', () => {
   it('names its button after what is missing', () => {
     expect(stopEdit(stop(), true)).toBe('Edit');
     expect(stopEdit(stop(part), true)).toBe('Change time');
-    expect(stopEdit(stop({}, { durationEstimated: true }), false)).toBe('Set length');
+    expect(stopEdit(stop({}, { durationEstimated: true }), false)).toBe('Edit');
   });
 });
 
@@ -69,5 +79,35 @@ it('puts each booking before the first stop that starts no earlier, and one with
   expect(bookingsAmong([{ start: '10:00' }, { start: '12:00' }], [never, late, early])).toEqual({
     before: [[early], []],
     after: [late, never],
+  });
+});
+
+describe('a suggested order', () => {
+  const at = (startTime: string | null, start: string, rest = {}) => ({
+    start,
+    activity: { id: 'a', startTime, ...rest },
+  });
+
+  it('says the old time only when it changes', () => {
+    expect(stopWas(at('13:00', '10:30'))).toBe('was 13:00');
+    expect(stopWas(at('10:30', '10:30'))).toBeNull();
+    expect(stopWas(at(null, '10:30'))).toBeNull();
+    expect(stopWas(at(null, '14:00', { partOfDay: 'AFTERNOON' }))).toBeNull();
+  });
+
+  it('is undone with the times the day had, not the ones worked out', () => {
+    expect(orderNow([at('13:00', '13:00'), at(null, '15:00')])).toEqual([
+      { activityId: 'a', startTime: '13:00' },
+      { activityId: 'a', startTime: null },
+    ]);
+  });
+
+  it('needs two places, or one for a day of one plan', () => {
+    const [here, nowhere] = [at(null, '10:00', { place: {} }), at(null, '12:00')];
+    expect(needsPlaces([])).toBe(false);
+    expect(needsPlaces([here])).toBe(false);
+    expect(needsPlaces([nowhere])).toBe(true);
+    expect(needsPlaces([here, nowhere])).toBe(true);
+    expect(needsPlaces([here, here, nowhere])).toBe(false);
   });
 });

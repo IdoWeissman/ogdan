@@ -59,8 +59,25 @@ export function stopLength({ activity, durationMinutes, durationEstimated }: Pla
 export function stopEdit(s: PlannedStop, blocked: boolean): string {
   const t = dt();
   if (s.activity.partOfDay && blocked) return t.changeTime;
-  return s.durationEstimated && !s.activity.place ? t.setLength : t.edit;
+  return t.edit;
 }
+
+type NewTime = Pick<PlannedStop, 'start' | 'activity'>;
+
+/** "was 13:00", beside the time a suggested order gives a stop; null when it keeps its own. */
+export const stopWas = ({ activity, start }: NewTime): string | null =>
+  activity.startTime && !activity.partOfDay && activity.startTime !== start
+    ? dt().was(activity.startTime)
+    : null;
+
+/** The day as it is, to put back when a suggested order is undone. */
+export const orderNow = (
+  stops: readonly { activity: { id: string; startTime?: string | null } }[],
+) => stops.map(({ activity: a }) => ({ activityId: a.id, startTime: a.startTime ?? null }));
+
+/** Too few places to say how to get around, or to order the day by. */
+export const needsPlaces = (stops: readonly Pick<PlannedStop, 'activity'>[]): boolean =>
+  stops.length > 0 && stops.filter((s) => s.activity.place).length < Math.min(2, stops.length);
 
 interface BookingEntry {
   kind: string;

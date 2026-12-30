@@ -6,6 +6,7 @@
 - Morning, Afternoon or Evening in place of a time: in the Time list of the activity form, on the card, the sheet, the day plan and Overview. While its part is on it says "Until 18:00"; a plan added for a time that has passed says so in the toast, with Show.
 - Who's joining: I'm in / I'm out on an opened activity, faces on the cards, **My plans** (`?mine=1`) hides what you're out of.
 - Directions for the day: one row that opens the day's stops as a route in Google Maps (phone day, one row in every coming day's board column, with how you travel and how many stops it leaves out on a second line, top of the day plan); each travel row of the day plan opens its own leg.
+- Arrange this day, in the day plan (`?plan=YYYY-MM-DD`, `&arrange=1` with the suggested order): the new order around the day's bookings, old times beside new ones, and **Undo** in the toast.
 - Map view (needs a Maps key, so it can't be proved in the cloud container).
 
 ## How to get to it (user POV)
@@ -16,6 +17,7 @@ Open a trip, then **Itinerary**. Press a card to open the activity; **I'm in** /
 - `node .claude/skills/verify-ogdan/journeys/whos-joining.mjs mobile` (or `desktop`) says in, out and nothing, filters with My plans, forces a failed save, and looks at both in Hebrew. The seed has Ido out of "Lunch in Sintra village" (neutral Now, no Directions) and yet to answer "Fado night" ("You in?").
 - `node .claude/skills/verify-ogdan/journeys/part-of-day.mjs mobile` (or `desktop`) adds a Day 4 activity for the evening (and checks the Time list on a phone held sideways), gives it an exact time, moves it to the morning with the keyboard, opens the day plan and looks at it in Hebrew. It also adds one for 00:00 today and opens it from the toast. The seed has "Coffee at the corner café" for this morning, "Presents at Ribeira market" for this afternoon, "Petiscos before the show" for this evening and "Riverside walk to the tower" for tomorrow afternoon.
 - `node .claude/skills/verify-ogdan/journeys/day-directions.mjs mobile` (or `desktop`) reads the Google Maps links of today, Day 4 and its travel rows, and Fado night's own, shows Day 4 as a day between two stays (edited answer), adds stops until the day needs two parts on a phone, and looks at it in Hebrew. It checks the addresses, not Google's own page. Day 4 has three real places (the castle at 09:30, Jerónimos and Belém Tower), too tight in the morning, so Arrange this day has a better order. The phone app's day plan is a screen of its own, covered by its screen tests.
+- `node .claude/skills/verify-ogdan/journeys/arrange-day.mjs mobile` (or `desktop`) opens Day 4's plan with its suggested order, checks that it goes around the car's pick-up on the 5 minutes, uses it, undoes it, and looks at it in Hebrew. Not at the same time as another journey on Day 4.
 - A card: `getByRole('button', { name: '<title>', exact: true })`. The drag handle is a separate button, "Drag to move <title>".
 - Phones: pick a day with `getByRole('tab', { name: /^Day 5/ })`.
 - Proof: `trip(id) { days { position activities { id title description link durationMinutes startTime } } }`; clean up with `removeActivity(activityId)`.

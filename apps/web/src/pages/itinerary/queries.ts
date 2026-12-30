@@ -295,6 +295,14 @@ export const ArrangeDayDocument = graphql(`
   }
 `);
 
+export const UndoArrangeDayDocument = graphql(`
+  mutation UndoArrangeDay($dayId: ID!, $stops: [StopTimeInput!]!) {
+    undoArrangeDay(dayId: $dayId, stops: $stops) {
+      id
+    }
+  }
+`);
+
 export const UpdateTripPlanningDocument = graphql(`
   mutation UpdateTripPlanning($tripId: ID!, $pace: Pace!, $getAround: GetAround!) {
     updateTripPlanning(tripId: $tripId, pace: $pace, getAround: $getAround) {

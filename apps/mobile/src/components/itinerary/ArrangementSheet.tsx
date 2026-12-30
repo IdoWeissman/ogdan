@@ -1,15 +1,16 @@
 import { useMutation } from '@apollo/client/react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { messageFromError } from '../../lib/errors';
+import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { legText, partLabel } from '../../lib/shared';
+import { bookingsAmong, legText, partLabel, stopWas } from '../../lib/shared';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, radius, space } from '../../theme/tokens';
 import { Button } from '../Button';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { ArrangeMobileDayDocument, type DayPlan } from './dayPlan';
+import type { FixedBooking } from './DayStops';
 
 /**
  * The order Arrange this day suggests (rules §2 · 03): why, each stop with its new time and the way
@@ -19,12 +20,18 @@ export function ArrangementSheet({
   dayId,
   reason,
   plan,
+  bookings,
+  group,
   onClose,
   onArranged,
 }: {
   dayId: string;
   reason: string;
   plan: DayPlan;
+  /** They keep their time, so the new order is read around them. */
+  bookings: readonly FixedBooking[];
+  /** More than one person on the trip: the new order is theirs too. */
+  group: boolean;
   onClose: () => void;
   onArranged: () => void;
 }) {
@@ -38,13 +45,45 @@ export function ArrangementSheet({
   const [failed, setFailed] = useState<string | null>(null);
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
 
+  const { before, after } = bookingsAmong(plan.stops, bookings);
+
+  const about = (s: DayPlan['stops'][number], first: boolean) => {
+    const was = stopWas(s);
+    const way = s.travel && `${legText(s.travel)}${first ? t.fromStay : ''}`;
+    return [was, was ? way?.toLowerCase() : way].filter(Boolean).join(' · ');
+  };
+  const row = (key: string, when: string, title: string, about: string) => (
+    <View key={key} accessible style={!large && styles.stop}>
+      <Text
+        variant="strong"
+        color={colors.accentStrong}
+        // a part of the day is a word, which may take two lines
+        numberOfLines={/\d/.test(when) ? 1 : undefined}
+        style={!large && { width: scaledWidth(hasParts ? 80 : 48, fontScale) }}
+      >
+        {when}
+      </Text>
+      <View style={!large && { flex: 1 }}>
+        <Text style={{ fontFamily: font.semibold }}>{title}</Text>
+        {!!about && (
+          <Text variant="meta" color={colors.inkMuted}>
+            {about}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+  // one without a time has nothing to say about the order
+  const bookingRows = (list: readonly FixedBooking[]) =>
+    list.map((b) => b.start && row(b.key, b.start, b.title, t.bookedTimeFixed));
+
   const apply = async () => {
     setFailed(null);
     try {
       await arrange({ variables: { dayId } });
       onArranged();
     } catch (err) {
-      setFailed(messageFromError(err, t.arrangeFailed));
+      setFailed(messageFromError(err, codeFromError(err) ? t.arrangeFailed : undefined));
     }
   };
 
@@ -57,6 +96,11 @@ export function ArrangementSheet({
           {failed && (
             <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
               {failed}
+            </Text>
+          )}
+          {group && (
+            <Text variant="meta" color={colors.inkSecondary}>
+              {t.forEveryone}
             </Text>
           )}
           <Button
@@ -74,26 +118,17 @@ export function ArrangementSheet({
         </Text>
       </View>
       {plan.stops.map((s, i) => (
-        <View key={s.activity.id} accessible style={!large && styles.stop}>
-          <Text
-            variant="strong"
-            color={colors.accentStrong}
-            numberOfLines={s.activity.partOfDay ? undefined : 1}
-            style={!large && { width: scaledWidth(hasParts ? 80 : 48, fontScale) }}
-          >
-            {s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start}
-          </Text>
-          <View style={!large && { flex: 1 }}>
-            <Text style={{ fontFamily: font.semibold }}>{s.activity.title}</Text>
-            {s.travel && (
-              <Text variant="meta" color={colors.inkMuted}>
-                {legText(s.travel)}
-                {i === 0 ? t.fromStay : ''}
-              </Text>
-            )}
-          </View>
-        </View>
+        <Fragment key={s.activity.id}>
+          {bookingRows(before[i]!)}
+          {row(
+            s.activity.id,
+            s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
+            s.activity.title,
+            about(s, i === 0),
+          )}
+        </Fragment>
       ))}
+      {bookingRows(after)}
       {plan.issues.length > 0 && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.stillToCheck(plan.issues.map((i) => i.message).join('; '))}

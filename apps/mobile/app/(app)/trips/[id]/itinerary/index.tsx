@@ -12,16 +12,12 @@ import {
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton } from '../../../../../src/components/AgendaRow';
 import { Segmented } from '../../../../../src/components/Segmented';
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  PlusIcon,
-} from '../../../../../src/components/Icons';
+import { CheckIcon, PlusIcon } from '../../../../../src/components/Icons';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { alreadyOver, type SavedPlan } from '../../../../../src/lib/alreadyOver';
-import { DayCheck } from '../../../../../src/components/itinerary/DayCheck';
+import { DayCheck, DayCheckFailed } from '../../../../../src/components/itinerary/DayCheck';
+import { DoneFold } from '../../../../../src/components/itinerary/DoneFold';
 import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
 import { DayRouteLinks } from '../../../../../src/components/itinerary/DayRouteLinks';
@@ -543,8 +539,12 @@ export default function ItineraryScreen() {
       }
     />
   ) : (
-    planQuery.loading &&
-    fullAgenda.some((a) => a.activity) && <Skeleton style={styles.checkLoading} />
+    fullAgenda.some((a) => a.activity) &&
+    (planQuery.loading ? (
+      <Skeleton style={styles.checkLoading} />
+    ) : (
+      planQuery.error && <DayCheckFailed onRetry={() => void planQuery.refetch()} />
+    ))
   );
   // The way through the day for the viewer: without what's over or on, and what they're out of.
   const routeStops: (RoutePoint | Ride)[] = [];
@@ -819,21 +819,11 @@ export default function ItineraryScreen() {
                       )}
                       {over.length > 0 && (
                         <View style={(ahead.length > 0 || hidden.size > 0) && styles.hairline}>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ expanded: showDone }}
-                            onPress={() => setShowDone((v) => !v)}
-                            style={styles.fold}
-                          >
-                            <Text variant="ui" color={colors.inkSecondary} style={styles.foldText}>
-                              {it.doneEarlier(over.length)}
-                            </Text>
-                            {showDone ? (
-                              <ChevronUpIcon size={18} color={colors.inkSecondary} />
-                            ) : (
-                              <ChevronDownIcon size={18} color={colors.inkSecondary} />
-                            )}
-                          </Pressable>
+                          <DoneFold
+                            count={over.length}
+                            open={showDone}
+                            onToggle={() => setShowDone((v) => !v)}
+                          />
                           {showDone && over.map(({ a, i }) => agendaRow(a, i, false))}
                         </View>
                       )}
@@ -1016,15 +1006,6 @@ const styles = StyleSheet.create({
   },
   panelHead: { paddingHorizontal: space.m, paddingVertical: space.m - 4, gap: 2 },
   hairline: { borderTopWidth: 1, borderTopColor: colors.border },
-  fold: {
-    minHeight: TOUCH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.s,
-    paddingHorizontal: space.m,
-  },
-  foldText: { fontFamily: font.semibold, flex: 1 },
   checkLoading: { height: TOUCH, marginHorizontal: space.m, marginBottom: space.s },
   // the pill drops under Day · Map when large text leaves no room beside it (§1.6)
   viewRow: {

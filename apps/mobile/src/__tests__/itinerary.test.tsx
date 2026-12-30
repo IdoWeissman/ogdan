@@ -12,6 +12,7 @@ import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type { ItineraryAgendaQuery, ItineraryDaysQuery } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
 import { dayPlanMock, planIssue } from './dayPlanMocks';
+import { MobileDayPlanDocument } from '../components/itinerary/dayPlan';
 import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
 
 const day = {
@@ -407,9 +408,7 @@ describe('Itinerary', () => {
     expect(await screen.findByText('Closed on Wednesday')).toBeTruthy();
     expect(screen.queryByText('A long day')).toBeNull();
     await fireEvent.press(
-      screen.getByLabelText(
-        'Day plan for Day 1 · Wed, May 1: Tile museum: Closed on Wednesday 1 activity · 11:00–12:30',
-      ),
+      screen.getByLabelText('Day plan for Day 1 · Wed, May 1: Tile museum: Closed on Wednesday '),
     );
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/trips/[id]/itinerary/day/[dayId]',
@@ -417,6 +416,18 @@ describe('Itinerary', () => {
     });
     await fireEvent.press(screen.getByText('Tile museum'));
     expect(await screen.findByText('A long day')).toBeTruthy();
+  });
+
+  test('a day check that did not load says so, and can be tried again', async () => {
+    const failed = failing(MobileDayPlanDocument, { id: trip.id, dayId: day.id });
+    const works = dayPlanMock([museumStop]);
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      mocks: [...planned, { ...failed, maxUsageCount: 1 }, works],
+    });
+    expect(await screen.findByText("We couldn't check this day's plan.")).toBeTruthy();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByText(/^1\sactivity/)).toBeTruthy();
   });
 
   test('a plan with no room in its part of the day goes straight to another time', async () => {

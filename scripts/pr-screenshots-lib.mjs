@@ -52,6 +52,10 @@ const PAGE_SCREENS = [
       '/trips/:trip/itinerary?add',
     ],
   ],
+  [
+    /^itinerary\/DayPlanDialog\.tsx$/,
+    ['/trips/:trip/itinerary?plan=:day', '/trips/:trip/itinerary?plan=:day&arrange=1'],
+  ],
   [/^expenses\/AddExpenseDialog\.tsx$/, ['/trips/:trip/expenses?add']],
   [/^expenses\/Categories\.tsx$/, ['/trips/:trip/expenses?categories']],
   // Spending stats open from the link, so the screenshot shows them expanded (Group and Mine).

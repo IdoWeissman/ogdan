@@ -79,7 +79,6 @@ export function ItineraryPage() {
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
-  const [planForId, setPlanFor] = useState<string | null>(null);
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
@@ -91,16 +90,21 @@ export function ItineraryPage() {
       },
       { replace: true },
     );
-  // What's open is in the address too, so Back closes it: the opened activity, and the form that
-  // edits one (over it, or over the day plan) or adds one.
+  // What's open is in the address too, so Back closes it: the opened activity, a day's plan, and the
+  // form that edits an activity (over either of them) or adds one.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: 'activity' | 'edit' | 'add', value: string) =>
+  const show = (key: 'activity' | 'edit' | 'add' | 'plan', value: string) =>
     setParams((p) => {
       p.set(key, value);
       return p;
     });
   const hide = (key: 'activity' | 'edit' | 'add') => setParam((p) => p.delete(key));
+  const hidePlan = () =>
+    setParam((p) => {
+      p.delete('plan');
+      p.delete('arrange');
+    });
   const addOn = (column: Column) => show('add', dayKey(column));
   const view = maps.mapEnabled && params.get('view') === 'map' ? 'map' : 'board';
   // The destination's clock, ticking: today's done / now / next move on their own (rules §2 · 03).
@@ -141,7 +145,8 @@ export function ItineraryPage() {
     }
     return { columns, serverItems, byId };
   }, [data, today, t]);
-  const planFor = columns.find((c) => c.id === planForId);
+  const planParam = params.get('plan');
+  const planFor = columns.find((c) => dayKey(c) === planParam || c.id === planParam);
 
   const items = pending ?? serverItems;
 
@@ -557,7 +562,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => setPlanFor(c.id)}
+          onOpenPlan={(c) => show('plan', dayKey(c))}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -582,7 +587,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => setPlanFor(c.id)}
+          onOpenPlan={(c) => show('plan', dayKey(c))}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -625,10 +630,12 @@ export function ItineraryPage() {
           pace={planSettings.pace}
           getAround={planSettings.getAround}
           canEdit={canEdit}
+          group={trip.members.length > 1}
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
           onEdit={(id) => show('edit', id)}
-          onClose={() => setPlanFor(null)}
+          suggestAtOnce={params.get('arrange') === '1'}
+          onClose={hidePlan}
           onChanged={refreshAll}
         />
       )}

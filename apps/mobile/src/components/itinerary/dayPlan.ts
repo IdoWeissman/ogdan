@@ -96,6 +96,14 @@ export const ArrangeMobileDayDocument = graphql(`
   }
 `);
 
+export const UndoArrangeMobileDayDocument = graphql(`
+  mutation UndoArrangeMobileDay($dayId: ID!, $stops: [StopTimeInput!]!) {
+    undoArrangeDay(dayId: $dayId, stops: $stops) {
+      id
+    }
+  }
+`);
+
 export const UpdateMobilePlanningDocument = graphql(`
   mutation UpdateMobilePlanning($tripId: ID!, $pace: Pace!, $getAround: GetAround!) {
     updateTripPlanning(tripId: $tripId, pace: $pace, getAround: $getAround) {

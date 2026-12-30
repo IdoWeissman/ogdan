@@ -1,4 +1,4 @@
-import { useQuery } from '@apollo/client/react';
+import { useMutation, useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,9 +11,10 @@ import {
 import { ArrangementSheet } from '../../../../../../src/components/itinerary/ArrangementSheet';
 import {
   MobileDayPlanDocument,
+  UndoArrangeMobileDayDocument,
   type DayPlan,
 } from '../../../../../../src/components/itinerary/dayPlan';
-import { DayStops } from '../../../../../../src/components/itinerary/DayStops';
+import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
 import { UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
 import { PlanForm } from '../../../../../../src/components/itinerary/PlanForm';
@@ -24,13 +25,17 @@ import { Text } from '../../../../../../src/components/Text';
 import { useToast } from '../../../../../../src/components/Toast';
 import { alreadyOver } from '../../../../../../src/lib/alreadyOver';
 import { dayStates } from '../../../../../../src/lib/dayStates';
+import { codeFromError, messageFromError } from '../../../../../../src/lib/errors';
 import { formatDay, nowHHMM, todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
+  asksWho,
   canArrange,
   getAroundLabel,
   fixedBooking,
+  needsPlaces,
+  orderNow,
   paceLabel,
   planClaims,
   shownBookings,
@@ -39,8 +44,6 @@ import { useTrip } from '../../../../../../src/lib/trip';
 import { useNow } from '../../../../../../src/lib/useNow';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
 import { ItineraryAgendaDocument, ItineraryDaysDocument } from '../index';
-
-const NOBODY: ReadonlySet<string> = new Set();
 
 /**
  * Day plan on the phone (rules M1–M4 · App day plan): the day in time with the travel between its
@@ -80,10 +83,40 @@ export default function DayPlanScreen() {
   const plan = settled?.day?.plan;
   const agenda = agendaQuery.data?.trip?.agenda ?? [];
   const dayName = day ? it.app.dayLabel(day.position + 1, formatDay(day.date)) : '';
-  const states = dayStates(agenda, date, today, now, NOBODY);
+  // Next is what's next for the viewer, as on Itinerary.
+  const outIds = new Set(
+    (day?.activities ?? [])
+      .filter((a) => asksWho(a, trip.members.length) && a.viewerJoining === false)
+      .map((a) => a.id),
+  );
+  const states = dayStates(agenda, date, today, now, outIds);
   const doneIds = new Set(agenda.flatMap((a, i) => (states[i] === 'done' ? [a.activity?.id] : [])));
   const done = (id: string) => doneIds.has(id);
+  /** Today, where each one stands; what's on without the viewer isn't their Now. */
+  const stateOf: Parameters<typeof DayStops>[0]['stateOf'] = (item) => {
+    if (date !== today) return undefined;
+    const at = agenda.findIndex((a) =>
+      'stop' in item
+        ? a.activity?.id === item.stop.activity.id
+        : !a.activity && a.booking?.id === item.booking.booking.id && a.time === item.booking.start,
+    );
+    const out = 'stop' in item && outIds.has(item.stop.activity.id);
+    return out && states[at] !== 'done' ? undefined : states[at];
+  };
   const isPast = !!date && date < today;
+
+  const bookings: FixedBooking[] = day ? shownBookings(day).map(fixedBooking) : [];
+
+  const [undoArrange] = useMutation(UndoArrangeMobileDayDocument, { refetchQueries: 'active' });
+  /** Puts back the order and times from before Use this order. */
+  const undo = async (stops: ReturnType<typeof orderNow>) => {
+    try {
+      await undoArrange({ variables: { dayId, stops } });
+      toast(t.restored(dayName));
+    } catch (err) {
+      toast(messageFromError(err, codeFromError(err) ? t.restoreFailed : undefined), 'error');
+    }
+  };
 
   const { working, suggestion, failed, suggest, clear } = useArrangement(variables, planQuery.data);
   const arrangeable = canEdit && !isPast && !!plan && canArrange(plan.stops);
@@ -98,11 +131,35 @@ export default function DayPlanScreen() {
     // a warning only asks for what's still ahead
     const issues = isPast ? [] : p.issues.filter((i) => !i.activityId || !done(i.activityId));
     const dayIssues = issues.filter((i) => !i.activityId);
-    const bookings = day ? shownBookings(day).map(fixedBooking) : [];
     const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}`;
     const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.until(p.freeUntil) : ''}`;
     const { hasTravel, hasTypical } = planClaims(p);
     const blocks = (id: string) => issues.some((i) => i.blocking && i.activityId === id);
+    // The way out of a problem comes with it, over the stops.
+    const problem = issues.some((i) => i.blocking);
+    const arrangeDay = arrangeable && (
+      <View style={{ gap: space.s }}>
+        <Button
+          testID="arrange-day"
+          label={working ? t.working : t.arrange}
+          busy={working}
+          onPress={() => void suggest()}
+        />
+        <View accessibilityLiveRegion="polite">
+          {failed ? (
+            <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
+              {failed}
+            </Text>
+          ) : suggestion && !suggestion.better ? (
+            <Text variant="strong">{suggestion.reason}</Text>
+          ) : (
+            <Text variant="meta" color={colors.inkMuted}>
+              {t.arrangeWhy}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
     return (
       <>
         <Pressable
@@ -125,6 +182,8 @@ export default function DayPlanScreen() {
           </View>
         )}
 
+        {problem && arrangeDay}
+
         {p.stops.length + bookings.length === 0 ? (
           <EmptyBlock message={it.app.nothingForDay} />
         ) : (
@@ -137,6 +196,7 @@ export default function DayPlanScreen() {
             moves={!!day?.nextStay}
             // a time that has passed is no advice
             isAhead={(s) => !isPast && !done(s.activity.id) && (date !== today || s.start >= now)}
+            stateOf={stateOf}
             onEdit={
               canEdit
                 ? (s) =>
@@ -149,28 +209,11 @@ export default function DayPlanScreen() {
           />
         )}
 
-        {arrangeable && (
-          <View style={{ gap: space.s }}>
-            <Button
-              testID="arrange-day"
-              label={working ? t.working : t.arrange}
-              busy={working}
-              onPress={() => void suggest()}
-            />
-            <View accessibilityLiveRegion="polite">
-              {failed ? (
-                <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
-                  {failed}
-                </Text>
-              ) : suggestion && !suggestion.better ? (
-                <Text variant="strong">{suggestion.reason}</Text>
-              ) : (
-                <Text variant="meta" color={colors.inkMuted}>
-                  {t.arrangeWhy}
-                </Text>
-              )}
-            </View>
-          </View>
+        {!problem && arrangeDay}
+        {canEdit && !isPast && needsPlaces(p.stops) && (
+          <Text variant="meta" color={colors.inkMuted}>
+            {t.needsPlaces}
+          </Text>
         )}
 
         {(hasTravel || hasTypical) && (
@@ -258,10 +301,15 @@ export default function DayPlanScreen() {
           dayId={dayId}
           reason={suggestion.reason}
           plan={suggestion.plan}
+          bookings={bookings}
+          group={trip.members.length > 1}
           onClose={clear}
           onArranged={() => {
+            const was = orderNow(plan?.stops ?? []);
             clear();
-            toast(t.arranged(dayName));
+            toast(t.arranged(dayName), {
+              action: { label: it.sheet.undo, onPress: () => void undo(was) },
+            });
           }}
         />
       )}

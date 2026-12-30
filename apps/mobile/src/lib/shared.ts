@@ -195,10 +195,13 @@ export {
 export {
   bookingsAmong,
   fixedBooking,
+  needsPlaces,
+  orderNow,
   planClaims,
   stopEdit,
   stopFits,
   stopLength,
+  stopWas,
   stopWhen,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';

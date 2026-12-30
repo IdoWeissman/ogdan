@@ -11,6 +11,7 @@ import {
   ArrangeMobileDayDocument,
   MobileArrangementDocument,
   MobileDayPlanDocument,
+  UndoArrangeMobileDayDocument,
   UpdateMobilePlanningDocument,
   type DayPlan,
 } from '../components/itinerary/dayPlan';
@@ -305,13 +306,90 @@ describe('Day plan', () => {
   });
 
   test('Arrange this day shows the order first, and changes nothing until it is used', async () => {
-    await show({ mocks: [...mocks, suggests(true, 'Saves 25 min of travel'), arranges] });
+    const noa = { ...trip.members[0]!, user: { ...trip.members[0]!.user, id: 'user-2' } };
+    await show({
+      mocks: [...mocks, suggests(true, 'Saves 25 min of travel'), arranges],
+      context: { ...tripContext, trip: { ...trip, members: [...trip.members, noa] } },
+    });
     await fireEvent.press(await screen.findByText('Arrange this day'));
     expect(await screen.findByText('Saves 25 min of travel')).toBeTruthy();
     expect(screen.queryByText(/arranged\.$/)).toBeNull();
+    // the bookings it goes around, and the old time beside a new one
+    expect(screen.getAllByText('Fado night').length).toBeGreaterThan(1);
+    expect(screen.getByText('This changes the day for everyone on the trip.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Use this order'));
     expect(await screen.findByText('Day 1 · Wed, May 1 arranged.')).toBeTruthy();
     expect(screen.queryByText('Use this order')).toBeNull();
+  });
+
+  test('a suggested order says the old time beside a new one', async () => {
+    const earlier = suggests(true, 'Saves 25 min of travel');
+    const first = { ...stops[1]!, start: '10:00', travel: null };
+    earlier.result.data.trip.day.arrangement.plan = dayPlan([first, stops[0]!]);
+    await show({ mocks: [...mocks, earlier] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText('was 11:45')).toBeTruthy();
+    expect(screen.queryByText(/was 10:00/)).toBeNull();
+  });
+
+  test('Undo puts back the order and the times from before', async () => {
+    const undone = jest.fn(() => ({
+      data: {
+        __typename: 'Mutation' as const,
+        undoArrangeDay: { __typename: 'Day' as const, id: 'day-1' },
+      },
+    }));
+    const undo = {
+      request: {
+        query: UndoArrangeMobileDayDocument,
+        variables: {
+          dayId: 'day-1',
+          stops: [
+            { activityId: 'a', startTime: '10:00' },
+            { activityId: 'b', startTime: '11:45' },
+            { activityId: 'c', startTime: null },
+          ],
+        },
+      },
+      result: undone,
+    };
+    await show({ mocks: [...mocks, suggests(true, 'Saves 25 min of travel'), arranges, undo] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    await fireEvent.press(await screen.findByText('Use this order'));
+    await fireEvent.press(await screen.findByText('Undo'));
+    expect(await screen.findByText('Day 1 · Wed, May 1 is back to the order it had.')).toBeTruthy();
+    expect(undone).toHaveBeenCalled();
+  });
+
+  test('without a connection, Arrange this day says so', async () => {
+    const offline = {
+      request: { query: MobileArrangementDocument, variables },
+      error: new TypeError('Network request failed'),
+    };
+    await show({ mocks: [...mocks, offline] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText(/^Couldn't reach Ogdan/)).toBeTruthy();
+  });
+
+  test('a day without places says why it has no travel times', async () => {
+    const bare = stops.map((s) => ({ ...s, activity: { ...s.activity, place: null } }));
+    await show({ mocks: [days, agenda, dayPlanMock(bare), placesOff] });
+    expect(await screen.findByText(/^Add places to the plans/)).toBeTruthy();
+    expect(screen.queryByText('Arrange this day')).toBeNull();
+  });
+
+  test('today starts at what is on now, with what is over folded away', async () => {
+    jest.useFakeTimers({ now: new Date('2030-05-01T11:00:00Z'), advanceTimers: true });
+    try {
+      await show();
+      expect(await screen.findByText('Now')).toBeTruthy();
+      expect(screen.getByText('Castle lookout')).toBeTruthy();
+      expect(screen.queryByText('Belém Tower')).toBeNull();
+      await fireEvent.press(screen.getByText('1 done earlier'));
+      expect(screen.getByText('Belém Tower')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('an order that could not be used stays open and says so', async () => {

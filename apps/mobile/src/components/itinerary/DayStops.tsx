@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useMessages } from '../../lib/language';
 import {
@@ -12,13 +12,16 @@ import {
   stopLength,
   stopWhen,
   timeRange,
+  type AgendaState,
   type RoutePlace,
 } from '../../lib/shared';
 import { isLargeText, unbroken } from '../../lib/textScale';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { ExternalIcon } from '../Icons';
+import { LivePill } from '../LivePill';
 import { Text } from '../Text';
 import type { DayPlan, Issue, TravelLeg } from './dayPlan';
+import { DoneFold } from './DoneFold';
 import { IssueNotes } from './IssueNotes';
 import { useOpenMaps } from './useOpenMaps';
 
@@ -27,7 +30,7 @@ type Stop = DayPlan['stops'][number];
 /** A booking no plan stands for (a show, a sight): a fixed point of the day. */
 export interface FixedBooking {
   key: string;
-  booking: { type: keyof typeof BOOKING_TYPES };
+  booking: { id: string; type: keyof typeof BOOKING_TYPES };
   title: string;
   start: string | null;
   end: string | null;
@@ -35,7 +38,8 @@ export interface FixedBooking {
 
 /**
  * The day in time order (rules §2 · 03 Day plan): a card per stop with what doesn't work about it,
- * the day's bookings in their time slots, and the way from one to the next between them.
+ * the day's bookings in their time slots, and the way from one to the next between them. Today it
+ * starts at what's on now or next; what's over is folded away above it.
  */
 export function DayStops({
   plan,
@@ -45,6 +49,7 @@ export function DayStops({
   home,
   moves,
   isAhead,
+  stateOf,
   onEdit,
 }: {
   plan: DayPlan;
@@ -56,6 +61,8 @@ export function DayStops({
   home: { title: string; place?: RoutePlace | null } | null;
   moves: boolean;
   isAhead: (stop: Stop) => boolean;
+  /** Today, what each one is right now; nothing on another day. */
+  stateOf: (item: { stop: Stop } | { booking: FixedBooking }) => AgendaState | undefined;
   /** Editors only. */
   onEdit?: (stop: Stop) => void;
 }) {
@@ -66,31 +73,59 @@ export function DayStops({
     stayPlace,
     [...before, after].map((list) => list.length > 0),
   );
-  const bookingRows = (list: readonly FixedBooking[]) =>
-    list.map((b) => <BookingRow key={b.key} booking={b} />);
+  const [showOver, setShowOver] = useState(false);
+  const rows = [
+    ...plan.stops.flatMap((stop, i) => [
+      ...before[i]!.map((booking) => ({ booking })),
+      { stop, from: ends.from[i] ?? null, first: i === 0 },
+    ]),
+    ...after.map((booking) => ({ booking })),
+  ].map((row) => ({ row, state: stateOf(row) }));
+  const ahead = rows.findIndex((r) => r.state !== 'done');
+  const over = ahead < 0 ? rows.length : ahead;
+  // the one that comes next leads, unless something is on now
+  const nextLeads = !rows.some((r) => r.state === 'now');
   return (
     <View>
-      {plan.stops.map((s, i) => (
-        <Fragment key={s.activity.id}>
-          {bookingRows(before[i]!)}
-          {s.travel && (
-            <TravelRow
-              leg={s.travel}
-              text={`${legText(s.travel)}${i === 0 ? t.fromWhereYouStay : ''}`}
-              from={ends.from[i] ?? null}
-              to={s.activity.place}
-              toName={s.activity.title}
+      {over > 0 && (
+        <DoneFold count={over} open={showOver} onToggle={() => setShowOver((v) => !v)} />
+      )}
+      {rows.slice(showOver ? 0 : over).map(({ row, state }) => {
+        const live = (state === 'now' || state === 'next') && (
+          <LivePill state={state} outlined={state === 'next' && !nextLeads} />
+        );
+        if ('booking' in row)
+          return (
+            <BookingRow
+              key={row.booking.key}
+              booking={row.booking}
+              live={live}
+              over={state === 'done'}
             />
-          )}
-          <StopCard
-            stop={s}
-            ahead={isAhead(s)}
-            issues={issues.filter((x) => x.activityId === s.activity.id)}
-            onEdit={onEdit && (() => onEdit(s))}
-          />
-        </Fragment>
-      ))}
-      {bookingRows(after)}
+          );
+        const { stop: s, from, first } = row;
+        return (
+          <View key={s.activity.id}>
+            {s.travel && (
+              <TravelRow
+                leg={s.travel}
+                text={`${legText(s.travel)}${first ? t.fromWhereYouStay : ''}`}
+                from={from}
+                to={s.activity.place}
+                toName={s.activity.title}
+              />
+            )}
+            <StopCard
+              stop={s}
+              live={live}
+              over={state === 'done'}
+              ahead={isAhead(s)}
+              issues={issues.filter((x) => x.activityId === s.activity.id)}
+              onEdit={onEdit && (() => onEdit(s))}
+            />
+          </View>
+        );
+      })}
       {plan.backToStay && (
         <TravelRow
           leg={plan.backToStay}
@@ -159,11 +194,17 @@ function TravelRow({
 
 function StopCard({
   stop: s,
+  live,
+  over,
   ahead,
   issues,
   onEdit,
 }: {
   stop: Stop;
+  /** "Now" or "Next". */
+  live: ReactNode;
+  /** Done: quiet, as on Itinerary. */
+  over: boolean;
   ahead: boolean;
   issues: readonly Issue[];
   onEdit?: () => void;
@@ -178,7 +219,12 @@ function StopCard({
       {/* beside large text the button would squeeze the title (§1.6) */}
       <View style={large ? undefined : styles.head}>
         <View accessible style={!large && { flex: 1 }}>
-          <Text variant="strong" color={colors.accentStrong} style={styles.when}>
+          {live && <View style={styles.live}>{live}</View>}
+          <Text
+            variant="strong"
+            color={over ? colors.inkMuted : colors.accentStrong}
+            style={styles.when}
+          >
             {unbroken(stopWhen(s))}
             {fits && (
               <Text variant="meta" color={colors.inkMuted}>
@@ -187,7 +233,9 @@ function StopCard({
               </Text>
             )}
           </Text>
-          <Text variant="strong">{s.activity.title}</Text>
+          <Text variant="strong" color={over ? colors.inkMuted : colors.ink}>
+            {s.activity.title}
+          </Text>
           <Text variant="meta" color={colors.inkMuted}>
             {stopLength(s)}
           </Text>
@@ -211,7 +259,15 @@ function StopCard({
 }
 
 /** Not moved or retimed by Arrange this day. */
-function BookingRow({ booking: b }: { booking: FixedBooking }) {
+function BookingRow({
+  booking: b,
+  live,
+  over,
+}: {
+  booking: FixedBooking;
+  live: ReactNode;
+  over: boolean;
+}) {
   const it = useMessages().itinerary;
   const type = BOOKING_TYPES[b.booking.type];
   const when = b.start
@@ -225,7 +281,13 @@ function BookingRow({ booking: b }: { booking: FixedBooking }) {
       accessibilityLabel={`${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
       style={styles.card}
     >
-      <Text variant="strong" color={colors.accentStrong} style={styles.when} numberOfLines={1}>
+      {live && <View style={styles.live}>{live}</View>}
+      <Text
+        variant="strong"
+        color={over ? colors.inkMuted : colors.accentStrong}
+        style={styles.when}
+        numberOfLines={1}
+      >
         {when}
       </Text>
       <View style={styles.booked}>
@@ -234,7 +296,7 @@ function BookingRow({ booking: b }: { booking: FixedBooking }) {
             {type.code}
           </Text>
         </View>
-        <Text variant="strong" style={{ flex: 1 }}>
+        <Text variant="strong" color={over ? colors.inkMuted : colors.ink} style={{ flex: 1 }}>
           {b.title}
         </Text>
       </View>
@@ -279,6 +341,7 @@ const styles = StyleSheet.create({
   },
   cardBad: { borderColor: colors.attention },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m - 4 },
+  live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
   edit: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', alignItems: 'flex-end' },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.s },

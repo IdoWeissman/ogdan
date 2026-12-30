@@ -31,7 +31,7 @@ const stay = (title: string, over: { isCheckIn?: boolean; isCheckOut?: boolean }
   },
 });
 
-test('a route that does not open can be tried again, and one by car says how to go by bus', async () => {
+test('a route that does not open can be tried again', async () => {
   const openURL = jest.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('no app'));
   openURL.mockResolvedValue(undefined);
   const route = dayRoute({
@@ -41,7 +41,6 @@ test('a route that does not open can be tried again, and one by car says how to 
     maxStops: 9,
   })!;
   await renderScreen(<DayRouteLinks route={route} out={[]} today={false} />);
-  expect(screen.getByText('For a bus or train, open a plan and use its Directions.')).toBeTruthy();
   await fireEvent.press(screen.getByLabelText(/^Directions for the day/));
   await fireEvent.press(await screen.findByText('Try again'));
   expect(openURL).toHaveBeenCalledTimes(2);

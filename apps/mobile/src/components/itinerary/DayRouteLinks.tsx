@@ -9,8 +9,8 @@ import { useOpenMaps } from './useOpenMaps';
 
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day
- * that needs several links has a heading, then a row per part. Under one that drives, the way to
- * go by bus or train.
+ * that needs several links has a heading, then a row per part. The day plan has each leg by bus or
+ * train.
  */
 export function DayRouteLinks({
   route,
@@ -66,18 +66,12 @@ export function DayRouteLinks({
           link(0, title, about)
         )}
       </View>
-      {route.noTransit && (
-        <Text variant="meta" color={colors.inkMuted} style={styles.note}>
-          {t.byTransitPlans}
-        </Text>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   around: { marginHorizontal: space.m, marginBottom: space.s, gap: space.xs },
-  note: { paddingHorizontal: space.s },
   box: {
     borderRadius: radius.control,
     borderWidth: 1,

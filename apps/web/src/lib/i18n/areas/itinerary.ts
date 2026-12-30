@@ -273,6 +273,11 @@ const en = {
   dayPlan: {
     arranged: (day: string) => `${day} arranged.`,
     arrangeFailed: "Couldn't arrange the day. Nothing was changed.",
+    restored: (day: string) => `${day} is back to the order it had.`,
+    restoreFailed: "Couldn't bring the old order back. Please try again.",
+    forEveryone: 'This changes the day for everyone on the trip.',
+    was: (time: string) => `was ${time}`,
+    needsPlaces: 'Add places to the plans to see travel times and arrange the day.',
     title: (day: string) => `Day plan · ${day}`,
     freeFrom: (time: string) => ` · free from ${time}`,
     until: (time: string) => ` · until ${time}`,
@@ -289,7 +294,6 @@ const en = {
     typicalNote: 'Lengths marked “typical” are usual for that kind of place.',
     typicalLength: (duration: string) => `About ${duration} (typical)`,
     noLength: 'Length not set',
-    setLength: 'Set length',
     fromWhereYouStay: ' from where you stay',
     bookedFixed: ' · booked, time fixed',
     anyTime: ' · any time',
@@ -340,6 +344,8 @@ const en = {
     addAPlan: 'Add a plan',
     /** Its screen's title, over which day it is. */
     dayPlan: 'Day plan',
+    /** In place of the day check when it didn't load. */
+    checkFailed: "We couldn't check this day's plan.",
     /** The day plan of a day that is gone (the trip's dates changed). */
     dayGone: "This day isn't on the trip anymore. Someone may have changed the dates.",
     unplannedCount: (n: number) => `Unplanned · ${n}`,
@@ -618,6 +624,11 @@ const he: Translation<typeof en> = {
   dayPlan: {
     arranged: (day: string) => `${day} סודר.`,
     arrangeFailed: 'לא הצלחנו לסדר את היום. שום דבר לא השתנה.',
+    restored: (day: string) => `${day} חזר לסדר הקודם.`,
+    restoreFailed: 'לא הצלחנו להחזיר את הסדר הקודם. אפשר לנסות שוב.',
+    forEveryone: 'זה משנה את היום לכל מי שבטיול.',
+    was: (time: string) => `קודם ${time}`,
+    needsPlaces: 'כדי לראות זמני נסיעה ולסדר את היום, מוסיפים מקומות לתוכניות.',
     title: (day: string) => `תוכנית היום · ${day}`,
     freeFrom: (time: string) => ` · פנוי מ-${time}`,
     until: (time: string) => ` · עד ${time}`,
@@ -634,7 +645,6 @@ const he: Translation<typeof en> = {
     typicalNote: 'משכים שמסומנים ״רגיל״ הם המקובלים לסוג המקום.',
     typicalLength: (duration: string) => `בערך ${duration} (רגיל)`,
     noLength: 'המשך לא נקבע',
-    setLength: 'קביעת משך',
     fromWhereYouStay: ' ממקום הלינה',
     bookedFixed: ' · הוזמן, שעה קבועה',
     anyTime: ' · בכל שעה',
@@ -682,6 +692,7 @@ const he: Translation<typeof en> = {
     nothingForDay: 'עדיין לא תוכנן כלום ליום הזה.',
     addAPlan: 'הוספת תוכנית',
     dayPlan: 'תוכנית היום',
+    checkFailed: 'לא הצלחנו לבדוק את תוכנית היום.',
     dayGone: 'היום הזה כבר לא בטיול. אולי שינו את התאריכים.',
     unplannedCount: (n: number) => `בלי יום · ${n}`,
     unplannedBody: 'תוכניות בלי יום. שום דבר כאן לא הולך לאיבוד.',
