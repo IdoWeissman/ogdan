@@ -6,21 +6,15 @@ import { useToast } from '../../components/Toast';
 import { BOOKING_TYPES, localTime } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { PART_OF_DAY, partLabel } from '../../lib/partOfDay';
+import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
 import type { GetAround, Pace } from '../../gql/graphql';
-import {
-  canArrange,
-  durationText,
-  getAroundLabel,
-  legText,
-  paceLabel,
-  timeRange,
-} from './planText';
+import { canArrange, getAroundLabel, legText, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
+import { bookingsAmong, stopEdit, stopFits, stopLength, stopWhen } from './stopText';
 import { entryKey, type DayBookingEntry } from './timeline';
 import {
   ArrangeDayDocument,
@@ -110,24 +104,18 @@ export function DayPlanDialog({
   }, [preview]);
 
   // The day's bookings sit among the stops by time, fixed, so a clash names something listed.
-  const fixed = bookings
-    .map((entry) => {
-      const { booking: b, segment: leg, time } = entry;
-      return {
-        key: entryKey(entry),
-        booking: b,
-        start: time,
-        // a car's return is a moment, not a range from itself to itself
-        end: entry.kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? b.endLocal) : null,
-        title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : b.title,
-      };
-    })
-    .sort((x, y) => (x.start ?? '99').localeCompare(y.start ?? '99'));
-  const taken = new Set<string>();
-  const before = plan.stops.map((s) =>
-    fixed.filter((x) => x.start && x.start <= s.start && !taken.has(x.key) && taken.add(x.key)),
-  );
-  const after = fixed.filter((x) => !taken.has(x.key));
+  const fixed = bookings.map((entry) => {
+    const { booking: b, segment: leg, time } = entry;
+    return {
+      key: entryKey(entry),
+      booking: b,
+      start: time,
+      // a car's return is a moment, not a range from itself to itself
+      end: entry.kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? b.endLocal) : null,
+      title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : b.title,
+    };
+  });
+  const { before, after } = bookingsAmong(plan.stops, fixed);
   const bookingRows = (list: typeof fixed) =>
     list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
   const hasTravel = plan.stops.some((s) => s.travel) || Boolean(plan.backToStay);
@@ -330,16 +318,8 @@ function StopRow({
   onEdit: () => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
-  const booked = Boolean(s.activity.booking);
-  const part = s.activity.partOfDay;
-  // Nobody chose its time: say where it fits only when that means something.
   const blocked = issues.some((i) => i.blocking);
-  const fits =
-    part &&
-    ahead &&
-    s.start >= PART_OF_DAY[part].sort &&
-    s.start < PART_OF_DAY[part].until &&
-    !blocked;
+  const fits = stopFits(s, ahead, blocked);
   return (
     <>
       {s.travel && (
@@ -353,32 +333,19 @@ function StopRow({
       )}
       <li
         className={`my-1 flex flex-col gap-1 rounded-card border bg-surface px-4 py-3 ${
-          issues.some((i) => i.blocking) ? 'border-attention' : 'border-border'
+          blocked ? 'border-attention' : 'border-border'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-body font-extrabold text-accent-strong figures">
-              {/* a guessed length isn't an end time */}
-              {part ? partLabel(part) : s.durationEstimated ? s.start : timeRange(s.start, s.end)}
-              {fits && (
-                <span className="text-meta font-medium text-ink-muted">
-                  {' '}
-                  · {t.fitsAround(s.start)}
-                </span>
-              )}
+              {stopWhen(s)}
+              {fits && <span className="text-meta font-medium text-ink-muted"> · {fits}</span>}
             </p>
             <p className="text-sm font-semibold text-balance wrap-anywhere">
               <bdi dir="auto">{s.activity.title}</bdi>
             </p>
-            <p className="text-meta text-ink-muted">
-              {!s.durationEstimated
-                ? durationText(s.durationMinutes)
-                : s.activity.place
-                  ? t.typicalLength(durationText(s.durationMinutes))
-                  : t.noLength}
-              {booked ? t.bookedFixed : !part && !s.activity.startTime ? t.anyTime : ''}
-            </p>
+            <p className="text-meta text-ink-muted">{stopLength(s)}</p>
           </div>
           {canEdit && (
             <Button
@@ -386,11 +353,7 @@ function StopRow({
               className="-me-2 shrink-0 px-3 text-sm text-accent-strong!"
               onClick={onEdit}
             >
-              {part && blocked
-                ? t.changeTime
-                : s.durationEstimated && !s.activity.place
-                  ? t.setLength
-                  : t.edit}
+              {stopEdit(s, blocked)}
               <span className="sr-only">{t.editFor(s.activity.title)}</span>
             </Button>
           )}

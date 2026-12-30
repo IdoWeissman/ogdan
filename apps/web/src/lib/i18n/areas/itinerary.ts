@@ -338,6 +338,10 @@ const en = {
     planFailed: "We couldn't load this day's plan.",
     nothingForDay: 'Nothing planned for this day yet.',
     addAPlan: 'Add a plan',
+    /** Its screen's title, over which day it is. */
+    dayPlan: 'Day plan',
+    /** The day plan of a day that is gone (the trip's dates changed). */
+    dayGone: "This day isn't on the trip anymore. Someone may have changed the dates.",
     unplannedCount: (n: number) => `Unplanned · ${n}`,
     unplannedBody: 'Plans without a day. Nothing here is lost.',
     sayWhat: 'Say what the plan is.',
@@ -677,6 +681,8 @@ const he: Translation<typeof en> = {
     planFailed: 'לא הצלחנו לטעון את התוכנית של היום הזה.',
     nothingForDay: 'עדיין לא תוכנן כלום ליום הזה.',
     addAPlan: 'הוספת תוכנית',
+    dayPlan: 'תוכנית היום',
+    dayGone: 'היום הזה כבר לא בטיול. אולי שינו את התאריכים.',
     unplannedCount: (n: number) => `בלי יום · ${n}`,
     unplannedBody: 'תוכניות בלי יום. שום דבר כאן לא הולך לאיבוד.',
     sayWhat: 'צריך לכתוב מה התוכנית.',
