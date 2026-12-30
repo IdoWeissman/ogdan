@@ -7,7 +7,13 @@ it('gives a backup its plan’s time, never the one it was suggested for', () =>
   const all = backupsById([walk, { id: 'lunch', startTime: '13:00', backups: [] }]);
   expect([...all.keys()]).toEqual(['surf']);
   expect(all.get('surf')).toEqual({
-    activity: { id: 'surf', startTime: null, partOfDay: 'AFTERNOON', backups: [] },
+    activity: {
+      id: 'surf',
+      startTime: null,
+      partOfDay: 'AFTERNOON',
+      backups: [],
+      replacedBooking: null,
+    },
     plan: walk,
   });
 });

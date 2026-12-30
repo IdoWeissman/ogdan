@@ -96,6 +96,12 @@ export const ItineraryDocument = graphql(`
 
   fragment ItineraryActivity on Activity {
     ...PlanFields
+    replacedBooking {
+      id
+      type
+      title
+      confirmationCode
+    }
     backups {
       ...PlanFields
     }

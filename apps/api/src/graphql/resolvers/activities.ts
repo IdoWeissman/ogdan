@@ -88,12 +88,11 @@ async function requireRoom(db: Pick<Context['db'], 'activity'>, planId: string):
  */
 function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activity): string | null {
   if (!plan.dayId || plan.partOfDay) return plan.startTime;
-  const entries = itinerary?.day(plan.dayId)?.entries ?? [];
-  if (!plan.startTime) return entries.find((e) => e.plan?.id === plan.id)?.time ?? null;
-  const itsBooking = entries.some(
-    (e) =>
-      e.booking && !e.plan && e.time === plan.startTime && namesBooking(backup.title, e.booking),
-  );
+  if (!plan.startTime)
+    return itinerary?.day(plan.dayId)?.entries.find((e) => e.plan?.id === plan.id)?.time ?? null;
+  const replaced = itinerary?.replacedBy(plan.id);
+  const itsBooking =
+    replaced?.time === plan.startTime && namesBooking(backup.title, replaced.booking);
   return itsBooking && !backup.startTime ? null : plan.startTime;
 }
 
@@ -556,6 +555,10 @@ export const activityResolvers: Resolvers = {
     booking: async (a, _args, ctx) => {
       if (a.status !== 'SCHEDULED' || !a.dayId) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;
+    },
+    replacedBooking: async (a, _args, ctx) => {
+      if (a.status !== 'SCHEDULED' || !a.dayId) return null;
+      return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.replacedBy(a.id)?.booking ?? null;
     },
   },
 };

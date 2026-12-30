@@ -210,6 +210,17 @@ export function ActivityDialog({
               </Link>
             </Row>
           )}
+          {a.replacedBooking && (
+            <Row label={t.booking}>
+              <Link
+                to={`../bookings/${a.replacedBooking.id}`}
+                relative="path"
+                className={`${LINK} wrap-anywhere`}
+              >
+                {m.backups.stillBooked(a.replacedBooking.title)}
+              </Link>
+            </Row>
+          )}
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
         {!backupOf && takesBackups(a) && (

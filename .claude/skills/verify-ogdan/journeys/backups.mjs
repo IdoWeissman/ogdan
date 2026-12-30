@@ -152,7 +152,7 @@ try {
   await page.goto(`${s.base}/trips/${trip}/overview?lang=en`);
   await page.getByRole('heading', { level: 1 }).waitFor();
   await page.waitForTimeout(1500);
-  const onBoard = page.getByRole('link', { name: /^\d backups?: / }).first();
+  const onBoard = page.getByRole('link', { name: /^(Backup|\d backups): / }).first();
   if (await onBoard.count()) {
     await onBoard.scrollIntoViewIfNeeded();
     await s.shot('12-overview');

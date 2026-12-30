@@ -61,7 +61,6 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
 ) {
   const t = useMessages().itinerary;
   const when = whenText(a);
-  const booked = a.booking ? BOOKING_TYPES[a.booking.type] : null;
   const { trip, viewerId } = useTrip();
   const indexOf = useMemberIndexOf();
   const [placeOpen, setPlaceOpen] = useState(false);
@@ -195,32 +194,19 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
         )}
       </div>
       {a.description && (
-        <p dir="auto" className="truncate text-xs text-ink-secondary">
+        <p dir="auto" className="truncate text-xs text-ink-secondary rtl:text-right">
           {a.description}
         </p>
       )}
       {!lifted && <IssueNotes issues={issues} size="sm" />}
       {directions && <DirectionsLink href={directions} title={a.title} />}
-      {a.booking && booked && (
-        <Link
-          to={`../bookings/${a.booking.id}`}
-          relative="path"
-          className="relative z-10 mt-1 flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-2.5 text-xs font-semibold text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink"
-        >
-          <span className={`rounded-chip px-1.5 py-0.5 tracking-[0.04em] ${booked.chip}`}>
-            <span className="sr-only">{booked.label} </span>
-            {booked.code}
-          </span>
-          <span className="min-w-0 truncate">
-            {t.booked}
-            {a.booking.confirmationCode && (
-              <>
-                {' · '}
-                <span className="font-mono tracking-[0.06em]">{a.booking.confirmationCode}</span>
-              </>
-            )}
-          </span>
-        </Link>
+      {a.booking && <BookingLink booking={a.booking} words={t.booked} />}
+      {/* what was booked isn't on the day any more, so the plan done instead leads to it */}
+      {a.replacedBooking && (
+        <BookingLink
+          booking={a.replacedBooking}
+          words={t.backups.stillBooked(a.replacedBooking.title)}
+        />
       )}
     </>
   );
@@ -259,3 +245,37 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
     </article>
   );
 });
+
+/** "SHOW · Booked · FD-20491": opens the booking. */
+function BookingLink({
+  booking: b,
+  words,
+}: {
+  booking: Pick<NonNullable<ItineraryActivity['booking']>, 'id' | 'type' | 'confirmationCode'>;
+  words: string;
+}) {
+  const type = BOOKING_TYPES[b.type];
+  return (
+    <Link
+      to={`../bookings/${b.id}`}
+      relative="path"
+      className="relative z-10 mt-1 flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink"
+    >
+      <span className={`rounded-chip px-1.5 py-0.5 tracking-[0.04em] ${type.chip}`}>
+        <span className="sr-only">{type.label} </span>
+        {type.code}
+      </span>
+      <span className="min-w-0 wrap-anywhere">
+        {words}
+        {b.confirmationCode && (
+          <>
+            {' · '}
+            <span className="font-mono tracking-[0.06em] whitespace-nowrap">
+              {b.confirmationCode}
+            </span>
+          </>
+        )}
+      </span>
+    </Link>
+  );
+}

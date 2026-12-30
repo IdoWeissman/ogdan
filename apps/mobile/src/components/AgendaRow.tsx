@@ -49,6 +49,7 @@ export function AgendaRow({
   end,
   beside,
   mainRef,
+  stillBooked,
   onOpen,
   onOpenPlace,
   onDirections,
@@ -72,6 +73,8 @@ export function AgendaRow({
   beside?: (row: ReactNode) => ReactNode;
   /** The part that opens it, where a screen reader's focus can be sent. */
   mainRef?: Ref<ComponentRef<typeof View>>;
+  /** What was booked for the hour, on what's done instead of it. */
+  stillBooked?: { label: string; onPress: () => void };
   onOpen?: () => void;
   onOpenPlace?: () => void;
   onDirections?: () => void;
@@ -250,13 +253,14 @@ export function AgendaRow({
           ) : null}
           {issues && <IssueNotes issues={issues} />}
         </View>
-        {onOpen && (
+        {/* beside its backups it would point at the next one */}
+        {onOpen && !beside && (
           <View style={styles.chevron}>
             <ChevronRightIcon size={18} color={colors.inkMuted} />
           </View>
         )}
       </Main>
-      {(onOpenPlace || onDirections) && (
+      {(onOpenPlace || onDirections || stillBooked) && (
         // lined up under the title, past the time
         <View
           style={[
@@ -288,6 +292,21 @@ export function AgendaRow({
                 {o.directions}
               </Text>
               <ExternalIcon size={14} color={colors.accentStrong} />
+            </Pressable>
+          )}
+          {stillBooked && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={stillBooked.onPress}
+              style={({ pressed }) => [styles.link, pressed && { opacity: 0.7 }]}
+            >
+              <Text
+                variant="ui"
+                color={colors.accentStrong}
+                style={{ fontFamily: font.bold, flexShrink: 1 }}
+              >
+                {stillBooked.label}
+              </Text>
             </Pressable>
           )}
         </View>

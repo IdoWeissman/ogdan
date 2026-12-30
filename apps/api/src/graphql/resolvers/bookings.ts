@@ -153,8 +153,11 @@ export const bookingResolvers: Resolvers = {
         startsAt: Date;
       } | null = null;
       let bestKey = Infinity;
+      const itinerary = await ctx.loaders.itineraryByTrip.load(t.id);
       for (const b of await ctx.loaders.bookingsByTrip.load(t.id)) {
         for (const p of timedParts(b)) {
+          // the group does something else then
+          if (itinerary?.isReplaced(b.id, p.segment?.id)) continue;
           // With no time it comes after that day's timed things, and stops being next once its day starts.
           const key = p.at.getTime() + (p.timed ? 0 : LAST_MINUTE);
           if (p.at.getTime() > now && key < bestKey) {

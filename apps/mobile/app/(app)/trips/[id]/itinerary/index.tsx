@@ -162,6 +162,11 @@ export const ItineraryDaysDocument = graphql(`
 
   fragment MobilePlan on Activity {
     ...MobilePlanFields
+    replacedBooking {
+      id
+      title
+      confirmationCode
+    }
     backups {
       ...MobilePlanFields
     }
@@ -318,7 +323,8 @@ type Plan = Days[number]['activities'][number];
 const NONE: ReadonlySet<string> = new Set();
 /** What's on top of the day: an opened plan, its edit form, or a new plan. */
 type Open =
-  | { kind: 'plan'; id: string }
+  /** `atBackups`: back from adding one, where it was left. */
+  | { kind: 'plan'; id: string; atBackups?: boolean }
   /** `time`: opened to change the time. */
   | { kind: 'edit'; id: string; time?: boolean }
   | { kind: 'add' }
@@ -771,6 +777,18 @@ export default function ItineraryScreen() {
         }
       : undefined;
   const openPlan = (id: string) => setOpen({ kind: 'plan', id });
+  const backToBackups = (id: string) => setOpen({ kind: 'plan', id, atBackups: true });
+  /** On what's done instead of a booked plan: the booking is off the day, and one press away. */
+  const stillBookedOf = ({ replacedBooking: b }: Plan) =>
+    b
+      ? {
+          label: [it.backups.stillBooked(b.title), b.confirmationCode].filter(Boolean).join(' · '),
+          onPress: () => {
+            setOpen(null);
+            openBooking(b.id);
+          },
+        }
+      : undefined;
   /** A plan's row with its backups beside it, until it's over. */
   const besideOf = (plan: Plan | undefined, done: boolean) =>
     plan && plan.backups.length > 0 && takesBackups(plan) && !done
@@ -827,6 +845,7 @@ export default function ItineraryScreen() {
               ? () => openBooking(a.booking!.id)
               : undefined
         }
+        stillBooked={plan && stillBookedOf(plan)}
         onOpenPlace={plan ? undefined : openPlace(a.booking?.place, a.title)}
         onDirections={way ? () => void Linking.openURL(way) : undefined}
       />
@@ -1095,6 +1114,7 @@ export default function ItineraryScreen() {
         <PlanSheet
           key={opened.id}
           plan={opened}
+          startAtChildren={open.atBackups}
           backupOf={backup?.plan}
           onInstead={
             backup && canEdit && !openedDone
@@ -1139,6 +1159,7 @@ export default function ItineraryScreen() {
                 }
               : undefined
           }
+          stillBooked={!backup && openedPlan ? stillBookedOf(openedPlan) : undefined}
           onClose={() => {
             setOpen(null);
             setRemoveFailed(null);
@@ -1172,9 +1193,9 @@ export default function ItineraryScreen() {
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
           nearFor={nearFor}
-          onClose={() => openPlan(openedPlan.id)}
+          onClose={() => backToBackups(openedPlan.id)}
           onSaved={({ id, title }) => {
-            openPlan(openedPlan.id);
+            backToBackups(openedPlan.id);
             toast(
               it.backups.added(title),
               undo(() => {
@@ -1190,9 +1211,9 @@ export default function ItineraryScreen() {
         <PickBackupSheet
           planId={openedPlan.id}
           onAdd={() => setOpen({ kind: 'backup', id: openedPlan.id })}
-          onClose={() => openPlan(openedPlan.id)}
+          onClose={() => backToBackups(openedPlan.id)}
           onPicked={(idea) => {
-            openPlan(openedPlan.id);
+            backToBackups(openedPlan.id);
             toast(
               it.backups.added(idea.title),
               undo(() => {

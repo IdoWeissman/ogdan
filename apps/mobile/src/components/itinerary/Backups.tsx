@@ -85,8 +85,8 @@ function InsteadButton({
   );
 }
 
-/** What shows of the next option, so people see there is one. */
-const PEEK = space.m;
+/** The next option's edge, so people see there is one: its padding, as letters would be cut off. */
+const PEEK = space.m - 4;
 const GAP = space.s;
 
 /** Screen readers skip what's off screen, as on the web; the line under the row gets them there. */
@@ -152,7 +152,8 @@ export function BackupSwipe({
     } else if (heading.current === i) heading.current = null;
   };
   const next = shown === n ? 0 : shown + 1;
-  const pager = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
+  const only = n === 1 && shown === 0 ? t.named(backups[0]!.title) : null;
+  const pager = only ?? (shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne);
 
   return (
     <View onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
@@ -206,7 +207,7 @@ export function BackupSwipe({
       <View style={[styles.line, isLargeText(screen.fontScale) && styles.lineLarge]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${pager}${t.forTitle(title)}`}
+          accessibilityLabel={only ?? `${pager}${t.forTitle(title)}`}
           onPress={() => {
             heading.current = next;
             track.current?.scrollTo({ x: side(next) * step, animated: !reduceMotion });

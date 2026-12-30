@@ -315,6 +315,49 @@ describe('composeItinerary: pairing a plan with its booking', () => {
   });
 });
 
+describe('composeItinerary: a plan done instead of what was booked', () => {
+  const show = (over: Parameters<typeof booking>[0] = {}) =>
+    booking({
+      id: 'show',
+      title: 'Fado night',
+      type: 'EVENT',
+      start: `${D1}T20:00`,
+      end: `${D1}T22:30`,
+      ...over,
+    });
+  const jazz = (startTime: string | null, over: Partial<PlanLike> = {}) =>
+    plan('Jazz', D1, startTime, {
+      id: 'jazz',
+      backups: [{ title: 'Fado night', location: null, startTime: null }],
+      ...over,
+    });
+  const day = (b: BookingModel, p: PlanLike) => {
+    const it = compose([b], [p]);
+    return [it.replacedBy('jazz')?.booking.id ?? null, it.day(D1)!.entries.length];
+  };
+
+  it('takes the booking off the day, and the plan knows it', () => {
+    expect(day(show(), jazz('20:00'))).toEqual(['show', 1]);
+    expect(day(show(), jazz('21:30'))).toEqual(['show', 1]);
+    expect(day(show({ start: D1, end: D1 }), jazz('10:00'))).toEqual(['show', 1]);
+    expect(day(show(), jazz(null, { partOfDay: 'EVENING' }))).toEqual(['show', 1]);
+    expect(day(show({ end: `${D2}T00:30` }), jazz('23:00'))).toEqual(['show', 1]);
+    const it = compose([show()], [jazz('20:00')]);
+    expect(it.isReplaced('show')).toBe(true);
+  });
+
+  it('keeps a booking the group can still make', () => {
+    expect(day(show(), jazz('22:30'))).toEqual([null, 2]);
+    expect(day(show(), jazz('19:00', { durationMinutes: 60 }))).toEqual([null, 2]);
+    expect(day(show(), jazz(null, { partOfDay: 'MORNING' }))).toEqual([null, 2]);
+  });
+
+  it('keeps a booking no backup stands for, and a flight', () => {
+    expect(day(show(), jazz('20:00', { backups: [] }))).toEqual([null, 2]);
+    expect(day(show({ type: 'FLIGHT' }), jazz('20:00'))).toEqual([null, 2]);
+  });
+});
+
 describe('composeItinerary: order (shared fixture with the web)', () => {
   for (const c of order.cases) {
     it(c.name, () => {

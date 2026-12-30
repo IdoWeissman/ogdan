@@ -139,7 +139,7 @@ describe('Overview', () => {
         inTrip: true,
         mocks: [overview, agenda([museum]), weather, tripDatesFit],
       });
-      await fireEvent.press(await screen.findByLabelText('1 backup: MAAT museum'));
+      await fireEvent.press(await screen.findByLabelText('Backup: MAAT museum'));
       expect(open).toHaveBeenLastCalledWith(`/trips/${trip.id}/itinerary?activity=museum`);
       await shown.unmount();
       await renderScreen(<OverviewScreen />, {

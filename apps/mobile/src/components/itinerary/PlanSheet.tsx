@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import type { ScrollView} from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
 import { useMessages } from '../../lib/language';
@@ -21,6 +22,7 @@ export function PlanSheet({
   onInstead,
   switching,
   children,
+  startAtChildren = false,
   days,
   today,
   dayId,
@@ -37,6 +39,7 @@ export function PlanSheet({
   onRemove,
   onOpenPlace,
   onOpenBooking,
+  stillBooked,
   onClose,
 }: {
   /** A plan, or a backup at its plan's time. */
@@ -48,6 +51,8 @@ export function PlanSheet({
   switching: boolean;
   /** The plan's own backups. */
   children?: ReactNode;
+  /** Opens there: back from adding a backup. */
+  startAtChildren?: boolean;
   days: PlanDay[];
   today: string;
   dayId: string;
@@ -69,6 +74,8 @@ export function PlanSheet({
   onRemove: () => void;
   onOpenPlace?: () => void;
   onOpenBooking?: () => void;
+  /** What was booked for the hour, when this is done instead. */
+  stillBooked?: { label: string; onPress: () => void };
   onClose: () => void;
 }) {
   const msgs = useMessages();
@@ -81,6 +88,7 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const group = !backupOf && asksWho(p, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(p);
@@ -106,6 +114,7 @@ export function PlanSheet({
   return (
     <Sheet
       title={p.title}
+      scrollRef={scroll}
       onClose={onClose}
       // the common answer sits within thumb's reach; managing the plan comes after it
       footer={
@@ -186,10 +195,25 @@ export function PlanSheet({
           <LinkText label={t.openBooking} onPress={onOpenBooking} />
         </Row>
       )}
+      {stillBooked && (
+        <Row label={t.booking}>
+          <LinkText label={stillBooked.label} onPress={stillBooked.onPress} />
+        </Row>
+      )}
       <Row label={t.addedBy}>
         <Text variant="strong">{p.createdBy.name}</Text>
       </Row>
-      {children}
+      {children ? (
+        <View
+          onLayout={
+            startAtChildren
+              ? (e) => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })
+              : undefined
+          }
+        >
+          {children}
+        </View>
+      ) : null}
       {movable && (
         <PickerField
           label={it.moveToAnother}

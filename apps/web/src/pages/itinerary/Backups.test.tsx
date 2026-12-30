@@ -48,6 +48,16 @@ describe('BackupTrack', () => {
     expect(screen.getByText('Backup 2 of 2: Aquarium')).toBeTruthy();
   });
 
+  it.each([true, false])('the only backup goes by its name (desktop: %s)', (desktop) => {
+    wide(desktop);
+    track({ switching: null, onOpen: () => undefined }, plan(backup('MAAT museum')));
+    expect(screen.getByText('Backup: MAAT museum')).toBeTruthy();
+    if (!desktop) {
+      fireEvent.click(screen.getByRole('button', { name: 'Backup: MAAT museum' }));
+      expect(screen.getByText('Back to the plan')).toBeTruthy();
+    }
+  });
+
   it('phones: one line walks through them and back to the plan', () => {
     wide(false);
     track({ switching: null, onOpen: () => undefined });

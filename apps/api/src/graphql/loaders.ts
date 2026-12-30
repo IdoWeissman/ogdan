@@ -272,7 +272,12 @@ export function createLoaders(db: Db, viewerId: string | null) {
         loaders.bookingsByTrip.loadMany(ids),
         db.activity.findMany({
           where: { tripId: { in: ids }, status: 'SCHEDULED', dayId: { not: null } },
-          include: { backups: { where: { status: 'BACKUP' }, select: { title: true } } },
+          include: {
+            backups: {
+              where: { status: 'BACKUP' },
+              select: { title: true, location: true, startTime: true },
+            },
+          },
           orderBy: { position: 'asc' },
         }),
       ]);

@@ -161,6 +161,8 @@ const en = {
     /** After the hint, for a group: what a switch does to the others. */
     forEveryone: 'Switching changes the plan for everyone, and asks again who’s in.',
     count: (n: number) => `${n} ${n === 1 ? 'backup' : 'backups'}`,
+    /** The only one goes by its name. */
+    named: (title: string) => `Backup: ${title}`,
     nth: (i: number, n: number) => (n === 1 ? 'Backup' : `Backup ${i} of ${n}`),
     plan: (n: number) => `Plan · ${n} ${n === 1 ? 'backup' : 'backups'}`,
     /** Read out when the card is back on its plan. */
@@ -174,6 +176,8 @@ const en = {
     switching: 'Switching…',
     /** Said before the switch, when the plan has a booking. */
     bookingStays: (plan: string) => `Switching doesn’t cancel the booking for ${plan}.`,
+    /** On what's done instead of a booked plan; opens the booking. */
+    stillBooked: (title: string) => `${title} is still booked`,
     /** In the add form, once it would be on at the same time as another plan. */
     taken: (plan: string, when: string) => `Already planned around then: ${plan}, ${when}.`,
     takenFull: (plan: string, max: number) =>
@@ -567,6 +571,7 @@ const he: Translation<typeof en> = {
     hint: 'מה עושים באותה שעה אם התוכנית לא מתאפשרת.',
     forEveryone: 'ההחלפה משנה את התוכנית לכולם, ושואלת שוב מי בא.',
     count: (n) => (n === 1 ? 'חלופה אחת' : `${n} חלופות`),
+    named: (title) => `חלופה: ${title}`,
     nth: (i, n) => (n === 1 ? 'חלופה' : `חלופה ${i} מתוך ${n}`),
     plan: (n) => `התוכנית · ${n === 1 ? 'חלופה אחת' : `${n} חלופות`}`,
     showsPlan: (title) => `התוכנית: ${title}`,
@@ -577,6 +582,7 @@ const he: Translation<typeof en> = {
     instead: 'לעשות את זה במקום',
     switching: 'מחליפים…',
     bookingStays: (plan) => `ההחלפה לא מבטלת את ההזמנה של ${plan}.`,
+    stillBooked: (title) => `ההזמנה של ${title} עדיין בתוקף`,
     taken: (plan, when) => `כבר מתוכנן בערך אז: ${plan}, ${when}.`,
     takenFull: (plan, max) => `כבר מתוכנן בערך אז: ${plan}, ויש לזה כבר ${max} חלופות.`,
     asBackup: 'להוסיף כחלופה',

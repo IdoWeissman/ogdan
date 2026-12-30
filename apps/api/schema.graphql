@@ -1011,6 +1011,11 @@ type Activity {
   name or place in the plan), so apps show the event once. Null when none matches.
   """
   booking: Booking
+  """
+  What was booked for that hour, when the group switched from it to this plan. It isn't cancelled, but
+  it's no longer on the day (bookingEntries, agenda, the day plan) or up next.
+  """
+  replacedBooking: Booking
   "The real place it happens at, when one was picked."
   place: Place
   "How long it takes, in minutes, when the group set it."

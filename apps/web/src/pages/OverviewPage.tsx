@@ -839,10 +839,12 @@ function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { t
     <Link
       to={`../itinerary?activity=${n === 1 ? plan.backups[0]!.id : plan.id}`}
       relative="path"
-      className="flex min-h-11 shrink-0 items-center text-sm font-bold text-white hover:text-white hover:underline"
+      className="flex min-h-11 min-w-0 items-center text-sm font-bold text-white hover:text-white hover:underline"
     >
-      {t.count(n)}
-      <span className="sr-only">{t.forTitle(n === 1 ? plan.backups[0]!.title : plan.title)}</span>
+      <span className="min-w-0 wrap-anywhere">
+        {n === 1 ? t.named(plan.backups[0]!.title) : t.count(n)}
+        {n > 1 && <span className="sr-only">{t.forTitle(plan.title)}</span>}
+      </span>
     </Link>
   );
 }
@@ -872,7 +874,7 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                   {p.title}
                 </span>
               </Link>
-              <span className="flex shrink-0 flex-wrap justify-end gap-x-5">
+              <span className="flex min-w-0 flex-wrap gap-x-5">
                 {p.activity && <SignBackups plan={{ ...p.activity, title: p.title }} />}
                 {way && <SignDirections to={way} title={p.title} />}
               </span>

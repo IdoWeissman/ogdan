@@ -18,11 +18,20 @@ interface Timed {
 
 /** Each backup by its id, as it would be done (at its plan's time), and the plan it's for. */
 export function backupsById<P extends Timed & { backups: Timed[] }>(plans: Iterable<P>) {
-  const all = new Map<string, { activity: P['backups'][number] & { backups: [] }; plan: P }>();
+  const all = new Map<
+    string,
+    { activity: P['backups'][number] & { backups: []; replacedBooking: null }; plan: P }
+  >();
   for (const plan of plans)
     for (const b of plan.backups)
       all.set(b.id, {
-        activity: { ...b, startTime: plan.startTime, partOfDay: plan.partOfDay, backups: [] },
+        activity: {
+          ...b,
+          startTime: plan.startTime,
+          partOfDay: plan.partOfDay,
+          backups: [],
+          replacedBooking: null,
+        },
         plan,
       });
   return all;

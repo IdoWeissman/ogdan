@@ -157,7 +157,23 @@ describe.runIf(run)('Backups', () => {
     // one with its own time, the booking's too, keeps it
     await gql(UPDATE, { i: { activityId: dinner, startTime: '19:30' } });
     await gql(SWITCH, { id: pizza });
-    // what was booked is still at that hour, and is no clash for what's done instead
+    // what was booked leaves the day, and the plan done instead leads to it
+    const { trip: switched } = await gql(
+      `query($id: ID!, $day: ID!) { trip(id: $id) {
+         agenda(dayId: $day) { title }
+         days { bookingEntries { booking { title } } activities { title replacedBooking { title } } }
+       } }`,
+      { id: tripId, day: days[0]!.id },
+    );
+    const titles = switched.agenda.map((a: { title: string }) => a.title);
+    expect(titles).toContain('Pizza');
+    expect(titles).not.toContain('Taberna da Rua');
+    expect(switched.days[0].bookingEntries).toEqual([]);
+    expect(switched.days[0].activities.at(-1)).toEqual({
+      title: 'Pizza',
+      replacedBooking: { title: 'Taberna da Rua' },
+    });
+    // and is no clash for it
     const clashes = async () => {
       const { trip } = await gql(
         'query($id: ID!) { trip(id: $id) { days { plan { issues { kind } } } } }',

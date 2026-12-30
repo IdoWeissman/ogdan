@@ -60,14 +60,15 @@ function BackupMeta({ backup: b }: { backup: Pick<Backup, 'location' | 'costPerP
   const cost = costText(b.costPerPerson, currency, t);
   if (!b.location && !cost) return null;
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+    // plain words, so they wrap at any text size
+    <span className="block text-xs text-ink-muted">
       {b.location && (
-        <span dir="auto" className="truncate">
+        <bdi dir="auto" className="wrap-anywhere">
           {b.location}
-        </span>
+        </bdi>
       )}
-      {b.location && cost && <span aria-hidden="true">·</span>}
-      {cost && <span className="shrink-0 figures">{cost}</span>}
+      {b.location && cost && <span aria-hidden="true"> · </span>}
+      {cost && <span className="figures">{cost}</span>}
     </span>
   );
 }
@@ -148,7 +149,8 @@ export function BackupTrack({
     />
   );
   const when = whenText(plan);
-  const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
+  const only = n === 1 && shown === 0 ? t.named(plan.backups[0]!.title) : null;
+  const next = only ?? (shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne);
   const slide = `flex flex-none snap-start flex-col gap-1 w-full`;
 
   return (
@@ -159,7 +161,7 @@ export function BackupTrack({
         onTouchStart={() => (heading.current = null)}
         // room for the focus rings, which the scrolling would cut off
         className={`relative -m-1 flex snap-x overflow-y-hidden snap-mandatory scroll-p-1 gap-3 scroll-smooth p-1 motion-reduce:scroll-auto ${
-          swipes ? 'overflow-x-auto pe-13 [scrollbar-width:none]' : 'overflow-x-hidden'
+          swipes ? 'overflow-x-auto pe-[52px] [scrollbar-width:none]' : 'overflow-x-hidden'
         }`}
       >
         <div className={`relative ${slide}`} inert={shown !== 0}>
@@ -169,14 +171,15 @@ export function BackupTrack({
           <div
             key={b.id}
             inert={shown !== i + 1}
-            className={`relative ${slide} rounded-control border-[1.5px] border-dashed border-ink-muted p-2.5`}
+            className={`@container relative ${slide} rounded-control border-[1.5px] border-dashed border-ink-muted p-[10px]`}
           >
             {/* the hour stays while the options change */}
             <span className="flex min-h-7 flex-wrap items-center gap-x-2 text-xs font-bold text-ink-secondary">
               {when && (
-                <span className="flex items-center gap-1.5 text-base font-extrabold whitespace-nowrap text-accent-strong figures">
-                  <ClockIcon size={14} />
-                  {when}
+                <span className="flex items-center gap-1.5 text-base font-extrabold text-accent-strong figures">
+                  {/* large text needs its room */}
+                  <ClockIcon size={14} className="shrink-0 @max-[8rem]:hidden" />
+                  <span className="min-w-0 wrap-anywhere">{when}</span>
                 </span>
               )}
               {t.nth(i + 1, n)}
@@ -192,7 +195,7 @@ export function BackupTrack({
             </h4>
             <BackupMeta backup={b} />
             {b.description && (
-              <p dir="auto" className="truncate text-xs text-ink-secondary">
+              <p dir="auto" className="truncate text-xs text-ink-secondary rtl:text-right">
                 {b.description}
               </p>
             )}
@@ -212,7 +215,7 @@ export function BackupTrack({
           <div className="flex min-h-11 flex-col gap-1 @min-[14rem]:flex-row @min-[14rem]:items-center @min-[14rem]:justify-between @min-[14rem]:gap-2">
             <button
               type="button"
-              aria-label={`${next}${t.forTitle(plan.title)}`}
+              aria-label={only ?? `${next}${t.forTitle(plan.title)}`}
               onClick={() => go(shown === n ? 0 : shown + 1)}
               className="flex min-h-11 min-w-0 items-center gap-2.5 text-start text-sm font-bold text-accent-strong"
             >
@@ -224,7 +227,7 @@ export function BackupTrack({
                   />
                 ))}
               </span>
-              {next}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{next}</span>
             </button>
             {instead}
           </div>
@@ -241,8 +244,8 @@ export function BackupTrack({
               <ChevronLeftIcon size={18} />
             </Arrow>
             {instead ?? (
-              <span className="text-xs font-bold text-ink-secondary">
-                {shown === 0 ? t.plan(n) : t.nth(shown, n)}
+              <span className="line-clamp-2 min-w-0 text-center text-xs font-bold wrap-anywhere text-ink-secondary">
+                {only ?? (shown === 0 ? t.plan(n) : t.nth(shown, n))}
               </span>
             )}
             <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
@@ -422,9 +425,10 @@ export function PickBackupDialog({
                     onClick={() => void pick(idea)}
                     className="flex min-h-14 w-full flex-col justify-center rounded-control border border-border px-3 py-2 text-start text-sm font-semibold hover:border-border-input hover:bg-bg disabled:text-ink-muted"
                   >
-                    <bdi dir="auto" className="wrap-anywhere">
-                      {idea.title}
-                    </bdi>
+                    {/* the line starts where the page's do, whatever the title is written in */}
+                    <span className="wrap-anywhere">
+                      <bdi dir="auto">{idea.title}</bdi>
+                    </span>
                     <BackupMeta backup={idea} />
                   </button>
                 </li>
