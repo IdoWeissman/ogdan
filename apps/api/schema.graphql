@@ -1008,7 +1008,8 @@ type Activity {
   viewerJoining: Boolean
   """
   The booking this scheduled plan stands for (same day, same time or no time, and the booking's
-  name or place in the plan), so apps show the event once. Null when none matches.
+  name or place in the plan), so apps show the event once. Null when none matches. A backup has one
+  when the group switched away from it: the booking is still there (replacedBooking of its plan).
   """
   booking: Booking
   """

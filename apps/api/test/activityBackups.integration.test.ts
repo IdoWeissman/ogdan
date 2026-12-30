@@ -165,7 +165,7 @@ describe.runIf(run)('Backups', () => {
     const { trip: switched } = await gql(
       `query($id: ID!, $day: ID!) { trip(id: $id) {
          agenda(dayId: $day) { title }
-         days { bookingEntries { booking { title } } activities { title replacedBooking { title } } }
+         days { bookingEntries { booking { title } } activities { title replacedBooking { title } backups { title booking { title } } } }
        } }`,
       { id: tripId, day: days[0]!.id },
     );
@@ -176,6 +176,7 @@ describe.runIf(run)('Backups', () => {
     expect(switched.days[0].activities.at(-1)).toEqual({
       title: 'Pizza',
       replacedBooking: { title: 'Taberna da Rua' },
+      backups: [{ title: 'Taberna da Rua', booking: { title: 'Taberna da Rua' } }],
     });
     // and is no clash for it
     const clashes = async () => {

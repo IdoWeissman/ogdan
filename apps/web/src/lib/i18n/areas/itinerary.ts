@@ -197,6 +197,8 @@ const en = {
       `${title} is now the plan${group ? ' for everyone' : ''}.${
         booked ? ` The booking for ${booked} isn’t cancelled.` : ''
       }`,
+    /** Takes a switch back. Not Hebrew's usual word, which is also "cancel" and stands by a booking. */
+    undoSwitch: 'Undo',
     switchFailed: "Couldn't switch plans. Please try again.",
     added: (title: string) => `${title} is now a backup.`,
     addFailed: "Couldn't add the backup. Please try again.",
@@ -579,7 +581,7 @@ const he: Translation<typeof en> = {
     backToPlan: 'חזרה לתוכנית',
     previousFor: (title) => `האפשרות הקודמת במקום ${title}`,
     nextFor: (title) => `האפשרות הבאה במקום ${title}`,
-    instead: 'לעשות את זה במקום',
+    instead: 'להחליף לזה',
     switching: 'מחליפים…',
     bookingStays: (plan) => `ההחלפה לא מבטלת את ההזמנה של ${plan}.`,
     stillBooked: (title) => `ההזמנה של ${title} עדיין בתוקף`,
@@ -597,6 +599,7 @@ const he: Translation<typeof en> = {
       `${title}: זו התוכנית עכשיו${group ? ', לכולם' : ''}.${
         booked ? ` ההזמנה של ${booked} לא בוטלה.` : ''
       }`,
+    undoSwitch: 'החזרה',
     switchFailed: 'לא הצלחנו להחליף את התוכנית. אפשר לנסות שוב.',
     added: (title) => `${title}: נוספה כחלופה.`,
     addFailed: 'לא הצלחנו להוסיף את החלופה. אפשר לנסות שוב.',

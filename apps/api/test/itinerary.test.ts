@@ -328,7 +328,7 @@ describe('composeItinerary: a plan done instead of what was booked', () => {
   const jazz = (startTime: string | null, over: Partial<PlanLike> = {}) =>
     plan('Jazz', D1, startTime, {
       id: 'jazz',
-      backups: [{ title: 'Fado night', location: null, startTime: null }],
+      backups: [{ id: 'fado', title: 'Fado night', location: null, startTime: null }],
       ...over,
     });
   const day = (b: BookingModel, p: PlanLike) => {
@@ -345,6 +345,8 @@ describe('composeItinerary: a plan done instead of what was booked', () => {
     expect(day(show({ end: `${D1}T20:00` }), jazz('20:00'))).toEqual(['show', 1]);
     const it = compose([show()], [jazz('20:00')]);
     expect(it.isReplaced('show')).toBe(true);
+    // and so does the backup that was the plan
+    expect(it.bookingOf('fado')?.id).toBe('show');
   });
 
   it('keeps a booking the group can still make', () => {

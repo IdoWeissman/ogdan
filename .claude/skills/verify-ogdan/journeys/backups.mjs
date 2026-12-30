@@ -145,7 +145,7 @@ try {
     .filter({ visible: true })
     .click();
   await page.waitForTimeout(600);
-  await page.getByRole('button', { name: `לעשות את זה במקום: ${BACKUP}` }).click({ trial: true });
+  await page.getByRole('button', { name: `להחליף לזה: ${BACKUP}` }).click({ trial: true });
   await s.shot('11-first-backup-hebrew');
 
   // what's done instead of a booked plan leads to the booking, which is off the day (seeded)

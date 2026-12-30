@@ -53,6 +53,9 @@ export const hourOf = (p: {
 }): string | null =>
   p.startTime ?? (p.partOfDay ? null : p.booking?.startLocal?.slice(11, 16) || null);
 
+/** The same as a time field has it: the hour, the part of the day, or empty for any time. */
+export const slotOf = (p: Parameters<typeof hourOf>[0]): string => hourOf(p) ?? p.partOfDay ?? '';
+
 /** What an add form says about when its plan is. */
 export interface NewPlanTime {
   /** "HH:MM", a part of the day, or empty for any time. */

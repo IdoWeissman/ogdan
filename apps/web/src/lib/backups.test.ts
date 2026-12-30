@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backupsById, MAX_BACKUPS, planAt } from './backups';
+import { backupsById, MAX_BACKUPS, planAt, slotOf } from './backups';
 
 it('gives a backup its plan’s time, never the one it was suggested for', () => {
   const surf = { id: 'surf', startTime: '08:00', partOfDay: null };
@@ -16,6 +16,13 @@ it('gives a backup its plan’s time, never the one it was suggested for', () =>
     },
     plan: walk,
   });
+});
+
+it('says when a plan is as the time field has it', () => {
+  expect(slotOf({ startTime: '20:00' })).toBe('20:00');
+  expect(slotOf({ booking: { startLocal: '2026-12-30T19:30' } })).toBe('19:30');
+  expect(slotOf({ partOfDay: 'EVENING' })).toBe('EVENING');
+  expect(slotOf({})).toBe('');
 });
 
 describe('planAt', () => {

@@ -239,11 +239,13 @@ export const BackupIdeasDocument = graphql(`
   query BackupIdeas($id: ID!) {
     trip(id: $id) {
       id
+      voteThreshold
       proposals(status: PROPOSED) {
         id
         title
         location
         costPerPerson
+        voteCount
       }
     }
   }

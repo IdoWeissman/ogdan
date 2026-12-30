@@ -557,7 +557,7 @@ export const activityResolvers: Resolvers = {
     backups: (a, _args, ctx) =>
       a.status === 'SCHEDULED' ? ctx.loaders.backupsByActivity.load(a.id) : [],
     booking: async (a, _args, ctx) => {
-      if (a.status !== 'SCHEDULED' || !a.dayId) return null;
+      if (a.status !== 'BACKUP' && (a.status !== 'SCHEDULED' || !a.dayId)) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;
     },
     replacedBooking: async (a, _args, ctx) => {

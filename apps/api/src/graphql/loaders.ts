@@ -275,7 +275,7 @@ export function createLoaders(db: Db, viewerId: string | null) {
           include: {
             backups: {
               where: { status: 'BACKUP' },
-              select: { title: true, location: true, startTime: true },
+              select: { id: true, title: true, location: true, startTime: true },
             },
           },
           orderBy: { position: 'asc' },

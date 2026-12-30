@@ -208,11 +208,13 @@ export function ActivityDialog({
                   {BOOKING_TYPES[booking.type].code}
                 </span>
                 <span className="wrap-anywhere">
-                  {a.booking
-                    ? t.openBooking
-                    : [m.backups.stillBooked(a.replacedBooking!.title), booking.confirmationCode]
-                        .filter(Boolean)
-                        .join(' · ')}
+                  {backupOf
+                    ? [m.booked, booking.confirmationCode].filter(Boolean).join(' · ')
+                    : a.booking
+                      ? t.openBooking
+                      : [m.backups.stillBooked(a.replacedBooking!.title), booking.confirmationCode]
+                          .filter(Boolean)
+                          .join(' · ')}
                 </span>
               </Link>
             </Row>

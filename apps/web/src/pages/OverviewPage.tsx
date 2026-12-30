@@ -830,6 +830,9 @@ function SignDirections({ to, title }: { to: string; title: string }) {
   );
 }
 
+/** Itinerary comes back here when what a link opened is closed. */
+const FROM_HERE = { fromOverview: true };
+
 /** On the sign: what else could be done then. Opens the backup, or the plan when there are more. */
 function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { title: string } }) {
   const t = useMessages().itinerary.backups;
@@ -838,6 +841,7 @@ function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { t
   return (
     <Link
       to={`../itinerary?activity=${n === 1 ? plan.backups[0]!.id : plan.id}`}
+      state={FROM_HERE}
       relative="path"
       className="flex min-h-11 min-w-0 items-center text-sm font-bold text-white hover:text-white hover:underline"
     >
@@ -867,6 +871,7 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
             >
               <Link
                 to={`../itinerary?activity=${p.activity?.id}`}
+                state={FROM_HERE}
                 relative="path"
                 className="flex min-h-11 min-w-0 items-center text-base font-bold text-white hover:text-white hover:underline"
               >
@@ -875,8 +880,8 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                 </span>
               </Link>
               <span className="flex min-w-0 flex-wrap gap-x-5">
-                {p.activity && <SignBackups plan={{ ...p.activity, title: p.title }} />}
                 {way && <SignDirections to={way} title={p.title} />}
+                {p.activity && <SignBackups plan={{ ...p.activity, title: p.title }} />}
               </span>
             </li>
           );
@@ -945,6 +950,7 @@ function PlanBoard({
             {a.activity ? (
               <Link
                 to={`../itinerary?activity=${a.activity.id}`}
+                state={FROM_HERE}
                 relative="path"
                 className="text-white hover:text-white hover:underline max-md:-my-2.5 max-md:block max-md:py-2.5"
               >
@@ -1128,7 +1134,6 @@ function BookingBoard({
             {o.documents(b.attachments.length)}
           </span>
         )}
-        {plan && <SignBackups plan={{ ...plan, title: b.title }} />}
         <Link
           to={`../bookings/${b.id}`}
           relative="path"
@@ -1149,6 +1154,7 @@ function BookingBoard({
             <span className="sr-only">{o.newTab}</span>
           </a>
         )}
+        {plan && <SignBackups plan={{ ...plan, title: b.title }} />}
         {b.bookingUrl && (
           <a
             href={b.bookingUrl}

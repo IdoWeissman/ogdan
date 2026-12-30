@@ -583,7 +583,9 @@ function PlanBoard({
           {activity ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}`)}
+              onPress={() =>
+                router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}&from=overview`)
+              }
               style={styles.boardTitle}
             >
               {name}
@@ -739,7 +741,6 @@ function BookingBoard({
       </View>
       {during && <DuringPlans during={during} label={o.alsoUntil(during.end)} />}
       <View style={styles.boardFoot}>
-        {plan && <SignBackups plan={plan} title={b.title} />}
         {route && (
           <SignLink
             label={o.directions}
@@ -747,6 +748,7 @@ function BookingBoard({
             onPress={() => void Linking.openURL(route.url)}
           />
         )}
+        {plan && <SignBackups plan={plan} title={b.title} />}
         {b.bookingUrl && (
           <SignLink
             label={o.manage}
@@ -803,7 +805,9 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
             <Pressable
               accessibilityRole="button"
               onPress={() =>
-                router.navigate(`/trips/${trip.id}/itinerary?activity=${p.activity?.id}`)
+                router.navigate(
+                  `/trips/${trip.id}/itinerary?activity=${p.activity?.id}&from=overview`,
+                )
               }
               style={p.activity?.backups.length ? styles.boardTitle : styles.duringTitle}
             >
@@ -813,7 +817,6 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
             </Pressable>
             {/* a backup's name needs the room, so the links go under the title */}
             <View style={styles.duringLinks}>
-              {p.activity && <SignBackups plan={p.activity} title={p.title} />}
               {way && (
                 <SignLink
                   label={o.directions}
@@ -822,6 +825,7 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                   onPress={() => void Linking.openURL(way)}
                 />
               )}
+              {p.activity && <SignBackups plan={p.activity} title={p.title} />}
             </View>
           </View>
         );
@@ -858,7 +862,9 @@ function SignBackups({
     <SignLink
       label={only ? t.named(only.title) : t.count(n)}
       name={only ? undefined : `${t.count(n)}${t.forTitle(title)}`}
-      onPress={() => router.navigate(`/trips/${id}/itinerary?activity=${only?.id ?? plan.id}`)}
+      onPress={() =>
+        router.navigate(`/trips/${id}/itinerary?activity=${only?.id ?? plan.id}&from=overview`)
+      }
     />
   );
 }

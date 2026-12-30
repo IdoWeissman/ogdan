@@ -140,14 +140,18 @@ describe('Overview', () => {
         mocks: [overview, agenda([museum]), weather, tripDatesFit],
       });
       await fireEvent.press(await screen.findByLabelText('Backup: MAAT museum'));
-      expect(open).toHaveBeenLastCalledWith(`/trips/${trip.id}/itinerary?activity=museum`);
+      expect(open).toHaveBeenLastCalledWith(
+        `/trips/${trip.id}/itinerary?activity=museum&from=overview`,
+      );
       await shown.unmount();
       await renderScreen(<OverviewScreen />, {
         inTrip: true,
         mocks: [overview, agenda([museum, { ...museum, id: 'b' }]), weather, tripDatesFit],
       });
       await fireEvent.press(await screen.findByLabelText('2 backups: Riverside walk'));
-      expect(open).toHaveBeenLastCalledWith(`/trips/${trip.id}/itinerary?activity=walk`);
+      expect(open).toHaveBeenLastCalledWith(
+        `/trips/${trip.id}/itinerary?activity=walk&from=overview`,
+      );
     } finally {
       now.mockRestore();
     }

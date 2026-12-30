@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { CheckIcon, PlusIcon } from '../components/Icons';
@@ -75,7 +75,11 @@ export function ItineraryPage() {
   const t = useMessages().itinerary;
   const avatarIndex = useMemberIndexOf();
   const isDesktop = useIsDesktop();
-  const undoAction = (onAction: () => void) => ({ label: t.sheet.undo, undo: true, onAction });
+  const undoAction = (onAction: () => void, label = t.sheet.undo) => ({
+    label,
+    undo: true,
+    onAction,
+  });
   /** Which backup each plan's card shows (BackupActions). */
   const [showing] = useState(() => new Map<string, string>());
   const toast = useToast();
@@ -97,6 +101,9 @@ export function ItineraryPage() {
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  /** Overview opened it: closing it goes back there. */
+  const fromOverview = !!(useLocation().state as { fromOverview?: boolean } | null)?.fromOverview;
   const setParam = (change: (p: URLSearchParams) => unknown) =>
     setParams(
       (p) => {
@@ -381,7 +388,7 @@ export function ItineraryPage() {
     const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title, isGroup)));
     return doSwitch(to.id, () =>
       toast(t.backups.switched(to.title, isGroup, from.booking && from.title), {
-        action: undoAction(back),
+        action: undoAction(back, t.backups.undoSwitch),
       }),
     );
   };
@@ -746,8 +753,9 @@ export function ItineraryPage() {
             document.querySelector<HTMLElement>(`[data-column="${openedIn.id}"] h2`)
           }
           onClose={() => {
-            closeActivity();
             setRemoveFailed(null);
+            if (fromOverview) return void navigate(-1);
+            closeActivity();
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(t.joining.leftOut(opened.title), {
                 action: { label: t.joining.show, onAction: showHidden },

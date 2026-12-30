@@ -107,6 +107,7 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
       {shown.map((t) => (
         <div
           key={t.id}
+          data-toast
           // Reading or reaching for Undo stops the clock.
           onPointerEnter={() => t.action && hold(t.id)}
           onPointerLeave={() => t.action && dropLater(t.id, SHOW_FOR)}

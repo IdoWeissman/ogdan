@@ -62,6 +62,7 @@ export {
   hourOf,
   MAX_BACKUPS,
   planAt,
+  slotOf,
   takesBackups,
   type NewPlanTime,
 } from '../../../web/src/lib/backups';

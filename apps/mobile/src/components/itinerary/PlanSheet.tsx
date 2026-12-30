@@ -194,7 +194,14 @@ export function PlanSheet({
       ) : null}
       {onOpenBooking && (
         <Row label={t.booking}>
-          <LinkText label={t.openBooking} onPress={onOpenBooking} />
+          <LinkText
+            label={
+              backupOf
+                ? [it.booked, p.booking?.confirmationCode].filter(Boolean).join(' · ')
+                : t.openBooking
+            }
+            onPress={onOpenBooking}
+          />
         </Row>
       )}
       {stillBooked && (

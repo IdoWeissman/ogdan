@@ -16,7 +16,7 @@ export type PlanLike = Pick<
   'id' | 'dayId' | 'status' | 'position' | 'startTime' | 'partOfDay' | 'title' | 'location'
 > & {
   durationMinutes?: number | null;
-  backups?: Pick<Activity, 'title' | 'location' | 'startTime'>[];
+  backups?: Pick<Activity, 'id' | 'title' | 'location' | 'startTime'>[];
 };
 
 export interface ItineraryInput<P extends PlanLike = Activity> {
@@ -71,7 +71,7 @@ export interface Itinerary<P extends PlanLike = Activity> {
   /** The smallest dates that keep the trip and every near miss; null when they already fit. */
   datesToFit: { startDate: string; endDate: string } | null;
   day(id: string): ItineraryDay<P> | null;
-  /** The booking a scheduled plan stands for, if it was paired with one. */
+  /** The booking a scheduled plan stands for, if it was paired with one; or a backup, once replaced. */
   bookingOf(planId: string): BookingModel | null;
   /**
    * What was booked for the hour the group now does this plan instead: the booking of one of its
@@ -292,6 +292,7 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
           );
           if (i < 0) continue;
           replaced.set(plan.id, entries[i] as BookingEntry);
+          pairs.set(backup.id, replaced.get(plan.id)!.booking);
           // all of its legs: nobody makes the connection, or comes back from there
           const { id } = replaced.get(plan.id)!.booking;
           for (const e of entries.filter((e) => e.booking?.id === id && !e.plan)) {

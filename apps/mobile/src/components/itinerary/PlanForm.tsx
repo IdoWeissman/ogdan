@@ -89,11 +89,11 @@ export function PlanForm({
   plan?: MobilePlanFieldsFragment;
   /** It's a backup of this plan, whose day and time it has. */
   backupOf?: PlanOf;
-  /** Adding: the plan already on at that time, whose backup this could be. */
+  /** Adding: the plan already on at that time (`slot` as the time field has it), whose backup this could be. */
   planAt?: (
     dayId: string,
     time: NewPlanTime,
-  ) => (PlanOf & { time: string; full: boolean }) | undefined;
+  ) => (PlanOf & { time: string; slot: string; full: boolean }) | undefined;
   /** Where a day's time list opens. */
   nearFor: (dayId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: the time list opens where it would fit. */
@@ -157,6 +157,8 @@ export function PlanForm({
     });
   const taken = fixed ? undefined : offerFor(values);
   const asBackup = !!taken && !taken.full && taken.id === backupId;
+  /** A backup's time is its plan's; the one typed before comes back when it's no backup after all. */
+  const when = asBackup ? taken.slot : values.when;
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
@@ -174,13 +176,19 @@ export function PlanForm({
       animated: false,
     });
   };
-  /** Another day, time or length keeps the choice only while it's about the same plan. */
+  /** Another day or length keeps the choice only while it's about the same plan. */
   const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
     const next = { ...values, ...change };
     setValues(next);
     const on = offerFor(next);
     if (on?.id !== backupId) setBackupId(null);
     if (!on) offered.current = false;
+  };
+  /** Another time than the plan's: no backup of it. */
+  const setWhen = (v: string) => {
+    if (v === when) return;
+    setTime({ when: v });
+    setBackupId(null);
   };
 
   const submit = async () => {
@@ -308,7 +316,7 @@ export function PlanForm({
           <View style={styles.half}>
             <PickerField
               label={t.time}
-              value={values.when}
+              value={when}
               options={[
                 ...[{ value: '', label: it.anyTime }, ...partOptions()].map((o) => ({
                   ...o,
@@ -322,10 +330,10 @@ export function PlanForm({
                       from: PART_OF_DAY[stuck].from,
                       minutes: values.durationMinutes,
                     })
-                  : timeListOpensAt(values.when, nearFor(values.dayId ?? UNPLANNED))
+                  : timeListOpensAt(when, nearFor(values.dayId ?? UNPLANNED))
               }
               startOpen={changeTime}
-              onChange={(v) => setTime({ when: v })}
+              onChange={setWhen}
             />
           </View>
         )}
@@ -356,7 +364,7 @@ export function PlanForm({
               title={it.backups.asBackup}
               description={
                 asBackup
-                  ? it.backups.sameTime(taken.title, taken.when)
+                  ? it.backups.sameTime(taken.title, taken.time)
                   : it.backups.taken(taken.title, taken.time)
               }
               value={asBackup}

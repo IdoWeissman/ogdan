@@ -40,11 +40,13 @@ export const PlanBackupIdeasDocument = graphql(`
   query PlanBackupIdeas($id: ID!) {
     trip(id: $id) {
       id
+      voteThreshold
       proposals(status: PROPOSED) {
         id
         title
         location
         costPerPerson
+        voteCount
       }
     }
   }
@@ -58,6 +60,23 @@ export function usePlaceAndCost() {
     [b.location, costText(b.costPerPerson, currency, it)].filter(Boolean).join(' · ');
 }
 
+/** "Booked · SB-40718", on a backup the group switched away from: the best reason to switch back. */
+function useStillBooked() {
+  const it = useMessages().itinerary;
+  return ({ booking: b }: Backup) =>
+    b ? [it.booked, b.confirmationCode].filter(Boolean).join(' · ') : null;
+}
+
+function StillBooked({ backup: b }: { backup: Backup }) {
+  const words = useStillBooked()(b);
+  if (!words) return null;
+  return (
+    <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
+      {words}
+    </Text>
+  );
+}
+
 function InsteadButton({
   backup: b,
   switching,
@@ -66,7 +85,7 @@ function InsteadButton({
 }: {
   backup: Backup;
   switching: string | null;
-  onSwitch: (backup: Backup) => void;
+  onSwitch: (backup: Backup) => unknown;
   variant?: 'secondary';
 }) {
   const t = useMessages().itinerary.backups;
@@ -84,6 +103,9 @@ function InsteadButton({
     />
   );
 }
+
+/** A second tap this soon was meant for what the first one pressed (the web's secondTap). */
+const SECOND_TAP = 400;
 
 /** The next option's edge, so people see there is one: its padding, as letters would be cut off. */
 const PEEK = space.m - 4;
@@ -119,6 +141,7 @@ export function BackupSwipe({
 }) {
   const t = useMessages().itinerary.backups;
   const meta = usePlaceAndCost();
+  const stillBooked = useStillBooked();
   const reduceMotion = useReduceMotion();
   const screen = useWindowDimensions();
   // worked out until it's measured, so the row doesn't jump
@@ -130,6 +153,8 @@ export function BackupSwipe({
   const [at, setAt] = useState(0);
   /** Where a press is taking it: what it passes on the way doesn't count. */
   const heading = useRef<number | null>(null);
+  /** When a tap brought Do this instead, which appears under the same finger. */
+  const revealed = useRef(0);
   const n = backups.length;
   const shown = Math.min(at, n);
   const backup = backups[shown - 1];
@@ -177,12 +202,14 @@ export function BackupSwipe({
         {backups.map((b, i) => (
           <View
             key={b.id}
-            style={[styles.box, { width: slide }]}
+            style={[styles.box, { width: slide }, shown !== i + 1 && styles.edge]}
             {...hiddenUnless(shown === i + 1)}
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[t.nth(i + 1, n), b.title, meta(b)].filter(Boolean).join(', ')}
+              accessibilityLabel={[t.nth(i + 1, n), b.title, meta(b), stillBooked(b)]
+                .filter(Boolean)
+                .join(', ')}
               onPress={() => onOpen(b.id)}
               style={({ pressed }) => [styles.words, pressed && { opacity: 0.7 }]}
             >
@@ -195,6 +222,7 @@ export function BackupSwipe({
                   {meta(b)}
                 </Text>
               ) : null}
+              <StillBooked backup={b} />
             </Pressable>
             {onSwitch && booked && (
               <Text variant="meta" color={colors.inkSecondary}>
@@ -210,6 +238,7 @@ export function BackupSwipe({
           accessibilityLabel={only ?? `${pager}${t.forTitle(title)}`}
           onPress={() => {
             heading.current = next;
+            if (shown === 0) revealed.current = Date.now();
             track.current?.scrollTo({ x: side(next) * step, animated: !reduceMotion });
             show(next);
           }}
@@ -230,7 +259,11 @@ export function BackupSwipe({
           </Text>
         </Pressable>
         {backup && onSwitch && (
-          <InsteadButton backup={backup} switching={switching} onSwitch={onSwitch} />
+          <InsteadButton
+            backup={backup}
+            switching={switching}
+            onSwitch={(b) => Date.now() - revealed.current > SECOND_TAP && onSwitch(b)}
+          />
         )}
       </View>
     </View>
@@ -290,6 +323,7 @@ export function BackupsSection({
                 {meta(b)}
               </Text>
             ) : null}
+            <StillBooked backup={b} />
           </Pressable>
           {onSwitch && (
             <InsteadButton
@@ -333,7 +367,8 @@ export function PickBackupSheet({
   onClose: () => void;
   onPicked: (idea: { id: string; title: string }) => void;
 }) {
-  const t = useMessages().itinerary.backups;
+  const { itinerary, proposals: votes } = useMessages();
+  const t = itinerary.backups;
   const meta = usePlaceAndCost();
   const { id } = useTrip().trip;
   const { data, loading, refetch } = useQuery(PlanBackupIdeasDocument, {
@@ -344,7 +379,9 @@ export function PickBackupSheet({
     refetchQueries: 'active',
   });
   const [failed, setFailed] = useState<string | null>(null);
-  const ideas = data?.trip?.proposals;
+  const threshold = data?.trip?.voteThreshold ?? 0;
+  // what the group wants most comes first
+  const ideas = data?.trip && [...data.trip.proposals].sort((a, b) => b.voteCount - a.voteCount);
   const pick = async (idea: { id: string; title: string }) => {
     setFailed(null);
     try {
@@ -386,6 +423,11 @@ export function PickBackupSheet({
                   {meta(idea)}
                 </Text>
               ) : null}
+              <Text variant="meta" color={colors.inkSecondary}>
+                {idea.voteCount
+                  ? votes.seats(idea.voteCount, Math.max(threshold, idea.voteCount))
+                  : votes.noVotes}
+              </Text>
             </Pressable>
           ))}
         </>
@@ -408,6 +450,12 @@ const styles = StyleSheet.create({
     borderColor: colors.inkMuted,
     borderRadius: radius.control,
     backgroundColor: colors.surface,
+  },
+  // beside the plan only its edge shows, where broken dashes look like a drawing fault
+  edge: {
+    borderStyle: 'solid',
+    borderColor: colors.borderInput,
+    backgroundColor: colors.accentTint,
   },
   words: { minHeight: TOUCH, justifyContent: 'center', gap: 2 },
   instead: { paddingHorizontal: space.m - 4 },

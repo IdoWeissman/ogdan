@@ -1,8 +1,8 @@
 import { MockedProvider } from '@apollo/client/testing/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BackupsSection, BackupTrack } from './Backups';
-import type { Backup, ItineraryActivity } from './queries';
+import { BackupsSection, BackupTrack, PickBackupDialog } from './Backups';
+import { BackupIdeasDocument, type Backup, type ItineraryActivity } from './queries';
 
 vi.mock('../../lib/trip', () => ({
   useTrip: () => ({ trip: { id: 't1', currency: 'EUR', members: [{}, {}] } }),
@@ -71,6 +71,31 @@ describe('BackupTrack', () => {
   });
 });
 
+it.each([
+  [true, 1],
+  [false, 0],
+])('the second tap of a double tap doesn’t switch (desktop: %s)', (desktop, times) => {
+  wide(desktop);
+  // long after the taps of the tests before
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + (desktop ? 10_000 : 20_000));
+  const onSwitch = vi.fn();
+  track({ switching: null, onOpen: () => undefined, onSwitch });
+  const show = desktop ? 'Next option for Riverside walk' : '2 backups: Riverside walk';
+  fireEvent.click(screen.getByRole('button', { name: show }), { detail: 1 });
+  const instead = screen.getByRole('button', { name: 'Do this instead: MAAT museum' });
+  fireEvent.click(instead, { detail: 2 });
+  expect(onSwitch).toHaveBeenCalledTimes(times);
+  now.mockRestore();
+});
+
+it('a backup that was booked says so', () => {
+  wide(false);
+  const booking = { id: 'b1', type: 'OTHER', confirmationCode: 'SB-40718' };
+  const surf = { ...backup('Surfboard hire'), booking } as Backup;
+  track({ switching: null, onOpen: () => undefined }, plan(surf));
+  expect(screen.getByText('Booked · SB-40718')).toBeTruthy();
+});
+
 describe('switching', () => {
   const booked = { ...two, booking: { id: 'b1', type: 'TICKET' } } as unknown as ItineraryActivity;
 
@@ -118,4 +143,45 @@ describe('BackupsSection', () => {
     const { container } = section(plan());
     expect(container.innerHTML).toBe('');
   });
+});
+
+it('the group’s ideas come with their votes, the most wanted first', async () => {
+  const idea = (title: string, voteCount: number) => ({
+    __typename: 'Activity' as const,
+    id: title,
+    title,
+    location: null,
+    costPerPerson: null,
+    voteCount,
+  });
+  render(
+    <MockedProvider
+      mocks={[
+        {
+          request: { query: BackupIdeasDocument, variables: { id: 't1' } },
+          result: {
+            data: {
+              __typename: 'Query',
+              trip: {
+                __typename: 'Trip',
+                id: 't1',
+                voteThreshold: 3,
+                proposals: [idea('Bike ride', 0), idea('Surf lesson', 2)],
+              },
+            },
+          },
+        },
+      ]}
+    >
+      <PickBackupDialog
+        plan={two}
+        onClose={() => undefined}
+        onAdd={() => undefined}
+        onPicked={() => Promise.resolve()}
+      />
+    </MockedProvider>,
+  );
+  const first = await screen.findByText('2 of 3 votes');
+  const second = screen.getByText('No votes yet');
+  expect(first.compareDocumentPosition(second)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });

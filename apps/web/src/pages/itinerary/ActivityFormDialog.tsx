@@ -12,7 +12,7 @@ import {
   type Fitting,
   type ActivityValues,
 } from '../../lib/activityForm';
-import { hourOf, MAX_BACKUPS, type NewPlanTime } from '../../lib/backups';
+import { hourOf, MAX_BACKUPS, slotOf, type NewPlanTime } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
 import { currencySymbol } from '../../lib/format';
 import { useMessages } from '../../lib/language';
@@ -145,11 +145,19 @@ export function ActivityFormDialog({
     return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? hourOf(plan) ?? m.anyTime}`;
   };
 
-  /** Another day, time or length keeps the choice only while it's about the same plan. */
+  /** A backup's time is its plan's; the one typed before comes back when it's no backup after all. */
+  const when = asBackup ? slotOf(taken) : values.when;
+  /** Another day or length keeps the choice only while it's about the same plan. */
   const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
     const next = { ...values, ...change };
     setValues(next);
     if (offerFor(next)?.id !== backupId) setBackupId(null);
+  };
+  /** Another time than the plan's: no backup of it. */
+  const setWhen = (v: string) => {
+    if (v === when) return;
+    setTime({ when: v });
+    setBackupId(null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -275,8 +283,8 @@ export function ActivityFormDialog({
           {!fixed && (
             <TimeInputField
               label={t.time}
-              value={values.when}
-              onChange={(v) => setTime({ when: v })}
+              value={when}
+              onChange={setWhen}
               parts
               near={nearFor(column)}
               openAt={
@@ -320,7 +328,9 @@ export function ActivityFormDialog({
             <span className="flex min-w-0 flex-col">
               <span className="text-sm font-semibold">{m.backups.asBackup}</span>
               <span className="text-meta wrap-anywhere text-ink-secondary">
-                {asBackup ? m.backups.sameTime(taken.title, whenOf(taken)) : takenText}
+                {asBackup
+                  ? m.backups.sameTime(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime)
+                  : takenText}
               </span>
             </span>
           </label>

@@ -61,6 +61,7 @@ import {
   MAX_BACKUPS,
   type NewPlanTime,
   planAt,
+  slotOf,
   takesBackups,
   atTime,
   bookedPoint,
@@ -193,6 +194,7 @@ export const ItineraryDaysDocument = graphql(`
     booking {
       id
       type
+      confirmationCode
       location
       address
       startLocal
@@ -323,14 +325,20 @@ type Plan = Days[number]['activities'][number];
 const NONE: ReadonlySet<string> = new Set();
 /** What's on top of the day: an opened plan, its edit form, or a new plan. */
 type Open =
-  /** `atBackups`: back from adding one, where it was left. */
-  | { kind: 'plan'; id: string; atBackups?: boolean }
+  /** `atBackups`: back from adding one, where it was left. `fromOverview`: closing goes back there. */
+  | { kind: 'plan'; id: string; atBackups?: boolean; fromOverview?: boolean }
   /** `time`: opened to change the time. */
   | { kind: 'edit'; id: string; time?: boolean }
   | { kind: 'add' }
   /** A new backup of this plan, or one of the group's ideas. */
   | { kind: 'backup' | 'ideas'; id: string }
   | null;
+
+const linkedOpen = (id: string, from?: string): Open => ({
+  kind: 'plan',
+  id,
+  fromOverview: from === 'overview',
+});
 
 /**
  * Itinerary on the phone (rules §2 · 03 and M1–M4): the trip ribbon picks the day, the day reads
@@ -379,8 +387,11 @@ export default function ItineraryScreen() {
     activity: linkedPlan,
     mine,
     day: linkedDay,
+    from,
   } = useLocalSearchParams<{
     activity?: string;
+    /** 'overview' when a link there opened it. */
+    from?: string;
     mine?: string;
     /** Opens on that day: its id. */
     day?: string;
@@ -390,17 +401,19 @@ export default function ItineraryScreen() {
     setLastDay(linkedDay);
     if (linkedDay) setPicked(linkedDay);
   }
-  const [open, setOpen] = useState<Open>(linkedPlan ? { kind: 'plan', id: linkedPlan } : null);
+  const [open, setOpen] = useState<Open>(linkedPlan ? linkedOpen(linkedPlan, from) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
   if (linkedPlan !== lastLink) {
     // the screen was already open when the link came
     setLastLink(linkedPlan);
-    if (linkedPlan) setOpen({ kind: 'plan', id: linkedPlan });
+    if (linkedPlan) setOpen(linkedOpen(linkedPlan, from));
   }
-  const navigation = useNavigation<{ setParams: (p: { activity?: string }) => void }>();
+  const navigation = useNavigation<{
+    setParams: (p: { activity?: string; from?: string }) => void;
+  }>();
   // it's open now: the same link pressed again is a new one
   useEffect(() => {
-    if (linkedPlan) navigation.setParams({ activity: undefined });
+    if (linkedPlan) navigation.setParams({ activity: undefined, from: undefined });
   }, [navigation, linkedPlan]);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -479,7 +492,7 @@ export default function ItineraryScreen() {
   );
 
   const dayOf = (planId: string) => days.find((d) => d.activities.some((a) => a.id === planId));
-  const undo = (onPress: () => void) => ({ action: { label: it.sheet.undo, onPress } });
+  const undo = (onPress: () => void, label = it.sheet.undo) => ({ action: { label, onPress } });
 
   const moveTo = async (plan: Plan, target: string, at?: number) => {
     const from = dayOf(plan.id);
@@ -540,7 +553,10 @@ export default function ItineraryScreen() {
     doSwitch(to.id, () =>
       toast(
         it.backups.switched(to.title, isGroup, from.booking && from.title),
-        undo(() => void doSwitch(from.id, () => toast(it.backups.switched(from.title, isGroup)))),
+        undo(
+          () => void doSwitch(from.id, () => toast(it.backups.switched(from.title, isGroup))),
+          it.backups.undoSwitch,
+        ),
       ),
     );
   const focusArrived = (id: string) => (row: ComponentRef<typeof View> | null) => {
@@ -889,6 +905,7 @@ export default function ItineraryScreen() {
         id: plan.id,
         title: plan.title,
         time: whenText(plan) ?? hourOf(plan) ?? it.anyTime,
+        slot: slotOf(plan),
         full: plan.backups.length >= MAX_BACKUPS,
         when: `${dayTitle(on, today)} · ${whenText(plan) ?? hourOf(plan) ?? it.anyTime}`,
       }
@@ -1163,6 +1180,7 @@ export default function ItineraryScreen() {
           onClose={() => {
             setOpen(null);
             setRemoveFailed(null);
+            if (open.fromOverview) return router.navigate(`/trips/${trip.id}/overview`);
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(it.joining.leftOut(opened.title), {
                 action: { label: it.joining.show, onPress: () => chooseMine(false) },

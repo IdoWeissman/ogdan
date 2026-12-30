@@ -599,6 +599,17 @@ describe('Itinerary', () => {
       },
     });
 
+    const doItInstead = async () => {
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      const instead = await screen.findByLabelText('Do this instead: Old cinema');
+      // the second tap of a double tap does nothing, wherever it lands
+      await fireEvent.press(instead);
+      expect(screen.queryByLabelText('Switching…: Old cinema')).toBeNull();
+      const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+      await fireEvent.press(instead);
+      later.mockRestore();
+    };
+
     test('the row has the backup beside the plan; doing it instead can be undone', async () => {
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -607,8 +618,7 @@ describe('Itinerary', () => {
       // its price is on the row, as on a backup
       expect(await screen.findByText(/Free$/)).toBeTruthy();
       // off screen until then, for screen readers too
-      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
-      await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
+      await doItInstead();
       expect(await screen.findByText('Old cinema is now the plan.')).toBeTruthy();
       await fireEvent.press(screen.getByText('Undo'));
       expect(await screen.findByText('Tile museum is now the plan.')).toBeTruthy();
@@ -644,8 +654,7 @@ describe('Itinerary', () => {
         context,
         mocks: [...withBackup, switchTo('backup-1')],
       });
-      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
-      await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
+      await doItInstead();
       expect(await screen.findByText('Old cinema is now the plan for everyone.')).toBeTruthy();
     });
 
@@ -678,9 +687,13 @@ describe('Itinerary', () => {
         await screen.findByText('Already planned around then: Tile museum, 11:00.'),
       ).toBeTruthy();
       await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
-      // another hour that still meets it keeps the choice
+      // its time is the plan's from then on, and another one drops the choice
+      expect(screen.getByLabelText(/^Time.*11:00/)).toBeTruthy();
       await fireEvent.press(screen.getByLabelText(/^Time/));
       await fireEvent.press(await screen.findByText('10:30'));
+      expect(screen.getByLabelText(/^Time.*10:30/)).toBeTruthy();
+      expect(screen.queryByText('Add backup')).toBeNull();
+      await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
       await fireEvent.press(screen.getByText('Add backup'));
       expect(await screen.findByText('Old cinema is now a backup.')).toBeTruthy();
     });
@@ -721,8 +734,7 @@ describe('Itinerary', () => {
         mocks: [...withBackup, { ...failed, error }],
       });
       // off screen until then, for screen readers too
-      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
-      await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
+      await doItInstead();
       expect(await screen.findByText(words)).toBeTruthy();
     });
 
@@ -753,9 +765,11 @@ describe('Itinerary', () => {
                 trip: {
                   __typename: 'Trip' as const,
                   id: trip.id,
+                  voteThreshold: 3,
                   proposals: [
                     {
                       __typename: 'Activity' as const,
+                      voteCount: 2,
                       id: 'idea-1',
                       title: 'Surf lesson',
                       location: null,
@@ -782,6 +796,7 @@ describe('Itinerary', () => {
       });
       await fireEvent.press(await screen.findByText('Tile museum'));
       await fireEvent.press(await screen.findByText(/^Pick from the group/));
+      expect(await screen.findByText('2 of 3 votes')).toBeTruthy();
       await fireEvent.press(await screen.findByText('Surf lesson'));
       expect(await screen.findByText('Surf lesson is now a backup.')).toBeTruthy();
     });
@@ -795,6 +810,28 @@ describe('Itinerary', () => {
       await fireEvent.press(await screen.findByText(/^Pick from the group/));
       expect(await screen.findByText("We couldn't load the ideas.")).toBeTruthy();
       expect(screen.getByText('Try again')).toBeTruthy();
+    });
+
+    test('a backup that was booked says so', async () => {
+      const booking = {
+        __typename: 'Booking' as const,
+        id: 'booking-9',
+        type: 'EVENT' as const,
+        confirmationCode: 'FD-20491',
+        location: null,
+        address: null,
+        startLocal: null,
+        endLocal: null,
+        segments: [],
+        place: null,
+      };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, backups: [{ ...cinema, booking }] }),
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByLabelText(/Old cinema.*Booked · FD-20491$/));
+      expect(await screen.findByLabelText('Booked · FD-20491')).toBeTruthy();
     });
 
     test('viewers can look at a backup but not switch to it', async () => {

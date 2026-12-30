@@ -79,13 +79,13 @@ export const ActivityCard = forwardRef<HTMLElement, ActivityCardProps>(function 
       <div className="flex min-h-7 items-center justify-between gap-2">
         <span id={stateId} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {/* the time, or the part of the day, leads the card, a step above its title (rules §1.2 figures);
-              it stays on one line, and the pills move below when a long one ("אחר הצהריים") fills the row */}
+              the pills move below when a long one ("אחר הצהריים") fills the row; only then it wraps */}
           {when ? (
             <span
-              className={`flex items-center gap-1.5 text-base font-extrabold whitespace-nowrap figures ${done ? 'text-ink-muted' : 'text-accent-strong'}`}
+              className={`flex min-w-0 items-center gap-1.5 text-base font-extrabold figures ${done ? 'text-ink-muted' : 'text-accent-strong'}`}
             >
-              <ClockIcon size={14} />
-              {when}
+              <ClockIcon size={14} className="shrink-0" />
+              <span className="min-w-0">{when}</span>
             </span>
           ) : (
             <span className="text-xs text-ink-muted">{t.anyTime}</span>
@@ -259,18 +259,19 @@ function BookingLink({
     <Link
       to={`../bookings/${b.id}`}
       relative="path"
-      className="relative z-10 mt-1 flex min-h-11 items-center gap-2 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink"
+      className="relative z-10 mt-1 flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-secondary no-underline hover:bg-surface-muted hover:text-ink"
     >
       <span className={`rounded-chip px-1.5 py-0.5 tracking-[0.04em] ${type.chip}`}>
         <span className="sr-only">{type.label} </span>
         {type.code}
       </span>
-      <span className="min-w-0 wrap-anywhere">
+      {/* beside the code, or under it once large text leaves no room */}
+      <span className="min-w-0 flex-1 basis-24 wrap-anywhere">
         {words}
         {b.confirmationCode && (
           <>
             {' · '}
-            <span className="font-mono tracking-[0.06em] whitespace-nowrap">
+            <span className="inline-block max-w-full font-mono tracking-[0.06em]">
               {b.confirmationCode}
             </span>
           </>

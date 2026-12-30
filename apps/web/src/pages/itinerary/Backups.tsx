@@ -10,6 +10,7 @@ import { useMessages } from '../../lib/language';
 import { whenText } from '../../lib/partOfDay';
 import { costText } from '../../lib/planCost';
 import { useTrip } from '../../lib/trip';
+import { ignoreSecondTap } from '../../lib/secondTap';
 import { useIsDesktop } from '../../lib/useMediaQuery';
 import {
   BackupIdeasDocument,
@@ -73,6 +74,17 @@ function BackupMeta({ backup: b }: { backup: Pick<Backup, 'location' | 'costPerP
   );
 }
 
+/** "Booked · SB-40718", on a backup the group switched away from: the best reason to switch back. */
+function StillBooked({ backup: b }: { backup: Backup }) {
+  const t = useMessages().itinerary;
+  if (!b.booking) return null;
+  return (
+    <span className="block text-xs font-semibold wrap-anywhere text-ink-secondary">
+      {[t.booked, b.booking.confirmationCode].filter(Boolean).join(' · ')}
+    </span>
+  );
+}
+
 /**
  * A plan's card content with its backups beside it (rules §2 · 03 Backups). Phones swipe between
  * them; on the board a sideways swipe already moves the days, so arrows do it there.
@@ -123,6 +135,8 @@ export function BackupTrack({
     const [first, slide] = [slides[0] as HTMLElement, slides[i] as HTMLElement];
     // negative right to left, as scrollLeft is
     heading.current = i;
+    // Do this instead appears under the finger that asked to see the backup
+    if (swipes && shown === 0) ignoreSecondTap();
     el.scrollTo?.({ left: slide.offsetLeft - first.offsetLeft });
     setAt(i);
   };
@@ -142,9 +156,7 @@ export function BackupTrack({
       actions={actions}
       className={
         // under the rest once large text leaves no room beside it
-        swipes
-          ? 'px-3! text-sm @min-[14rem]:shrink-0'
-          : 'order-last w-full px-2! text-sm @min-[13rem]:order-none @min-[13rem]:w-auto @min-[13rem]:min-w-0 @min-[13rem]:flex-1'
+        swipes ? 'px-3! text-sm @min-[14rem]:shrink-0' : `px-2! text-sm ${BETWEEN}`
       }
     />
   );
@@ -194,6 +206,7 @@ export function BackupTrack({
               </button>
             </h4>
             <BackupMeta backup={b} />
+            <StillBooked backup={b} />
             {b.description && (
               <p dir="auto" className="truncate text-xs text-ink-secondary rtl:text-right">
                 {b.description}
@@ -212,7 +225,10 @@ export function BackupTrack({
       {/* above the card's own button, so a second press on Do this instead doesn't open the card */}
       {swipes ? (
         <div className="@container relative z-10 -mb-1">
-          <div className="flex min-h-11 flex-col gap-1 @min-[14rem]:flex-row @min-[14rem]:items-center @min-[14rem]:justify-between @min-[14rem]:gap-2">
+          <div
+            // with large text the button takes a row of its own, whose room is kept from the start
+            className={`flex flex-col gap-1 ${actions.onSwitch ? 'min-h-23' : 'min-h-11'} @min-[14rem]:min-h-11 @min-[14rem]:flex-row @min-[14rem]:items-center @min-[14rem]:justify-between @min-[14rem]:gap-2`}
+          >
             <button
               type="button"
               aria-label={only ?? `${next}${t.forTitle(plan.title)}`}
@@ -227,14 +243,16 @@ export function BackupTrack({
                   />
                 ))}
               </span>
-              <span className="line-clamp-2 min-w-0 wrap-anywhere">{next}</span>
+              <span className="line-clamp-2 min-w-0 wrap-anywhere @max-[14rem]:line-clamp-none">
+                {next}
+              </span>
             </button>
             {instead}
           </div>
         </div>
       ) : (
         <div className="@container relative z-10 mt-1 -mb-1 border-t border-border pt-1">
-          <div className="flex flex-wrap items-center justify-between @min-[13rem]:flex-nowrap">
+          <div className="flex flex-wrap items-center justify-between gap-1 @min-[13rem]:flex-nowrap">
             {/* aria-disabled, not disabled: focus stays where it is at either end */}
             <Arrow
               label={t.previousFor(plan.title)}
@@ -244,8 +262,12 @@ export function BackupTrack({
               <ChevronLeftIcon size={18} />
             </Arrow>
             {instead ?? (
-              <span className="line-clamp-2 min-w-0 text-center text-xs font-bold wrap-anywhere text-ink-secondary">
-                {only ?? (shown === 0 ? t.plan(n) : t.nth(shown, n))}
+              <span
+                className={`flex min-h-11 items-center justify-center text-center text-xs font-bold text-ink-secondary ${BETWEEN}`}
+              >
+                <span className="line-clamp-2 min-w-0 wrap-anywhere @max-[13rem]:line-clamp-none">
+                  {only ?? (shown === 0 ? t.plan(n) : t.nth(shown, n))}
+                </span>
               </span>
             )}
             <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
@@ -257,6 +279,10 @@ export function BackupTrack({
     </>
   );
 }
+
+/** Between the arrows; under them once large text or a narrow column leaves no room there. */
+const BETWEEN =
+  'order-last w-full @min-[13rem]:order-none @min-[13rem]:w-auto @min-[13rem]:min-w-0 @min-[13rem]:flex-1';
 
 function Arrow({
   label,
@@ -275,7 +301,8 @@ function Arrow({
       aria-label={label}
       aria-disabled={off}
       onClick={() => !off && onClick()}
-      className={`flex size-11 shrink-0 items-center justify-center rounded-control ${
+      // fixed, so both fit on one row at any text size
+      className={`flex size-[44px] shrink-0 items-center justify-center rounded-control ${
         off ? 'cursor-default text-ink-muted' : 'text-accent-strong hover:bg-surface-muted'
       }`}
     >
@@ -327,6 +354,7 @@ export function BackupsSection({
                 >
                   <bdi dir="auto">{b.title}</bdi>
                   <BackupMeta backup={b} />
+                  <StillBooked backup={b} />
                 </button>
               </span>
               {actions.onSwitch && (
@@ -383,7 +411,9 @@ export function PickBackupDialog({
   const [setBackupFor] = useMutation(SetBackupForDocument);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const ideas = data?.trip?.proposals;
+  const threshold = data?.trip?.voteThreshold ?? 0;
+  // what the group wants most comes first
+  const ideas = data?.trip && [...data.trip.proposals].sort((a, b) => b.voteCount - a.voteCount);
   const pick = async (idea: { id: string; title: string }) => {
     setSaving(true);
     setFailed(null);
@@ -430,6 +460,11 @@ export function PickBackupDialog({
                       <bdi dir="auto">{idea.title}</bdi>
                     </span>
                     <BackupMeta backup={idea} />
+                    <span className="text-xs font-semibold text-ink-secondary">
+                      {idea.voteCount
+                        ? m.proposals.seats(idea.voteCount, Math.max(threshold, idea.voteCount))
+                        : m.proposals.noVotes}
+                    </span>
                   </button>
                 </li>
               ))}
