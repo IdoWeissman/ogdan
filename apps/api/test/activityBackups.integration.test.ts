@@ -154,6 +154,10 @@ describe.runIf(run)('Backups', () => {
     // back again, it follows its booking, without a time of its own
     expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBeNull();
     expect((await booked()).booking.title).toBe('Taberna da Rua');
+    // also when what was done instead had moved to another hour
+    await gql(SWITCH, { id: pizza });
+    await gql(UPDATE, { i: { activityId: pizza, startTime: '22:30' } });
+    expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBeNull();
     // one with its own time, the booking's too, keeps it
     await gql(UPDATE, { i: { activityId: dinner, startTime: '19:30' } });
     await gql(SWITCH, { id: pizza });

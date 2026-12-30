@@ -333,7 +333,7 @@ describe('composeItinerary: a plan done instead of what was booked', () => {
     });
   const day = (b: BookingModel, p: PlanLike) => {
     const it = compose([b], [p]);
-    return [it.replacedBy('jazz')?.booking.id ?? null, it.day(D1)!.entries.length];
+    return [it.replacedEntryOf('jazz')?.booking.id ?? null, it.day(D1)!.entries.length];
   };
 
   it('takes the booking off the day, and the plan knows it', () => {
@@ -342,6 +342,7 @@ describe('composeItinerary: a plan done instead of what was booked', () => {
     expect(day(show({ start: D1, end: D1 }), jazz('10:00'))).toEqual(['show', 1]);
     expect(day(show(), jazz(null, { partOfDay: 'EVENING' }))).toEqual(['show', 1]);
     expect(day(show({ end: `${D2}T00:30` }), jazz('23:00'))).toEqual(['show', 1]);
+    expect(day(show({ end: `${D1}T20:00` }), jazz('20:00'))).toEqual(['show', 1]);
     const it = compose([show()], [jazz('20:00')]);
     expect(it.isReplaced('show')).toBe(true);
   });
@@ -350,6 +351,19 @@ describe('composeItinerary: a plan done instead of what was booked', () => {
     expect(day(show(), jazz('22:30'))).toEqual([null, 2]);
     expect(day(show(), jazz('19:00', { durationMinutes: 60 }))).toEqual([null, 2]);
     expect(day(show(), jazz(null, { partOfDay: 'MORNING' }))).toEqual([null, 2]);
+    // any time: nothing says it's then
+    expect(day(show(), jazz(null))).toEqual([null, 2]);
+  });
+
+  it('takes every leg of a train off the day', () => {
+    const legs = [
+      { ...leg(`${D1}T08:00`, TZ, `${D1}T09:30`, TZ), id: 'l1' },
+      { ...leg(`${D1}T09:45`, TZ, `${D1}T11:00`, TZ), id: 'l2' },
+    ];
+    const train = show({ type: 'TRANSPORT', segments: legs });
+    const it = compose([train], [jazz('08:00')]);
+    expect(it.day(D1)!.entries).toHaveLength(1);
+    expect([it.isReplaced('show', 'l1'), it.isReplaced('show', 'l2')]).toEqual([true, true]);
   });
 
   it('keeps a booking no backup stands for, and a flight', () => {

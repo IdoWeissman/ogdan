@@ -1,5 +1,5 @@
 import { useRef, type ComponentRef, type ReactNode } from 'react';
-import type { ScrollView} from 'react-native';
+import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
 import { useMessages } from '../../lib/language';
@@ -88,6 +88,8 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
+  /** Once: what loads later moves nobody who has scrolled on. */
+  const arrived = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const group = !backupOf && asksWho(p, trip.members.length);
   const asks = group && !over;
@@ -197,7 +199,7 @@ export function PlanSheet({
       )}
       {stillBooked && (
         <Row label={t.booking}>
-          <LinkText label={stillBooked.label} onPress={stillBooked.onPress} />
+          <LinkText lines={3} label={stillBooked.label} onPress={stillBooked.onPress} />
         </Row>
       )}
       <Row label={t.addedBy}>
@@ -207,7 +209,11 @@ export function PlanSheet({
         <View
           onLayout={
             startAtChildren
-              ? (e) => scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false })
+              ? (e) => {
+                  if (arrived.current) return;
+                  arrived.current = true;
+                  scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
+                }
               : undefined
           }
         >
@@ -249,11 +255,14 @@ function LinkText({
   label,
   a11y,
   external = false,
+  lines = 1,
   onPress,
 }: {
   label: string;
   a11y?: string;
   external?: boolean;
+  /** Words wrap; an address is cut. */
+  lines?: number;
   onPress: () => void;
 }) {
   return (
@@ -266,7 +275,7 @@ function LinkText({
       <Text
         variant="ui"
         color={colors.accentStrong}
-        numberOfLines={1}
+        numberOfLines={lines}
         style={{ fontFamily: font.bold, flexShrink: 1 }}
       >
         {label}

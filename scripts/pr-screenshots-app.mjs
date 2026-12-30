@@ -75,7 +75,7 @@ async function discover() {
   const found = trip
     ? (
         await q(
-          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description booking { id } backups { id } } } privateDocuments { id isMine } } }',
+          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description booking { id } replacedBooking { id } backups { id } } } privateDocuments { id isMine } } }',
           { id: trip },
           token,
         )
@@ -95,6 +95,8 @@ async function discover() {
   // A booked activity's backup, which also says what a switch does to the booking.
   const backed = planned.filter((a) => a.backups.length);
   const backup = (backed.find((a) => a.booking) ?? backed[0])?.backups[0]?.id ?? null;
+  // One done instead of something booked, which leads to that booking.
+  const replaced = planned.find((a) => a.replacedBooking)?.id ?? null;
   // A private document of the demo account's own, so its Edit shows.
   const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
   // Tomorrow: the seed puts today third.
@@ -107,6 +109,7 @@ async function discover() {
     place,
     activity,
     backup,
+    replaced,
     day,
     document,
     reset: resetLink(),

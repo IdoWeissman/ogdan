@@ -148,6 +148,14 @@ try {
   await page.getByRole('button', { name: `לעשות את זה במקום: ${BACKUP}` }).click({ trial: true });
   await s.shot('11-first-backup-hebrew');
 
+  // what's done instead of a booked plan leads to the booking, which is off the day (seeded)
+  await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}&lang=en`);
+  const stillBooked = page.getByRole('link', { name: /Surfboard hire.* is still booked/ });
+  await stillBooked.filter({ visible: true }).scrollIntoViewIfNeeded();
+  if (await page.getByRole('link', { name: /^10:00.*Surfboard hire/ }).count())
+    throw new Error('the booking is still on the day');
+  await s.shot('11b-still-booked');
+
   // Overview's board names the backups of what's next (today's evening plans have some, until 20:00)
   await page.goto(`${s.base}/trips/${trip}/overview?lang=en`);
   await page.getByRole('heading', { level: 1 }).waitFor();

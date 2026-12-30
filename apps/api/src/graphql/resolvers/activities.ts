@@ -90,9 +90,13 @@ function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activit
   if (!plan.dayId || plan.partOfDay) return plan.startTime;
   if (!plan.startTime)
     return itinerary?.day(plan.dayId)?.entries.find((e) => e.plan?.id === plan.id)?.time ?? null;
-  const replaced = itinerary?.replacedBy(plan.id);
-  const itsBooking =
-    replaced?.time === plan.startTime && namesBooking(backup.title, replaced.booking);
+  // it has none of its own, and what it stood for is still booked that day, whatever hour the plan
+  // done instead has by now
+  const freed = [
+    itinerary?.replacedEntryOf(plan.id),
+    ...(itinerary?.day(plan.dayId)?.entries ?? []).filter((e) => e.booking && !e.plan),
+  ];
+  const itsBooking = freed.some((e) => e?.booking && namesBooking(backup.title, e.booking));
   return itsBooking && !backup.startTime ? null : plan.startTime;
 }
 
@@ -558,7 +562,9 @@ export const activityResolvers: Resolvers = {
     },
     replacedBooking: async (a, _args, ctx) => {
       if (a.status !== 'SCHEDULED' || !a.dayId) return null;
-      return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.replacedBy(a.id)?.booking ?? null;
+      return (
+        (await ctx.loaders.itineraryByTrip.load(a.tripId))?.replacedEntryOf(a.id)?.booking ?? null
+      );
     },
   },
 };

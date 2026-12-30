@@ -223,6 +223,7 @@ export function BackupSwipe({
           <Text
             variant="ui"
             color={colors.accentStrong}
+            numberOfLines={2}
             style={{ fontFamily: font.bold, flexShrink: 1 }}
           >
             {pager}

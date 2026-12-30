@@ -227,6 +227,16 @@ async function main() {
         { by: ido, title: 'Oceanário aquarium', location: 'Parque das Nações', cost: '25.00' },
       ],
     },
+    // The group switched to this from what's booked then, so it says the boards are still booked.
+    {
+      day: 4,
+      by: noa,
+      title: 'Walk to Boca do Inferno',
+      location: 'Cascais',
+      time: '10:00',
+      description: 'The sea is too rough for surfing.',
+      backups: [{ by: noa, title: 'Surfboard hire', location: 'Carcavelos beach' }],
+    },
     {
       day: 1,
       by: maya,

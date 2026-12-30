@@ -83,7 +83,8 @@ export function ActivityDialog({
   const { trip } = useTrip();
   const [placeOpen, setPlaceOpen] = useState(false);
   const directions = activityDirections(a, trip.destination, column.day?.date.slice(0, 10));
-  const booked = a.booking ? BOOKING_TYPES[a.booking.type] : null;
+  /** Its own, or the one it's done instead of. */
+  const booking = a.booking ?? a.replacedBooking;
   const group = !backupOf && asksWho(a, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(a);
@@ -198,26 +199,21 @@ export function ActivityDialog({
               </a>
             </Row>
           )}
-          {a.booking && booked && (
+          {booking && (
             <Row label={t.booking}>
-              <Link to={`../bookings/${a.booking.id}`} relative="path" className={LINK}>
+              <Link to={`../bookings/${booking.id}`} relative="path" className={LINK}>
                 <span
-                  className={`rounded-chip px-1.5 py-0.5 text-xs tracking-[0.04em] ${booked.chip}`}
+                  className={`rounded-chip px-1.5 py-0.5 text-xs tracking-[0.04em] ${BOOKING_TYPES[booking.type].chip}`}
                 >
-                  {booked.code}
+                  {BOOKING_TYPES[booking.type].code}
                 </span>
-                {t.openBooking}
-              </Link>
-            </Row>
-          )}
-          {a.replacedBooking && (
-            <Row label={t.booking}>
-              <Link
-                to={`../bookings/${a.replacedBooking.id}`}
-                relative="path"
-                className={`${LINK} wrap-anywhere`}
-              >
-                {m.backups.stillBooked(a.replacedBooking.title)}
+                <span className="wrap-anywhere">
+                  {a.booking
+                    ? t.openBooking
+                    : [m.backups.stillBooked(a.replacedBooking!.title), booking.confirmationCode]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </span>
               </Link>
             </Row>
           )}

@@ -77,7 +77,7 @@ export interface Itinerary<P extends PlanLike = Activity> {
    * What was booked for the hour the group now does this plan instead: the booking of one of its
    * backups. It's still booked, but not on the day: nobody goes there.
    */
-  replacedBy(planId: string): BookingEntry | null;
+  replacedEntryOf(planId: string): BookingEntry | null;
   /** Whether a plan is done instead of that booking (on the day of that leg). */
   isReplaced(bookingId: string, segmentId?: string | null): boolean;
 }
@@ -212,8 +212,9 @@ function sameHours(
 ) {
   if (!e.time) return true;
   if (!plan.startTime) {
+    // done instead of something with an hour, it was given that hour
     const part = plan.partOfDay && PART_OF_DAY[plan.partOfDay];
-    return !part || (e.time >= part.from && e.time < part.until);
+    return !!part && e.time >= part.from && e.time < part.until;
   }
   const [from, start] = [toMinutes(plan.startTime), toMinutes(e.time)];
   const over = e.segment ? e.segment.arrivesAt : e.booking.endHasTime ? e.booking.endsAt : null;
@@ -222,7 +223,10 @@ function sameHours(
     : localDate(over, e.zone) === date
       ? toMinutes(localTime(over, e.zone))
       : 24 * 60;
-  return from < end && start < from + (plan.durationMinutes ?? TYPICAL_MINUTES);
+  // one that ends as it starts still takes a moment, as in the day check
+  return (
+    from < Math.max(end, start + 15) && start < from + (plan.durationMinutes ?? TYPICAL_MINUTES)
+  );
 }
 
 const legKey = (bookingId: string, segmentId?: string | null) => `${bookingId}:${segmentId ?? ''}`;
@@ -250,6 +254,7 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
 
   const pairs = new Map<string, BookingModel>();
   const replaced = new Map<string, BookingEntry>();
+  const replacedLegs = new Set<string>();
   const days = [...input.days]
     .sort((a, b) => a.date.getTime() - b.date.getTime())
     .map((d): ItineraryDay<P> => {
@@ -287,7 +292,12 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
           );
           if (i < 0) continue;
           replaced.set(plan.id, entries[i] as BookingEntry);
-          entries.splice(i, 1);
+          // all of its legs: nobody makes the connection, or comes back from there
+          const { id } = replaced.get(plan.id)!.booking;
+          for (const e of entries.filter((e) => e.booking?.id === id && !e.plan)) {
+            replacedLegs.add(legKey(id, e.segment?.id));
+            entries.splice(entries.indexOf(e), 1);
+          }
           break;
         }
       return {
@@ -326,9 +336,6 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
       : { startDate: fit[0]!, endDate: fit[fit.length - 1]! };
 
   const byId = new Map(days.map((d) => [d.id, d]));
-  const replacedLegs = new Set(
-    [...replaced.values()].map((e) => legKey(e.booking.id, e.segment?.id)),
-  );
   return {
     days,
     nearMiss,
@@ -336,7 +343,7 @@ export function composeItinerary<P extends PlanLike>(input: ItineraryInput<P>): 
     datesToFit,
     day: (id) => byId.get(id) ?? null,
     bookingOf: (planId) => pairs.get(planId) ?? null,
-    replacedBy: (planId) => replaced.get(planId) ?? null,
+    replacedEntryOf: (planId) => replaced.get(planId) ?? null,
     isReplaced: (bookingId, segmentId) => replacedLegs.has(legKey(bookingId, segmentId)),
   };
 }
