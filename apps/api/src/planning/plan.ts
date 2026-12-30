@@ -78,6 +78,8 @@ export interface StopInput {
 }
 
 export interface Block {
+  /** Activities done instead of what was booked: they don't clash with it. */
+  replacedBy?: readonly string[];
   title: string;
   from: number;
   until: number;
@@ -359,6 +361,10 @@ export function planDay(input: DayInput): DayPlan {
   return layOut(placeFlexible(input, true));
 }
 
+/** The booked times a stop has to fit around. */
+const blocksFor = (input: DayInput, s: StopInput) =>
+  (input.blocks ?? []).filter((b) => !b.replacedBy?.includes(s.id));
+
 /**
  * How long the stop at `i`, starting at `start` in its part of the day, can count for. A typical
  * length is only a guess, so it gives way to the end of the part, the next timed stop or booking,
@@ -385,7 +391,7 @@ function flexibleMinutes(input: DayInput, i: number, start: number): number {
     if (next.durationMinutes === null) sharing++;
     else taken += next.durationMinutes;
   }
-  for (const b of input.blocks ?? []) if (b.from >= start) until = Math.min(until, b.from);
+  for (const b of blocksFor(input, s)) if (b.from >= start) until = Math.min(until, b.from);
   const room = Math.floor((until - start - taken - travel) / sharing);
   return Math.min(typical, Math.max(room - (room % 15), SHORT_VISIT));
 }
@@ -441,7 +447,7 @@ function layOut(input: DayInput): DayPlan {
       if (s.hours) start = openingAtOrAfter(s.hours, input.weekday, start);
       // It can wait for a booked event to end.
       minutes = flexibleMinutes(input, i, start);
-      for (const b of [...(input.blocks ?? [])].sort((x, y) => x.from - y.from))
+      for (const b of blocksFor(input, s).sort((x, y) => x.from - y.from))
         if (start < b.until && b.from < start + minutes && b.until < part.until) {
           start = b.until;
           minutes = flexibleMinutes(input, i, start);
@@ -504,7 +510,7 @@ function layOut(input: DayInput): DayPlan {
         message: t.tooLate(input.until.reason),
       });
     if (!s.fixed)
-      for (const b of input.blocks ?? [])
+      for (const b of blocksFor(input, s))
         if (start < b.until && b.from < end)
           issues.push({
             kind: 'BOOKING_CLASH',

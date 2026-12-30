@@ -158,6 +158,8 @@ const en = {
   backups: {
     title: 'Backups',
     hint: "What to do at this time if the plan can't happen.",
+    /** After the hint, for a group: what a switch does to the others. */
+    forEveryone: 'Switching changes the plan for everyone, and asks again who’s in.',
     count: (n: number) => `${n} ${n === 1 ? 'backup' : 'backups'}`,
     nth: (i: number, n: number) => (n === 1 ? 'Backup' : `Backup ${i} of ${n}`),
     plan: (n: number) => `Plan · ${n} ${n === 1 ? 'backup' : 'backups'}`,
@@ -172,8 +174,10 @@ const en = {
     switching: 'Switching…',
     /** Said before the switch, when the plan has a booking. */
     bookingStays: (plan: string) => `Switching doesn’t cancel the booking for ${plan}.`,
-    /** In the add form, once its time falls in another plan's. */
-    taken: (plan: string) => `${plan} is already planned then.`,
+    /** In the add form, once it would be on at the same time as another plan. */
+    taken: (plan: string, when: string) => `Already planned around then: ${plan}, ${when}.`,
+    takenFull: (plan: string, max: number) =>
+      `${plan} is planned around then, and already has ${max} backups.`,
     asBackup: 'Add this as a backup',
     /** After a button's words, for screen readers: what it's about. */
     forTitle: (title: string) => `: ${title}`,
@@ -184,9 +188,11 @@ const en = {
     editTitle: 'Edit backup',
     sameTime: (plan: string, when: string) => `Same time as ${plan}: ${when}.`,
     full: (max: number) => `That’s ${max} backups, as many as a plan can have.`,
-    switched: (title: string) => `${title} is now the plan.`,
-    switchedBooked: (title: string, was: string) =>
-      `${title} is now the plan. The booking for ${was} isn’t cancelled.`,
+    /** `group`: others are on the trip too. */
+    switched: (title: string, group: boolean) =>
+      `${title} is now the plan${group ? ' for everyone' : ''}.`,
+    /** After it, when the plan before was booked. */
+    notCancelled: (was: string) => `The booking for ${was} isn’t cancelled.`,
     switchFailed: "Couldn't switch plans. Please try again.",
     added: (title: string) => `${title} is now a backup.`,
     addFailed: "Couldn't add the backup. Please try again.",
@@ -559,6 +565,7 @@ const he: Translation<typeof en> = {
   backups: {
     title: 'חלופות',
     hint: 'מה עושים באותה שעה אם התוכנית לא מתאפשרת.',
+    forEveryone: 'ההחלפה משנה את התוכנית לכולם, ושואלת שוב מי בא.',
     count: (n) => (n === 1 ? 'חלופה אחת' : `${n} חלופות`),
     nth: (i, n) => (n === 1 ? 'חלופה' : `חלופה ${i} מתוך ${n}`),
     plan: (n) => `התוכנית · ${n === 1 ? 'חלופה אחת' : `${n} חלופות`}`,
@@ -570,7 +577,8 @@ const he: Translation<typeof en> = {
     instead: 'לעשות את זה במקום',
     switching: 'מחליפים…',
     bookingStays: (plan) => `ההחלפה לא מבטלת את ההזמנה של ${plan}.`,
-    taken: (plan) => `בשעה הזו כבר מתוכנן: ${plan}.`,
+    taken: (plan, when) => `כבר מתוכנן בערך אז: ${plan}, ${when}.`,
+    takenFull: (plan, max) => `כבר מתוכנן בערך אז: ${plan}, ויש לזה כבר ${max} חלופות.`,
     asBackup: 'להוסיף כחלופה',
     forTitle: (title) => `: ${title}`,
     inCaseOf: (plan) => `חלופה, למקרה שלא יתאפשר: ${plan}.`,
@@ -579,8 +587,8 @@ const he: Translation<typeof en> = {
     editTitle: 'עריכת חלופה',
     sameTime: (plan, when) => `באותו זמן כמו ${plan}: ${when}.`,
     full: (max) => `יש כבר ${max} חלופות, המספר הגדול ביותר לתוכנית אחת.`,
-    switched: (title) => `${title}: זו התוכנית עכשיו.`,
-    switchedBooked: (title, was) => `${title}: זו התוכנית עכשיו. ההזמנה של ${was} לא בוטלה.`,
+    switched: (title, group) => `${title}: זו התוכנית עכשיו${group ? ', לכולם' : ''}.`,
+    notCancelled: (was) => `ההזמנה של ${was} לא בוטלה.`,
     switchFailed: 'לא הצלחנו להחליף את התוכנית. אפשר לנסות שוב.',
     added: (title) => `${title}: נוספה כחלופה.`,
     addFailed: 'לא הצלחנו להוסיף את החלופה. אפשר לנסות שוב.',

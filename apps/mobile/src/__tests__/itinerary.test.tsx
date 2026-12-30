@@ -23,7 +23,15 @@ import type {
   ItineraryIssuesQuery,
 } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
-import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
+import {
+  failing,
+  networkError,
+  renderScreen,
+  trip,
+  tripContext,
+  tripDatesFit,
+  pending,
+} from './render';
 
 const day = {
   __typename: 'Day' as const,
@@ -601,6 +609,22 @@ describe('Itinerary', () => {
       expect(await screen.findByText('Tile museum is now the plan.')).toBeTruthy();
     });
 
+    test('in a group, a switch says that it is for everyone', async () => {
+      const noa = {
+        ...trip.members[0]!,
+        user: { ...trip.members[0]!.user, id: 'user-2', name: 'Noa' },
+      };
+      const context = { ...tripContext, trip: { ...trip, members: [...trip.members, noa] } };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        context,
+        mocks: [...withBackup, switchTo('backup-1')],
+      });
+      await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
+      await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
+      expect(await screen.findByText('Old cinema is now the plan for everyone.')).toBeTruthy();
+    });
+
     test('a new plan at a taken hour can be added as a backup', async () => {
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -626,21 +650,56 @@ describe('Itinerary', () => {
       expect(screen.queryByText('Add this as a backup')).toBeNull();
       await fireEvent.press(screen.getByLabelText(/^Time/));
       await fireEvent.press(await screen.findByText('11:15'));
-      expect(await screen.findByText('Tile museum is already planned then.')).toBeTruthy();
+      expect(
+        await screen.findByText('Already planned around then: Tile museum, 11:00.'),
+      ).toBeTruthy();
       await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
+      // another hour that still meets it keeps the choice
+      await fireEvent.press(screen.getByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('10:30'));
       await fireEvent.press(screen.getByText('Add backup'));
       expect(await screen.findByText('Old cinema is now a backup.')).toBeTruthy();
     });
 
-    test('a switch that fails says so', async () => {
+    test("a plan that has all its backups says why it can't take this one", async () => {
+      const { result, ...rest } = withBackup[0]! as (typeof withBackup)[0] & {
+        result: { data: ItineraryDaysQuery };
+      };
+      const full = structuredClone(result);
+      full.data.trip!.days[0]!.activities[0]!.backups = [1, 2, 3, 4, 5].map((n) => ({
+        ...cinema,
+        id: `backup-${n}`,
+      }));
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
-        mocks: [...withBackup, failing(SwitchPlanDocument, { activityId: 'backup-1' })],
+        mocks: [{ ...rest, result: full }, ...withBackup.slice(1)],
+      });
+      await fireEvent.press(await screen.findByLabelText('Add plan'));
+      await fireEvent.press(await screen.findByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('11:15'));
+      expect(
+        await screen.findByText('Tile museum is planned around then, and already has 5 backups.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('Add this as a backup')).toBeNull();
+    });
+
+    test.each([
+      ['the server', new Error('500'), "Couldn't switch plans. Please try again."],
+      [
+        'the connection',
+        networkError,
+        "Couldn't reach Ogdan. Check your connection and try again.",
+      ],
+    ])('a switch that fails because of %s says so', async (_why, error, words) => {
+      const failed = failing(SwitchPlanDocument, { activityId: 'backup-1' });
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...withBackup, { ...failed, error }],
       });
       // off screen until then, for screen readers too
       await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
       await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
-      expect(await screen.findByText("Couldn't switch plans. Please try again.")).toBeTruthy();
+      expect(await screen.findByText(words)).toBeTruthy();
     });
 
     test('an opened backup has its plan’s time, and what it is for', async () => {

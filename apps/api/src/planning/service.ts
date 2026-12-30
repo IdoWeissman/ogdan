@@ -3,6 +3,7 @@ import type { Activity, Day, Place } from '../generated/prisma/client.js';
 import type { Context } from '../graphql/context.js';
 import { localDate, localTime, zoneOffsetMinutes } from '../lib/time.js';
 import type { PlanInfo, PlacesClient } from '../places/google.js';
+import { namesBooking } from '../itinerary/match.js';
 import { placedAt } from '../itinerary/partOfDay.js';
 import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
@@ -79,7 +80,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
   const [rows, bookings, itinerary] = await Promise.all([
     ctx.db.activity.findMany({
       where: { dayId: day.id, status: 'SCHEDULED' },
-      include: { place: true },
+      include: { place: true, backups: { where: { status: 'BACKUP' }, select: { title: true } } },
     }),
     ctx.loaders.bookingsByTrip.load(day.tripId),
     ctx.loaders.itineraryByTrip.load(day.tripId),
@@ -159,7 +160,11 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
       endsAt && (s || b.endHasTime) && localDate(endsAt, e.zone) === date
         ? toMinutes(localTime(endsAt, e.zone))
         : start + BLOCK_MINUTES;
-    blocks.push({ title: b.title, from: start, until: Math.max(end, start + 15) });
+    // the group switched to these from what was booked, which is now among their backups
+    const replacedBy = activities
+      .filter((a) => a.backups.some((other) => namesBooking(other.title, b)))
+      .map((a) => a.id);
+    blocks.push({ replacedBy, title: b.title, from: start, until: Math.max(end, start + 15) });
   }
 
   const input: DayInput = {

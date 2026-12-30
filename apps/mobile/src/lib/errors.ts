@@ -22,9 +22,13 @@ export class FileError extends Error {
   status?: number;
 }
 
+/** The request never got an answer: what Expo's fetch says then, and React Native's. */
+const lostConnection = (err: unknown) =>
+  err instanceof Error && /^(fetch failed|network request failed)/i.test(err.message);
+
 /**
  * The server's own message for a user error (wrong password, an email that already has an account,
- * or a Google sign-in it couldn't confirm), otherwise the fallback.
+ * or a Google sign-in it couldn't confirm), that Ogdan couldn't be reached, otherwise the fallback.
  */
 export function messageFromError(
   err: unknown,
@@ -36,6 +40,8 @@ export function messageFromError(
     if ((USER_CODES.has(code) || code.startsWith('GOOGLE_')) && first?.message)
       return first.message;
   }
+  // The connection, not what was being done: say that, as the website does.
+  if (lostConnection(err)) return messagesFor().common.unreachable;
   return err instanceof FileError || err instanceof ToldError ? err.message : fallback;
 }
 

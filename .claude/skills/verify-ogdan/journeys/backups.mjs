@@ -92,11 +92,11 @@ try {
   await page.waitForTimeout(600);
   await s.shot('06-first-backup');
   await page.getByRole('button', { name: `Do this instead: ${BACKUP}` }).click();
-  await page.getByText(`${BACKUP} is now the plan.`).waitFor();
+  await page.getByText(`${BACKUP} is now the plan for everyone.`).waitFor();
   await expectPlan('switched', BACKUP, [PLAN, IDEA]);
   await s.shot('07-switched');
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByText(`${PLAN} is now the plan.`).waitFor();
+  await page.getByText(`${PLAN} is now the plan for everyone.`).waitFor();
   await expectPlan('undone', PLAN, [BACKUP, IDEA]);
 
   await forward();
@@ -111,7 +111,7 @@ try {
   await dialog.getByLabel('What').first().fill(TAKEN);
   await dialog.getByLabel('Time', { exact: true }).click();
   await page.getByRole('option', { name: '15:30', exact: true }).click();
-  await dialog.getByText(`${PLAN} is already planned then.`).waitFor();
+  await dialog.getByText(`Already planned around then: ${PLAN}`).waitFor();
   await s.shot('08b-offered-as-backup');
   await dialog.getByLabel('Add this as a backup').check();
   await dialog.getByRole('button', { name: 'Add backup', exact: true }).click();
@@ -124,12 +124,12 @@ try {
   await forward();
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: `Do this instead: ${BACKUP}` }).press('Enter');
-  await page.getByText(`${BACKUP} is now the plan.`).waitFor();
+  await page.getByText(`${BACKUP} is now the plan for everyone.`).waitFor();
   await page.waitForTimeout(100);
   const focused = await page.evaluate(() => document.activeElement?.textContent);
   if (focused !== BACKUP) throw new Error(`focus went to ${focused}`);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.getByText(`${PLAN} is now the plan.`).waitFor();
+  await page.getByText(`${PLAN} is now the plan for everyone.`).waitFor();
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}&lang=he`);
   await dialog.getByRole('heading', { name: 'חלופות' }).scrollIntoViewIfNeeded();

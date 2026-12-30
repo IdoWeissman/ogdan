@@ -257,6 +257,7 @@ export function BackupsSection({
 }) {
   const it = useMessages().itinerary;
   const t = it.backups;
+  const group = useTrip().trip.members.length > 1;
   const meta = useMeta();
   if (backups.length === 0 && !onAdd) return null;
   return (
@@ -266,7 +267,7 @@ export function BackupsSection({
           {t.title}
         </Text>
         <Text variant="meta" color={colors.inkSecondary}>
-          {t.hint}
+          {group ? `${t.hint} ${t.forEveryone}` : t.hint}
         </Text>
       </View>
       {onSwitch && bookedTitle && backups.length > 0 && (

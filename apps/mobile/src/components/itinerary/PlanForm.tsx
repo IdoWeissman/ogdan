@@ -1,6 +1,12 @@
 import { useMutation } from '@apollo/client/react';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from 'react-native';
 import { graphql } from '../../gql';
 import type { MobilePlanFieldsFragment } from '../../gql/graphql';
 import { currencySymbol } from '../../lib/format';
@@ -10,12 +16,14 @@ import {
   activityInput,
   checkActivity,
   durationsWith,
+  MAX_BACKUPS,
   PART_OF_DAY,
   partOptions,
   timeListOpensAt,
   type Fitting,
   type PlanTime,
   type ActivityValues,
+  whenText,
 } from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
@@ -51,6 +59,14 @@ const STEPS = Array.from({ length: 96 }, (_, i) => {
   return { value: v, label: v };
 });
 
+/** The plan a backup is for, and when it is. */
+interface PlanOf {
+  id: string;
+  title: string;
+  /** "Tomorrow · 14:00" */
+  when: string;
+}
+
 /** Add or edit a plan (rules M1–M4 · App Itinerary), the same fields and checks as the web's form. */
 export function PlanForm({
   days,
@@ -72,9 +88,13 @@ export function PlanForm({
   /** Edit this one; without it the form adds a new one. */
   plan?: MobilePlanFieldsFragment;
   /** It's a backup of this plan, whose day and time it has. */
-  backupOf?: { id: string; title: string; when: string };
+  backupOf?: PlanOf;
   /** Adding: the plan already on at that time, whose backup this could be. */
-  planAt?: (dayId: string, when: string) => { id: string; title: string; when: string } | undefined;
+  planAt?: (
+    dayId: string,
+    when: string,
+    minutes: number | null,
+  ) => (Pick<PlanTime, 'startTime' | 'partOfDay'> & PlanOf & { full: boolean }) | undefined;
   /** Where a day's time list opens. */
   nearFor: (dayId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: the time list opens where it would fit. */
@@ -118,7 +138,7 @@ export function PlanForm({
         : null
       : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
-  /** The plan someone chose to add this as a backup of; another day or time drops the choice. */
+  /** The plan someone chose to add this as a backup of; `setTime` drops the choice. */
   const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -130,12 +150,32 @@ export function PlanForm({
   const booked = Boolean(plan?.booking);
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
-  const taken = fixed ? undefined : planAt?.(values.dayId ?? UNPLANNED, values.when);
-  const asBackup = !!taken && taken.id === backupId;
+  const taken = fixed
+    ? undefined
+    : planAt?.(values.dayId ?? UNPLANNED, values.when, values.durationMinutes);
+  const asBackup = !!taken && !taken.full && taken.id === backupId;
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
+
+  /** The offer comes with a time, which on a small phone is at the bottom of what shows. */
+  const scroll = useRef<ScrollViewInstance>(null);
+  const offered = useRef(false);
+  const showOffer = (e: LayoutChangeEvent) => {
+    if (offered.current) return;
+    offered.current = true;
+    // the time stays in view above it
+    scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 96), animated: false });
+  };
+  /** Another day, time or length keeps the choice only while it's about the same plan. */
+  const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
+    const next = { ...values, ...change };
+    setValues(next);
+    const on = planAt?.(next.dayId ?? UNPLANNED, next.when, next.durationMinutes);
+    if (on?.id !== backupId) setBackupId(null);
+    if (!on) offered.current = false;
+  };
 
   const submit = async () => {
     setTried(true);
@@ -205,6 +245,7 @@ export function PlanForm({
       }
       onClose={onClose}
       dirty={dirty && !saving}
+      scrollRef={scroll}
       footer={
         <View style={{ gap: space.s }}>
           {failed && (
@@ -253,10 +294,7 @@ export function PlanForm({
           label={t.day}
           value={values.dayId ?? UNPLANNED}
           options={dayOptions(days, today)}
-          onChange={(v) => {
-            set('dayId', v === UNPLANNED ? null : v);
-            setBackupId(null);
-          }}
+          onChange={(v) => setTime({ dayId: v === UNPLANNED ? null : v })}
         />
       )}
       <View style={styles.pair}>
@@ -281,10 +319,7 @@ export function PlanForm({
                   : timeListOpensAt(values.when, nearFor(values.dayId ?? UNPLANNED))
               }
               startOpen={changeTime}
-              onChange={(v) => {
-                set('when', v);
-                setBackupId(null);
-              }}
+              onChange={(v) => setTime({ when: v })}
             />
           </View>
         )}
@@ -299,20 +334,30 @@ export function PlanForm({
                 label: it.plan.duration(Math.floor(m / 60), m % 60),
               })),
             ]}
-            onChange={(v) => set('durationMinutes', v ? Number(v) : null)}
+            onChange={(v) => setTime({ durationMinutes: v ? Number(v) : null })}
           />
         </View>
       </View>
       {taken && (
-        <SwitchRow
-          first
-          title={it.backups.asBackup}
-          description={
-            asBackup ? it.backups.sameTime(taken.title, taken.when) : it.backups.taken(taken.title)
-          }
-          value={asBackup}
-          onChange={(on) => setBackupId(on ? taken.id : null)}
-        />
+        <View onLayout={showOffer}>
+          {taken.full ? (
+            <Text variant="meta" color={colors.inkSecondary}>
+              {it.backups.takenFull(taken.title, MAX_BACKUPS)}
+            </Text>
+          ) : (
+            <SwitchRow
+              first
+              title={it.backups.asBackup}
+              description={
+                asBackup
+                  ? it.backups.sameTime(taken.title, taken.when)
+                  : it.backups.taken(taken.title, whenText(taken) ?? it.anyTime)
+              }
+              value={asBackup}
+              onChange={(on) => setBackupId(on ? taken.id : null)}
+            />
+          )}
+        </View>
       )}
       <TextField
         testID="plan-cost"

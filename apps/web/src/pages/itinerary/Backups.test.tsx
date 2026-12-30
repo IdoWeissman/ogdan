@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackupsSection, BackupTrack } from './Backups';
 import type { Backup, ItineraryActivity } from './queries';
 
-vi.mock('../../lib/trip', () => ({ useTrip: () => ({ trip: { id: 't1', currency: 'EUR' } }) }));
+vi.mock('../../lib/trip', () => ({
+  useTrip: () => ({ trip: { id: 't1', currency: 'EUR', members: [{}, {}] } }),
+}));
 
 const backup = (title: string) => ({ id: title, title, costPerPerson: '9.00' }) as Backup;
 const plan = (...backups: Backup[]) =>

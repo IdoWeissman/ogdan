@@ -154,6 +154,18 @@ describe.runIf(run)('Backups', () => {
     // back again, it follows its booking, without a time of its own
     expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBeNull();
     expect((await booked()).booking.title).toBe('Taberna da Rua');
+    // one with its own time, the booking's too, keeps it
+    await gql(UPDATE, { i: { activityId: dinner, startTime: '19:30' } });
+    await gql(SWITCH, { id: pizza });
+    // what was booked is still at that hour, and is no clash for what's done instead
+    const { trip } = await gql(
+      'query($id: ID!) { trip(id: $id) { days { plan { issues { kind } } } } }',
+      { id: tripId },
+    );
+    expect(trip.days[0].plan.issues.map((i: { kind: string }) => i.kind)).not.toContain(
+      'BOOKING_CLASH',
+    );
+    expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBe('19:30');
   });
 
   it('go and come back with their plan, and one can go by itself', async () => {

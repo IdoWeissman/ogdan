@@ -16,18 +16,25 @@ describe('planAt', () => {
   const DAY = '2026-12-29';
   const lunch = { startTime: '13:00', durationMinutes: 90, backups: [] as unknown[] };
 
-  it('finds the plan that is on then, from its start until its end', () => {
-    const at = (when: string) => planAt([{ startTime: null, backups: [] }, lunch], when, DAY);
-    expect(at('13:00')).toBe(lunch);
-    expect(at('14:15')).toBe(lunch);
-    expect(at('14:30')).toBeUndefined();
-    expect(at('12:45')).toBeUndefined();
+  const at = (plans: Parameters<typeof planAt>[0], when: string, minutes: number | null = null) =>
+    planAt(plans, { when, minutes }, DAY);
+
+  it('finds the plan it would meet, whichever starts first', () => {
+    const plans = [{ startTime: null, backups: [] }, lunch];
+    expect(at(plans, '13:00')).toBe(lunch);
+    expect(at(plans, '14:15')).toBe(lunch);
+    expect(at(plans, '14:30')).toBeUndefined();
+    // starts before it, and is still on when it starts
+    expect(at(plans, '12:00')).toBe(lunch);
+    expect(at(plans, '11:30')).toBeUndefined();
+    expect(at(plans, '12:00', 60)).toBeUndefined();
+    expect(at(plans, '10:00', 240)).toBe(lunch);
   });
 
   it('takes an hour and a half when nobody said how long', () => {
     const walk = { startTime: '09:00', backups: [] };
-    expect(planAt([walk], '10:15', DAY)).toBe(walk);
-    expect(planAt([walk], '10:30', DAY)).toBeUndefined();
+    expect(at([walk], '10:15')).toBe(walk);
+    expect(at([walk], '10:30')).toBeUndefined();
   });
 
   it('lasts as long as its booking says', () => {
@@ -36,18 +43,21 @@ describe('planAt', () => {
       booking: { type: 'EVENT' as const, endLocal: `${DAY}T22:30:00` },
       backups: [],
     };
-    expect(planAt([fado], '22:15', DAY)).toBe(fado);
-    expect(planAt([fado], '22:30', DAY)).toBeUndefined();
+    expect(at([fado], '22:15')).toBe(fado);
+    expect(at([fado], '22:30')).toBeUndefined();
   });
 
-  it('leaves out any time, parts of the day, and plans that take no more', () => {
-    expect(planAt([lunch], '', DAY)).toBeUndefined();
-    expect(planAt([lunch], 'AFTERNOON', DAY)).toBeUndefined();
-    expect(
-      planAt([{ ...lunch, booking: { type: 'STAY' as const } }], '13:00', DAY),
-    ).toBeUndefined();
-    expect(
-      planAt([{ ...lunch, backups: Array(MAX_BACKUPS).fill({}) }], '13:00', DAY),
-    ).toBeUndefined();
+  it('finds the plan for the same part of the day', () => {
+    const walk = { startTime: null, partOfDay: 'AFTERNOON', backups: [] };
+    expect(at([lunch, walk], 'AFTERNOON')).toBe(walk);
+    expect(at([lunch, walk], 'MORNING')).toBeUndefined();
+  });
+
+  it('leaves out any time and stays, and names a full plan only when no other is on', () => {
+    const full = { ...lunch, backups: Array(MAX_BACKUPS).fill({}) };
+    expect(at([lunch], '')).toBeUndefined();
+    expect(at([{ ...lunch, booking: { type: 'STAY' as const } }], '13:00')).toBeUndefined();
+    expect(at([full], '13:00')).toBe(full);
+    expect(at([full, lunch], '13:00')).toBe(lunch);
   });
 });

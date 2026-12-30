@@ -56,6 +56,7 @@ import {
   endsAt,
   asksWho,
   backupsById,
+  MAX_BACKUPS,
   planAt,
   takesBackups,
   atTime,
@@ -522,10 +523,11 @@ export default function ItineraryScreen() {
   const switchTo = (from: Plan, to: { id: string; title: string }) =>
     doSwitch(to.id, () =>
       toast(
-        from.booking
-          ? it.backups.switchedBooked(to.title, from.title)
-          : it.backups.switched(to.title),
-        undo(() => void doSwitch(from.id, () => toast(it.backups.switched(from.title)))),
+        [
+          it.backups.switched(to.title, isGroup),
+          ...(from.booking ? [it.backups.notCancelled(from.title)] : []),
+        ].join(' '),
+        undo(() => void doSwitch(from.id, () => toast(it.backups.switched(from.title, isGroup)))),
       ),
     );
   const focusArrived = (id: string) => (row: ComponentRef<typeof View> | null) => {
@@ -839,7 +841,7 @@ export default function ItineraryScreen() {
   const lead = isToday ? routeAfter(ahead.map(({ i }) => states[i]!)) + 1 : ahead.length;
 
   /** The plan already on then, whose backup a new one could be; what's over is no use. */
-  const planOnAt = (id: string, when: string) => {
+  const planOnAt = (id: string, when: string, minutes: number | null) => {
     const on = days.find((d) => d.id === id);
     const date = on?.date.slice(0, 10);
     if (!on || !date || date < today) return undefined;
@@ -847,13 +849,16 @@ export default function ItineraryScreen() {
       id === dayId ? doneIds.has(p.id) : date === today && isOver(p, nowTime);
     const plan = planAt(
       on.activities.filter((p) => !over(p)),
-      when,
+      { when, minutes },
       date,
     );
     return (
       plan && {
         id: plan.id,
         title: plan.title,
+        startTime: plan.startTime,
+        partOfDay: plan.partOfDay,
+        full: plan.backups.length >= MAX_BACKUPS,
         when: `${dayTitle(on, today)} · ${whenText(plan) ?? it.anyTime}`,
       }
     );

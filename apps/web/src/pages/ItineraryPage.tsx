@@ -376,12 +376,13 @@ export function ItineraryPage() {
   };
   /** Does `to` instead of `from`; Undo switches back. */
   const switchTo = (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
-    const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title)));
+    const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title, isGroup)));
     return doSwitch(to.id, () =>
       toast(
-        from.booking
-          ? t.backups.switchedBooked(to.title, from.title)
-          : t.backups.switched(to.title),
+        [
+          t.backups.switched(to.title, isGroup),
+          ...(from.booking ? [t.backups.notCancelled(from.title)] : []),
+        ].join(' '),
         { action: { label: t.sheet.undo, onAction: back } },
       ),
     );
@@ -816,7 +817,7 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
-          planAt={(columnId, when) => {
+          planAt={(columnId, when, minutes) => {
             const on = columns.find((c) => c.id === columnId)?.day;
             // without a day, nothing is on at the same time
             return (
@@ -825,7 +826,7 @@ export function ItineraryPage() {
                 (items[columnId] ?? []).flatMap((id) =>
                   doneIds.has(id) ? [] : (byId.get(id) ?? []),
                 ),
-                when,
+                { when, minutes },
                 on.date.slice(0, 10),
               )
             );

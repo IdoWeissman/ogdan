@@ -2,11 +2,12 @@ import { useMutation, useQuery } from '@apollo/client/react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, type ButtonProps } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../components/Icons';
+import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, PlusIcon } from '../../components/Icons';
 import { EmptyState, ErrorState, Skeleton } from '../../components/States';
 import { MAX_BACKUPS } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
+import { whenText } from '../../lib/partOfDay';
 import { costText } from '../../lib/planCost';
 import { useTrip } from '../../lib/trip';
 import { useIsDesktop } from '../../lib/useMediaQuery';
@@ -118,9 +119,15 @@ export function BackupTrack({
       plan={plan}
       backup={backup}
       actions={actions}
-      className="shrink-0 px-3 text-sm"
+      className={
+        // under the rest once large text leaves no room beside it
+        swipes
+          ? 'px-3! text-sm @min-[14rem]:shrink-0'
+          : 'order-last w-full px-2! text-sm @min-[13rem]:order-none @min-[13rem]:w-auto @min-[13rem]:min-w-0 @min-[13rem]:flex-1'
+      }
     />
   );
+  const when = whenText(plan);
   const next = shown === 0 ? t.count(n) : shown === n ? t.backToPlan : t.nextOne;
   const slide = `flex flex-none snap-start flex-col gap-1 ${swipes ? 'w-[calc(100%-1.5rem)]' : 'w-full'}`;
 
@@ -142,11 +149,16 @@ export function BackupTrack({
           <div
             key={b.id}
             inert={shown !== i + 1}
-            className={`relative ${slide} ${
-              swipes ? 'rounded-control border-[1.5px] border-dashed border-border-input p-2.5' : ''
-            }`}
+            className={`relative ${slide} rounded-control border-[1.5px] border-dashed border-border-input p-2.5`}
           >
-            <span className="flex min-h-7 items-center text-xs font-bold text-ink-secondary">
+            {/* the hour stays while the options change */}
+            <span className="flex min-h-7 flex-wrap items-center gap-x-2 text-xs font-bold text-ink-secondary">
+              {when && (
+                <span className="flex items-center gap-1.5 text-base font-extrabold whitespace-nowrap text-accent-strong figures">
+                  <ClockIcon size={14} />
+                  {when}
+                </span>
+              )}
               {t.nth(i + 1, n)}
             </span>
             <h4 className="text-sm leading-snug font-semibold text-balance wrap-anywhere">
@@ -176,39 +188,47 @@ export function BackupTrack({
       </span>
       {/* above the card's own button, so a second press on Do this instead doesn't open the card */}
       {swipes ? (
-        <div className="relative z-10 -mb-1 flex min-h-11 items-center justify-between gap-2">
-          <button
-            type="button"
-            aria-label={`${next}${t.forTitle(plan.title)}`}
-            onClick={() => go(shown === n ? 0 : shown + 1)}
-            className="flex min-h-11 min-w-0 items-center gap-2.5 text-start text-sm font-bold text-accent-strong"
-          >
-            <span aria-hidden="true" className="flex gap-1 max-[359px]:hidden">
-              {Array.from({ length: n + 1 }, (_, i) => (
-                <span
-                  key={i}
-                  className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
-                />
-              ))}
-            </span>
-            {next}
-          </button>
-          {instead}
+        <div className="@container relative z-10 -mb-1">
+          <div className="flex min-h-11 flex-col gap-1 @min-[14rem]:flex-row @min-[14rem]:items-center @min-[14rem]:justify-between @min-[14rem]:gap-2">
+            <button
+              type="button"
+              aria-label={`${next}${t.forTitle(plan.title)}`}
+              onClick={() => go(shown === n ? 0 : shown + 1)}
+              className="flex min-h-11 min-w-0 items-center gap-2.5 text-start text-sm font-bold text-accent-strong"
+            >
+              <span aria-hidden="true" className="flex gap-1 max-[359px]:hidden">
+                {Array.from({ length: n + 1 }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`h-1.5 rounded-full ${i === shown ? 'w-4 bg-accent' : 'w-1.5 bg-ink-muted/60'}`}
+                  />
+                ))}
+              </span>
+              {next}
+            </button>
+            {instead}
+          </div>
         </div>
       ) : (
-        <div className="relative z-10 mt-1 -mb-1 flex items-center justify-between border-t border-border pt-1">
-          {/* aria-disabled, not disabled: focus stays where it is at either end */}
-          <Arrow label={t.previousFor(plan.title)} off={shown === 0} onClick={() => go(shown - 1)}>
-            <ChevronLeftIcon size={18} />
-          </Arrow>
-          {instead ?? (
-            <span className="text-xs font-bold text-ink-secondary">
-              {shown === 0 ? t.plan(n) : t.nth(shown, n)}
-            </span>
-          )}
-          <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
-            <ChevronRightIcon size={18} />
-          </Arrow>
+        <div className="@container relative z-10 mt-1 -mb-1 border-t border-border pt-1">
+          <div className="flex flex-wrap items-center justify-between @min-[13rem]:flex-nowrap">
+            {/* aria-disabled, not disabled: focus stays where it is at either end */}
+            <Arrow
+              label={t.previousFor(plan.title)}
+              off={shown === 0}
+              onClick={() => go(shown - 1)}
+            >
+              <ChevronLeftIcon size={18} />
+            </Arrow>
+            {instead ?? (
+              <span className="text-xs font-bold text-ink-secondary">
+                {shown === 0 ? t.plan(n) : t.nth(shown, n)}
+              </span>
+            )}
+            <Arrow label={t.nextFor(plan.title)} off={shown === n} onClick={() => go(shown + 1)}>
+              <ChevronRightIcon size={18} />
+            </Arrow>
+          </div>
         </div>
       )}
     </>
@@ -232,7 +252,7 @@ function Arrow({
       aria-label={label}
       aria-disabled={off}
       onClick={() => !off && onClick()}
-      className={`flex size-11 items-center justify-center rounded-control ${
+      className={`flex size-11 shrink-0 items-center justify-center rounded-control ${
         off ? 'cursor-default text-ink-muted' : 'text-accent-strong hover:bg-surface-muted'
       }`}
     >
@@ -256,12 +276,15 @@ export function BackupsSection({
 }) {
   const m = useMessages().itinerary;
   const t = m.backups;
+  const group = useTrip().trip.members.length > 1;
   if (plan.backups.length === 0 && !onAdd) return null;
   return (
     <section className="flex flex-col gap-2.5 border-t border-border pt-4">
       <div>
         <h3 className="text-body font-bold">{t.title}</h3>
-        <p className="text-meta text-ink-secondary">{t.hint}</p>
+        <p className="text-meta text-ink-secondary">
+          {group ? `${t.hint} ${t.forEveryone}` : t.hint}
+        </p>
       </div>
       {actions.onSwitch && plan.booking && plan.backups.length > 0 && (
         <p className="text-meta text-ink-secondary">{t.bookingStays(plan.title)}</p>

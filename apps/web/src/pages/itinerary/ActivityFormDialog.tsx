@@ -12,6 +12,7 @@ import {
   type Fitting,
   type ActivityValues,
 } from '../../lib/activityForm';
+import { MAX_BACKUPS } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
 import { currencySymbol } from '../../lib/format';
 import { useMessages } from '../../lib/language';
@@ -37,7 +38,11 @@ interface Props {
   /** It's a backup of this plan, whose day and time it has. */
   backupOf?: ItineraryActivity;
   /** Adding: the plan already on at that time, whose backup this could be. */
-  planAt?: (columnId: string, when: string) => ItineraryActivity | undefined;
+  planAt?: (
+    columnId: string,
+    when: string,
+    minutes: number | null,
+  ) => ItineraryActivity | undefined;
   /** Where each day's time list opens. */
   nearFor: (columnId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
@@ -99,7 +104,7 @@ export function ActivityFormDialog({
     : null;
   const shownPlace = place === undefined ? hadPlace : place;
   const [more, setMore] = useState(Boolean(initial.notes || initial.link));
-  /** The plan someone chose to add this as a backup of; another day or time drops the choice. */
+  /** The plan someone chose to add this as a backup of; `setTime` drops the choice. */
   const [backupId, setBackupId] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -121,8 +126,9 @@ export function ActivityFormDialog({
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
   const column = values.dayId ?? UNPLANNED;
-  const taken = fixed ? undefined : planAt?.(column, values.when);
-  const asBackup = !!taken && taken.id === backupId;
+  const taken = fixed ? undefined : planAt?.(column, values.when, values.durationMinutes);
+  const full = !!taken && taken.backups.length >= MAX_BACKUPS;
+  const asBackup = !!taken && !full && taken.id === backupId;
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && !fixed && values.when === initial.when && a?.partOfDay;
@@ -130,6 +136,14 @@ export function ActivityFormDialog({
   const whenOf = (plan: ItineraryActivity) => {
     const day = columns.find((c) => c.id === column);
     return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? m.anyTime}`;
+  };
+
+  /** Another day, time or length keeps the choice only while it's about the same plan. */
+  const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
+    const next = { ...values, ...change };
+    setValues(next);
+    if (planAt?.(next.dayId ?? UNPLANNED, next.when, next.durationMinutes)?.id !== backupId)
+      setBackupId(null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -247,10 +261,7 @@ export function ActivityFormDialog({
           <SelectField
             label={t.day}
             value={values.dayId ?? UNPLANNED}
-            onValueChange={(v) => {
-              set('dayId', v === UNPLANNED ? null : v);
-              setBackupId(null);
-            }}
+            onValueChange={(v) => setTime({ dayId: v === UNPLANNED ? null : v })}
             options={dayOptions(columns)}
           />
         )}
@@ -259,10 +270,7 @@ export function ActivityFormDialog({
             <TimeInputField
               label={t.time}
               value={values.when}
-              onChange={(v) => {
-                set('when', v);
-                setBackupId(null);
-              }}
+              onChange={(v) => setTime({ when: v })}
               parts
               near={nearFor(column)}
               openAt={
@@ -279,7 +287,7 @@ export function ActivityFormDialog({
           <SelectField
             label={t.takes}
             value={String(values.durationMinutes ?? NOT_SET)}
-            onValueChange={(v) => set('durationMinutes', v === NOT_SET ? null : Number(v))}
+            onValueChange={(v) => setTime({ durationMinutes: v === NOT_SET ? null : Number(v) })}
             options={[
               { value: NOT_SET, label: t.lengthNotSet },
               ...durationsWith(a?.durationMinutes).map((m) => ({
@@ -289,7 +297,12 @@ export function ActivityFormDialog({
             ]}
           />
         </div>
-        {taken && (
+        {taken && full && (
+          <p className="text-meta wrap-anywhere text-ink-secondary">
+            {m.backups.takenFull(taken.title, MAX_BACKUPS)}
+          </p>
+        )}
+        {taken && !full && (
           <label className="flex min-h-11 items-center gap-3 rounded-control border-[1.5px] border-dashed border-border-input px-3 py-2">
             <input
               type="checkbox"
@@ -302,7 +315,7 @@ export function ActivityFormDialog({
               <span className="text-meta wrap-anywhere text-ink-secondary">
                 {asBackup
                   ? m.backups.sameTime(taken.title, whenOf(taken))
-                  : m.backups.taken(taken.title)}
+                  : m.backups.taken(taken.title, whenText(taken) ?? m.anyTime)}
               </span>
             </span>
           </label>

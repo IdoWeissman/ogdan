@@ -83,7 +83,8 @@ async function requireRoom(db: Pick<Context['db'], 'activity'>, planId: string):
 
 /**
  * The time a backup takes from its plan. A plan without one that stands for a booking is shown at
- * the booking's, so that's what the backup gets; switched back, that plan follows its booking again.
+ * the booking's, so that's what the backup gets; switched back, that plan follows its booking again,
+ * unless it had a time of its own, which it kept (`startTime`).
  */
 function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activity): string | null {
   if (!plan.dayId || plan.partOfDay) return plan.startTime;
@@ -93,7 +94,7 @@ function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activit
     (e) =>
       e.booking && !e.plan && e.time === plan.startTime && namesBooking(backup.title, e.booking),
   );
-  return itsBooking ? null : plan.startTime;
+  return itsBooking && !backup.startTime ? null : plan.startTime;
 }
 
 /** A plan has an exact time or a part of the day: setting one clears the other. */
@@ -322,7 +323,7 @@ export const activityResolvers: Resolvers = {
             backupForId: activityId,
             position: backup.position,
             dayId: null,
-            startTime: null,
+            // its time stays, to tell on the way back whether it had one of its own (timeToTake)
             partOfDay: null,
           },
         });
