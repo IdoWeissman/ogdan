@@ -12,6 +12,7 @@ import { DAYS_AHEAD } from '../../weather/forecast.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, requireTripRole } from '../errors.js';
+import { backupSlot } from './activities.js';
 
 /** The forecast for that hour, or for the day when the plan has no time; null when there's none. */
 async function weatherAt(ctx: Context, trip: Trip, date: string, time: string | null) {
@@ -33,6 +34,9 @@ const inWords = (entry: Entry) => {
   const when = entry.time ?? entry.plan?.partOfDay?.toLowerCase() ?? 'any time';
   return `${when} ${what.title}${what.location ? ` (${what.location})` : ''}`;
 };
+
+const entryOf = (day: ItineraryDay | null | undefined, plan: Activity) =>
+  day?.entries.find((e) => e.plan?.id === plan.id);
 
 const stayOf = (day: ItineraryDay | null | undefined) => {
   const stay = (day?.nextStay ?? day?.stay)?.booking;
@@ -57,7 +61,7 @@ async function questionAbout(
     ctx.db.tripMember.count({ where: { tripId } }),
   ]);
   const day = plan.dayId ? itinerary?.day(plan.dayId) : null;
-  const entry = day?.entries.find((e) => e.plan?.id === plan.id);
+  const entry = entryOf(day, plan);
   const time = entry?.time ?? plan.startTime;
   return {
     destination: trip!.destination,
@@ -87,8 +91,11 @@ export const suggestionResolvers: Resolvers = {
       const plan = await ctx.db.activity.findUnique({ where: { id: planId } });
       if (!plan) throw badInput('That activity no longer exists.');
       await requireTripRole(ctx, plan.tripId, 'EDITOR');
-      if (plan.status !== 'SCHEDULED')
-        throw badInput('Only plans on the itinerary can have backups.');
+      // a question that can't lead to a backup isn't asked
+      await backupSlot(ctx.db, plan.tripId, planId);
+      const itinerary = await ctx.loaders.itineraryByTrip.load(plan.tripId);
+      const entry = plan.dayId && entryOf(itinerary?.day(plan.dayId), plan);
+      if (entry && entry.booking?.type === 'STAY') throw badInput('A stay can’t have backups.');
       const ai = suggestionsAi(ctx.env);
       if (!ai) throw badInput('The assistant is not set up on this server.');
       const userId = ctx.viewerId!;

@@ -831,7 +831,7 @@ function SignDirections({ to, title }: { to: string; title: string }) {
 }
 
 /** Itinerary comes back here when what a link opened is closed. */
-const FROM_HERE = { fromOverview: true };
+const FROM_HERE = { sinceOverview: 1 };
 
 /** On the sign: what else could be done then. Opens the backup, or the plan when there are more. */
 function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { title: string } }) {

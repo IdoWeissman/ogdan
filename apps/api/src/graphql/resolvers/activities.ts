@@ -63,7 +63,11 @@ async function lockBackups(tx: Prisma.TransactionClient, tripId: string, ids: st
 }
 
 /** The plan a backup is for, on this trip and with room for one more; and the backup's place in line. */
-async function backupSlot(db: Pick<Context['db'], 'activity'>, tripId: string, planId: string) {
+export async function backupSlot(
+  db: Pick<Context['db'], 'activity'>,
+  tripId: string,
+  planId: string,
+) {
   const plan = await db.activity.findUnique({ where: { id: planId } });
   if (!plan || plan.tripId !== tripId || plan.status !== 'SCHEDULED')
     throw badInput('Only plans on the itinerary can have backups.');

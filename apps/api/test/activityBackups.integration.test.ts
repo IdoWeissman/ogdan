@@ -299,6 +299,13 @@ describe.runIf(run)('Backups', () => {
       expect(await refused(ADD, { id: museum, b: [{ title: 'A' }] })).toBe(
         'Only plans on the itinerary can have backups.',
       );
+      // a full plan doesn't use up a question
+      await gql(ADD, { id: walk, b: b.slice(0, 3) });
+      const asked = () => db.assistantUsage.aggregate({ _sum: { questions: true } });
+      const before = await asked();
+      expect(await refused(SUGGEST, { id: walk })).toBe('A plan can have at most 5 backups.');
+      expect(await asked()).toEqual(before);
+      await db.activity.deleteMany({ where: { tripId, title: { in: ['A', 'B', 'C'] } } });
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
     });
 
@@ -306,6 +313,20 @@ describe.runIf(run)('Backups', () => {
       expect(await refused(SUGGEST, { id: museum })).toBe(
         'Only plans on the itinerary can have backups.',
       );
+      await gql(
+        'mutation($t: ID!, $i: BookingInput!) { createBooking(tripId: $t, input: $i) { id } }',
+        {
+          t: tripId,
+          i: {
+            type: 'STAY',
+            title: 'Casa Azul',
+            startLocal: '2027-06-01T15:00',
+            endLocal: '2027-06-03T11:00',
+          },
+        },
+      );
+      const stay = await add({ title: 'Casa Azul', dayId: days[0]!.id, scheduleNow: true });
+      expect(await refused(SUGGEST, { id: stay })).toBe('A stay can’t have backups.');
       const { userId } = await db.tripMember.findFirstOrThrow({ where: { tripId } });
       await db.tripMember.updateMany({ where: { tripId }, data: { role: 'VIEWER' } });
       expect(await refused(SUGGEST, { id: walk })).toMatch(/role/);

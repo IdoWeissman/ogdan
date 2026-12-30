@@ -1,3 +1,4 @@
+/** Counts what people ask the AI, a day (UTC) at a time, against their own limit and the site's. */
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 
@@ -5,7 +6,6 @@ import type { Db } from '../db.js';
 export const assistantEnabled = (env: Pick<Env, 'ANTHROPIC_API_KEY' | 'ASSISTANT_DRIVER'>) =>
   env.ASSISTANT_DRIVER === 'demo' || Boolean(env.ANTHROPIC_API_KEY);
 
-/** Counts what people ask the AI, a day (UTC) at a time, against their own limit and the site's. */
 const today = () => new Date(new Date().toISOString().slice(0, 10));
 
 /** How many more questions someone may ask today. */

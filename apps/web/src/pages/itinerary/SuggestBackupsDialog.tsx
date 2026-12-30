@@ -29,20 +29,22 @@ export function SuggestBackupsDialog({
   const [addBackups] = useMutation(AddBackupsDocument);
   const [asking, setAsking] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ message: string; asking: boolean } | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const room = MAX_BACKUPS - plan.backups.length;
 
   const ask = async () => {
     setAsking(true);
-    setFailed(null);
+    // a question that failed is still said while it's tried again
+    setFailed((was) => (was?.asking ? was : null));
     try {
       const besides = suggestions.map((s) => s.title);
       const { data } = await suggest({ variables: { planId: plan.id, besides } });
       setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
+      setFailed(null);
     } catch (err) {
-      setFailed(messageFromError(err, t.suggestFailed));
+      setFailed({ asking: true, message: messageFromError(err, t.suggestFailed) });
     } finally {
       setAsking(false);
     }
@@ -69,7 +71,7 @@ export function SuggestBackupsDialog({
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       await onAdded(data?.addBackups ?? []);
     } catch (err) {
-      setFailed(messageFromError(err, t.addFailed));
+      setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
       setSaving(false);
     }
   };
@@ -136,7 +138,7 @@ export function SuggestBackupsDialog({
             })}
           </ul>
         )}
-        {asking && (
+        {asking && !failed && (
           <div className="flex flex-col gap-2" aria-busy="true">
             <Skeleton className="h-20 rounded-control" />
             <Skeleton className="h-20 rounded-control" />
@@ -148,20 +150,20 @@ export function SuggestBackupsDialog({
             {t.noMoreRoom(MAX_BACKUPS)}
           </p>
         )}
-        {failed && suggestions.length === 0 && (
-          <ErrorState message={failed} onRetry={() => void ask()} />
-        )}
-        {failed && suggestions.length > 0 && (
+        {failed?.asking && <ErrorState message={failed.message} onRetry={ask} />}
+        {failed && !failed.asking && (
           <p role="alert" className="text-sm text-negative-ink">
-            {failed}
+            {failed.message}
           </p>
         )}
-        {suggestions.length > 0 && !asking && !full && (
+        {suggestions.length > 0 && !full && !failed?.asking && (
           <Button
             variant="ghost"
             className="self-start px-3 text-sm text-accent-strong!"
             disabled={saving}
-            onClick={() => void ask()}
+            // stays while it asks, so the keyboard keeps its place
+            aria-busy={asking}
+            onClick={() => !asking && void ask()}
           >
             <SparkleIcon size={16} />
             {t.suggestMore}

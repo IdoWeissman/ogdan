@@ -327,13 +327,18 @@ type Plan = Days[number]['activities'][number];
 const NONE: ReadonlySet<string> = new Set();
 /** What's on top of the day: an opened plan, its edit form, or a new plan. */
 type Open =
-  /** `atBackups`: back from adding one, where it was left. `fromOverview`: closing goes back there. */
-  | { kind: 'plan'; id: string; atBackups?: boolean; fromOverview?: boolean }
-  /** `time`: opened to change the time. */
-  | { kind: 'edit'; id: string; time?: boolean }
+  | ((
+      | /** `atBackups`: back from adding one, where it was left. */
+        { kind: 'plan'; id: string; atBackups?: boolean }
+        /** `time`: opened to change the time. */
+      | { kind: 'edit'; id: string; time?: boolean }
+      /** A new backup of this plan, one of the group's ideas, or the AI's. */
+      | { kind: 'backup' | 'ideas' | 'suggest'; id: string }
+    ) & {
+      /** Overview opened it: closing the plan goes back there. */
+      fromOverview?: boolean;
+    })
   | { kind: 'add' }
-  /** A new backup of this plan, one of the group's ideas, or the AI's. */
-  | { kind: 'backup' | 'ideas' | 'suggest'; id: string }
   | null;
 
 const linkedOpen = (id: string, from?: string): Open => ({
@@ -808,8 +813,14 @@ export default function ItineraryScreen() {
           unanswered: p.viewerJoining === null,
         }
       : undefined;
-  const openPlan = (id: string) => setOpen({ kind: 'plan', id });
-  const backToBackups = (id: string) => setOpen({ kind: 'plan', id, atBackups: true });
+  /** From one sheet to the next, still on the way back to where the first was opened from. */
+  const goOn = (next: Exclude<Open, { kind: 'add' } | null>) =>
+    setOpen((now) => ({
+      ...next,
+      fromOverview: now && 'fromOverview' in now ? now.fromOverview : undefined,
+    }));
+  const openPlan = (id: string) => goOn({ kind: 'plan', id });
+  const backToBackups = (id: string) => goOn({ kind: 'plan', id, atBackups: true });
   /** On what's done instead of a booked plan: the booking is off the day, and one press away. */
   const stillBookedOf = ({ replacedBooking: b }: Plan) =>
     b
@@ -1165,10 +1176,10 @@ export default function ItineraryScreen() {
           removing={removing}
           failed={removeFailed}
           issues={issues.filter((i) => i.activityId === opened.id)}
-          onEdit={() => setOpen({ kind: 'edit', id: opened.id })}
+          onEdit={() => goOn({ kind: 'edit', id: opened.id })}
           onChangeTime={
             canEdit && !backup && !opened.booking && noRoomFor(opened)
-              ? () => setOpen({ kind: 'edit', id: opened.id, time: true })
+              ? () => goOn({ kind: 'edit', id: opened.id, time: true })
               : undefined
           }
           onMove={(target) => {
@@ -1212,13 +1223,13 @@ export default function ItineraryScreen() {
               bookedTitle={openedPlan.booking ? openedPlan.title : undefined}
               onAdd={
                 canEdit && !openedDone
-                  ? () => setOpen({ kind: 'backup', id: openedPlan.id })
+                  ? () => goOn({ kind: 'backup', id: openedPlan.id })
                   : undefined
               }
-              onPick={() => setOpen({ kind: 'ideas', id: openedPlan.id })}
+              onPick={() => goOn({ kind: 'ideas', id: openedPlan.id })}
               onSuggest={
                 data?.trip?.assistantEnabled
-                  ? () => setOpen({ kind: 'suggest', id: openedPlan.id })
+                  ? () => goOn({ kind: 'suggest', id: openedPlan.id })
                   : undefined
               }
             />
@@ -1249,7 +1260,7 @@ export default function ItineraryScreen() {
       {open?.kind === 'ideas' && openedPlan && (
         <PickBackupSheet
           planId={openedPlan.id}
-          onAdd={() => setOpen({ kind: 'backup', id: openedPlan.id })}
+          onAdd={() => goOn({ kind: 'backup', id: openedPlan.id })}
           onClose={() => backToBackups(openedPlan.id)}
           onPicked={(idea) => {
             backToBackups(openedPlan.id);
@@ -1266,6 +1277,8 @@ export default function ItineraryScreen() {
       )}
       {open?.kind === 'suggest' && openedPlan && !!data?.trip?.assistantEnabled && (
         <SuggestBackupsSheet
+          // moved to another time, what was suggested no longer fits: it asks again
+          key={[openedDay?.id, slotOf(openedPlan)].join()}
           plan={openedPlan}
           onClose={() => backToBackups(openedPlan.id)}
           onAdded={(added) => {
@@ -1288,7 +1301,7 @@ export default function ItineraryScreen() {
           nearFor={nearFor}
           noRoom={noRoomFor(opened)}
           changeTime={open.time}
-          onClose={() => setOpen({ kind: 'plan', id: opened.id })}
+          onClose={() => goOn({ kind: 'plan', id: opened.id })}
           onSaved={(saved) => {
             setOpen(null);
             if (!backup && !opened.booking && !openedDone && foldsAway(saved))

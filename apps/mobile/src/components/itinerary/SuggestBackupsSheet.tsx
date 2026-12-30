@@ -52,21 +52,23 @@ export function SuggestBackupsSheet({
     refetchQueries: 'active',
   });
   const [asking, setAsking] = useState(true);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ message: string; asking: boolean } | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const full = chosen.size >= MAX_BACKUPS - plan.backups.length;
 
   const ask = async () => {
     setAsking(true);
-    setFailed(null);
+    // a question that failed is still said while it's tried again
+    setFailed((was) => (was?.asking ? was : null));
     try {
       const besides = suggestions.map((s) => s.title);
       const { data } = await suggest({ variables: { planId: plan.id, besides } });
       setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
+      setFailed(null);
       AccessibilityInfo.announceForAccessibility(t.suggestHint);
     } catch (err) {
-      setFailed(messageFromError(err, t.suggestFailed));
+      setFailed({ asking: true, message: messageFromError(err, t.suggestFailed) });
     } finally {
       setAsking(false);
     }
@@ -92,24 +94,25 @@ export function SuggestBackupsSheet({
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       onAdded(data?.addBackups ?? []);
     } catch (err) {
-      setFailed(messageFromError(err, t.addFailed));
+      setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
     }
   };
 
   return (
     <Sheet
       title={t.suggestTitle}
-      onClose={onClose}
+      // what's being added would be saved anyway, and come back to a closed sheet
+      onClose={() => !saving && onClose()}
       footer={
         suggestions.length > 0 && (
           <View style={{ gap: space.s }}>
-            {failed ? (
+            {failed && !failed.asking ? (
               <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
-                {failed}
+                {failed.message}
               </Text>
             ) : null}
             {full && !asking ? (
-              <Text variant="meta" color={colors.inkSecondary}>
+              <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
                 {t.noMoreRoom(MAX_BACKUPS)}
               </Text>
             ) : null}
@@ -124,7 +127,7 @@ export function SuggestBackupsSheet({
       }
     >
       {asking || suggestions.length > 0 ? (
-        <Text variant="meta" color={colors.inkSecondary}>
+        <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
           {asking ? t.suggesting(plan.title) : t.suggestHint}
         </Text>
       ) : null}
@@ -162,17 +165,15 @@ export function SuggestBackupsSheet({
           </Pressable>
         );
       })}
-      {asking ? (
+      {asking && !failed ? (
         <>
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
         </>
       ) : null}
-      {failed && suggestions.length === 0 ? (
-        <ErrorBlock message={failed} onRetry={() => void ask()} />
-      ) : null}
-      {suggestions.length > 0 && !asking && !full && (
+      {failed?.asking ? <ErrorBlock message={failed.message} onRetry={ask} /> : null}
+      {suggestions.length > 0 && !asking && !full && !failed && (
         <Pressable
           accessibilityRole="button"
           disabled={saving}

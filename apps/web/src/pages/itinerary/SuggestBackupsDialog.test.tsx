@@ -91,5 +91,6 @@ it('says why it failed, and can try again', async () => {
   ]);
   expect(await screen.findByText('You’ve reached today’s assistant limit.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Try again', hidden: true }));
+  expect(screen.getByRole('button', { name: 'Trying again…', hidden: true })).toBeTruthy();
   expect(await box('Tiles')).toBeTruthy();
 });

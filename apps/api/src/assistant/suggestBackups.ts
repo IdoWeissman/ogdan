@@ -15,7 +15,10 @@ export interface SuggestedBackup {
   durationMinutes: number | null;
 }
 
-/** What the AI is told: nobody's name, and nothing about money or documents. */
+/**
+ * What the AI is told. Who's on the trip, what things cost and documents are left out; titles and
+ * notes go as they were typed.
+ */
 export interface BackupQuestion {
   destination: string;
   /** "YYYY-MM-DD", or null for a plan without a day. */

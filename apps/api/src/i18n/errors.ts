@@ -76,6 +76,7 @@ const EXACT: Record<string, string> = {
   'Only plans on the itinerary can be changed.': 'אפשר לשנות רק תוכניות שנמצאות במסלול.',
   'Only plans on the itinerary can have backups.':
     'רק לתוכניות שנמצאות במסלול יכולות להיות חלופות.',
+  'A stay can’t have backups.': 'ללינה לא יכולות להיות חלופות.',
   'A plan can have at most 5 backups.': 'לתוכנית יכולות להיות עד 5 חלופות.',
   'Choose at least one backup to add.': 'צריך לבחור לפחות חלופה אחת.',
   'A backup has the day and time of its plan.': 'היום והשעה של חלופה הם אלה של התוכנית שלה.',

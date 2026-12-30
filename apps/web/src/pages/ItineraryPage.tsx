@@ -9,7 +9,7 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
-import { backupsById, planAt } from '../lib/backups';
+import { backupsById, planAt, slotOf } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
@@ -103,15 +103,16 @@ export function ItineraryPage() {
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  /** Overview opened it: closing it goes back there. */
-  const fromOverview = !!(useLocation().state as { fromOverview?: boolean } | null)?.fromOverview;
-  const setParam = (change: (p: URLSearchParams) => unknown) =>
+  /** Overview opened it, this many steps back: closing it goes back there. */
+  const { sinceOverview = 0 } = (useLocation().state as { sinceOverview?: number } | null) ?? {};
+  const since = (steps: number) => (steps ? { sinceOverview: steps } : null);
+  const setParam = (change: (p: URLSearchParams) => unknown, steps = sinceOverview) =>
     setParams(
       (p) => {
         change(p);
         return p;
       },
-      { replace: true },
+      { replace: true, state: since(steps) },
     );
   // What's open is in the address too, so Back closes it: the opened activity, and the form that
   // edits one (over it, or over the day plan), adds one, or adds, picks or
@@ -119,11 +120,15 @@ export function ItineraryPage() {
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
   const show = (key: OpenKey, value: string) =>
-    setParams((p) => {
-      p.set(key, value);
-      return p;
-    });
-  const hide = (key: OpenKey) => setParam((p) => p.delete(key));
+    setParams(
+      (p) => {
+        p.set(key, value);
+        return p;
+      },
+      { state: since(sinceOverview && sinceOverview + 1) },
+    );
+  const hide = (key: OpenKey) =>
+    setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
   const addOn = (column: Column) => show('add', dayKey(column));
   const view = maps.mapEnabled && params.get('view') === 'map' ? 'map' : 'board';
   // The destination's clock, ticking: today's done / now / next move on their own (rules §2 · 03).
@@ -544,7 +549,7 @@ export function ItineraryPage() {
     setParam((p) => {
       p.delete('activity');
       if (openedIn && openedIn.id !== pickedDay) p.set('day', dayKey(openedIn));
-    });
+    }, 0);
 
   const minePill = isGroup && (
     <button
@@ -759,7 +764,7 @@ export function ItineraryPage() {
           }
           onClose={() => {
             setRemoveFailed(null);
-            if (fromOverview) return void navigate(-1);
+            if (sinceOverview) return void navigate(-sinceOverview);
             closeActivity();
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(t.joining.leftOut(opened.title), {
@@ -828,6 +833,8 @@ export function ItineraryPage() {
 
       {suggestingFor && (
         <SuggestBackupsDialog
+          // moved to another time, what was suggested no longer fits: it asks again
+          key={[columnOf(suggestingFor.id)?.id, slotOf(suggestingFor)].join()}
           plan={suggestingFor}
           onClose={() => hide('suggest')}
           onAdded={async (added) => {
