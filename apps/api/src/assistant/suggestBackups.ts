@@ -114,8 +114,19 @@ export async function suggestBackups(
   question: BackupQuestion,
   locale: Locale,
 ): Promise<SuggestedBackup[]> {
-  const { date, ...rest } = question;
-  const about = JSON.stringify({ day: date && withWeekday(date), ...rest }, null, 1);
+  const { date, sameDay, taken, ...rest } = question;
+  const about = JSON.stringify(
+    {
+      day: date && withWeekday(date),
+      ...rest,
+      sameDay: sameDay.slice(0, 40).map((entry) => entry.slice(0, 200)),
+      // the latest are the ones shown just now
+      taken: taken.slice(-200).map((title) => title.slice(0, 120)),
+    },
+    // people type these, as long as they like
+    (_key, value) => (typeof value === 'string' ? value.slice(0, 1000) : value),
+    1,
+  );
   const answer = await askForJson(ai, ai.model, {
     system: SYSTEM,
     schema: SCHEMA,

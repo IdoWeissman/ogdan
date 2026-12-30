@@ -108,6 +108,7 @@ const run = (
   fetch: typeof globalThis.fetch,
   history: { role: 'user' | 'assistant'; content: string }[] = [],
   question = 'Suggest some attractions we could add, with name, price and a little info',
+  tools = TOOLS,
 ) => {
   const events: AssistantEvent[] = [];
   return runAssistant({
@@ -124,7 +125,7 @@ const run = (
       viewerName: 'Dana',
       role: 'OWNER',
     },
-    tools: TOOLS,
+    tools,
     search: async () => [],
     history,
     question,
@@ -167,6 +168,20 @@ describe('assistant agent loop', () => {
       role: 'assistant',
       content: [{ type: 'tool_use', id: 'tu_1', name: 'get_trip', input: {} }],
     });
+  });
+
+  it('cuts what a tool gives, and answers once it has read a lot', async () => {
+    const long = TOOLS.map((t) => ({ ...t, run: async () => ({ notes: 'x'.repeat(500_000) }) }));
+    const calls = ['get_trip', 'get_itinerary', 'list_bookings'].map((name) => ({
+      type: 'tool_use' as const,
+      name,
+    }));
+    const api = strictApi([stream(calls), stream([{ type: 'text', text: 'Done.' }])]);
+    await run(api.fetch, [], 'What do we have?', long);
+    expect(api.bodies).toHaveLength(2);
+    expect(JSON.stringify(api.bodies[1]!.messages).length).toBeLessThan(152_000);
+    // no more tools: the next step is the answer
+    expect(api.bodies[1]).toMatchObject({ tool_choice: { type: 'none' } });
   });
 
   it('says which card a suggestion corrects, apart from what is saved', async () => {

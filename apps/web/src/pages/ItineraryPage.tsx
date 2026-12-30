@@ -9,7 +9,7 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
-import { backupsById, planAt, slotOf } from '../lib/backups';
+import { backupsById, ideasKey, planAt } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
@@ -834,7 +834,7 @@ export function ItineraryPage() {
       {suggestingFor && (
         <SuggestBackupsDialog
           // moved to another time, what was suggested no longer fits: it asks again
-          key={[columnOf(suggestingFor.id)?.id, slotOf(suggestingFor)].join()}
+          key={ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
           onClose={() => hide('suggest')}

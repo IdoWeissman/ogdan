@@ -127,6 +127,10 @@ export interface Idea {
  */
 export const keptIdeas = new Map<string, { ideas: Idea[]; chosen: ReadonlySet<string> }>();
 
+/** The plan at its day and time: moved, its ideas no longer fit. */
+export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>
+  [plan.id, day, slotOf(plan)].join();
+
 /** Finds an AI idea on Google Maps, as nobody has checked that it exists or is open. */
 export const lookUpUrl = (
   { title, location }: { title: string; location?: string | null },

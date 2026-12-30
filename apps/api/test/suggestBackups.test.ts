@@ -55,6 +55,15 @@ describe('suggestBackups', () => {
       expect(text).toContain(said);
   });
 
+  it('sends little of what people typed at length', async () => {
+    const { ai, asked } = says(idea('A'));
+    const long = 'x'.repeat(50_000);
+    const plan = { ...question.plan, title: long, notes: long, location: long };
+    const taken = Array.from({ length: 500 }, () => long);
+    await suggestBackups(ai, { ...question, plan, sameDay: taken, taken }, 'en');
+    expect(asked().messages[0].content[0].text.length).toBeLessThan(40_000);
+  });
+
   it('leaves out what is taken, repeated or malformed, and keeps at most five', async () => {
     const { ai } = says(
       idea('maat museum '),

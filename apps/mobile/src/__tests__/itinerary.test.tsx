@@ -851,7 +851,7 @@ describe('Itinerary', () => {
             result: {
               data: {
                 __typename: 'Mutation' as const,
-                addBackups: backups.map(({ title }) => ({
+                addSuggestedBackups: backups.map(({ title }) => ({
                   __typename: 'Activity' as const,
                   id: title,
                   title,

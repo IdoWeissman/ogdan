@@ -17,7 +17,7 @@ import { singleFile, uploadError } from '../bookings/upload.js';
 import { takeAi } from '../assistant/usage.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
-import type { AiConfig, AiFile } from '../lib/claudeJson.js';
+import { fitsAi, mayAsk, type AiConfig, type AiFile } from '../lib/claudeJson.js';
 import type { Storage } from '../storage.js';
 import { getPrivateFile } from './sealed.js';
 import { DAMAGED_FILE } from './upload.js';
@@ -58,7 +58,7 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
     return {
       rows,
       ai:
-        buf.length > MAX_AI_PDF
+        buf.length > MAX_AI_PDF || !(await fitsAi([buf]))
           ? null
           : {
               files: [{ mediaType: 'application/pdf', data: buf }],
@@ -95,15 +95,18 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
   });
   const sent = files.slice(0, 5);
   const pdfs = sent.filter((f) => f.mediaType === 'application/pdf');
+  const fits = await fitsAi(pdfs.map((f) => f.data));
   const attached = await Promise.all(pdfs.map((f) => pdfContents(f.data)));
   const rows = [...attached.flatMap((p) => p.rows), ...rowsOfText(body)];
   return {
     rows,
-    ai: {
-      files: sent,
-      body,
-      text: [body, ...attached.map((p) => p.text), ...rows.map((r) => r.join(' '))].join('\n'),
-    },
+    ai: fits
+      ? {
+          files: sent,
+          body,
+          text: [body, ...attached.map((p) => p.text), ...rows.map((r) => r.join(' '))].join('\n'),
+        }
+      : null,
   };
 }
 
@@ -114,16 +117,20 @@ export interface ReadResult extends InsuranceDetails {
   tooLargeForAi: boolean;
 }
 
-/** Reads a policy with rules, or with `ask` by the AI too. Null when the AI gave no answer. */
+/**
+ * Reads a policy with rules, or with `ask` by the AI too. Null when the AI gave no answer, 'limit'
+ * when today's limit is reached.
+ */
 export async function readPolicy(
   buf: Buffer,
   kind: SourceKind,
   { ai, ask, trip }: { ai: AiConfig | null; ask: boolean; trip: TripDates | null },
-): Promise<ReadResult | null> {
+): Promise<ReadResult | 'limit' | null> {
   const contents = await contentsOf(buf, kind);
   const rules = readInsurance(contents.rows, trip);
   const can = { canAskAi: !!ai && !!contents.ai, tooLargeForAi: !!ai && !contents.ai };
   if (!ask || !ai || !contents.ai) return { ...rules, ...can };
+  if (!(await mayAsk(ai))) return 'limit';
   const answer = await askInsurance(ai, contents.ai, trip);
   if (!answer) return null;
   // The rules fill what the AI left out, but it had seen the same words and didn't take them.
@@ -227,16 +234,16 @@ export function documentReadRouter(
       res.status(415).json({ error: DAMAGED_FILE });
       return;
     }
-    if (fields.ai === 'yes' && ai && !(await takeAi(db, env, userId, 'reads'))) {
-      res.status(429).json({ error: READS_LIMIT });
-      return;
-    }
     const { startDate, endDate } = tripContext(member.trip);
     const result = await readPolicy(buf, detected.kind, {
-      ai,
+      ai: ai && { ...ai, allow: () => takeAi(db, env, userId, 'reads') },
       ask: fields.ai === 'yes',
       trip: { startDate, endDate },
     });
+    if (result === 'limit') {
+      res.status(429).json({ error: READS_LIMIT });
+      return;
+    }
     if (!result) {
       res.status(502).json({ error: "The AI couldn't read this file. Please try again." });
       return;

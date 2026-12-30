@@ -37,6 +37,38 @@ it('sends nothing once the day’s limit is reached', async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('reads by the rules alone when the limit can’t be checked', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const fetch = vi.fn();
+  const allow = () => Promise.reject(new Error('no database'));
+  expect(await extractWithAi(cfg({ fetch, allow }), { text: 'Hotel', context: {} })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  log.mockRestore();
+});
+
+it('doesn’t send a file with too many pages, and doesn’t count it', async () => {
+  const fetch = vi.fn();
+  const allow = vi.fn(async () => true);
+  expect(await extractWithAi(cfg({ fetch, allow }), { pdfs: [pdf(101)], context: {} })).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(allow).not.toHaveBeenCalled();
+});
+
+it('asks how long a PDF is first: one page can hold a book', async () => {
+  const asked: string[] = [];
+  const fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
+    const { model } = JSON.parse(String(init?.body)) as { model: string };
+    asked.push(`${model} ${String(url).split('/v1/')[1]}`);
+    return Response.json({ input_tokens: 250_001 });
+  });
+  const ai = cfg({ fetch: fetch as never });
+  expect(await extractWithAi(ai, { pdfs: [pdf(1)], context: {} })).toBeNull();
+  expect(asked).toEqual([
+    `${ai.model} messages/count_tokens`,
+    `${ai.escalationModel} messages/count_tokens`,
+  ]);
+});
+
 it('keeps the expensive model for short files', async () => {
   expect(await strongerModel(cfg(), [])).toBe('strong');
   expect(await strongerModel(cfg(), [pdf(40)])).toBe('strong');

@@ -1,7 +1,8 @@
 /**
  * The AI costs money for each thing asked of it, so a day (UTC) has a limit, for each person and for
  * the whole site: "questions" to the assistant (also suggested backups), and "reads" of booking and
- * insurance files. Every call to Claude the site makes for someone goes through `takeAi`.
+ * insurance files. `takeAi` counts each before Claude is called for it. One can take a few calls:
+ * agent.ts and claudeJson.ts limit how large it gets.
  */
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
@@ -53,6 +54,10 @@ export async function takeAi(
     what === 'questions'
       ? [env.ASSISTANT_DAILY_QUESTIONS, env.ASSISTANT_SITE_DAILY_QUESTIONS]
       : [env.AI_DAILY_READS, env.AI_SITE_DAILY_READS];
+  if (mine <= 0 || site <= 0) return false;
+  // most of a flood ends here, without a transaction
+  const before = await db.assistantUsage.findUnique({ where: { day_userId: { day, userId } } });
+  if (before && before[what] >= mine) return false;
   try {
     await db.$transaction(async (tx) => {
       await tx.assistantUsage.createMany({ data: [{ day, userId }], skipDuplicates: true });

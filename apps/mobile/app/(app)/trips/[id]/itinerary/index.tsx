@@ -62,6 +62,7 @@ import {
   MAX_BACKUPS,
   type NewPlanTime,
   planAt,
+  ideasKey,
   slotOf,
   takesBackups,
   atTime,
@@ -1279,7 +1280,7 @@ export default function ItineraryScreen() {
       {open?.kind === 'suggest' && openedPlan && !!data?.trip?.assistantEnabled && (
         <SuggestBackupsSheet
           // moved to another time, what was suggested no longer fits: it asks again
-          key={[openedDay?.id, slotOf(openedPlan)].join()}
+          key={ideasKey(openedPlan, openedDay?.id)}
           day={openedDay?.id}
           plan={openedPlan}
           onClose={() => backToBackups(openedPlan.id)}

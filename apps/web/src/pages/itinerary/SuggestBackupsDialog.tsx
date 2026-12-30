@@ -6,10 +6,10 @@ import { ExternalIcon, SparkleIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import {
   fromSuggestion,
+  ideasKey,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
-  slotOf,
   type Idea,
 } from '../../lib/backups';
 import { codeFromError, messageFromError } from '../../lib/errors';
@@ -36,7 +36,7 @@ export function SuggestBackupsDialog({
   const t = m.itinerary.backups;
   const [suggest] = useMutation(SuggestBackupsDocument);
   const [addBackups] = useMutation(AddBackupsDocument);
-  const key = [plan.id, day, slotOf(plan)].join();
+  const key = ideasKey(plan, day);
   const kept = keptIdeas.get(key);
   const [asking, setAsking] = useState(!kept);
   const [saving, setSaving] = useState(false);
@@ -58,7 +58,10 @@ export function SuggestBackupsDialog({
     try {
       const besides = suggestions.map((s) => s.title);
       const { data } = await suggest({ variables: { planId: plan.id, besides } });
-      setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
+      const ideas = [...suggestions, ...(data?.suggestBackups ?? [])];
+      setSuggestions(ideas);
+      // also when the list was closed meanwhile
+      keptIdeas.set(key, { ideas, chosen: keptIdeas.get(key)?.chosen ?? chosen });
       setFailed(null);
     } catch (err) {
       const limit = codeFromError(err) === 'RATE_LIMITED';
@@ -92,7 +95,7 @@ export function SuggestBackupsDialog({
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       keptIdeas.delete(key);
-      await onAdded(data?.addBackups ?? []);
+      await onAdded(data?.addSuggestedBackups ?? []);
     } catch (err) {
       setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
       setSaving(false);
@@ -103,7 +106,8 @@ export function SuggestBackupsDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
+      // a failure would be said in a closed list
+      onClose={() => !saving && onClose()}
       title={t.suggestTitle}
       saving={saving}
       footer={

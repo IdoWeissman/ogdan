@@ -274,7 +274,7 @@ describe.runIf(run)('Backups', () => {
     const SUGGEST =
       'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes } }';
     const ADD =
-      'mutation($id: ID!, $b: [BackupInput!]!) { addBackups(planId: $id, backups: $b) { id title status } }';
+      'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status } }';
 
     it('saves nothing until some are chosen, then adds them in that order', async () => {
       await db.assistantUsage.deleteMany({});
@@ -283,7 +283,7 @@ describe.runIf(run)('Backups', () => {
       expect(got).toHaveLength(5);
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
       const chosen = [got[3], got[0]].map(({ why, ...s }: any) => ({ ...s, description: why }));
-      const { addBackups: added } = await gql(ADD, { id: walk, b: chosen });
+      const { addSuggestedBackups: added } = await gql(ADD, { id: walk, b: chosen });
       expect(added.map((a: any) => a.status)).toEqual(['BACKUP', 'BACKUP']);
       const titles = ['Museum', 'Aquarium', got[3].title, got[0].title];
       expect(await board()).toEqual([['Walk', '14:30', titles]]);

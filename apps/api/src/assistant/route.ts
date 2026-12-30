@@ -38,6 +38,21 @@ const Ask = z.object({
     .default([]),
 });
 
+/** The latest of a conversation, as each question sends all of it again. */
+const MAX_HISTORY = 40_000;
+function recent(history: z.infer<typeof Ask>['history']) {
+  let room = MAX_HISTORY;
+  const from = history.findLastIndex((turn) => (room -= turn.content.length) < 0);
+  const kept = history.slice(from + 1);
+  // a conversation starts with the person
+  return kept.slice(
+    Math.max(
+      0,
+      kept.findIndex((turn) => turn.role === 'user'),
+    ),
+  );
+}
+
 const Confirm = z.object({
   tool: z.enum(Object.values(SUGGEST_TOOLS) as [string, ...string[]]),
   args: z.record(z.string(), z.unknown()),
@@ -148,7 +163,7 @@ export function assistantRouter(opts: {
           m,
           {
             question: withCards(parsed.data.question, parsed.data.cards),
-            history: parsed.data.history,
+            history: recent(parsed.data.history),
             emit,
             signal: disconnected.signal,
           },

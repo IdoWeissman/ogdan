@@ -391,7 +391,7 @@ export const activityResolvers: Resolvers = {
       return activity;
     },
 
-    addBackups: async (_p, { planId, backups }, ctx) => {
+    addSuggestedBackups: async (_p, { planId, backups }, ctx) => {
       const plan = await ctx.db.activity.findUnique({ where: { id: planId } });
       if (!plan) throw notFound();
       const { tripId } = plan;

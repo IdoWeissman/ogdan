@@ -26,24 +26,41 @@ export interface AiFile {
   data: Buffer;
 }
 
-/** The stronger model costs 20 times more: files longer than this are read by the first one only. */
-const MAX_ESCALATED_PAGES = 40;
+/** What a file may cost: the stronger model costs 20 times more, so it reads less. */
+const LIMITS = {
+  first: { pages: 100, tokens: 250_000 },
+  stronger: { pages: 40, tokens: 100_000 },
+};
 
-async function pageCount(pdf: Buffer): Promise<number> {
+/** Pages of all the PDFs. One we can't open counts as too long. */
+async function pagesOf(pdfs: Buffer[]): Promise<number> {
   try {
     const { getDocumentProxy } = await import('unpdf');
-    return (await getDocumentProxy(new Uint8Array(pdf))).numPages;
+    const docs = await Promise.all(pdfs.map((pdf) => getDocumentProxy(new Uint8Array(pdf))));
+    return docs.reduce((sum, doc) => sum + doc.numPages, 0);
   } catch {
-    return Infinity; // unknown, so it could be long
+    return Infinity;
   }
 }
+
+/** False for PDFs too long for the AI, whatever their size in bytes. */
+export const fitsAi = async (pdfs: Buffer[]) => (await pagesOf(pdfs)) <= LIMITS.first.pages;
 
 /** The stronger model to try next, or null when there is none or these PDFs are too long for it. */
 export async function strongerModel(cfg: AiConfig, pdfs: Buffer[]): Promise<string | null> {
   const model = cfg.escalationModel;
   if (!model || model === 'none' || model === cfg.model) return null;
-  const pages = await Promise.all(pdfs.map(pageCount));
-  return pages.reduce((a, b) => a + b, 0) <= MAX_ESCALATED_PAGES ? model : null;
+  return (await pagesOf(pdfs)) <= LIMITS.stronger.pages ? model : null;
+}
+
+/** Whether today's limit lets this be read. When that can't be told, no: the rules still read it. */
+export async function mayAsk(cfg: AiConfig): Promise<boolean> {
+  try {
+    return cfg.allow ? await cfg.allow() : true;
+  } catch (err) {
+    console.error('Could not check the AI limit', err);
+    return false;
+  }
 }
 
 /** A file as the model sees it: a PDF's pages, or a picture. */
@@ -75,14 +92,23 @@ export async function askForJson(
       timeout: 90_000,
       maxRetries: 1,
     });
-    const res = await client.messages.create({
+    const question = {
       model,
-      // Thinking counts too: a lower cap cut long itineraries off, which fails the whole call.
-      max_tokens: 8_192,
       system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
       output_config: { format: { type: 'json_schema', schema } },
       messages: [{ role: 'user', content }],
-    });
+    } satisfies Anthropic.MessageCountTokensParams;
+    // One page of a PDF can hold a book's worth of text, so ask what it comes to (this is free).
+    if (content.some((block) => block.type === 'document')) {
+      const { input_tokens: tokens } = await client.messages.countTokens(question);
+      const { tokens: max } = model === cfg.escalationModel ? LIMITS.stronger : LIMITS.first;
+      if (!(tokens <= max)) {
+        console.warn(`Not sent to ${model}: ${tokens} tokens`);
+        return null;
+      }
+    }
+    // Thinking counts too: a lower cap cut long itineraries off, which fails the whole call.
+    const res = await client.messages.create({ ...question, max_tokens: 8_192 });
     cfg.onUsage?.({
       model,
       inputTokens:

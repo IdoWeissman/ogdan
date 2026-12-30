@@ -73,7 +73,7 @@ it('adds the ones ticked, also from a second round, with why they fit as their n
     says(['Tiles', 'Bookshop'], ['Fado']),
     {
       request: { query: AddBackupsDocument, variables: { planId: 'walk', backups: chosen } },
-      result: { data: { addBackups: added } },
+      result: { data: { addSuggestedBackups: added } },
     },
   ]);
   expect(screen.getByRole('status', { hidden: true }).textContent).toBe(

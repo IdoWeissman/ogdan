@@ -6,10 +6,10 @@ import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import {
   fromSuggestion,
+  ideasKey,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
-  slotOf,
   whenText,
   type Idea,
 } from '../../lib/shared';
@@ -34,7 +34,7 @@ export const SuggestPlanBackupsDocument = graphql(`
 
 export const AddPlanBackupsDocument = graphql(`
   mutation AddPlanBackups($planId: ID!, $backups: [BackupInput!]!) {
-    addBackups(planId: $planId, backups: $backups) {
+    addSuggestedBackups(planId: $planId, backups: $backups) {
       id
       title
     }
@@ -48,7 +48,10 @@ export function SuggestBackupsSheet({
   onClose,
   onAdded,
 }: {
-  plan: { id: string; title: string; backups: unknown[] } & Parameters<typeof slotOf>[0] &
+  plan: { id: string; title: string; backups: unknown[] } & Omit<
+    Parameters<typeof ideasKey>[0],
+    'id'
+  > &
     Parameters<typeof whenText>[0];
   /** The id of its day. */
   day?: string;
@@ -61,7 +64,7 @@ export function SuggestBackupsSheet({
   const [addBackups, { loading: saving }] = useMutation(AddPlanBackupsDocument, {
     refetchQueries: 'active',
   });
-  const key = [plan.id, day, slotOf(plan)].join();
+  const key = ideasKey(plan, day);
   const kept = keptIdeas.get(key);
   const [asking, setAsking] = useState(!kept);
   const [failed, setFailed] = useState<{
@@ -82,7 +85,10 @@ export function SuggestBackupsSheet({
     try {
       const besides = suggestions.map((s) => s.title);
       const { data } = await suggest({ variables: { planId: plan.id, besides } });
-      setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
+      const ideas = [...suggestions, ...(data?.suggestBackups ?? [])];
+      setSuggestions(ideas);
+      // also when the list was closed meanwhile
+      keptIdeas.set(key, { ideas, chosen: keptIdeas.get(key)?.chosen ?? chosen });
       setFailed(null);
       AccessibilityInfo.announceForAccessibility(t.suggestHint(room));
     } catch (err) {
@@ -116,7 +122,7 @@ export function SuggestBackupsSheet({
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       keptIdeas.delete(key);
-      onAdded(data?.addBackups ?? []);
+      onAdded(data?.addSuggestedBackups ?? []);
     } catch (err) {
       setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
     }

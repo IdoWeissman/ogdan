@@ -1189,7 +1189,7 @@ input ProposeActivityInput {
   backupFor: ID
 }
 
-"A new backup, for addBackups."
+"A new backup, for addSuggestedBackups."
 input BackupInput {
   title: String!
   description: String
@@ -1490,11 +1490,12 @@ type Mutation {
   """
   Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
   its day, time and area. `besides` are titles already suggested, for others. Saves nothing: the chosen
-  ones go to addBackups. Counts as one of the day's questions to the assistant.
+  ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
+  when they're used up).
   """
   suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
-  addBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
+  addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """

@@ -58,7 +58,7 @@ export const useToast = () => useContext(ToastContext);
  * Toasts: bottom-centre, sign teal (errors negative-ink) with white text, gone after 4s (5s with an
  * action, 10s with a screen reader on); they sit above the tab bar. Announced to screen readers (polite for info, assertive for
  * errors). An action (Undo, View) is a bold white text button at the end, 44px tall; pressing it
- * closes the toast. Over an open sheet they show at the foot of its content (SheetToast).
+ * closes the toast. Over an open sheet they have a row of their own above its buttons (SheetToast).
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{

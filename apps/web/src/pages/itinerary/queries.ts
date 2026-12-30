@@ -267,7 +267,7 @@ export const SuggestBackupsDocument = graphql(`
 
 export const AddBackupsDocument = graphql(`
   mutation AddBackups($planId: ID!, $backups: [BackupInput!]!) {
-    addBackups(planId: $planId, backups: $backups) {
+    addSuggestedBackups(planId: $planId, backups: $backups) {
       id
       title
     }

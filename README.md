@@ -103,7 +103,7 @@ Uploaded confirmations are read **AI first**, checked, and reviewed by you befor
 
 A day has a limit on what the AI reads, bookings and insurance files together: `AI_DAILY_READS` per user (30) and
 `AI_SITE_DAILY_READS` for the whole site (100). Past it, bookings are read by the rules below. PDFs of more than
-40 pages in all never go to the stronger model. Also set a monthly spend limit in the Claude Console: it's the last line of defence.
+100 pages or 250,000 tokens are too long for the AI; the stronger model gets up to 40 pages and 100,000 tokens. Also set a monthly spend limit in the Claude Console: it's the last line of defence.
 
 Without `ANTHROPIC_API_KEY` (or if the API is down) the rule-based readers — schema.org, calendar
 files and text rules — produce the drafts on their own. Uploaded content is sent to the Anthropic API
