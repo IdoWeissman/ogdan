@@ -3,6 +3,7 @@ import type { Activity, Day, Place } from '../generated/prisma/client.js';
 import type { Context } from '../graphql/context.js';
 import { localDate, localTime, zoneOffsetMinutes } from '../lib/time.js';
 import type { PlanInfo, PlacesClient } from '../places/google.js';
+import type { ItineraryDay } from '../itinerary/index.js';
 import { placedAt } from '../itinerary/partOfDay.js';
 import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
@@ -46,6 +47,25 @@ const BEFORE_DEPARTURE = 150;
 const BLOCK_MINUTES = 120;
 /** At the desk for a rental car: after a pick-up's time, before a return's. */
 const CAR_DESK_MINUTES = 30;
+
+/** With a car at hand, walks up to this long are still walked. */
+const SHORT_WALK = 20;
+
+/** When the group has a rental car that day: from leaving the pick-up desk to being back at it. */
+export function carHours(day: Pick<ItineraryDay, 'carRental' | 'entries'> | null | undefined) {
+  if (!day?.carRental) return null;
+  const at = (kind: string) => {
+    const e = day.entries.find((x) => x.kind === kind);
+    return e && (e.time ? toMinutes(e.time) : null);
+  };
+  const [pickUp, dropOff] = [at('PICK_UP'), at('DROP_OFF')];
+  // a pick-up or return without a time: nobody knows when the car is there
+  if (pickUp === null || dropOff === null) return null;
+  return {
+    from: pickUp === undefined ? 0 : pickUp + CAR_DESK_MINUTES,
+    until: dropOff === undefined ? 1440 : dropOff - CAR_DESK_MINUTES,
+  };
+}
 
 export type DayActivity = Activity & { place: Place | null };
 
@@ -127,8 +147,10 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     }),
   );
 
-  const [matrix, infos] = await Promise.all([
+  const car = trip.getAround === 'DRIVE' ? null : carHours(today);
+  const [matrix, driving, infos] = await Promise.all([
     travelMatrix(points, trip.getAround, ctx.routes),
+    car && travelMatrix(points, 'DRIVE', ctx.routes),
     Promise.all(
       activities.map((a) =>
         a.place && ctx.places ? planInfo(ctx.places, a.place.googlePlaceId) : null,
@@ -190,7 +212,14 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     pace: trip.pace,
     anchor,
     ...(today?.nextStay && { nextAnchor }),
-    travel: (a, b) => matrix[a]?.[b] ?? null,
+    travel: (a, b, byCar) => {
+      const leg = matrix[a]?.[b] ?? null;
+      // a short walk stays a walk
+      return byCar && !(leg?.mode === 'WALK' && leg.minutes <= SHORT_WALK)
+        ? (driving?.[a]?.[b] ?? leg)
+        : leg;
+    },
+    car,
     from,
     until,
     blocks,
