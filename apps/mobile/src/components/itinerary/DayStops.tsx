@@ -17,7 +17,7 @@ import {
 } from '../../lib/shared';
 import { isLargeText, unbroken } from '../../lib/textScale';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
-import { ExternalIcon } from '../Icons';
+import { ChevronRightIcon, ExternalIcon } from '../Icons';
 import { LivePill } from '../LivePill';
 import { Text } from '../Text';
 import type { DayPlan, Issue, TravelLeg } from './dayPlan';
@@ -50,6 +50,8 @@ export function DayStops({
   moves,
   isAhead,
   stateOf,
+  onOpen,
+  onOpenBooking,
   onEdit,
 }: {
   plan: DayPlan;
@@ -63,6 +65,8 @@ export function DayStops({
   isAhead: (stop: Stop) => boolean;
   /** Today, what each one is right now; nothing on another day. */
   stateOf: (item: { stop: Stop } | { booking: FixedBooking }) => AgendaState | undefined;
+  onOpen: (stop: Stop) => void;
+  onOpenBooking: (bookingId: string) => void;
   /** Editors only. */
   onEdit?: (stop: Stop) => void;
 }) {
@@ -93,7 +97,14 @@ export function DayStops({
         if (state === 'done' && !showOver) return null;
         const standing = { state, outlined: state === 'next' && !nextLeads };
         if ('booking' in row)
-          return <BookingRow key={row.booking.key} booking={row.booking} {...standing} />;
+          return (
+            <BookingRow
+              key={row.booking.key}
+              booking={row.booking}
+              {...standing}
+              onOpen={() => onOpenBooking(row.booking.booking.id)}
+            />
+          );
         const { stop: s, from, first } = row;
         return (
           <View key={s.activity.id}>
@@ -111,6 +122,7 @@ export function DayStops({
               {...standing}
               ahead={isAhead(s)}
               issues={issues.filter((x) => x.activityId === s.activity.id)}
+              onOpen={() => onOpen(s)}
               onEdit={onEdit && (() => onEdit(s))}
             />
           </View>
@@ -218,11 +230,13 @@ function StopCard({
   outlined,
   ahead,
   issues,
+  onOpen,
   onEdit,
 }: {
   stop: Stop;
   ahead: boolean;
   issues: readonly Issue[];
+  onOpen: () => void;
   onEdit?: () => void;
 } & Standing) {
   const t = useMessages().itinerary.dayPlan;
@@ -236,7 +250,12 @@ function StopCard({
     <View style={[styles.card, blocked && styles.cardBad]}>
       {/* beside large text the button would squeeze the title (§1.6) */}
       <View style={large ? undefined : styles.head}>
-        <View accessible accessibilityLabel={`${stateWord}${about}`} style={!large && { flex: 1 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${stateWord}${about}`}
+          onPress={onOpen}
+          style={({ pressed }) => [styles.main, !large && { flex: 1 }, pressed && { opacity: 0.7 }]}
+        >
           <Live state={state} outlined={outlined} />
           <Text
             variant="strong"
@@ -257,7 +276,7 @@ function StopCard({
           <Text variant="meta" color={colors.inkMuted}>
             {stopLength(s)}
           </Text>
-        </View>
+        </Pressable>
         {onEdit && (
           <Pressable
             accessibilityRole="button"
@@ -270,6 +289,11 @@ function StopCard({
             </Text>
           </Pressable>
         )}
+        {!onEdit && !large && (
+          <View style={styles.chevron}>
+            <ChevronRightIcon size={16} color={colors.inkMuted} />
+          </View>
+        )}
       </View>
       <IssueNotes issues={issues} />
     </View>
@@ -281,8 +305,10 @@ function BookingRow({
   booking: b,
   state,
   outlined,
+  onOpen,
 }: {
   booking: FixedBooking;
+  onOpen: () => void;
 } & Standing) {
   const it = useMessages().itinerary;
   const stateWord = useStateWord(state);
@@ -293,10 +319,11 @@ function BookingRow({
       : b.start
     : it.timeMissing;
   return (
-    <View
-      accessible
+    <Pressable
+      accessibilityRole="button"
       accessibilityLabel={`${stateWord}${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
-      style={styles.card}
+      onPress={onOpen}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.7 }]}
     >
       <Live state={state} outlined={outlined} />
       <Text
@@ -320,11 +347,12 @@ function BookingRow({
         >
           {b.title}
         </Text>
+        <ChevronRightIcon size={16} color={colors.inkMuted} />
       </View>
       <Text variant="meta" color={colors.inkMuted}>
         {it.dayPlan.bookedTimeFixed}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -362,6 +390,8 @@ const styles = StyleSheet.create({
   },
   cardBad: { borderColor: colors.attention },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m - 4 },
+  main: { minHeight: TOUCH, justifyContent: 'center' },
+  chevron: { alignSelf: 'center' },
   live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
   edit: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', alignItems: 'flex-end' },

@@ -291,6 +291,10 @@ export const ArrangeDayDocument = graphql(`
   mutation ArrangeDay($dayId: ID!) {
     arrangeDay(dayId: $dayId) {
       id
+      activities {
+        id
+        startTime
+      }
     }
   }
 `);

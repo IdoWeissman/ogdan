@@ -1190,8 +1190,10 @@ input UpdateActivityInput {
 
 input StopTimeInput {
   activityId: ID!
-  "HH:mm; null = any time."
+  "The start from before (HH:mm); null = any time."
   startTime: String
+  "The start arrangeDay gave it. With another one by now, somebody changed it, and it keeps theirs."
+  arrangedTime: String
 }
 
 input MoveActivityInput {
@@ -1534,7 +1536,7 @@ type Mutation {
   arrangeDay(dayId: ID!): Day!
   """
   Editors and owners. Undoes arrangeDay: the day's plans in the order given, each with its start from
-  before (HH:mm, null = any time). Plans no longer on the day are skipped.
+  before. A plan given another time since keeps it, and plans no longer on the day are skipped.
   """
   undoArrangeDay(dayId: ID!, stops: [StopTimeInput!]!): Day!
   "Editors and owners. Attaches a real place to an activity, or removes it (null)."

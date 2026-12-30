@@ -71,6 +71,8 @@ export function PlanningSheet({
         )
       }
     >
+      {/* why nothing here can be pressed comes before what can't */}
+      {!canEdit && <Text variant="strong">{t.readOnly}</Text>}
       <Text variant="ui" color={colors.inkSecondary}>
         {t.intro}
       </Text>
@@ -99,11 +101,6 @@ export function PlanningSheet({
           options={getAroundOptions()}
         />
       </View>
-      {!canEdit && (
-        <Text variant="meta" color={colors.inkMuted}>
-          {t.readOnly}
-        </Text>
-      )}
     </Sheet>
   );
 }

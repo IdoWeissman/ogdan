@@ -3,7 +3,13 @@ import { Fragment, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { failureFrom } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { bookedAbout, bookingsAmong, partLabel, suggestedAbout } from '../../lib/shared';
+import {
+  besidesTravel,
+  bookedAbout,
+  bookingsAmong,
+  partLabel,
+  suggestedAbout,
+} from '../../lib/shared';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, radius, space } from '../../theme/tokens';
 import { Button } from '../Button';
@@ -33,7 +39,8 @@ export function ArrangementSheet({
   /** More than one person on the trip: the new order is theirs too. */
   group: boolean;
   onClose: () => void;
-  onArranged: () => void;
+  /** With the day's plans as they are now, for Undo. */
+  onArranged: (activities: readonly { id: string; startTime?: string | null }[]) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
   const { fontScale } = useWindowDimensions();
@@ -43,6 +50,7 @@ export function ArrangementSheet({
     refetchQueries: 'active',
   });
   const [failed, setFailed] = useState<string | null>(null);
+  const toCheck = besidesTravel(plan.issues);
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
 
   const { before, after } = bookingsAmong(plan.stops, bookings);
@@ -75,8 +83,8 @@ export function ArrangementSheet({
   const apply = async () => {
     setFailed(null);
     try {
-      await arrange({ variables: { dayId } });
-      onArranged();
+      const { data } = await arrange({ variables: { dayId } });
+      onArranged(data?.arrangeDay.activities ?? []);
     } catch (err) {
       setFailed(failureFrom(err, t.arrangeFailed));
     }
@@ -124,9 +132,9 @@ export function ArrangementSheet({
         </Fragment>
       ))}
       {bookingRows(after)}
-      {plan.issues.length > 0 && (
+      {toCheck.length > 0 && (
         <Text variant="meta" color={colors.inkSecondary}>
-          {t.stillToCheck(plan.issues.map((i) => i.message).join('; '))}
+          {t.stillToCheck(toCheck.map((i) => i.message).join('; '))}
         </Text>
       )}
     </Sheet>

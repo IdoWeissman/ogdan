@@ -15,16 +15,17 @@ import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
 import {
+  besidesTravel,
   bookedAbout,
   bookingsAmong,
   fixedBooking,
-  orderNow,
   planClaims,
   stopEdit,
   stopFits,
   stopLength,
   stopWhen,
   suggestedAbout,
+  undoOrder,
 } from './stopText';
 import type { DayBookingEntry } from './timeline';
 import {
@@ -153,23 +154,23 @@ export function DayPlanDialog({
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
 
   const apply = async () => {
-    const stops = orderNow(activities);
-    const undo = async () => {
+    const undo = async (stops: ReturnType<typeof undoOrder>) => {
       try {
         await undoArrange({ variables: { dayId, stops } });
         await onChanged();
         toast(t.restored(dayName));
       } catch (err) {
         toast(messageFromError(err, t.restoreFailed), {
-          action: { label: msgs.common.tryAgain, onAction: () => void undo() },
+          action: { label: msgs.common.tryAgain, onAction: () => void undo(stops) },
         });
       }
     };
     try {
-      await arrange({ variables: { dayId } });
+      const { data } = await arrange({ variables: { dayId } });
+      const stops = undoOrder(activities, data?.arrangeDay.activities ?? []);
       await onChanged();
       toast(t.arranged(dayName), {
-        action: { label: msgs.itinerary.sheet.undo, onAction: () => void undo() },
+        action: { label: msgs.itinerary.sheet.undo, onAction: () => void undo(stops) },
       });
       onClose();
     } catch (err) {
@@ -228,7 +229,7 @@ export function DayPlanDialog({
                   first={i === 0}
                   // a time that has passed is no advice
                   ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
-                  issues={plan.issues.filter((x) => x.activityId === s.activity.id)}
+                  issues={besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id)}
                   canEdit={canEdit}
                   onEdit={() => onEdit(s.activity.id)}
                 />
@@ -422,6 +423,7 @@ function ArrangementPreview({
   onDismiss: () => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
+  const toCheck = besidesTravel(plan.issues);
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
   const { before, after } = bookingsAmong(plan.stops, bookings);
   const row = (key: string, when: string, title: string, about: string) => (
@@ -478,9 +480,9 @@ function ArrangementPreview({
         ))}
         {bookingRows(after)}
       </ol>
-      {plan.issues.length > 0 && (
+      {toCheck.length > 0 && (
         <p className="text-meta text-accent-ink-soft">
-          {t.stillToCheck(plan.issues.map((i) => i.message).join('; '))}
+          {t.stillToCheck(toCheck.map((i) => i.message).join('; '))}
         </p>
       )}
       {group && <p className="text-meta text-accent-ink-soft">{t.forEveryone}</p>}

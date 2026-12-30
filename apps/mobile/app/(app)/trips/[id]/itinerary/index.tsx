@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,6 +20,7 @@ import { DayCheck, DayCheckFailed } from '../../../../../src/components/itinerar
 import { DoneFold } from '../../../../../src/components/itinerary/DoneFold';
 import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
+import { usePlanActions } from '../../../../../src/components/itinerary/usePlanActions';
 import { DayRouteLinks } from '../../../../../src/components/itinerary/DayRouteLinks';
 import { DayStrips } from '../../../../../src/components/DayStrips';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../src/components/States';
@@ -36,7 +37,6 @@ import { graphql } from '../../../../../src/gql';
 import type { ItineraryDaysQuery } from '../../../../../src/gql/graphql';
 import { readPref, writePref } from '../../../../../src/lib/devicePrefs';
 import { isLargeText } from '../../../../../src/lib/textScale';
-import { messageFromError } from '../../../../../src/lib/errors';
 import { formatDay, nowHHMM, todayIn } from '../../../../../src/lib/format';
 import { dayStates } from '../../../../../src/lib/dayStates';
 import { mapStops } from '../../../../../src/lib/mapStops';
@@ -235,29 +235,6 @@ export const ItineraryAgendaDocument = graphql(`
   }
 `);
 
-const MovePlanDocument = graphql(`
-  mutation MovePlan($input: MoveActivityInput!) {
-    moveActivity(input: $input) {
-      id
-      position
-    }
-  }
-`);
-
-export const RemovePlanDocument = graphql(`
-  mutation RemovePlan($activityId: ID!) {
-    removeActivity(activityId: $activityId)
-  }
-`);
-
-const RestorePlanDocument = graphql(`
-  mutation RestorePlan($activityId: ID!) {
-    restoreActivity(activityId: $activityId) {
-      id
-    }
-  }
-`);
-
 type Days = NonNullable<ItineraryDaysQuery['trip']>['days'];
 type Plan = Days[number]['activities'][number];
 const NONE: ReadonlySet<string> = new Set();
@@ -304,11 +281,6 @@ export default function ItineraryScreen() {
     variables: { id: trip.id, dayId: dayId ?? '' },
     skip: !dayId || !agendaQuery.data,
   });
-  const [move] = useMutation(MovePlanDocument, { refetchQueries: 'active' });
-  const [remove, { loading: removing }] = useMutation(RemovePlanDocument, {
-    refetchQueries: 'active',
-  });
-  const [restore] = useMutation(RestorePlanDocument, { refetchQueries: 'active' });
   // A link can open a plan over the day (?activity=…).
   const {
     activity: linkedPlan,
@@ -332,7 +304,6 @@ export default function ItineraryScreen() {
     setLastLink(linkedPlan);
     if (linkedPlan) setOpen({ kind: 'plan', id: linkedPlan });
   }
-  const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState<'day' | 'map'>('day');
@@ -407,60 +378,16 @@ export default function ItineraryScreen() {
   );
 
   const dayOf = (planId: string) => days.find((d) => d.activities.some((a) => a.id === planId));
-  const undo = (onPress: () => void) => ({ action: { label: it.sheet.undo, onPress } });
-
-  const moveTo = async (plan: Plan, target: string, at?: number) => {
-    const from = dayOf(plan.id);
-    const was = (from?.activities ?? unplanned).findIndex((a) => a.id === plan.id);
-    const toDay = days.find((d) => d.id === target);
-    const position = at ?? (toDay ? toDay.activities.length : unplanned.length);
-    try {
-      await move({
-        variables: { input: { activityId: plan.id, dayId: toDay?.id ?? null, position } },
-      });
-      toast(
-        toDay
-          ? it.sheet.moved(plan.title, dayTitle(toDay, today))
-          : it.sheet.movedUnplanned(plan.title),
-        // `at` = this is the Undo itself
-        at === undefined
-          ? undo(() => void undoMove.current(plan, from?.id ?? UNPLANNED, Math.max(was, 0)))
-          : 'info',
-      );
-    } catch (err) {
-      toast(messageFromError(err, it.moveFailed), 'error');
-    }
-  };
-  // Undo is pressed after the refetch, so it must see the days as they are then.
+  const { moveTo, removePlan, removing, removeFailed, clearFailed, takeBack } = usePlanActions({
+    days,
+    unplanned,
+    today,
+  });
   /** Saved on today at a time that has passed: it goes straight into the folded "done earlier". */
   const foldsAway = (saved: SavedPlan) => alreadyOver(saved, days, today, nowTime);
   const showPlan = (id: string) => ({
     action: { label: it.joining.show, onPress: () => setOpen({ kind: 'plan', id }) },
   });
-  const undoMove = useRef(moveTo);
-  useEffect(() => {
-    undoMove.current = moveTo;
-  });
-
-  const removePlan = async (id: string, title: string) => {
-    setRemoveFailed(null);
-    try {
-      await remove({ variables: { activityId: id } });
-      setOpen(null);
-      toast(
-        it.sheet.removed(title),
-        undo(() => {
-          restore({ variables: { activityId: id } }).then(
-            () => toast(it.sheet.restored(title)),
-            (err) => toast(messageFromError(err, it.sheet.restoreFailed), 'error'),
-          );
-        }),
-      );
-    } catch (err) {
-      setRemoveFailed(messageFromError(err, it.sheet.removeFailed));
-    }
-  };
-
   const refetchTripDates = useRefetchTripDates();
   const refresh = async () => {
     setRefreshing(true);
@@ -902,7 +829,9 @@ export default function ItineraryScreen() {
             setOpen(null);
             void moveTo(opened, target);
           }}
-          onRemove={() => void removePlan(opened.id, opened.title)}
+          onRemove={() =>
+            void removePlan(opened.id, opened.title).then((gone) => gone && setOpen(null))
+          }
           onOpenPlace={
             openedPlace
               ? () => {
@@ -921,7 +850,7 @@ export default function ItineraryScreen() {
           }
           onClose={() => {
             setOpen(null);
-            setRemoveFailed(null);
+            clearFailed();
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(it.joining.leftOut(opened.title), {
                 action: { label: it.joining.show, onPress: () => chooseMine(false) },
@@ -962,14 +891,7 @@ export default function ItineraryScreen() {
               toast(it.form.addedOver(dayTitle(on, today)), showPlan(id));
               return;
             }
-            toast(
-              it.form.added(on ? dayTitle(on, today) : it.unplanned),
-              undo(() => {
-                remove({ variables: { activityId: id } }).catch((err) =>
-                  toast(messageFromError(err, it.sheet.removeFailed), 'error'),
-                );
-              }),
-            );
+            toast(it.form.added(on ? dayTitle(on, today) : it.unplanned), takeBack(id));
           }}
         />
       )}

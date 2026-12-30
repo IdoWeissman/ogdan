@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../../../../src/components/Button';
 import {
@@ -16,8 +16,10 @@ import {
 } from '../../../../../../src/components/itinerary/dayPlan';
 import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
-import { UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
+import { dayTitle, UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
 import { PlanForm } from '../../../../../../src/components/itinerary/PlanForm';
+import { PlanSheet } from '../../../../../../src/components/itinerary/PlanSheet';
+import { usePlanActions } from '../../../../../../src/components/itinerary/usePlanActions';
 import { PlanningSheet } from '../../../../../../src/components/itinerary/PlanningSheet';
 import { useArrangement } from '../../../../../../src/components/itinerary/useArrangement';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
@@ -31,14 +33,15 @@ import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
   asksWho,
+  besidesTravel,
   canArrange,
   getAroundLabel,
   fixedBooking,
   needsPlaces,
-  orderNow,
   paceLabel,
   planClaims,
   shownBookings,
+  undoOrder,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { useNow } from '../../../../../../src/lib/useNow';
@@ -74,7 +77,10 @@ export default function DayPlanScreen() {
   const refetchAll = () => Promise.all(queries.map((q) => q.refetch()));
   const [refreshing, setRefreshing] = useState(false);
 
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [settings, setSettings] = useState(planning === '1');
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  /** `time`: opened to change the time. */
   const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
 
   const days = daysQuery.data?.trip?.days ?? [];
@@ -104,13 +110,23 @@ export default function DayPlanScreen() {
     const out = 'stop' in item && outIds.has(item.stop.activity.id);
     return out && states[at] !== 'done' ? undefined : states[at];
   };
+  const actions = usePlanActions({
+    days,
+    unplanned: daysQuery.data?.trip?.unplannedActivities ?? [],
+    today,
+  });
+  const openBooking = (bookingId: string) =>
+    router.push({
+      pathname: '/trips/[id]/bookings/[bookingId]',
+      params: { id: trip.id, bookingId },
+    });
   const isPast = !!date && date < today;
 
   const bookings: FixedBooking[] = day ? shownBookings(day).map(fixedBooking) : [];
 
   const [undoArrange] = useMutation(UndoArrangeMobileDayDocument, { refetchQueries: 'active' });
   /** Puts back the order and times from before Use this order. */
-  const undo = async (stops: ReturnType<typeof orderNow>) => {
+  const undo = async (stops: ReturnType<typeof undoOrder>) => {
     try {
       await undoArrange({ variables: { dayId, stops } });
       toast(t.restored(dayName));
@@ -193,7 +209,7 @@ export default function DayPlanScreen() {
         ) : (
           <DayStops
             plan={p}
-            issues={issues}
+            issues={besidesTravel(issues)}
             bookings={bookings}
             stayPlace={day?.stay?.booking.place ?? null}
             home={(day?.nextStay ?? day?.stay)?.booking ?? null}
@@ -201,6 +217,8 @@ export default function DayPlanScreen() {
             // a time that has passed is no advice
             isAhead={(s) => !isPast && !done(s.activity.id) && (date !== today || s.start >= now)}
             stateOf={stateOf}
+            onOpen={(s) => setOpenedId(s.activity.id)}
+            onOpenBooking={openBooking}
             onEdit={
               canEdit
                 ? (s) =>
@@ -230,6 +248,13 @@ export default function DayPlanScreen() {
     );
   };
 
+  const opened = day?.activities.find((a) => a.id === openedId);
+  const openedPlace = opened?.place ?? opened?.booking?.place;
+  const openedIssues = isPast ? [] : (plan?.issues ?? []).filter((i) => i.activityId === openedId);
+  const closePlan = () => {
+    setOpenedId(null);
+    actions.clearFailed();
+  };
   const edited = editing && day?.activities.find((a) => a.id === editing.id);
   const ready = queries.every((q) => q.data);
   // The other two fail on a day that was removed, so ask the trip's days first.
@@ -239,6 +264,7 @@ export default function DayPlanScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
+        ref={scroll}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -308,13 +334,67 @@ export default function DayPlanScreen() {
           bookings={bookings}
           group={trip.members.length > 1}
           onClose={clear}
-          onArranged={() => {
-            const was = orderNow(day?.activities ?? []);
+          onArranged={(arranged) => {
+            const was = undoOrder(day?.activities ?? [], arranged);
             clear();
+            // the new order starts at the top, wherever Arrange this day was
+            scroll.current?.scrollTo({ y: 0, animated: false });
             toast(t.arranged(dayName), {
               action: { label: it.sheet.undo, onPress: () => void undo(was) },
             });
           }}
+        />
+      )}
+      {opened && day && !editing && (
+        <PlanSheet
+          plan={opened}
+          days={days}
+          today={today}
+          dayId={day.id}
+          dayTitle={dayTitle(day, today)}
+          canEdit={canEdit}
+          movable={canEdit && !opened.booking && !isPast && !done(opened.id)}
+          over={isPast}
+          removing={actions.removing}
+          failed={actions.removeFailed}
+          issues={done(opened.id) ? [] : openedIssues}
+          onEdit={() => setEditing({ id: opened.id, time: false })}
+          onChangeTime={
+            canEdit &&
+            !opened.booking &&
+            !done(opened.id) &&
+            opened.partOfDay &&
+            openedIssues.some((i) => i.blocking)
+              ? () => setEditing({ id: opened.id, time: true })
+              : undefined
+          }
+          onMove={(target) => {
+            closePlan();
+            void actions.moveTo(opened, target);
+          }}
+          onRemove={() =>
+            void actions.removePlan(opened.id, opened.title).then((gone) => gone && closePlan())
+          }
+          onOpenPlace={
+            openedPlace
+              ? () => {
+                  closePlan();
+                  router.push({
+                    pathname: '/trips/[id]/itinerary/place/[placeId]',
+                    params: { id: trip.id, placeId: openedPlace.id, title: opened.title },
+                  });
+                }
+              : undefined
+          }
+          onOpenBooking={
+            opened.booking
+              ? () => {
+                  closePlan();
+                  openBooking(opened.booking!.id);
+                }
+              : undefined
+          }
+          onClose={closePlan}
         />
       )}
       {edited && (
@@ -329,6 +409,7 @@ export default function DayPlanScreen() {
           onClose={() => setEditing(null)}
           onSaved={(saved) => {
             setEditing(null);
+            closePlan();
             const over =
               !done(edited.id) && !edited.booking && alreadyOver(saved, days, today, now);
             toast(over ? it.form.savedOver : it.form.saved);

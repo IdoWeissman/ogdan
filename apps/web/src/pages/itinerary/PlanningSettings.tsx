@@ -119,10 +119,12 @@ function SettingsDialog({
           void submit();
         }}
       >
+        {!canEdit && <p className="text-sm font-bold">{t.readOnly}</p>}
         <p className="text-sm text-ink-secondary">{t.intro}</p>
         <fieldset className="flex flex-col gap-2" disabled={!canEdit}>
           <legend className="mb-2 text-sm font-bold">{t.pace}</legend>
           <Segmented
+            disabled={!canEdit}
             kind="radio"
             label={t.pace}
             value={pace}
@@ -134,6 +136,7 @@ function SettingsDialog({
         <fieldset className="flex flex-col gap-2" disabled={!canEdit}>
           <legend className="mb-2 text-sm font-bold">{t.gettingAround}</legend>
           <Segmented
+            disabled={!canEdit}
             kind="radio"
             label={t.gettingAround}
             value={getAround}
@@ -141,7 +144,6 @@ function SettingsDialog({
             options={getAroundOptions()}
           />
         </fieldset>
-        {!canEdit && <p className="text-meta text-ink-muted">{t.readOnly}</p>}
       </form>
     </Dialog>
   );

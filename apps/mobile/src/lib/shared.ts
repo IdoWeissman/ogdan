@@ -193,17 +193,18 @@ export {
   timeRange,
 } from '../../../web/src/pages/itinerary/planText';
 export {
+  besidesTravel,
   bookedAbout,
   bookingsAmong,
   fixedBooking,
   needsPlaces,
-  orderNow,
   planClaims,
   stopEdit,
   stopFits,
   stopLength,
   stopWhen,
   suggestedAbout,
+  undoOrder,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
 export { legEnds } from '../../../web/src/pages/itinerary/legEnds';

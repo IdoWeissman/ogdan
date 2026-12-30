@@ -71,9 +71,18 @@ export const stopWas = ({ activity, start }: NewTime): string | null =>
     ? dt().was(activity.startTime)
     : null;
 
-/** The day's plans as saved (not as the day plan lays them out), to put back on Undo. */
-export const orderNow = (activities: readonly { id: string; startTime?: string | null }[]) =>
-  activities.map((a) => ({ activityId: a.id, startTime: a.startTime ?? null }));
+type Saved = readonly { id: string; startTime?: string | null }[];
+
+/**
+ * What Undo of a suggested order sends: the day's plans as they were saved (not as the day plan
+ * lays them out), each with the time the order gave it, so one changed since is left alone.
+ */
+export const undoOrder = (before: Saved, arranged: Saved) =>
+  before.map((a) => ({
+    activityId: a.id,
+    startTime: a.startTime ?? null,
+    arrangedTime: arranged.find((x) => x.id === a.id)?.startTime ?? null,
+  }));
 
 /** What a suggested order says about a stop: "was 13:00 · about 40 min by transit from the stay". */
 export function suggestedAbout(stop: NewTime & { travel?: Leg | null }, first: boolean): string {
@@ -85,6 +94,10 @@ export function suggestedAbout(stop: NewTime & { travel?: Leg | null }, first: b
 /** "20:00–22:30 · Booked, time fixed", for a booking the suggested order goes around. */
 export const bookedAbout = (b: { start: string | null; end: string | null }): string =>
   [b.start && b.end && timeRange(b.start, b.end), dt().bookedTimeFixed].filter(Boolean).join(' · ');
+
+/** Problems a day's own travel rows don't already say: a long leg is the row above its stop. */
+export const besidesTravel = <I extends { kind: string }>(issues: readonly I[]): I[] =>
+  issues.filter((i) => i.kind !== 'LONG_TRAVEL');
 
 /** Too few places to say how to get around, or to order the day by. */
 export const needsPlaces = (stops: readonly Pick<PlannedStop, 'activity'>[]): boolean =>

@@ -7,7 +7,7 @@ import {
   stopLength,
   stopWhen,
   needsPlaces,
-  orderNow,
+  undoOrder,
   stopWas,
 } from './stopText';
 
@@ -95,10 +95,16 @@ describe('a suggested order', () => {
     expect(stopWas(at(null, '14:00', { partOfDay: 'AFTERNOON' }))).toBeNull();
   });
 
-  it('is undone with the times the day had', () => {
-    expect(orderNow([{ id: 'a', startTime: '13:00' }, { id: 'a' }])).toEqual([
-      { activityId: 'a', startTime: '13:00' },
-      { activityId: 'a', startTime: null },
+  it('is undone with the times the day had, beside the ones it was given', () => {
+    const before = [{ id: 'a', startTime: '13:00' }, { id: 'b' }];
+    expect(
+      undoOrder(before, [
+        { id: 'b', startTime: '10:00' },
+        { id: 'a', startTime: '11:00' },
+      ]),
+    ).toEqual([
+      { activityId: 'a', startTime: '13:00', arrangedTime: '11:00' },
+      { activityId: 'b', startTime: null, arrangedTime: '10:00' },
     ]);
   });
 

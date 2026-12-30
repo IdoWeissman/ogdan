@@ -15,6 +15,7 @@ import {
   UpdateMobilePlanningDocument,
   type DayPlan,
 } from '../components/itinerary/dayPlan';
+import { RemovePlanDocument } from '../components/itinerary/usePlanActions';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type {
   ItineraryAgendaQuery,
@@ -238,7 +239,18 @@ const suggests = (better: boolean, reason: string) => ({
 const arranges = {
   request: { query: ArrangeMobileDayDocument, variables: { dayId: 'day-1' } },
   result: {
-    data: { __typename: 'Mutation', arrangeDay: { __typename: 'Day', id: 'day-1' } },
+    data: {
+      __typename: 'Mutation',
+      arrangeDay: {
+        __typename: 'Day',
+        id: 'day-1',
+        activities: [
+          { __typename: 'Activity', id: 'b', startTime: '10:00' },
+          { __typename: 'Activity', id: 'a', startTime: '12:10' },
+          { __typename: 'Activity', id: 'c', startTime: null },
+        ],
+      },
+    },
   },
 };
 
@@ -345,9 +357,9 @@ describe('Day plan', () => {
         variables: {
           dayId: 'day-1',
           stops: [
-            { activityId: 'a', startTime: '10:00' },
-            { activityId: 'b', startTime: '11:45' },
-            { activityId: 'c', startTime: null },
+            { activityId: 'a', startTime: '10:00', arrangedTime: '12:10' },
+            { activityId: 'b', startTime: '11:45', arrangedTime: '10:00' },
+            { activityId: 'c', startTime: null, arrangedTime: null },
           ],
         },
       },
@@ -484,6 +496,52 @@ describe('Day plan', () => {
     expect(screen.queryByText('Save')).toBeNull();
     expect(screen.queryByText('Arrange this day')).toBeNull();
     expect(screen.queryByText('Edit')).toBeNull();
+  });
+
+  test('a long trip is said once, by its travel row', async () => {
+    const long = { ...planIssue('About 50 min walk from Belém Tower', false, 'b') };
+    const far = dayPlanMock(stops, { issues: [{ ...long, kind: 'LONG_TRAVEL' }] });
+    const order = suggests(true, 'Saves 25 min of travel');
+    order.result.data.trip.day.arrangement.plan = dayPlan(stops, {
+      issues: [{ ...long, kind: 'LONG_TRAVEL' }],
+    });
+    await show({ mocks: [days, agenda, far, placesOff, order] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText('Saves 25 min of travel')).toBeTruthy();
+    expect(screen.queryByText(/50 min walk/)).toBeNull();
+  });
+
+  test('a card opens the plan, where Remove and Undo work as on Itinerary', async () => {
+    const remove = {
+      request: { query: RemovePlanDocument, variables: { activityId: 'b' } },
+      result: { data: { __typename: 'Mutation' as const, removeActivity: true } },
+    };
+    await show({ mocks: [...mocks, remove] });
+    await fireEvent.press(await screen.findByRole('button', { name: /^11:45–13:15, .*Castle/ }));
+    expect(await screen.findByLabelText('Close')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Remove'));
+    expect(
+      await screen.findByText(/Castle lookout.*removed|Removed.*Castle lookout/i),
+    ).toBeTruthy();
+    expect(screen.getByText('Undo')).toBeTruthy();
+    expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+
+  test('a viewer opens a plan too, with nothing to change in it', async () => {
+    await show({ context: { ...tripContext, canEdit: false, isOwner: false } });
+    await fireEvent.press(await screen.findByRole('button', { name: /^11:45–13:15, .*Castle/ }));
+    expect(await screen.findByLabelText('Close')).toBeTruthy();
+    expect(screen.queryByText('Remove')).toBeNull();
+  });
+
+  test('a booking opens its own screen', async () => {
+    const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+    await show();
+    await fireEvent.press(await screen.findByRole('button', { name: /Fado night, 20:00/ }));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/bookings/[bookingId]',
+      params: { id: trip.id, bookingId: 'b-1' },
+    });
   });
 
   test('a stop opens its form over the plan', async () => {

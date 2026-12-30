@@ -127,20 +127,20 @@ export const planningResolvers: Resolvers = {
       await requireTripRole(ctx, day.tripId, 'EDITOR');
       const parsed = z.array(Time.nullable()).safeParse(stops.map((s) => s.startTime ?? null));
       if (!parsed.success) throw badInput(parsed.error.issues[0]!.message);
-      const [rows, itinerary] = await Promise.all([
-        ctx.db.activity.findMany({ where: { dayId, status: 'SCHEDULED' } }),
-        ctx.loaders.itineraryByTrip.load(day.tripId),
-      ]);
-      const onDay = new Map(rows.map((a) => [a.id, a]));
+      const itinerary = await ctx.loaders.itineraryByTrip.load(day.tripId);
       await ctx.db.$transaction(
-        stops.flatMap(({ activityId: id }, position) => {
-          const now = onDay.get(id);
-          if (!now) return [];
-          const keepsTime = now.partOfDay || itinerary?.bookingOf(id);
-          return ctx.db.activity.update({
-            where: { id },
-            data: keepsTime ? { position } : { position, startTime: parsed.data[position] },
-          });
+        stops.flatMap(({ activityId: id, arrangedTime }, position) => {
+          const onDay = { id, dayId, status: 'SCHEDULED' as const };
+          const moved = ctx.db.activity.updateMany({ where: onDay, data: { position } });
+          if (itinerary?.bookingOf(id)) return [moved];
+          return [
+            moved,
+            // The time it was given is part of the query, so a change made meanwhile is kept.
+            ctx.db.activity.updateMany({
+              where: { ...onDay, partOfDay: null, startTime: arrangedTime ?? null },
+              data: { startTime: parsed.data[position] },
+            }),
+          ];
         }),
       );
       ctx.loaders.itineraryByTrip.clear(day.tripId);

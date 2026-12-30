@@ -6,13 +6,13 @@ import { AgendaRow, splitCode } from '../components/AgendaRow';
 import ItineraryScreen, {
   ItineraryAgendaDocument,
   ItineraryDaysDocument,
-  RemovePlanDocument,
 } from '../../app/(app)/trips/[id]/itinerary/index';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type { ItineraryAgendaQuery, ItineraryDaysQuery } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
 import { dayPlanMock, planIssue } from './dayPlanMocks';
 import { MobileDayPlanDocument } from '../components/itinerary/dayPlan';
+import { RemovePlanDocument } from '../components/itinerary/usePlanActions';
 import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
 
 const day = {
