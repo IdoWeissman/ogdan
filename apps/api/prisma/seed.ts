@@ -186,6 +186,9 @@ async function main() {
       description: 'Pastries first, the queue is shorter before noon. Bring the student cards.',
       link: 'https://pasteisdebelem.pt/en/',
     },
+    // Across town from the stop after it: the day plan has something to warn about, and Arrange
+    // this day a better order to suggest.
+    { day: 3, by: maya, title: 'Lookout by the castle', location: 'Castelo', time: '09:30' },
     { day: 3, by: noa, title: 'Riverside walk to the tower', location: 'Belém', part: 'AFTERNOON' },
     {
       day: 1,
@@ -698,7 +701,8 @@ async function main() {
     const activityPlaces: [string, string][] = [
       ['Tram 28 + Castelo de São Jorge', 'demo_castelo_sao_jorge'],
       ['Pastéis de Belém + Jerónimos', 'demo_jeronimos'],
-      // two places on one day, so its day plan has a way from one to the other
+      // three places on one day, so its day plan has ways from one to the next
+      ['Lookout by the castle', 'demo_castelo_sao_jorge'],
       ['Riverside walk to the tower', 'demo_torre_de_belem'],
     ];
     for (const [title, id] of activityPlaces) {

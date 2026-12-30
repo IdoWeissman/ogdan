@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Puts a change's screenshots on the pull request: `gh` can't upload images, so this pushes them to
- * the `pr-screenshots` branch (one folder per git branch; the working tree is untouched) and
+ * the `pr-screenshots` branch (one folder per pull request, or per git branch without --pr; the working tree is untouched) and
  * prints a Markdown table for the PR description's "Screenshots" section.
  *
  *   pnpm pr:screenshots qa-output/pr            # prints the table
@@ -28,6 +28,12 @@ const VIEWS = [
   ['web-mobile', 'Web · 390px', 240],
   ['app', 'App', 240],
 ];
+/**
+ * A longer image address breaks when a Claude session edits the PR's description afterwards: the
+ * edit comes out with the address in backticks and `<img` as text. Seen on every longer one in PRs
+ * 145-180 (157 characters and up), and on none of the shorter ones.
+ */
+const MAX_URL = 156;
 const START = '<!-- pr-screenshots:start -->';
 const END = '<!-- pr-screenshots:end -->';
 
@@ -70,7 +76,9 @@ if (files.length === 0) {
 
 // In GitHub Actions the checkout is a detached merge commit: the PR's branch is GITHUB_HEAD_REF.
 const source = process.env.GITHUB_HEAD_REF || git(['rev-parse', '--abbrev-ref', 'HEAD']);
-const folder = source.replace(/[^\w.-]+/g, '-');
+const branchFolder = source.replace(/[^\w.-]+/g, '-');
+// Named after the PR, not its branch, to keep the images' addresses short: see MAX_URL.
+const folder = pr ? `pr-${pr}` : branchFolder;
 const repo =
   process.env.GITHUB_REPOSITORY ||
   run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner']);
@@ -99,6 +107,14 @@ function buildCommit() {
   try {
     if (parent) {
       git(['read-tree', parent], env);
+      // What the PR has under its branch's name (from before --pr, or before folders had the PR's
+      // name) moves to its own folder, so the table keeps it.
+      const has = (name) => git(['ls-tree', '--name-only', parent, '--', name]) !== '';
+      if (folder !== branchFolder && has(branchFolder)) {
+        if (!has(folder))
+          git(['read-tree', `--prefix=${folder}/`, `${parent}:${branchFolder}`], env);
+        git(['rm', '-q', '-r', '--cached', '--ignore-unmatch', `${branchFolder}/`], env);
+      }
       if (replace) git(['rm', '-q', '-r', '--cached', '--ignore-unmatch', `${folder}/`], env);
     } else {
       writeFileSync(
@@ -157,6 +173,9 @@ const uploaded = git(['ls-tree', '--name-only', built.tree, `${folder}/`])
 // Pin the URLs to the commit, so a later run doesn't change an older PR's images.
 const url = (file) =>
   `https://raw.githubusercontent.com/${repo}/${built.commit}/${folder}/${encodeURIComponent(file)}`;
+for (const file of uploaded)
+  if (url(file).length > MAX_URL)
+    console.warn(`${file}: its address is over ${MAX_URL} characters; give it a shorter name.`);
 const img = (file, width, alt) => `<img src="${url(file)}" width="${width}" alt="${alt}">`;
 const screens = new Map();
 const other = [];

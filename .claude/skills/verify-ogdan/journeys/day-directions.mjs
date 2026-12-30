@@ -52,9 +52,9 @@ try {
   // the plan itself, opened from the day check
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${date}`);
   // on the board every coming day has it, on a phone the day shown
-  // the bike hire has a date but no time, so it comes last; its 4 stops are two parts in a phone's browser
+  // the bike hire has a date but no time, so it comes last; its 5 stops are two parts in a phone's browser
   await page
-    .getByText(/From .* and back.* 4\sstops/)
+    .getByText(/From .* and back.* 5\sstops/)
     .filter({ visible: true })
     .first()
     .waitFor();
@@ -68,9 +68,9 @@ try {
     whole,
   );
   const legs = dialog.getByRole('listitem').getByRole('link', { name: /Directions/ });
-  // not across the pick-up before them or the bike hire after them
-  expect((await legs.count()) === 1, 'travel rows with their own directions', await legs.count());
-  const middle = await query(legs.nth(0));
+  // the castle from the stay and Belém's two, not across the pick-up between them or the bike hire after them
+  expect((await legs.count()) === 2, 'travel rows with their own directions', await legs.count());
+  const middle = await query(legs.nth(1));
   expect(
     middle.origin_place_id === 'demo_jeronimos' &&
       middle.destination_place_id === 'demo_torre_de_belem' &&

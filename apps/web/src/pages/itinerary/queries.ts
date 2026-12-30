@@ -291,6 +291,18 @@ export const ArrangeDayDocument = graphql(`
   mutation ArrangeDay($dayId: ID!) {
     arrangeDay(dayId: $dayId) {
       id
+      activities {
+        id
+        startTime
+      }
+    }
+  }
+`);
+
+export const UndoArrangeDayDocument = graphql(`
+  mutation UndoArrangeDay($dayId: ID!, $stops: [StopTimeInput!]!) {
+    undoArrangeDay(dayId: $dayId, stops: $stops) {
+      id
     }
   }
 `);

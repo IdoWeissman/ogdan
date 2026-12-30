@@ -46,6 +46,10 @@ export function codeFromError(err: unknown): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+/** What failed, unless the API never answered: then it's the connection, and that is said instead. */
+export const failureFrom = (err: unknown, failed: string): string =>
+  messageFromError(err, codeFromError(err) ? failed : undefined);
+
 /**
  * Development builds only: every failed request is written to the Expo terminal with the API
  * address, the operation and the full error. People using the app only ever see the plain message.

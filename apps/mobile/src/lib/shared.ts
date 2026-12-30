@@ -149,6 +149,7 @@ export {
 /** Morning, Afternoon or Evening in place of a time, the same as the web's. */
 export {
   PART_OF_DAY,
+  partLabel,
   partOptions,
   partUntil,
   timeListOpensAt,
@@ -167,15 +168,49 @@ export {
   bookingStop,
   dayFlight,
   dayRoute,
+  legRoute,
   MAX_STOPS,
   planStop,
   routeAfter,
   stillToGo,
   wayHome,
   type Ride,
+  type RoutePlace,
   type RoutePoint,
 } from '../../../web/src/lib/dayRoute';
 export { dayRouteText } from '../../../web/src/lib/dayRouteText';
+
+/** The day plan's words and rules, the same as the web's. */
+export {
+  canArrange,
+  getAroundLabel,
+  getAroundOptions,
+  legText,
+  paceLabel,
+  paces,
+  planSummary,
+  planSummaryParts,
+  timeRange,
+} from '../../../web/src/pages/itinerary/planText';
+export {
+  besidesTravel,
+  bookedAbout,
+  bookedLine,
+  bookingsAmong,
+  drivesRental,
+  fixedBooking,
+  needsPlaces,
+  planClaims,
+  stopFits,
+  stopLength,
+  stopWhen,
+  suggestedAbout,
+  undoOrder,
+  wayText,
+  type SavedTimes,
+} from '../../../web/src/pages/itinerary/stopText';
+export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
+export { legEnds } from '../../../web/src/pages/itinerary/legEnds';
 
 /** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
 export {

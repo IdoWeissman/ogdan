@@ -1,19 +1,16 @@
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useMessages } from '../../lib/language';
 import { dayRouteText, type dayRoute } from '../../lib/shared';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { ExternalIcon, MapIcon } from '../Icons';
 import { Text } from '../Text';
-import { useToast } from '../Toast';
-
-/** The day check's, above it: their icons and words line up. */
-const ICON = 16;
-const EDGE = space.s - 1;
+import { EDGE, ICON } from './dayRow';
+import { useOpenMaps } from './useOpenMaps';
 
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day
- * that needs several links has a heading, then a row per part. Under one that drives, the way to
- * go by bus or train.
+ * that needs several links has a heading, then a row per part. The day plan has each leg by bus or
+ * train.
  */
 export function DayRouteLinks({
   route,
@@ -25,10 +22,8 @@ export function DayRouteLinks({
   out: readonly string[];
   today: boolean;
 }) {
-  const messages = useMessages();
-  const t = messages.itinerary.route;
-  const { tryAgain } = messages.common;
-  const toast = useToast();
+  const t = useMessages().itinerary.route;
+  const openMaps = useOpenMaps();
   const { title, about, parts } = dayRouteText(route, out, today, t);
   const many = parts.length > 1;
   const words = (name: string, detail: string, color: string) => (
@@ -43,14 +38,6 @@ export function DayRouteLinks({
       )}
     </View>
   );
-  const openMaps = (url: string) => {
-    Linking.openURL(url).catch(() =>
-      toast(t.openFailed, {
-        kind: 'error',
-        action: { label: tryAgain, onPress: () => openMaps(url) },
-      }),
-    );
-  };
   const link = (i: number, name: string, detail: string) => (
     <Pressable
       key={i}
@@ -79,18 +66,12 @@ export function DayRouteLinks({
           link(0, title, about)
         )}
       </View>
-      {route.noTransit && (
-        <Text variant="meta" color={colors.inkMuted} style={styles.note}>
-          {t.byTransitPlans}
-        </Text>
-      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   around: { marginHorizontal: space.m, marginBottom: space.s, gap: space.xs },
-  note: { paddingHorizontal: space.s },
   box: {
     borderRadius: radius.control,
     borderWidth: 1,
