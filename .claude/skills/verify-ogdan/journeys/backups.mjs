@@ -147,6 +147,18 @@ try {
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: `לעשות את זה במקום: ${BACKUP}` }).click({ trial: true });
   await s.shot('11-first-backup-hebrew');
+
+  // Overview's board names the backups of what's next (today's evening plans have some, until 20:00)
+  await page.goto(`${s.base}/trips/${trip}/overview?lang=en`);
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.waitForTimeout(1500);
+  const onBoard = page.getByRole('link', { name: /^\d backups?: / }).first();
+  if (await onBoard.count()) {
+    await onBoard.scrollIntoViewIfNeeded();
+    await s.shot('12-overview');
+    await onBoard.click();
+    await dialog.getByText(/A backup, in case|Backups/).first().waitFor();
+  } else s.note('overview', 'nothing with a backup is next at this hour');
   verdict = 'pass';
 } catch (e) {
   await s.shot('error').catch(() => undefined);

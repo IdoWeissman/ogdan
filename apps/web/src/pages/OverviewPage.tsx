@@ -859,7 +859,10 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
           const way =
             p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
           return (
-            <li key={p.activity?.id} className="flex items-center justify-between gap-4">
+            <li
+              key={p.activity?.id}
+              className="flex flex-wrap items-center justify-between gap-x-4"
+            >
               <Link
                 to={`../itinerary?activity=${p.activity?.id}`}
                 relative="path"
@@ -869,7 +872,10 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                   {p.title}
                 </span>
               </Link>
-              {way && <SignDirections to={way} title={p.title} />}
+              <span className="flex shrink-0 flex-wrap justify-end gap-x-5">
+                {p.activity && <SignBackups plan={{ ...p.activity, title: p.title }} />}
+                {way && <SignDirections to={way} title={p.title} />}
+              </span>
             </li>
           );
         })}

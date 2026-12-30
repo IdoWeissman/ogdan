@@ -130,6 +130,11 @@ export function ActivityFormDialog({
     });
   const taken = fixed ? undefined : offerFor(values);
   const full = !!taken && taken.backups.length >= MAX_BACKUPS;
+  const takenText =
+    taken &&
+    (full
+      ? m.backups.takenFull(taken.title, MAX_BACKUPS)
+      : m.backups.taken(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime));
   const asBackup = !!taken && !full && taken.id === backupId;
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
@@ -300,17 +305,10 @@ export function ActivityFormDialog({
         </div>
         {/* the offer comes from a choice above it, so it's read out */}
         <p role="status" className="sr-only">
-          {taken &&
-            !full &&
-            !asBackup &&
-            `${m.backups.taken(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime)} ${m.backups.asBackup}`}
-          {taken && full && m.backups.takenFull(taken.title, MAX_BACKUPS)}
+          {taken && !full && !asBackup && `${takenText} ${m.backups.asBackup}`}
+          {full && takenText}
         </p>
-        {taken && full && (
-          <p className="text-meta wrap-anywhere text-ink-secondary">
-            {m.backups.takenFull(taken.title, MAX_BACKUPS)}
-          </p>
-        )}
+        {taken && full && <p className="text-meta wrap-anywhere text-ink-secondary">{takenText}</p>}
         {taken && !full && (
           <label className="flex min-h-11 items-center gap-3 rounded-control border-[1.5px] border-dashed border-ink-muted px-3 py-2">
             <input
@@ -322,9 +320,7 @@ export function ActivityFormDialog({
             <span className="flex min-w-0 flex-col">
               <span className="text-sm font-semibold">{m.backups.asBackup}</span>
               <span className="text-meta wrap-anywhere text-ink-secondary">
-                {asBackup
-                  ? m.backups.sameTime(taken.title, whenOf(taken))
-                  : m.backups.taken(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime)}
+                {asBackup ? m.backups.sameTime(taken.title, whenOf(taken)) : takenText}
               </span>
             </span>
           </label>

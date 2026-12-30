@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@apollo/client/react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -11,7 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { AgendaRow, AgendaSkeleton } from '../../../../../src/components/AgendaRow';
+import { AgendaRow, AgendaSkeleton, splitCode } from '../../../../../src/components/AgendaRow';
 import { Segmented } from '../../../../../src/components/Segmented';
 import {
   CheckIcon,
@@ -24,6 +24,7 @@ import {
   BackupSwipe,
   PickBackupSheet,
   SetPlanBackupDocument,
+  usePlaceAndCost,
 } from '../../../../../src/components/itinerary/Backups';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
@@ -56,7 +57,6 @@ import {
   endsAt,
   asksWho,
   backupsById,
-  costText,
   hourOf,
   MAX_BACKUPS,
   type NewPlanTime,
@@ -391,6 +391,11 @@ export default function ItineraryScreen() {
     setLastLink(linkedPlan);
     if (linkedPlan) setOpen({ kind: 'plan', id: linkedPlan });
   }
+  const navigation = useNavigation<{ setParams: (p: { activity?: string }) => void }>();
+  // it's open now: the same link pressed again is a new one
+  useEffect(() => {
+    if (linkedPlan) navigation.setParams({ activity: undefined });
+  }, [navigation, linkedPlan]);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -421,6 +426,7 @@ export default function ItineraryScreen() {
     // it said a plan is hidden
     if (!on) closeLeftOut.current?.();
   };
+  const placeAndCost = usePlaceAndCost();
   const isGroup = trip.members.length > 1;
   const mineShown = isGroup && mineOn;
 
@@ -782,9 +788,12 @@ export default function ItineraryScreen() {
           </BackupSwipe>
         )
       : undefined;
-  /** "Belém · €12.00 pp", as on a backup: the price doesn't go once it's the plan. */
-  const placeAndCost = (p: Plan) =>
-    [p.location, costText(p.costPerPerson, trip.currency, it)].filter(Boolean).join(' · ');
+  /** A plan's price stays on its row, as it is on a backup's: "Belém · €12.00 pp". */
+  const priced = (a: (typeof agenda)[number], plan: Plan) => {
+    const { place, code } = splitCode(a.subtitle, a.booking?.confirmationCode);
+    const words = placeAndCost({ location: place, costPerPerson: plan.costPerPerson });
+    return { ...a, subtitle: [words, code].filter(Boolean).join(' · ') };
+  };
   const agendaRow = (a: (typeof agenda)[number], i: number, first: boolean) => {
     // A booked plan reads as its booking's row, and still opens like any plan.
     const plan = a.activity ? plansById.get(a.activity.id) : undefined;
@@ -800,7 +809,7 @@ export default function ItineraryScreen() {
     return (
       <AgendaRow
         key={`${a.kind}-${a.booking?.id ?? a.activity?.id ?? i}`}
-        item={plan && !a.booking ? { ...a, subtitle: placeAndCost(plan) } : a}
+        item={plan ? priced(a, plan) : a}
         state={states[i]}
         first={first}
         leads

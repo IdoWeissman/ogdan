@@ -23,7 +23,8 @@ const page = (undo: boolean) => {
   fireEvent.click(screen.getByText('Remove'));
   return onAction;
 };
-const ctrlZ = (on: Element) => fireEvent.keyDown(on, { code: 'KeyZ', ctrlKey: true });
+const ctrlZ = (on: Element, key = 'z', code = 'KeyZ') =>
+  fireEvent.keyDown(on, { key, code, ctrlKey: true });
 
 it('Ctrl+Z presses Undo, once, but not while typing', () => {
   const onAction = page(true);
@@ -39,4 +40,13 @@ it('leaves an action that takes nothing back to its button', () => {
   const onAction = page(false);
   ctrlZ(document.body);
   expect(onAction).not.toHaveBeenCalled();
+});
+
+it('goes by the letter, and by the key where the keyboard has no z', () => {
+  const onAction = page(true);
+  // German: the key where Z is on others is Y, which redoes
+  ctrlZ(document.body, 'y', 'KeyZ');
+  expect(onAction).not.toHaveBeenCalled();
+  ctrlZ(document.body, 'ז', 'KeyZ');
+  expect(onAction).toHaveBeenCalledTimes(1);
 });

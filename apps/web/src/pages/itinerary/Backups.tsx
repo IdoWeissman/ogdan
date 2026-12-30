@@ -24,8 +24,8 @@ export interface BackupActions {
   onSwitch?: (plan: ItineraryActivity, backup: Backup) => void;
   /** The one being switched to, while that is saved. */
   switching: string | null;
-  /** Which option each plan shows, for a card that's drawn anew when the window gets wider. */
-  showing?: Map<string, number>;
+  /** The backup each plan's card shows, for one that's drawn anew when the window gets wider. */
+  showing?: Map<string, string>;
 }
 
 function InsteadButton({
@@ -90,7 +90,10 @@ export function BackupTrack({
   const swipes = !useIsDesktop();
   const track = useRef<HTMLDivElement>(null);
   /** Null until someone moves: only then is what shows read out. */
-  const [at, setAt] = useState<number | null>(() => actions.showing?.get(plan.id) ?? null);
+  const [at, setAt] = useState<number | null>(() => {
+    const i = plan.backups.findIndex((b) => b.id === actions.showing?.get(plan.id));
+    return i < 0 ? null : i + 1;
+  });
   /** Where a press is taking it: what it passes on the way doesn't count. */
   const heading = useRef<number | null>(null);
   const n = plan.backups.length;
@@ -98,8 +101,9 @@ export function BackupTrack({
   const backup = plan.backups[shown - 1];
 
   useEffect(() => {
-    if (at !== null) actions.showing?.set(plan.id, at);
-  }, [actions.showing, at, plan.id]);
+    if (backup) actions.showing?.set(plan.id, backup.id);
+    else actions.showing?.delete(plan.id);
+  }, [actions.showing, backup, plan.id]);
   useLayoutEffect(() => {
     const [first, slide] = [track.current?.children[0], track.current?.children[at ?? 0]];
     if (at && first && slide)

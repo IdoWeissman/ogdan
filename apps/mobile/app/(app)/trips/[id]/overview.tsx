@@ -808,6 +808,7 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                 {p.title}
               </Text>
             </Pressable>
+            {p.activity && <SignBackups plan={p.activity} title={p.title} />}
             {way && (
               <SignLink
                 label={o.directions}

@@ -51,7 +51,7 @@ export const PlanBackupIdeasDocument = graphql(`
 `);
 
 /** "Belém · €12.00 pp" */
-function useMeta() {
+export function usePlaceAndCost() {
   const it = useMessages().itinerary;
   const { currency } = useTrip().trip;
   return (b: Pick<Backup, 'location' | 'costPerPerson'>) =>
@@ -118,7 +118,7 @@ export function BackupSwipe({
   children: ReactNode;
 }) {
   const t = useMessages().itinerary.backups;
-  const meta = useMeta();
+  const meta = usePlaceAndCost();
   const reduceMotion = useReduceMotion();
   const screen = useWindowDimensions();
   // worked out until it's measured, so the row doesn't jump
@@ -258,7 +258,7 @@ export function BackupsSection({
   const it = useMessages().itinerary;
   const t = it.backups;
   const isGroup = useTrip().trip.members.length > 1;
-  const meta = useMeta();
+  const meta = usePlaceAndCost();
   if (backups.length === 0 && !onAdd) return null;
   return (
     <View style={styles.section}>
@@ -332,7 +332,7 @@ export function PickBackupSheet({
   onPicked: (idea: { id: string; title: string }) => void;
 }) {
   const t = useMessages().itinerary.backups;
-  const meta = useMeta();
+  const meta = usePlaceAndCost();
   const { id } = useTrip().trip;
   const { data, loading, refetch } = useQuery(PlanBackupIdeasDocument, {
     variables: { id },

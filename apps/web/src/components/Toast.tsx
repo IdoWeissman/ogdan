@@ -34,6 +34,11 @@ const SHOW_ACTION_FOR = 8000;
 
 const APPLE = /mac|iphone|ipad/i.test(navigator.platform);
 
+const FIELD = 'input:not([type=checkbox], [type=radio]), textarea, [contenteditable]';
+/** The letter where the keyboard has it, else (Hebrew) the key that is Z on a Latin one. */
+const isZ = (e: KeyboardEvent) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'z' : e.code === 'KeyZ';
+
 const ToastContext = createContext<Push>(() => () => {});
 
 /** `notice` sits under the page's toasts and never moves for them (NewVersionNotice). */
@@ -72,27 +77,27 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
     [drop, dropLater],
   );
 
+  const dialogs = useOpenDialogs();
+  const top = dialogs[dialogs.length - 1];
   const undo = toasts.find((t) => t.action?.undo);
   useEffect(() => {
-    if (!undo) return;
+    // under a dialog it would change the page behind what's being done there
+    if (!undo || top) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.code !== 'KeyZ') return;
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !isZ(e)) return;
       // in a field it takes back typing
-      if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))
-        return;
+      if (e.target instanceof Element && e.target.closest(FIELD)) return;
       e.preventDefault();
       drop(undo.id);
       undo.action?.onAction();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [undo, drop]);
+  }, [undo, top, drop]);
 
   // The page and every open dialog keep a live region of their own from the start, since a screen
   // reader can miss text that arrives together with its region. The one on top holds the toasts:
   // under a dialog they'd be dimmed, covered and not announced.
-  const dialogs = useOpenDialogs();
-  const top = dialogs[dialogs.length - 1];
   /** In a dialog they sit above its buttons, on every page. */
   const region = (shown: Toast[], place: string, last?: ReactNode) => (
     <div
@@ -121,11 +126,11 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
                 drop(t.id);
                 t.action?.onAction();
               }}
-              aria-keyshortcuts={t.action.undo ? 'Control+Z Meta+Z' : undefined}
+              aria-keyshortcuts={t.action.undo && !top ? 'Control+Z Meta+Z' : undefined}
               className={TOAST_BUTTON}
             >
               {t.action.label}
-              {t.action.undo && (
+              {t.action.undo && !top && (
                 <kbd
                   aria-hidden="true"
                   className="ms-2 inline-block font-sans text-xs font-medium text-sign-ink-soft no-underline max-lg:hidden"

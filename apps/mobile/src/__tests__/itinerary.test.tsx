@@ -601,6 +601,8 @@ describe('Itinerary', () => {
         inTrip: true,
         mocks: [...withBackup, switchTo('backup-1'), switchTo(museum.id)],
       });
+      // its price is on the row, as on a backup
+      expect(await screen.findByText(/Free$/)).toBeTruthy();
       // off screen until then, for screen readers too
       await fireEvent.press(await screen.findByLabelText('1 backup: Tile museum'));
       await fireEvent.press(await screen.findByLabelText('Do this instead: Old cinema'));
