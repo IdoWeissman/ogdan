@@ -315,7 +315,7 @@ describe('Day plan', () => {
     expect(await screen.findByText('Saves 25 min of travel')).toBeTruthy();
     expect(screen.queryByText(/arranged\.$/)).toBeNull();
     // the bookings it goes around, and the old time beside a new one
-    expect(screen.getAllByText('Fado night').length).toBeGreaterThan(1);
+    expect(screen.getByText('20:00–22:30 · Booked, time fixed')).toBeTruthy();
     expect(screen.getByText('This changes the day for everyone on the trip.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Use this order'));
     expect(await screen.findByText('Day 1 · Wed, May 1 arranged.')).toBeTruthy();
@@ -328,7 +328,7 @@ describe('Day plan', () => {
     earlier.result.data.trip.day.arrangement.plan = dayPlan([first, stops[0]!]);
     await show({ mocks: [...mocks, earlier] });
     await fireEvent.press(await screen.findByText('Arrange this day'));
-    expect(await screen.findByText('was 11:45')).toBeTruthy();
+    expect(await screen.findByText(/^was 11:45/)).toBeTruthy();
     expect(screen.queryByText(/was 10:00/)).toBeNull();
   });
 
@@ -372,7 +372,11 @@ describe('Day plan', () => {
   });
 
   test('a day without places says why it has no travel times', async () => {
-    const bare = stops.map((s) => ({ ...s, activity: { ...s.activity, place: null } }));
+    // plans of their own: the cache would give these the places the day's other queries know
+    const bare = stops.map((s) => ({
+      ...s,
+      activity: { ...s.activity, id: `bare-${s.activity.id}`, place: null },
+    }));
     await show({ mocks: [days, agenda, dayPlanMock(bare), placesOff] });
     expect(await screen.findByText(/^Add places to the plans/)).toBeTruthy();
     expect(screen.queryByText('Arrange this day')).toBeNull();
@@ -383,6 +387,7 @@ describe('Day plan', () => {
     try {
       await show();
       expect(await screen.findByText('Now')).toBeTruthy();
+      expect(screen.getByLabelText(/^Happening now, 11:45–13:15, Castle lookout/)).toBeTruthy();
       expect(screen.getByText('Castle lookout')).toBeTruthy();
       expect(screen.queryByText('Belém Tower')).toBeNull();
       await fireEvent.press(screen.getByText('1 done earlier'));

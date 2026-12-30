@@ -25,7 +25,7 @@ import { Text } from '../../../../../../src/components/Text';
 import { useToast } from '../../../../../../src/components/Toast';
 import { alreadyOver } from '../../../../../../src/lib/alreadyOver';
 import { dayStates } from '../../../../../../src/lib/dayStates';
-import { codeFromError, messageFromError } from '../../../../../../src/lib/errors';
+import { failureFrom } from '../../../../../../src/lib/errors';
 import { formatDay, nowHHMM, todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
@@ -58,7 +58,8 @@ export default function DayPlanScreen() {
     planning?: string;
   }>();
   const { trip, canEdit } = useTrip();
-  const it = useMessages().itinerary;
+  const msgs = useMessages();
+  const it = msgs.itinerary;
   const t = it.dayPlan;
   const toast = useToast();
   const nowMs = useNow();
@@ -114,7 +115,10 @@ export default function DayPlanScreen() {
       await undoArrange({ variables: { dayId, stops } });
       toast(t.restored(dayName));
     } catch (err) {
-      toast(messageFromError(err, codeFromError(err) ? t.restoreFailed : undefined), 'error');
+      toast(failureFrom(err, t.restoreFailed), {
+        kind: 'error',
+        action: { label: msgs.common.tryAgain, onPress: () => void undo(stops) },
+      });
     }
   };
 
@@ -305,7 +309,7 @@ export default function DayPlanScreen() {
           group={trip.members.length > 1}
           onClose={clear}
           onArranged={() => {
-            const was = orderNow(plan?.stops ?? []);
+            const was = orderNow(day?.activities ?? []);
             clear();
             toast(t.arranged(dayName), {
               action: { label: it.sheet.undo, onPress: () => void undo(was) },

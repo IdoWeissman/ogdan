@@ -303,16 +303,27 @@ const quarterAfter = (minutes: number) => Math.ceil(minutes / 15) * 15;
 /** A time worked out for a stop: nobody plans to be somewhere at 15:43. */
 const fiveAfter = (minutes: number) => Math.ceil(minutes / 5) * 5;
 
-/** The first start from `start` on that leaves the booked events their time, the way there included. */
-const clearOf = (input: DayInput, s: StopInput, start: number, minutes: number) => {
+/**
+ * The first start from `start` on, on the 5 minutes, when the place is open and no booked event
+ * needs the time, the way to it and from it included. `start` itself when the day has no such time.
+ */
+const openAndClear = (input: DayInput, s: StopInput, start: number, minutes: number) => {
   const way = (from: number | null | undefined, to: number | null | undefined) =>
     from == null || to == null || from === to ? 0 : (input.travel(from, to)?.minutes ?? 0);
-  return [...(input.blocks ?? [])]
-    .sort((x, y) => x.from - y.from)
-    .reduce((at, b) => {
-      const after = fiveAfter(b.until + way(b.point, s.point));
-      return at < after && b.from < at + minutes + way(s.point, b.point) ? after : at;
-    }, start);
+  const open = (at: number) =>
+    fiveAfter(s.hours ? openingAtOrAfter(s.hours, input.weekday, at) : at);
+  const first = open(start);
+  if (s.fixed) return first;
+  let at = first;
+  // each turn moves past one more event, and never back
+  for (;;) {
+    const inTheWay = input.blocks?.find(
+      (b) => at < b.until + way(b.point, s.point) && b.from < at + minutes + way(s.point, b.point),
+    );
+    if (!inTheWay) return at;
+    at = open(inTheWay.until + way(inTheWay.point, s.point));
+    if (at + minutes > 1440) return first;
+  }
 };
 
 /** Out of its place in the day's order costs this much per place, unless arranging. */
@@ -489,8 +500,7 @@ function layOut(input: DayInput): DayPlan {
     } else {
       const ready =
         cursor === null ? earliest + (travel?.minutes ?? 0) : cursor + (travel?.minutes ?? 0);
-      start = fiveAfter(s.hours ? openingAtOrAfter(s.hours, input.weekday, ready) : ready);
-      if (!s.fixed) start = clearOf(input, s, start, minutes);
+      start = openAndClear(input, s, ready, minutes);
     }
     const end = start + minutes;
     if (travel && travel.minutes > pace.longLeg)

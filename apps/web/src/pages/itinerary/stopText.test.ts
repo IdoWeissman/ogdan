@@ -95,8 +95,8 @@ describe('a suggested order', () => {
     expect(stopWas(at(null, '14:00', { partOfDay: 'AFTERNOON' }))).toBeNull();
   });
 
-  it('is undone with the times the day had, not the ones worked out', () => {
-    expect(orderNow([at('13:00', '13:00'), at(null, '15:00')])).toEqual([
+  it('is undone with the times the day had', () => {
+    expect(orderNow([{ id: 'a', startTime: '13:00' }, { id: 'a' }])).toEqual([
       { activityId: 'a', startTime: '13:00' },
       { activityId: 'a', startTime: null },
     ]);

@@ -1,7 +1,7 @@
 import { localTime } from '../../lib/bookings';
 import { messagesFor } from '../../lib/i18n/messages';
 import { PART_OF_DAY, partLabel, type PartOfDay } from '../../lib/partOfDay';
-import { durationText, timeRange } from './planText';
+import { durationText, legText, timeRange } from './planText';
 import { entryKey } from './timeline';
 
 /** What the day plan's stops say, on the web and in the phone app (rules §2 · 03 Day plan). */
@@ -62,6 +62,7 @@ export function stopEdit(s: PlannedStop, blocked: boolean): string {
   return t.edit;
 }
 
+type Leg = Parameters<typeof legText>[0];
 type NewTime = Pick<PlannedStop, 'start' | 'activity'>;
 
 /** "was 13:00", beside the time a suggested order gives a stop; null when it keeps its own. */
@@ -70,10 +71,20 @@ export const stopWas = ({ activity, start }: NewTime): string | null =>
     ? dt().was(activity.startTime)
     : null;
 
-/** The day as it is, to put back when a suggested order is undone. */
-export const orderNow = (
-  stops: readonly { activity: { id: string; startTime?: string | null } }[],
-) => stops.map(({ activity: a }) => ({ activityId: a.id, startTime: a.startTime ?? null }));
+/** The day's plans as saved (not as the day plan lays them out), to put back on Undo. */
+export const orderNow = (activities: readonly { id: string; startTime?: string | null }[]) =>
+  activities.map((a) => ({ activityId: a.id, startTime: a.startTime ?? null }));
+
+/** What a suggested order says about a stop: "was 13:00 · about 40 min by transit from the stay". */
+export function suggestedAbout(stop: NewTime & { travel?: Leg | null }, first: boolean): string {
+  const was = stopWas(stop);
+  const way = stop.travel && `${legText(stop.travel)}${first ? dt().fromStay : ''}`;
+  return [was, was ? way?.toLowerCase() : way].filter(Boolean).join(' · ');
+}
+
+/** "20:00–22:30 · Booked, time fixed", for a booking the suggested order goes around. */
+export const bookedAbout = (b: { start: string | null; end: string | null }): string =>
+  [b.start && b.end && timeRange(b.start, b.end), dt().bookedTimeFixed].filter(Boolean).join(' · ');
 
 /** Too few places to say how to get around, or to order the day by. */
 export const needsPlaces = (stops: readonly Pick<PlannedStop, 'activity'>[]): boolean =>

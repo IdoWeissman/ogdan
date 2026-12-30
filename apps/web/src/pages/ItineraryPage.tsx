@@ -90,16 +90,18 @@ export function ItineraryPage() {
       },
       { replace: true },
     );
-  // What's open is in the address too, so Back closes it: the opened activity, a day's plan, and the
-  // form that edits an activity (over either of them) or adds one.
+  // What's open is in the address too, so Back closes it: the opened activity, and the form
+  // that edits one (over it, or over the day plan) or adds one. The day plan (`?plan=2026-12-22`)
+  // can be linked to, but adds no step to go back through.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: 'activity' | 'edit' | 'add' | 'plan', value: string) =>
+  const show = (key: 'activity' | 'edit' | 'add', value: string) =>
     setParams((p) => {
       p.set(key, value);
       return p;
     });
   const hide = (key: 'activity' | 'edit' | 'add') => setParam((p) => p.delete(key));
+  const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
   const hidePlan = () =>
     setParam((p) => {
       p.delete('plan');
@@ -562,7 +564,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => show('plan', dayKey(c))}
+          onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -587,7 +589,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => show('plan', dayKey(c))}
+          onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
           nowTime={nowTime}
         />
@@ -601,6 +603,7 @@ export function ItineraryPage() {
           dayId={planFor.id}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
           plan={planByDay.get(planFor.id)!}
+          activities={planFor.day?.activities ?? []}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
           stayPlace={planFor.day?.stay?.booking.place ?? null}
           home={(planFor.day?.nextStay ?? planFor.day?.stay)?.booking ?? null}

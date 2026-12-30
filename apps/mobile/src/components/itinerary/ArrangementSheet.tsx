@@ -1,9 +1,9 @@
 import { useMutation } from '@apollo/client/react';
 import { Fragment, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { failureFrom } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { bookingsAmong, legText, partLabel, stopWas } from '../../lib/shared';
+import { bookedAbout, bookingsAmong, partLabel, suggestedAbout } from '../../lib/shared';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, radius, space } from '../../theme/tokens';
 import { Button } from '../Button';
@@ -47,11 +47,6 @@ export function ArrangementSheet({
 
   const { before, after } = bookingsAmong(plan.stops, bookings);
 
-  const about = (s: DayPlan['stops'][number], first: boolean) => {
-    const was = stopWas(s);
-    const way = s.travel && `${legText(s.travel)}${first ? t.fromStay : ''}`;
-    return [was, was ? way?.toLowerCase() : way].filter(Boolean).join(' · ');
-  };
   const row = (key: string, when: string, title: string, about: string) => (
     <View key={key} accessible style={!large && styles.stop}>
       <Text
@@ -75,7 +70,7 @@ export function ArrangementSheet({
   );
   // one without a time has nothing to say about the order
   const bookingRows = (list: readonly FixedBooking[]) =>
-    list.map((b) => b.start && row(b.key, b.start, b.title, t.bookedTimeFixed));
+    list.map((b) => b.start && row(b.key, b.start, b.title, bookedAbout(b)));
 
   const apply = async () => {
     setFailed(null);
@@ -83,7 +78,7 @@ export function ArrangementSheet({
       await arrange({ variables: { dayId } });
       onArranged();
     } catch (err) {
-      setFailed(messageFromError(err, codeFromError(err) ? t.arrangeFailed : undefined));
+      setFailed(failureFrom(err, t.arrangeFailed));
     }
   };
 
@@ -124,7 +119,7 @@ export function ArrangementSheet({
             s.activity.id,
             s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
             s.activity.title,
-            about(s, i === 0),
+            suggestedAbout(s, i === 0),
           )}
         </Fragment>
       ))}

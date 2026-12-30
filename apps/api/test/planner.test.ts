@@ -230,11 +230,28 @@ describe('arrangeDay', () => {
     expect(r.better).toBe(true);
     expect(r.order[0]!.startTime).toBe('10:30');
     expect(r.plan.issues.filter((i) => i.kind === 'BOOKING_CLASH')).toEqual([]);
-    // Picked up at 'far', 20 minutes from 'near'.
-    const there = arrangeDay(
-      day({ anchor: 0, travel, stops: zigzag, blocks: [{ ...blocks[0]!, point: 1 }] }),
+    // Past the car it's checked again: this one closes in between and reopens at 16:00.
+    const siesta = [...daily(9, 10), ...daily(16, 19)];
+    const later = planDay(
+      day({ stops: [stop('a', { hours: siesta })], blocks, leaveAt: 9 * 60 + 30 }),
     );
-    expect(there.order[0]).toEqual({ id: 'near', startTime: '10:50' });
+    expect(later.stops[0]!.start).toBe(16 * 60);
+    expect(later.issues).toEqual([]);
+    // With no time left that day it stays, and says what is in the way.
+    const allDay = [{ title: 'Boat trip', from: 9 * 60, until: 23 * 60 + 30 }];
+    const stuck = planDay(day({ stops: [stop('a')], blocks: allDay }));
+    expect(stuck.issues.map((i) => i.kind)).toEqual(['BOOKING_CLASH']);
+    // Picked up at the far end, 20 minutes beyond 'farthest': the way from there counts too.
+    const there = arrangeDay(
+      day({
+        anchor: 0,
+        travel: line([0, 3, 1, 4, 2, 6]),
+        stops: zigzag,
+        blocks: [{ ...blocks[0]!, point: 5 }],
+      }),
+    );
+    const at = { near: 1, mid: 2, far: 3, farthest: 4 }[there.order[0]!.id]!;
+    expect(there.plan.stops[0]!.start).toBe(10 * 60 + 30 + (6 - at) * 10);
   });
 });
 

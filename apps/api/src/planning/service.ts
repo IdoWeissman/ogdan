@@ -8,7 +8,7 @@ import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
 import { arrangeDay, hhmm, kindOf, planDay, toMinutes, type DayInput } from './plan.js';
 import { textFor } from '../i18n/text.js';
-import { googleRoutes, travelMatrix, type Point } from './travel.js';
+import { googleRoutes, MAX_POINTS, travelMatrix, type Point } from './travel.js';
 
 /** Routes uses the Places server key (with "Routes API" allowed on it). */
 export function routesFromEnv(env: Pick<Env, 'GOOGLE_PLACES_API_KEY'>, fetchImpl?: typeof fetch) {
@@ -121,7 +121,9 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
       if (plan || segment || !booking?.placeId || !(kind === 'BOOKING' || kind === 'PICK_UP'))
         return;
       const place = await ctx.loaders.placeById.load(booking.placeId);
-      if (place) bookedAt.set(booking.id, addPoint(place));
+      // the plans' own travel times come first when there are too many places to ask about
+      if (place && (pointOf.has(place.id) || points.length < MAX_POINTS))
+        bookedAt.set(booking.id, addPoint(place));
     }),
   );
 

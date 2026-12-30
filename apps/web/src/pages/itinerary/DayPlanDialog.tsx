@@ -15,6 +15,7 @@ import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
 import {
+  bookedAbout,
   bookingsAmong,
   fixedBooking,
   orderNow,
@@ -22,8 +23,8 @@ import {
   stopEdit,
   stopFits,
   stopLength,
-  stopWas,
   stopWhen,
+  suggestedAbout,
 } from './stopText';
 import type { DayBookingEntry } from './timeline';
 import {
@@ -43,6 +44,8 @@ interface Props {
   /** "Day 2 · Tue, Mar 2". */
   dayName: string;
   plan: DayPlan;
+  /** The day's plans in their saved order, for Undo. */
+  activities: readonly { id: string; startTime?: string | null }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
   /** Where the group wakes up: the first travel row's other end. */
@@ -81,6 +84,7 @@ export function DayPlanDialog({
   dayId,
   dayName,
   plan,
+  activities,
   bookings,
   stayPlace,
   home,
@@ -149,14 +153,16 @@ export function DayPlanDialog({
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
 
   const apply = async () => {
-    const stops = orderNow(plan.stops);
+    const stops = orderNow(activities);
     const undo = async () => {
       try {
         await undoArrange({ variables: { dayId, stops } });
         await onChanged();
         toast(t.restored(dayName));
       } catch (err) {
-        toast(messageFromError(err, t.restoreFailed), 'error');
+        toast(messageFromError(err, t.restoreFailed), {
+          action: { label: msgs.common.tryAgain, onAction: () => void undo() },
+        });
       }
     };
     try {
@@ -409,7 +415,7 @@ function ArrangementPreview({
   reason: string;
   plan: DayPlan;
   /** They keep their time, so the new order is read around them. */
-  bookings: readonly { key: string; start: string | null; title: string }[];
+  bookings: readonly { key: string; start: string | null; end: string | null; title: string }[];
   group: boolean;
   applying: boolean;
   onApply: () => void;
@@ -418,7 +424,7 @@ function ArrangementPreview({
   const t = useMessages().itinerary.dayPlan;
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
   const { before, after } = bookingsAmong(plan.stops, bookings);
-  const row = (key: string, when: string, title: string, about: (string | null | undefined)[]) => (
+  const row = (key: string, when: string, title: string, about: string) => (
     <li key={key} className="flex items-baseline gap-3 text-sm">
       <span
         className={`shrink-0 font-bold text-accent-strong figures ${hasParts ? 'w-20' : 'w-12'}`}
@@ -429,18 +435,13 @@ function ArrangementPreview({
         <bdi dir="auto" className="font-semibold">
           {title}
         </bdi>
-        {about.filter(Boolean).map((x) => (
-          <span key={x} className="text-ink-muted">
-            {' '}
-            · {x}
-          </span>
-        ))}
+        {about && <span className="text-ink-muted"> · {about.toLowerCase()}</span>}
       </span>
     </li>
   );
   // one without a time has nothing to say about the order
   const bookingRows = (list: typeof after) =>
-    list.map((b) => b.start && row(b.key, b.start, b.title, [t.bookedTimeFixed.toLowerCase()]));
+    list.map((b) => b.start && row(b.key, b.start, b.title, bookedAbout(b)));
   if (!better)
     return (
       <section
@@ -464,20 +465,17 @@ function ArrangementPreview({
     >
       <h3 className="text-body font-bold text-accent-deep">{reason}</h3>
       <ol className="flex flex-col gap-1.5">
-        {plan.stops.map((s, i) => {
-          const was = stopWas(s);
-          return (
-            <Fragment key={s.activity.id}>
-              {bookingRows(before[i]!)}
-              {row(
-                s.activity.id,
-                s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
-                s.activity.title,
-                [was, s.travel && `${legText(s.travel).toLowerCase()}${i === 0 ? t.fromStay : ''}`],
-              )}
-            </Fragment>
-          );
-        })}
+        {plan.stops.map((s, i) => (
+          <Fragment key={s.activity.id}>
+            {bookingRows(before[i]!)}
+            {row(
+              s.activity.id,
+              s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
+              s.activity.title,
+              suggestedAbout(s, i === 0),
+            )}
+          </Fragment>
+        ))}
         {bookingRows(after)}
       </ol>
       {plan.issues.length > 0 && (

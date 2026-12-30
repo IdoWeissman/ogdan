@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useMessages } from '../../lib/language';
 import {
@@ -81,8 +81,7 @@ export function DayStops({
     ]),
     ...after.map((booking) => ({ booking })),
   ].map((row) => ({ row, state: stateOf(row) }));
-  const ahead = rows.findIndex((r) => r.state !== 'done');
-  const over = ahead < 0 ? rows.length : ahead;
+  const over = rows.filter((r) => r.state === 'done').length;
   // the one that comes next leads, unless something is on now
   const nextLeads = !rows.some((r) => r.state === 'now');
   return (
@@ -90,19 +89,11 @@ export function DayStops({
       {over > 0 && (
         <DoneFold count={over} open={showOver} onToggle={() => setShowOver((v) => !v)} />
       )}
-      {rows.slice(showOver ? 0 : over).map(({ row, state }) => {
-        const live = (state === 'now' || state === 'next') && (
-          <LivePill state={state} outlined={state === 'next' && !nextLeads} />
-        );
+      {rows.map(({ row, state }) => {
+        if (state === 'done' && !showOver) return null;
+        const standing = { state, outlined: state === 'next' && !nextLeads };
         if ('booking' in row)
-          return (
-            <BookingRow
-              key={row.booking.key}
-              booking={row.booking}
-              live={live}
-              over={state === 'done'}
-            />
-          );
+          return <BookingRow key={row.booking.key} booking={row.booking} {...standing} />;
         const { stop: s, from, first } = row;
         return (
           <View key={s.activity.id}>
@@ -117,8 +108,7 @@ export function DayStops({
             )}
             <StopCard
               stop={s}
-              live={live}
-              over={state === 'done'}
+              {...standing}
               ahead={isAhead(s)}
               issues={issues.filter((x) => x.activityId === s.activity.id)}
               onEdit={onEdit && (() => onEdit(s))}
@@ -192,37 +182,65 @@ function TravelRow({
   );
 }
 
+/** Where a stop or a booking stands today. */
+interface Standing {
+  state?: AgendaState;
+  /** Next, while something else is on. */
+  outlined: boolean;
+}
+
+/** The pill over its time; a finished one says so to screen readers, where others see it muted. */
+function Live({ state, outlined }: Standing) {
+  if (state !== 'now' && state !== 'next') return null;
+  return (
+    <View style={styles.live}>
+      <LivePill state={state} outlined={outlined} />
+    </View>
+  );
+}
+
+const useStateWord = (state?: AgendaState) => {
+  const o = useMessages().overview;
+  const word =
+    state === 'done'
+      ? o.stateDone
+      : state === 'now'
+        ? o.stateNow
+        : state === 'next'
+          ? o.stateNext
+          : null;
+  return word ? `${word}, ` : '';
+};
+
 function StopCard({
   stop: s,
-  live,
-  over,
+  state,
+  outlined,
   ahead,
   issues,
   onEdit,
 }: {
   stop: Stop;
-  /** "Now" or "Next". */
-  live: ReactNode;
-  /** Done: quiet, as on Itinerary. */
-  over: boolean;
   ahead: boolean;
   issues: readonly Issue[];
   onEdit?: () => void;
-}) {
+} & Standing) {
   const t = useMessages().itinerary.dayPlan;
   const large = isLargeText(useWindowDimensions().fontScale);
   const blocked = issues.some((i) => i.blocking);
   const fits = stopFits(s, ahead, blocked);
   const edit = stopEdit(s, blocked);
+  const stateWord = useStateWord(state);
+  const about = `${stopWhen(s)}${fits ? `, ${fits}` : ''}, ${s.activity.title}, ${stopLength(s)}`;
   return (
     <View style={[styles.card, blocked && styles.cardBad]}>
       {/* beside large text the button would squeeze the title (§1.6) */}
       <View style={large ? undefined : styles.head}>
-        <View accessible style={!large && { flex: 1 }}>
-          {live && <View style={styles.live}>{live}</View>}
+        <View accessible accessibilityLabel={`${stateWord}${about}`} style={!large && { flex: 1 }}>
+          <Live state={state} outlined={outlined} />
           <Text
             variant="strong"
-            color={over ? colors.inkMuted : colors.accentStrong}
+            color={state === 'done' ? colors.inkMuted : colors.accentStrong}
             style={styles.when}
           >
             {unbroken(stopWhen(s))}
@@ -233,7 +251,7 @@ function StopCard({
               </Text>
             )}
           </Text>
-          <Text variant="strong" color={over ? colors.inkMuted : colors.ink}>
+          <Text variant="strong" color={state === 'done' ? colors.inkMuted : colors.ink}>
             {s.activity.title}
           </Text>
           <Text variant="meta" color={colors.inkMuted}>
@@ -261,14 +279,13 @@ function StopCard({
 /** Not moved or retimed by Arrange this day. */
 function BookingRow({
   booking: b,
-  live,
-  over,
+  state,
+  outlined,
 }: {
   booking: FixedBooking;
-  live: ReactNode;
-  over: boolean;
-}) {
+} & Standing) {
   const it = useMessages().itinerary;
+  const stateWord = useStateWord(state);
   const type = BOOKING_TYPES[b.booking.type];
   const when = b.start
     ? b.end && b.end !== b.start
@@ -278,13 +295,13 @@ function BookingRow({
   return (
     <View
       accessible
-      accessibilityLabel={`${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
+      accessibilityLabel={`${stateWord}${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
       style={styles.card}
     >
-      {live && <View style={styles.live}>{live}</View>}
+      <Live state={state} outlined={outlined} />
       <Text
         variant="strong"
-        color={over ? colors.inkMuted : colors.accentStrong}
+        color={state === 'done' ? colors.inkMuted : colors.accentStrong}
         style={styles.when}
         numberOfLines={1}
       >
@@ -296,7 +313,11 @@ function BookingRow({
             {type.code}
           </Text>
         </View>
-        <Text variant="strong" color={over ? colors.inkMuted : colors.ink} style={{ flex: 1 }}>
+        <Text
+          variant="strong"
+          color={state === 'done' ? colors.inkMuted : colors.ink}
+          style={{ flex: 1 }}
+        >
           {b.title}
         </Text>
       </View>

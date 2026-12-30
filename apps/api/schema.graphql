@@ -1190,6 +1190,7 @@ input UpdateActivityInput {
 
 input StopTimeInput {
   activityId: ID!
+  "HH:mm; null = any time."
   startTime: String
 }
 

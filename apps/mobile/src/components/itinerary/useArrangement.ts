@@ -1,6 +1,6 @@
 import { useApolloClient } from '@apollo/client/react';
 import { useEffect, useRef, useState } from 'react';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { failureFrom } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { MobileArrangementDocument, type DayPlan } from './dayPlan';
 
@@ -41,9 +41,7 @@ export function useArrangement(variables: { id: string; dayId: string }, basis: 
         suggestion ? { basis: asked, suggestion } : { basis: asked, failed: t.betterFailed },
       );
     } catch (err) {
-      // without an answer from the API it's the connection, not the day
-      const failed = messageFromError(err, codeFromError(err) ? t.betterFailed : undefined);
-      setAnswer({ basis: asked, failed });
+      setAnswer({ basis: asked, failed: failureFrom(err, t.betterFailed) });
     } finally {
       setWorking(false);
     }
