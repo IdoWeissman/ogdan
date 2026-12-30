@@ -62,12 +62,13 @@ import {
   visibleItems,
   withEnds,
 } from './itinerary/timeline';
+import { SuggestBackupsDialog } from './itinerary/SuggestBackupsDialog';
 import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
 
 type Items = Record<string, string[]>;
 /** What can be open, in the page's address. */
-type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas';
+type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest';
 const NONE = new Set<string>();
 
 export function ItineraryPage() {
@@ -113,7 +114,8 @@ export function ItineraryPage() {
       { replace: true },
     );
   // What's open is in the address too, so Back closes it: the opened activity, and the form that
-  // edits one (over it, or over the day plan), adds one, or adds or picks a backup for one.
+  // edits one (over it, or over the day plan), adds one, or adds, picks or
+  // asks for a backup for one.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
   const show = (key: OpenKey, value: string) =>
@@ -334,9 +336,9 @@ export function ItineraryPage() {
     }
   };
   /** Undo of Add. */
-  const takeBack = async (id: string) => {
+  const takeBack = async (...ids: string[]) => {
     try {
-      await remove({ variables: { activityId: id } });
+      for (const activityId of ids) await remove({ variables: { activityId } });
       await refreshBoard();
     } catch (err) {
       toast(messageFromError(err, t.sheet.removeFailed), 'error');
@@ -574,10 +576,12 @@ export function ItineraryPage() {
   const edited = editId ? (byId.get(editId) ?? editedBackup?.activity) : undefined;
   // someone else switched it meanwhile: what's typed goes to the plan there is now
   const switchedFrom = (id: string | null) => backupById.get(id ?? '')?.plan;
-  const planParam = (key: 'backup' | 'ideas') =>
+  const planParam = (key: 'backup' | 'ideas' | 'suggest') =>
     canEdit ? (byId.get(params.get(key) ?? '') ?? switchedFrom(params.get(key))) : undefined;
   const addingBackupTo = planParam('backup');
   const pickingFor = planParam('ideas');
+  const canSuggest = data?.trip?.assistantEnabled;
+  const suggestingFor = canSuggest ? planParam('suggest') : undefined;
 
   return (
     // room under the last card for a toast, which would cover the buttons just pressed
@@ -739,6 +743,7 @@ export function ItineraryPage() {
             !doneIds.has(opened.id) && {
               onAddBackup: () => show('backup', opened.id),
               onPickBackup: () => show('ideas', opened.id),
+              onSuggestBackups: canSuggest ? () => show('suggest', opened.id) : undefined,
             })}
           onEdit={() => show('edit', opened.id)}
           onMove={(col) => {
@@ -816,6 +821,21 @@ export function ItineraryPage() {
             hide('ideas');
             toast(t.backups.added(idea.title), {
               action: undoAction(() => void backToIdeas(idea.id)),
+            });
+          }}
+        />
+      )}
+
+      {suggestingFor && (
+        <SuggestBackupsDialog
+          plan={suggestingFor}
+          onClose={() => hide('suggest')}
+          onAdded={async (added) => {
+            await refreshBoard();
+            hide('suggest');
+            const only = added.length === 1 && added[0];
+            toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
+              action: undoAction(() => void takeBack(...added.map((b) => b.id))),
             });
           }}
         />

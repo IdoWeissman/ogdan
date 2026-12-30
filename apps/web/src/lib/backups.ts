@@ -104,3 +104,16 @@ export const planAt = <
     on[0]
   );
 };
+
+/** What the AI suggested, as the backup it becomes: why it fits stays as its notes. */
+export const fromSuggestion = (s: {
+  title: string;
+  why: string;
+  location?: string | null;
+  durationMinutes?: number | null;
+}) => ({
+  title: s.title,
+  description: s.why,
+  location: s.location,
+  durationMinutes: s.durationMinutes,
+});

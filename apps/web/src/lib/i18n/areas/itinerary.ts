@@ -209,6 +209,20 @@ const en = {
     noIdeas: 'No open ideas right now',
     noIdeasBody: 'Ideas the group is still voting on show up here.',
     ideasFailed: "We couldn't load the ideas.",
+    /** The AI's ideas for backups. */
+    suggest: 'Suggest an activity',
+    suggestTitle: 'Suggested backups',
+    suggesting: (plan: string) => `Finding things to do instead of ${plan}…`,
+    suggestHint:
+      'AI ideas for the same time. Choose one or more, and check they’re open before you count on them.',
+    /** Before a length: nobody measured it. */
+    about: (length: string) => `about ${length}`,
+    suggestMore: 'Suggest others',
+    addChosen: (n: number) =>
+      n === 0 ? 'Add backups' : `Add ${n} ${n === 1 ? 'backup' : 'backups'}`,
+    noMoreRoom: (max: number) => `No room for more: a plan can have ${max} backups.`,
+    addedMany: (n: number) => `${n} backups added.`,
+    suggestFailed: "Couldn't get suggestions. Please try again.",
   },
   /** An opened plan: everything about it, and what can be done with it. */
   sheet: {
@@ -610,6 +624,18 @@ const he: Translation<typeof en> = {
     noIdeas: 'אין כרגע הצעות פתוחות',
     noIdeasBody: 'הצעות שהקבוצה עוד מצביעה עליהן מופיעות כאן.',
     ideasFailed: 'לא הצלחנו לטעון את ההצעות.',
+    suggest: 'רעיונות מה-AI',
+    suggestTitle: 'רעיונות לחלופות',
+    suggesting: (plan) => `מחפשים מה לעשות במקום ${plan}…`,
+    suggestHint:
+      'רעיונות של AI לאותו זמן. בוחרים אחד או יותר, וכדאי לבדוק שהמקום פתוח לפני שסומכים עליו.',
+    about: (length) => `בערך ${length}`,
+    suggestMore: 'רעיונות נוספים',
+    addChosen: (n) =>
+      n === 0 ? 'הוספת חלופות' : n === 1 ? 'הוספת חלופה אחת' : `הוספת ${n} חלופות`,
+    noMoreRoom: (max) => `אין מקום לעוד: לתוכנית יכולות להיות עד ${max} חלופות.`,
+    addedMany: (n) => `נוספו ${n} חלופות.`,
+    suggestFailed: 'לא הצלחנו לקבל רעיונות. אפשר לנסות שוב.',
   },
   sheet: {
     when: 'מתי',

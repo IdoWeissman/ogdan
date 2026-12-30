@@ -244,6 +244,8 @@ type Trip {
   own, or no rate is published for it.
   """
   homeRate: HomeRate
+  "The AI is on: Ask answers, and suggestBackups suggests."
+  assistantEnabled: Boolean!
   """
   The weather at the destination: now during the trip, the first day's forecast in the week before
   it. Null after the trip, earlier than that, and when the forecast can't be had.
@@ -1185,6 +1187,24 @@ input ProposeActivityInput {
   backupFor: ID
 }
 
+"A new backup, for addBackups."
+input BackupInput {
+  title: String!
+  description: String
+  location: String
+  durationMinutes: Int
+}
+
+"An activity the AI suggests as a backup of a plan. Not saved, and nobody checked that it's open."
+type SuggestedBackup {
+  title: String!
+  "Why it fits, in one sentence."
+  why: String!
+  location: String
+  "About how long it takes."
+  durationMinutes: Int
+}
+
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
 input UpdateActivityInput {
   activityId: ID!
@@ -1465,6 +1485,14 @@ type Mutation {
   switchToBackup(activityId: ID!): Activity!
   "Editors and owners. Keeps an open idea as a backup of a plan; planId null sends a backup to the ideas."
   setBackupFor(activityId: ID!, planId: ID): Activity!
+  """
+  Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
+  its day, time and area. `besides` are titles already suggested, for others. Saves nothing: the chosen
+  ones go to addBackups. Counts as one of the day's questions to the assistant.
+  """
+  suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
+  "Editors and owners. Adds backups to a plan, all of them or, when there's no room for all, none."
+  addBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """

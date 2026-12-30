@@ -15,6 +15,10 @@ import {
   PlanBackupIdeasDocument,
   SetPlanBackupDocument,
 } from '../components/itinerary/Backups';
+import {
+  AddPlanBackupsDocument,
+  SuggestPlanBackupsDocument,
+} from '../components/itinerary/SuggestBackupsSheet';
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type {
@@ -54,6 +58,7 @@ const days = {
       trip: {
         __typename: 'Trip',
         id: trip.id,
+        assistantEnabled: true,
         getAround: 'WALK_TRANSIT',
         days: [day],
         unplannedActivities: [],
@@ -71,6 +76,7 @@ const midTrip = {
       trip: {
         __typename: 'Trip',
         id: trip.id,
+        assistantEnabled: true,
         getAround: 'WALK_TRANSIT' as const,
         days: [
           {
@@ -203,6 +209,7 @@ const planned = [
         trip: {
           __typename: 'Trip',
           id: trip.id,
+          assistantEnabled: true,
           getAround: 'WALK_TRANSIT' as const,
           days: [{ ...day, activities: [museum] }],
           unplannedActivities: [],
@@ -341,6 +348,7 @@ describe('Itinerary', () => {
             trip: {
               __typename: 'Trip',
               id: trip.id,
+              assistantEnabled: true,
               getAround: 'WALK_TRANSIT' as const,
               days: [{ ...day, activities: plans }],
               unplannedActivities: [],
@@ -448,6 +456,7 @@ describe('Itinerary', () => {
             trip: {
               __typename: 'Trip',
               id: trip.id,
+              assistantEnabled: true,
               getAround: 'WALK_TRANSIT' as const,
               days: [{ ...day, activities: [walk] }],
               unplannedActivities: [],
@@ -579,6 +588,7 @@ describe('Itinerary', () => {
             trip: {
               __typename: 'Trip',
               id: trip.id,
+              assistantEnabled: true,
               getAround: 'WALK_TRANSIT' as const,
               days: [{ ...day, activities: [plan] }],
               unplannedActivities: [],
@@ -801,6 +811,92 @@ describe('Itinerary', () => {
       expect(await screen.findByText('Surf lesson is now a backup.')).toBeTruthy();
     });
 
+    const idea = (title: string) => ({
+      __typename: 'SuggestedBackup' as const,
+      title,
+      why: `${title} is indoors.`,
+      location: 'Chiado',
+      durationMinutes: 60,
+    });
+    const suggesting = (besides: string[], titles: string[]) => ({
+      request: { query: SuggestPlanBackupsDocument, variables: { planId: museum.id, besides } },
+      result: {
+        data: { __typename: 'Mutation' as const, suggestBackups: titles.map(idea) },
+      },
+    });
+
+    test('the AI suggests backups, and the ones ticked are added together', async () => {
+      const backups = ['Fado', 'Tile workshop'].map((title) => ({
+        title,
+        description: `${title} is indoors.`,
+        location: 'Chiado',
+        durationMinutes: 60,
+      }));
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          suggesting([], ['Fado', 'Bookshop']),
+          suggesting(['Fado', 'Bookshop'], ['Tile workshop']),
+          {
+            request: {
+              query: AddPlanBackupsDocument,
+              variables: { planId: museum.id, backups },
+            },
+            result: {
+              data: {
+                __typename: 'Mutation' as const,
+                addBackups: backups.map(({ title }) => ({
+                  __typename: 'Activity' as const,
+                  id: title,
+                  title,
+                })),
+              },
+            },
+          },
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Fado'));
+      expect(screen.getAllByText('Chiado · about 1 h')).toHaveLength(2);
+      expect(screen.getByText('Add 1 backup')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Suggest others'));
+      await fireEvent.press(await screen.findByText('Tile workshop'));
+      await fireEvent.press(screen.getByText('Add 2 backups'));
+      // in the sheet, which covers the rest of the app
+      await screen.findByText('2 backups added.');
+      expect(within(screen.getByTestId('sheet')).getByText('2 backups added.')).toBeTruthy();
+    });
+
+    test('suggestions that fail offer another try', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          failing(SuggestPlanBackupsDocument, { planId: museum.id, besides: [] }),
+          suggesting([], ['Fado']),
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Try again'));
+      expect(await screen.findByText('Fado')).toBeTruthy();
+    });
+
+    test('a server without the AI offers no suggestions', async () => {
+      const [days, ...rest] = planned as { result: { data: ItineraryDaysQuery } }[];
+      const { trip: withAi, ...data } = days!.result.data;
+      const off = {
+        ...days,
+        result: { data: { ...data, trip: { ...withAi!, assistantEnabled: false } } },
+      };
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: [off, ...rest] as never });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      expect(await screen.findByText('Add a backup')).toBeTruthy();
+      expect(screen.queryByText('Suggest an activity')).toBeNull();
+    });
+
     test('ideas that fail to load offer another try', async () => {
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -913,6 +1009,7 @@ describe('Itinerary', () => {
           trip: {
             __typename: 'Trip',
             id: trip.id,
+            assistantEnabled: true,
             getAround: 'WALK_TRANSIT' as const,
             days: [{ ...day, activities: [{ ...museum, joining: [noa] }] }],
             unplannedActivities: [],

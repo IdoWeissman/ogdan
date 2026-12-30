@@ -12,6 +12,7 @@ import { documentResolvers } from './documents.js';
 import { expenseResolvers } from './expenses.js';
 import { memberResolvers } from './members.js';
 import { profileResolvers } from './profile.js';
+import { suggestionResolvers } from './suggestions.js';
 import { tripResolvers } from './trips.js';
 
 const parts: Resolvers[] = [
@@ -28,6 +29,7 @@ const parts: Resolvers[] = [
   apiTokenResolvers,
   placeResolvers,
   planningResolvers,
+  suggestionResolvers,
 ];
 
 /** Shallow-merges resolver maps per type. */

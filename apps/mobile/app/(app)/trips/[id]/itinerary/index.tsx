@@ -26,6 +26,7 @@ import {
   SetPlanBackupDocument,
   usePlaceAndCost,
 } from '../../../../../src/components/itinerary/Backups';
+import { SuggestBackupsSheet } from '../../../../../src/components/itinerary/SuggestBackupsSheet';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { IssueNotes } from '../../../../../src/components/itinerary/IssueNotes';
@@ -97,6 +98,7 @@ export const ItineraryDaysDocument = graphql(`
   query ItineraryDays($id: ID!) {
     trip(id: $id) {
       id
+      assistantEnabled
       getAround
       days {
         id
@@ -330,8 +332,8 @@ type Open =
   /** `time`: opened to change the time. */
   | { kind: 'edit'; id: string; time?: boolean }
   | { kind: 'add' }
-  /** A new backup of this plan, or one of the group's ideas. */
-  | { kind: 'backup' | 'ideas'; id: string }
+  /** A new backup of this plan, one of the group's ideas, or the AI's. */
+  | { kind: 'backup' | 'ideas' | 'suggest'; id: string }
   | null;
 
 const linkedOpen = (id: string, from?: string): Open => ({
@@ -382,14 +384,16 @@ export default function ItineraryScreen() {
   const [switchPlan] = useMutation(SwitchPlanDocument, { refetchQueries: 'active' });
   const [switching, setSwitching] = useState<string | null>(null);
   const [setBackupFor] = useMutation(SetPlanBackupDocument, { refetchQueries: 'active' });
-  // A link can open a plan over the day (?activity=…).
+  // A link can open a plan over the day (?activity=…), or the AI's backups for one (?suggest=…).
   const {
-    activity: linkedPlan,
+    activity,
+    suggest,
     mine,
     day: linkedDay,
     from,
   } = useLocalSearchParams<{
     activity?: string;
+    suggest?: string;
     /** 'overview' when a link there opened it. */
     from?: string;
     mine?: string;
@@ -401,19 +405,23 @@ export default function ItineraryScreen() {
     setLastDay(linkedDay);
     if (linkedDay) setPicked(linkedDay);
   }
-  const [open, setOpen] = useState<Open>(linkedPlan ? linkedOpen(linkedPlan, from) : null);
+  const linkedPlan = suggest ?? activity;
+  const fromLink = (id: string): Open =>
+    suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from);
+  const [open, setOpen] = useState<Open>(linkedPlan ? fromLink(linkedPlan) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
   if (linkedPlan !== lastLink) {
     // the screen was already open when the link came
     setLastLink(linkedPlan);
-    if (linkedPlan) setOpen(linkedOpen(linkedPlan, from));
+    if (linkedPlan) setOpen(fromLink(linkedPlan));
   }
   const navigation = useNavigation<{
-    setParams: (p: { activity?: string; from?: string }) => void;
+    setParams: (p: { activity?: string; suggest?: string; from?: string }) => void;
   }>();
   // it's open now: the same link pressed again is a new one
   useEffect(() => {
-    if (linkedPlan) navigation.setParams({ activity: undefined, from: undefined });
+    if (linkedPlan)
+      navigation.setParams({ activity: undefined, suggest: undefined, from: undefined });
   }, [navigation, linkedPlan]);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -565,6 +573,14 @@ export default function ItineraryScreen() {
     AccessibilityInfo.sendAccessibilityEvent(row, 'focus');
   };
 
+  /** Undo of adding the AI's suggestions. */
+  const takeBackups = async (ids: string[]) => {
+    try {
+      for (const activityId of ids) await remove({ variables: { activityId } });
+    } catch (err) {
+      toast(messageFromError(err, it.sheet.removeFailed), 'error');
+    }
+  };
   const removePlan = async (id: string, title: string, backups: number) => {
     setRemoveFailed(null);
     try {
@@ -1200,6 +1216,11 @@ export default function ItineraryScreen() {
                   : undefined
               }
               onPick={() => setOpen({ kind: 'ideas', id: openedPlan.id })}
+              onSuggest={
+                data?.trip?.assistantEnabled
+                  ? () => setOpen({ kind: 'suggest', id: openedPlan.id })
+                  : undefined
+              }
             />
           )}
         </PlanSheet>
@@ -1239,6 +1260,20 @@ export default function ItineraryScreen() {
                   toast(messageFromError(err, it.sheet.removeFailed), 'error'),
                 );
               }),
+            );
+          }}
+        />
+      )}
+      {open?.kind === 'suggest' && openedPlan && !!data?.trip?.assistantEnabled && (
+        <SuggestBackupsSheet
+          plan={openedPlan}
+          onClose={() => backToBackups(openedPlan.id)}
+          onAdded={(added) => {
+            backToBackups(openedPlan.id);
+            const only = added.length === 1 && added[0];
+            toast(
+              only ? it.backups.added(only.title) : it.backups.addedMany(added.length),
+              undo(() => void takeBackups(added.map((b) => b.id))),
             );
           }}
         />

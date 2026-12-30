@@ -197,6 +197,8 @@ question ─► index sync (only changed chunks are re-embedded)
   little; `--dry-run` tries the eval itself for free.
 - **Tested**: `test/assistant.integration.test.ts` runs the full flow against Postgres + pgvector with
   scripted Claude and Voyage responses in their real wire formats.
+- **Suggested backups**: one question with a JSON answer (`src/assistant/suggestBackups.ts`), counted against
+  the same daily caps; nothing is saved until an editor picks.
 - **Demo answers**: `ASSISTANT_DRIVER=demo` replaces Claude with a few prepared answers over the real search
   and tools (no key, no calls), so CI's screenshots can show it. The API refuses it in production.
 

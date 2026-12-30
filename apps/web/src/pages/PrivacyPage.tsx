@@ -96,7 +96,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong className="text-ink">Trip assistant and AI connections:</strong> questions you
-            ask and the trip details needed to answer them are sent to Anthropic and Voyage AI.
+            ask and the trip details needed to answer them are sent to Anthropic and Voyage AI. When
+            you ask for suggested backups, that activity, its day, where you stay that night and the
+            names of what is already on the trip are sent to Anthropic.
           </li>
           <li>
             <strong className="text-ink">Places and maps:</strong> place searches and maps use

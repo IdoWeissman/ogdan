@@ -6,6 +6,7 @@ export const ItineraryDocument = graphql(`
     trip(id: $id) {
       id
       currency
+      assistantEnabled
       getAround
       days {
         id
@@ -247,6 +248,27 @@ export const BackupIdeasDocument = graphql(`
         costPerPerson
         voteCount
       }
+    }
+  }
+`);
+
+/** Asks the AI what else could be done at a plan's time; saves nothing. */
+export const SuggestBackupsDocument = graphql(`
+  mutation SuggestBackups($planId: ID!, $besides: [String!]) {
+    suggestBackups(planId: $planId, besides: $besides) {
+      title
+      why
+      location
+      durationMinutes
+    }
+  }
+`);
+
+export const AddBackupsDocument = graphql(`
+  mutation AddBackups($planId: ID!, $backups: [BackupInput!]!) {
+    addBackups(planId: $planId, backups: $backups) {
+      id
+      title
     }
   }
 `);

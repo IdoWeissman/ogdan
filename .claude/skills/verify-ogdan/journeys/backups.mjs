@@ -85,6 +85,23 @@ try {
   await page.getByText(`${IDEA} is now a backup.`).waitFor();
   await expectPlan('two backups', PLAN, [BACKUP, IDEA]);
   await s.shot('04-plan-with-backups');
+
+  // the AI's: two ticked, one of them from a second round, added together and taken back together
+  await dialog.getByRole('button', { name: 'Suggest an activity' }).click();
+  await dialog.getByRole('checkbox').nth(1).check();
+  await s.shot('04b-suggested');
+  await dialog.getByRole('button', { name: 'Suggest others' }).click();
+  await dialog.getByRole('checkbox').nth(5).check();
+  await s.shot('04c-suggested-more');
+  await dialog.getByRole('button', { name: 'Add 2 backups' }).click();
+  await page.getByText('2 backups added.').waitFor();
+  await dialog.getByText(/^That’s|Add a backup/).first().scrollIntoViewIfNeeded();
+  await s.shot('04d-suggested-added');
+  const withAi = (await day5()).activities.find((a) => a.id === planId);
+  if (withAi.backups.length !== 4) throw new Error(`suggested: ${withAi.backups.length} backups`);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.waitForTimeout(1200);
+  await expectPlan('suggested undone', PLAN, [BACKUP, IDEA]);
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}`);
@@ -137,6 +154,9 @@ try {
   await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}&lang=he`);
   await dialog.getByRole('heading', { name: 'חלופות' }).scrollIntoViewIfNeeded();
   await s.shot('09-plan-hebrew');
+  await page.goto(`${s.base}/trips/${trip}/itinerary?suggest=${planId}&lang=he`);
+  await dialog.getByRole('checkbox').first().check();
+  await s.shot('09b-suggested-hebrew');
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}&lang=he`);
   await card(PLAN).scrollIntoViewIfNeeded();
   await s.shot('10-card-hebrew');

@@ -385,6 +385,44 @@ export const activityResolvers: Resolvers = {
       return activity;
     },
 
+    addBackups: async (_p, { planId, backups }, ctx) => {
+      const plan = await ctx.db.activity.findUnique({ where: { id: planId } });
+      if (!plan) throw notFound();
+      const { tripId } = plan;
+      await requireTripRole(ctx, tripId, 'EDITOR');
+      if (!backups.length) throw badInput('Choose at least one backup to add.');
+      if (backups.length > MAX_BACKUPS) throw badInput('A plan can have at most 5 backups.');
+      if (backups.some((b) => !b.title.trim())) throw badInput('Title is required.');
+      const added = await ctx.db.$transaction(async (tx) => {
+        await lockBackups(tx, tripId, [planId]);
+        const rows: Activity[] = [];
+        // one at a time: each takes the next place in line, and one too many takes them all back
+        for (const b of backups)
+          rows.push(
+            await tx.activity.create({
+              data: {
+                tripId,
+                createdById: ctx.viewerId!,
+                title: b.title.trim(),
+                description: b.description?.trim() || null,
+                location: b.location?.trim() || null,
+                durationMinutes: minutes(b.durationMinutes),
+                status: 'BACKUP',
+                ...(await backupSlot(tx, tripId, planId)),
+              },
+            }),
+          );
+        return rows;
+      });
+      ctx.loaders.backupsByActivity.clearAll();
+      ctx.loaders.itineraryByTrip.clear(tripId);
+      await publishTripEvent(tripId, 'ACTIVITY_UPDATED', {
+        activityId: planId,
+        actorId: ctx.viewerId,
+      });
+      return added;
+    },
+
     toggleVote: async (_p, { activityId }, ctx) => {
       const target = await ctx.db.activity.findUnique({
         where: { id: activityId },

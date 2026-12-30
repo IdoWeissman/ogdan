@@ -59,7 +59,12 @@ describe.runIf(run)('Backups', () => {
   };
 
   beforeAll(async () => {
-    const env = loadEnv({ ...process.env, NODE_ENV: 'test', GOOGLE_PLACES_API_KEY: '' });
+    const env = loadEnv({
+      ...process.env,
+      NODE_ENV: 'test',
+      GOOGLE_PLACES_API_KEY: '',
+      ASSISTANT_DRIVER: 'demo',
+    });
     db = createDb(env.DATABASE_URL);
     server = await createApp(env, db, new MemoryStorage(), { mailer: null });
     owner = request.agent(server.app);
@@ -263,5 +268,52 @@ describe.runIf(run)('Backups', () => {
       'Backup, not planned: only if "Walk" on 2027-06-01 can\'t happen',
     );
     expect(chunk.content).toContain('Time: 14:30');
+  });
+
+  describe('suggested by the AI', () => {
+    const SUGGEST =
+      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes } }';
+    const ADD =
+      'mutation($id: ID!, $b: [BackupInput!]!) { addBackups(planId: $id, backups: $b) { id title status } }';
+
+    it('saves nothing until some are chosen, then adds them in that order', async () => {
+      await db.assistantUsage.deleteMany({});
+      const { suggestBackups: got } = await gql(SUGGEST, { id: walk });
+      expect(got).toHaveLength(5);
+      expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
+      const chosen = [got[3], got[0]].map(({ why, ...s }: any) => ({ ...s, description: why }));
+      const { addBackups: added } = await gql(ADD, { id: walk, b: chosen });
+      expect(added.map((a: any) => a.status)).toEqual(['BACKUP', 'BACKUP']);
+      const titles = ['Museum', 'Aquarium', got[3].title, got[0].title];
+      expect(await board()).toEqual([['Walk', '14:30', titles]]);
+      // what's on the trip by now, or was shown, doesn't come up again
+      const { suggestBackups: more } = await gql(SUGGEST, { id: walk, b: [got[1].title] });
+      const again = more.map((s: any) => s.title);
+      for (const i of [0, 1, 3]) expect(again).not.toContain(got[i].title);
+    });
+
+    it('adds all of them or none', async () => {
+      const b = ['A', 'B', 'C', 'D'].map((title) => ({ title }));
+      expect(await refused(ADD, { id: walk, b })).toBe('A plan can have at most 5 backups.');
+      expect(await refused(ADD, { id: walk, b: [] })).toBe('Choose at least one backup to add.');
+      expect(await refused(ADD, { id: museum, b: [{ title: 'A' }] })).toBe(
+        'Only plans on the itinerary can have backups.',
+      );
+      expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
+    });
+
+    it('is for editors, for plans, and within the daily limit', async () => {
+      expect(await refused(SUGGEST, { id: museum })).toBe(
+        'Only plans on the itinerary can have backups.',
+      );
+      const { userId } = await db.tripMember.findFirstOrThrow({ where: { tripId } });
+      await db.tripMember.updateMany({ where: { tripId }, data: { role: 'VIEWER' } });
+      expect(await refused(SUGGEST, { id: walk })).toMatch(/role/);
+      expect(await refused(ADD, { id: walk, b: [{ title: 'A' }] })).toMatch(/role/);
+      await db.tripMember.updateMany({ where: { tripId }, data: { role: 'OWNER' } });
+      await db.assistantUsage.updateMany({ where: { userId }, data: { questions: 1000 } });
+      expect(await refused(SUGGEST, { id: walk })).toMatch(/today’s assistant limit/);
+      await db.assistantUsage.deleteMany({ where: { userId } });
+    });
   });
 });

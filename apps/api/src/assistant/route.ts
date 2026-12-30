@@ -15,6 +15,7 @@ import { askAssistant } from './ask.js';
 import { confirmOnce } from './confirmOnce.js';
 import { withCards } from './cards.js';
 import { demoClaude } from './demo.js';
+import { assistantEnabled, countQuestion, questionsLeft } from './usage.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { translateError } from '../i18n/errors.js';
 import { localeFromHeader } from '../i18n/locale.js';
@@ -43,8 +44,6 @@ const Confirm = z.object({
   key: z.uuid().optional(),
 });
 
-const today = () => new Date(new Date().toISOString().slice(0, 10));
-
 /**
  * The in-app trip assistant (cookie session, trip members only):
  *   GET  /api/trips/:tripId/assistant          → { enabled, semantic, remaining, limit }
@@ -61,7 +60,7 @@ export function assistantRouter(opts: {
   const { env, db, storage, apollo } = opts;
   const router = Router();
   const demo = env.ASSISTANT_DRIVER === 'demo';
-  const enabled = demo || Boolean(env.ANTHROPIC_API_KEY);
+  const enabled = assistantEnabled(env);
   const embedder: Embedder | null = env.VOYAGE_API_KEY
     ? voyageEmbedder({ apiKey: env.VOYAGE_API_KEY, model: env.VOYAGE_MODEL, fetch: opts.fetch })
     : null;
@@ -87,28 +86,13 @@ export function assistantRouter(opts: {
     return m;
   }
 
-  async function remaining(userId: string) {
-    const day = today();
-    const [mine, site] = await Promise.all([
-      db.assistantUsage.findUnique({ where: { day_userId: { day, userId } } }),
-      db.assistantUsage.aggregate({ where: { day }, _sum: { questions: true } }),
-    ]);
-    return Math.max(
-      0,
-      Math.min(
-        env.ASSISTANT_DAILY_QUESTIONS - (mine?.questions ?? 0),
-        env.ASSISTANT_SITE_DAILY_QUESTIONS - (site._sum.questions ?? 0),
-      ),
-    );
-  }
-
   router.get('/api/trips/:tripId/assistant', async (req, res) => {
     const m = await member(req, res);
     if (!m) return;
     res.json({
       enabled,
       semantic: embedder !== null,
-      remaining: enabled ? await remaining(m.userId) : 0,
+      remaining: enabled ? await questionsLeft(db, env, m.userId) : 0,
       limit: env.ASSISTANT_DAILY_QUESTIONS,
     });
   });
@@ -129,16 +113,11 @@ export function assistantRouter(opts: {
         res.status(400).json({ error: 'Ask a question (up to 2,000 characters).' });
         return;
       }
-      if ((await remaining(m.userId)) <= 0) {
+      if ((await questionsLeft(db, env, m.userId)) <= 0) {
         res.status(429).json({ error: 'You’ve reached today’s assistant limit.' });
         return;
       }
-      const day = today();
-      await db.assistantUsage.upsert({
-        where: { day_userId: { day, userId: m.userId } },
-        create: { day, userId: m.userId, questions: 1 },
-        update: { questions: { increment: 1 } },
-      });
+      const countTokens = await countQuestion(db, m.userId);
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -175,13 +154,7 @@ export function assistantRouter(opts: {
             signal: disconnected.signal,
           },
         );
-        await db.assistantUsage.update({
-          where: { day_userId: { day, userId: m.userId } },
-          data: {
-            inputTokens: { increment: usage.inputTokens },
-            outputTokens: { increment: usage.outputTokens },
-          },
-        });
+        await countTokens(usage);
         emit({ type: 'done', ...usage });
       } catch (err) {
         if (disconnected.signal.aborted) return;

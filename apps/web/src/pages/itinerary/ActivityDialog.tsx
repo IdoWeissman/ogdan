@@ -46,6 +46,7 @@ interface Props {
   /** Without it (viewers, a plan that's over) nothing can be added. */
   onAddBackup?: () => void;
   onPickBackup?: () => void;
+  onSuggestBackups?: () => void;
   onClose: () => void;
   /** Where focus goes when the card it opened from is gone, or there was none (a link). */
   returnFocus: () => HTMLElement | null;
@@ -74,6 +75,7 @@ export function ActivityDialog({
   onInstead,
   onAddBackup,
   onPickBackup,
+  onSuggestBackups,
   onClose,
   returnFocus,
 }: Props) {
@@ -222,7 +224,13 @@ export function ActivityDialog({
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
         {!backupOf && takesBackups(a) && (
-          <BackupsSection plan={a} actions={backups} onAdd={onAddBackup} onPick={onPickBackup} />
+          <BackupsSection
+            plan={a}
+            actions={backups}
+            onAdd={onAddBackup}
+            onPick={onPickBackup}
+            onSuggest={onSuggestBackups}
+          />
         )}
         {movable && (
           <SelectField

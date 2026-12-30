@@ -59,6 +59,7 @@ export {
 export { costText } from '../../../web/src/lib/planCost';
 export {
   backupsById,
+  fromSuggestion,
   hourOf,
   MAX_BACKUPS,
   planAt,

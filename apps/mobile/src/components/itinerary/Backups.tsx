@@ -22,6 +22,7 @@ import { useReduceMotion } from '../../lib/useReduceMotion';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { rowWidth } from '../AgendaRow';
 import { Button } from '../Button';
+import { SparkleIcon } from '../Icons';
 import { Sheet } from '../Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../States';
 import { Text } from '../Text';
@@ -279,6 +280,7 @@ export function BackupsSection({
   bookedTitle,
   onAdd,
   onPick,
+  onSuggest,
 }: {
   backups: Backup[];
   onOpen: (id: string) => void;
@@ -289,6 +291,8 @@ export function BackupsSection({
   /** Without it (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
   onPick: () => void;
+  /** Without it the AI is off. */
+  onSuggest?: () => void;
 }) {
   const it = useMessages().itinerary;
   const t = it.backups;
@@ -343,6 +347,14 @@ export function BackupsSection({
         ) : (
           <>
             <Button variant="secondary" label={t.add} onPress={onAdd} />
+            {onSuggest && (
+              <Button
+                variant="secondary"
+                label={t.suggest}
+                icon={<SparkleIcon size={18} color={colors.ink} />}
+                onPress={onSuggest}
+              />
+            )}
             <Pressable accessibilityRole="button" onPress={onPick} style={styles.pick}>
               <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
                 {it.pickFromIdeas}

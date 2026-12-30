@@ -77,6 +77,7 @@ const EXACT: Record<string, string> = {
   'Only plans on the itinerary can have backups.':
     'רק לתוכניות שנמצאות במסלול יכולות להיות חלופות.',
   'A plan can have at most 5 backups.': 'לתוכנית יכולות להיות עד 5 חלופות.',
+  'Choose at least one backup to add.': 'צריך לבחור לפחות חלופה אחת.',
   'A backup has the day and time of its plan.': 'היום והשעה של חלופה הם אלה של התוכנית שלה.',
   'Only open ideas can become backups.': 'רק הצעות פתוחות יכולות להפוך לחלופות.',
   'That backup is no longer on the itinerary.': 'החלופה הזו כבר לא במסלול.',
@@ -145,6 +146,8 @@ const EXACT: Record<string, string> = {
     '(התשובה נקטעה. אפשר לבקש להמשיך, או לצמצם את השאלה.)',
   'Unknown action.': 'פעולה לא מוכרת.',
   'Invalid details.': 'הפרטים לא תקינים.',
+  "The AI couldn't come up with anything. Please try again.":
+    'ה-AI לא הצליח להציע כלום. אפשר לנסות שוב.',
   'Reading the trip…': 'קורא את הטיול…',
   'Searching the trip…': 'מחפש בטיול…',
   'Looking at the trip…': 'מסתכל על הטיול…',

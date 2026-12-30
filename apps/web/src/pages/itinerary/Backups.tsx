@@ -2,7 +2,13 @@ import { useMutation, useQuery } from '@apollo/client/react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, type ButtonProps } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
-import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, PlusIcon } from '../../components/Icons';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  PlusIcon,
+  SparkleIcon,
+} from '../../components/Icons';
 import { EmptyState, ErrorState, Skeleton } from '../../components/States';
 import { MAX_BACKUPS } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
@@ -317,12 +323,15 @@ export function BackupsSection({
   actions,
   onAdd,
   onPick,
+  onSuggest,
 }: {
   plan: ItineraryActivity;
   actions: BackupActions;
   /** Without them (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
   onPick?: () => void;
+  /** Without it the AI is off. */
+  onSuggest?: () => void;
 }) {
   const m = useMessages().itinerary;
   const t = m.backups;
@@ -379,6 +388,12 @@ export function BackupsSection({
               <PlusIcon size={16} />
               {t.add}
             </Button>
+            {onSuggest && (
+              <Button variant="secondary" className="px-3 text-sm" onClick={onSuggest}>
+                <SparkleIcon size={16} />
+                {t.suggest}
+              </Button>
+            )}
             <Button variant="ghost" className="px-3 text-sm text-accent-strong!" onClick={onPick}>
               {m.pickFromIdeas}
             </Button>
