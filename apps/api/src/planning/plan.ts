@@ -81,6 +81,8 @@ export interface Block {
   title: string;
   from: number;
   until: number;
+  /** Index into the travel matrix, or null when where it is isn't known. */
+  point?: number | null;
 }
 
 export interface DayInput {
@@ -100,7 +102,7 @@ export interface DayInput {
   from?: { at: number; reason: string } | null;
   /** Latest time plans can end (e.g. leave for the airport), and why. */
   until?: { at: number; reason: string } | null;
-  /** Timed bookings that aren't on the board as activities (a show, a tour). */
+  /** Timed bookings that aren't on the board as activities (a show, a tour, picking up the car). */
   blocks?: Block[];
   /** The time now, when the day is today: a stop with a part of the day isn't tried before it. */
   now?: number | null;
@@ -298,6 +300,20 @@ const partMinutes = (part: PartOfDay) => {
 
 /** Times are suggested on the quarter hour, as the time list offers them. */
 const quarterAfter = (minutes: number) => Math.ceil(minutes / 15) * 15;
+/** A time worked out for a stop: nobody plans to be somewhere at 15:43. */
+const fiveAfter = (minutes: number) => Math.ceil(minutes / 5) * 5;
+
+/** The first start from `start` on that leaves the booked events their time, the way there included. */
+const clearOf = (input: DayInput, s: StopInput, start: number, minutes: number) => {
+  const way = (from: number | null | undefined, to: number | null | undefined) =>
+    from == null || to == null || from === to ? 0 : (input.travel(from, to)?.minutes ?? 0);
+  return [...(input.blocks ?? [])]
+    .sort((x, y) => x.from - y.from)
+    .reduce((at, b) => {
+      const after = fiveAfter(b.until + way(b.point, s.point));
+      return at < after && b.from < at + minutes + way(s.point, b.point) ? after : at;
+    }, start);
+};
 
 /** Out of its place in the day's order costs this much per place, unless arranging. */
 const MOVED = 60;
@@ -473,7 +489,8 @@ function layOut(input: DayInput): DayPlan {
     } else {
       const ready =
         cursor === null ? earliest + (travel?.minutes ?? 0) : cursor + (travel?.minutes ?? 0);
-      start = s.hours ? openingAtOrAfter(s.hours, input.weekday, ready) : ready;
+      start = fiveAfter(s.hours ? openingAtOrAfter(s.hours, input.weekday, ready) : ready);
+      if (!s.fixed) start = clearOf(input, s, start, minutes);
     }
     const end = start + minutes;
     if (travel && travel.minutes > pace.longLeg)

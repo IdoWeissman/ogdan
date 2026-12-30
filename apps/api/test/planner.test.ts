@@ -217,6 +217,25 @@ describe('arrangeDay', () => {
     expect(r.order.map((o) => o.id)).toEqual(['b', 'a']);
     expect(r.plan.issues).toEqual([]);
   });
+
+  it('gives times on the 5 minutes', () => {
+    const odd = (a: number, b: number) => ({ ...travel(a, b), minutes: Math.abs(a - b) * 7 + 1 });
+    const r = arrangeDay(day({ anchor: 0, travel: odd, stops: zigzag }));
+    expect(r.order.map((o) => Number(o.startTime.slice(3)) % 5)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('leaves the time a booking takes free, picking up the car included', () => {
+    const blocks = [{ title: 'Rental car', from: 10 * 60, until: 10 * 60 + 30 }];
+    const r = arrangeDay(day({ anchor: 0, travel, stops: zigzag, blocks }));
+    expect(r.better).toBe(true);
+    expect(r.order[0]!.startTime).toBe('10:30');
+    expect(r.plan.issues.filter((i) => i.kind === 'BOOKING_CLASH')).toEqual([]);
+    // Picked up at 'far', 20 minutes from 'near'.
+    const there = arrangeDay(
+      day({ anchor: 0, travel, stops: zigzag, blocks: [{ ...blocks[0]!, point: 1 }] }),
+    );
+    expect(there.order[0]).toEqual({ id: 'near', startTime: '10:50' });
+  });
 });
 
 describe('kindOf', () => {

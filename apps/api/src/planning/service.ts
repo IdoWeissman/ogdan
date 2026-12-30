@@ -44,6 +44,8 @@ const AFTER_LANDING = 90;
 const BEFORE_DEPARTURE = 150;
 /** A booking without an end time blocks this long. */
 const BLOCK_MINUTES = 120;
+/** At the desk for a rental car: after a pick-up's time, before a return's. */
+const CAR_DESK_MINUTES = 30;
 
 export type DayActivity = Activity & { place: Place | null };
 
@@ -111,6 +113,17 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
   const anchor = stayPlace ? addPoint(stayPlace) : null;
   const nextAnchor = nextPlace ? addPoint(nextPlace) : null;
   activities.forEach((a) => a.place && addPoint(a.place));
+  // Where the day's bookings are, so a stop after one leaves time to get there from it. A leg ends
+  // somewhere else than its booking's place, and a car may go back somewhere else.
+  const bookedAt = new Map<string, number>();
+  await Promise.all(
+    entries.map(async ({ kind, plan, booking, segment }) => {
+      if (plan || segment || !booking?.placeId || !(kind === 'BOOKING' || kind === 'PICK_UP'))
+        return;
+      const place = await ctx.loaders.placeById.load(booking.placeId);
+      if (place) bookedAt.set(booking.id, addPoint(place));
+    }),
+  );
 
   const [matrix, infos] = await Promise.all([
     travelMatrix(points, trip.getAround, ctx.routes),
@@ -143,9 +156,16 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     }
   }
   for (const e of entries) {
-    if (e.kind !== 'BOOKING' || e.plan || !e.time || booked.has(e.booking.id)) continue;
+    if (e.kind === 'PLAN' || e.plan || !e.time || booked.has(e.booking.id)) continue;
     const { booking: b, segment: s } = e;
     const start = toMinutes(e.time);
+    const event = { title: b.title, point: bookedAt.get(b.id) ?? null };
+    if (e.kind === 'PICK_UP')
+      blocks.push({ ...event, from: start, until: start + CAR_DESK_MINUTES });
+    if (e.kind === 'DROP_OFF')
+      blocks.push({ title: b.title, from: start - CAR_DESK_MINUTES, until: start });
+    // checking in or out leaves the group free
+    if (e.kind !== 'BOOKING') continue;
     if (b.type === 'FLIGHT') {
       if (s && inTrip(s.departsAt, s.departTz) && (!until || start - BEFORE_DEPARTURE < until.at))
         until = {
@@ -159,7 +179,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
       endsAt && (s || b.endHasTime) && localDate(endsAt, e.zone) === date
         ? toMinutes(localTime(endsAt, e.zone))
         : start + BLOCK_MINUTES;
-    blocks.push({ title: b.title, from: start, until: Math.max(end, start + 15) });
+    blocks.push({ ...event, from: start, until: Math.max(end, start + 15) });
   }
 
   const input: DayInput = {

@@ -1188,6 +1188,11 @@ input UpdateActivityInput {
   googlePlaceId: String
 }
 
+input StopTimeInput {
+  activityId: ID!
+  startTime: String
+}
+
 input MoveActivityInput {
   activityId: ID!
   "Target day; null moves it to 'unplanned'."
@@ -1526,6 +1531,11 @@ type Mutation {
   setActivityTiming(activityId: ID!, startTime: String, durationMinutes: Int): Activity!
   "Editors and owners. Applies the day's arrangement (order and times); no change if it isn't better."
   arrangeDay(dayId: ID!): Day!
+  """
+  Editors and owners. Undoes arrangeDay: the day's plans in the order given, each with its start from
+  before (HH:mm, null = any time). Plans no longer on the day are skipped.
+  """
+  undoArrangeDay(dayId: ID!, stops: [StopTimeInput!]!): Day!
   "Editors and owners. Attaches a real place to an activity, or removes it (null)."
   setActivityPlace(activityId: ID!, googlePlaceId: String): Activity!
   "Creates a personal access token for an AI assistant. Signed-in browser sessions only."
