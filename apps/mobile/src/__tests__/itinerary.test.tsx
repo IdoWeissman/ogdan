@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react-native';
 import * as ExpoRouter from 'expo-router';
 import { Linking } from 'react-native';
 import { AgendaRow, splitCode } from '../components/AgendaRow';
@@ -570,7 +570,10 @@ describe('Itinerary', () => {
   });
 
   describe('backups', () => {
-    afterEach(() => keptIdeas.clear());
+    afterEach(async () => {
+      await cleanup(); // closing keeps the ideas, so forget them after it
+      keptIdeas.clear();
+    });
 
     const { backups: _none, replacedBooking: _no, ...fields } = museum;
     const cinema = {

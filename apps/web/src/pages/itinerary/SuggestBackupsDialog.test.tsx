@@ -7,7 +7,10 @@ import { keptIdeas } from '../../lib/backups';
 import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
 import { SuggestBackupsDialog } from './SuggestBackupsDialog';
 
-afterEach(() => keptIdeas.clear());
+afterEach(() => {
+  cleanup(); // closing keeps the ideas, so forget them after it
+  keptIdeas.clear();
+});
 
 const plan = (backups: number) =>
   ({
