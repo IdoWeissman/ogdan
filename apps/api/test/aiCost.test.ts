@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { extractWithAi } from '../src/bookings/parse/ai.js';
-import { strongerModel, type AiConfig } from '../src/lib/claudeJson.js';
+import { askForJson, strongerModel, type AiConfig } from '../src/lib/claudeJson.js';
 
 const cfg = (more: Partial<AiConfig> = {}): AiConfig => ({
   apiKey: 'k',
+  allow: async () => true,
   model: 'fast',
   escalationModel: 'strong',
   ...more,
@@ -75,4 +76,11 @@ it('keeps the expensive model for short files', async () => {
   expect(await strongerModel(cfg(), [pdf(30), pdf(11)])).toBeNull();
   expect(await strongerModel(cfg(), [Buffer.from('not a pdf')])).toBeNull();
   expect(await strongerModel(cfg({ escalationModel: 'none' }), [])).toBeNull();
+});
+
+it('can’t ask before it was counted', async () => {
+  const fetch = vi.fn();
+  const question = { system: '', schema: {}, content: [] };
+  await expect(askForJson(cfg({ fetch }), 'fast', question)).rejects.toThrow('counted');
+  expect(fetch).not.toHaveBeenCalled();
 });

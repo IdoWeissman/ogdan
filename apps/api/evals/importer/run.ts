@@ -45,7 +45,7 @@ interface Result {
 }
 
 const useAi = has('--ai');
-const ai = useAi ? aiConfig(loadEnv()) : null;
+const ai = useAi ? aiConfig(loadEnv(), async () => true) : null;
 if (useAi && !ai) {
   console.error('--ai needs ANTHROPIC_API_KEY (in .env.local, apps/api/.env or the environment).');
   process.exit(2);

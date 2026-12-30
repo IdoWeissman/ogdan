@@ -25,7 +25,7 @@ Read this before making any change.
 
 ## Paid AI requests need limits
 
-**Every** feature that asks an AI (Claude, Voyage or another) follows [`docs/ai-limits.md`](docs/ai-limits.md), so nobody can flood it and run up the bill: only the API asks, each request is counted with `takeAi()` before it's sent (a daily limit per person and for the whole site), and its size is capped. Never call an AI service any other way. `apps/api/test/aiCallers.test.ts` fails when a new file asks an AI; don't add the file there before it follows the rules.
+**Every** feature that asks an AI (Claude, Voyage or another) follows [`docs/ai-limits.md`](docs/ai-limits.md), so nobody can flood it and run up the bill: a daily limit per person and for the whole site, counted before anything is sent, and a cap on each request's size. Read it before you write the feature. `apps/api/test/aiCallers.test.ts` fails when a new file asks an AI; don't add the file there before it follows the rules.
 
 ## Before you finish
 

@@ -201,7 +201,13 @@ describe('AI usage reporting', () => {
         JSON_HEADERS,
       )) as unknown as typeof fetch;
     await extractWithAi(
-      { apiKey: 'k', model: 'test-model', fetch: fake, onUsage: (u) => seen.push(u) },
+      {
+        apiKey: 'k',
+        allow: async () => true,
+        model: 'test-model',
+        fetch: fake,
+        onUsage: (u) => seen.push(u),
+      },
       { text: 'x' },
     );
     expect(seen).toEqual([
@@ -349,7 +355,12 @@ describe('AI extraction', () => {
       );
     });
     const drafts = await parseFile(forwardedAirlineEmail(), 'EMAIL', 'x.eml', {
-      ai: { apiKey: 'test', model: 'test-model', fetch: fake as unknown as typeof fetch },
+      ai: {
+        apiKey: 'test',
+        allow: async () => true,
+        model: 'test-model',
+        fetch: fake as unknown as typeof fetch,
+      },
     });
     expect(fake).toHaveBeenCalledOnce();
     expect(drafts[0]).toMatchObject({
@@ -360,13 +371,19 @@ describe('AI extraction', () => {
 
     const failing = vi.fn(async () => new Response('overloaded', { status: 529 }));
     const fallback = await parseFile(forwardedAirlineEmail(), 'EMAIL', 'x.eml', {
-      ai: { apiKey: 'test', model: 'test-model', fetch: failing as unknown as typeof fetch },
+      ai: {
+        apiKey: 'test',
+        allow: async () => true,
+        model: 'test-model',
+        fetch: failing as unknown as typeof fetch,
+      },
     });
     expect(fallback[0]).toMatchObject({ price: '324.97', segments: expect.any(Array) });
     expect(
       await extractWithAi(
         {
           apiKey: 'k',
+          allow: async () => true,
           model: 'm',
           fetch: (async () => {
             throw new Error('offline');
@@ -431,7 +448,7 @@ describe('AI-first extraction', () => {
       return reply([stay()]);
     });
     await extractWithAi(
-      { apiKey: 'k', model: 'm', fetch: fake as unknown as typeof fetch },
+      { apiKey: 'k', allow: async () => true, model: 'm', fetch: fake as unknown as typeof fetch },
       { text: doc, docText: doc },
     );
     expect(schema).toBeDefined();
@@ -489,6 +506,7 @@ describe('AI-first extraction', () => {
     const drafts = await extractWithAi(
       {
         apiKey: 'k',
+        allow: async () => true,
         model: 'fast',
         escalationModel: 'strong',
         fetch: fake as unknown as typeof fetch,
@@ -502,6 +520,7 @@ describe('AI-first extraction', () => {
     await extractWithAi(
       {
         apiKey: 'k',
+        allow: async () => true,
         model: 'fast',
         escalationModel: 'strong',
         fetch: (async (_u: unknown, init?: RequestInit) => {
@@ -809,6 +828,7 @@ describe('AI-first extraction', () => {
     const drafts = await extractWithAi(
       {
         apiKey: 'k',
+        allow: async () => true,
         model: 'fast',
         escalationModel: 'strong',
         fetch: (async (_u: unknown, init?: RequestInit) => {
@@ -925,6 +945,7 @@ describe('AI-first extraction', () => {
     let sent = '';
     const ai = {
       apiKey: 'k',
+      allow: async () => true,
       model: 'm',
       fetch: (async (_u: unknown, init?: RequestInit) => {
         sent = JSON.parse(String(init!.body)).messages[0].content.at(-1).text;
@@ -955,7 +976,12 @@ describe('AI-first extraction', () => {
     });
     const pdf = makePdf(doc.split('\n'));
     const [d] = await parseFile(pdf, 'PDF', 'voucher.pdf', {
-      ai: { apiKey: 'k', model: 'm', fetch: fake as unknown as typeof fetch },
+      ai: {
+        apiKey: 'k',
+        allow: async () => true,
+        model: 'm',
+        fetch: fake as unknown as typeof fetch,
+      },
     });
     expect(content.map((c) => c.type)).toContain('document');
     // The voucher states no price; the pet fee must not become one.
@@ -968,7 +994,7 @@ describe('AI-first extraction', () => {
     );
     expect(
       await extractWithAi(
-        { apiKey: 'k', model: 'm', fetch: cut as unknown as typeof fetch },
+        { apiKey: 'k', allow: async () => true, model: 'm', fetch: cut as unknown as typeof fetch },
         { text: doc },
       ),
     ).toBeNull();

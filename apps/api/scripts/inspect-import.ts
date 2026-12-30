@@ -47,7 +47,7 @@ const show = (label: string, drafts: unknown[]) => {
 show('Rules', await parseFile(buf, detected.kind, basename(file)));
 
 if (flags.includes('--ai')) {
-  const ai = aiConfig(loadEnv());
+  const ai = aiConfig(loadEnv(), async () => true);
   if (!ai) console.log('\n(--ai skipped: ANTHROPIC_API_KEY is not set)');
   else
     show(`Rules + AI (${ai.model})`, await parseFile(buf, detected.kind, basename(file), { ai }));

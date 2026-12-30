@@ -29,7 +29,13 @@ const aiWith = (...answers: (() => Response)[]) => {
     String(url).endsWith('/count_tokens') ? Response.json({ input_tokens: 1 }) : fetch(url, init);
   return {
     fetch,
-    ai: { apiKey: 'k', model: 'first', escalationModel: 'second', fetch: api as never },
+    ai: {
+      apiKey: 'k',
+      allow: async () => true,
+      model: 'first',
+      escalationModel: 'second',
+      fetch: api as never,
+    },
   };
 };
 const trip = { startDate: '2026-12-26', endDate: '2026-12-31' };
