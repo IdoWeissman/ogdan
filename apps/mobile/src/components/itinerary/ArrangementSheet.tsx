@@ -8,6 +8,7 @@ import {
   type SavedTimes,
   bookedAbout,
   bookingsAmong,
+  legEnds,
   partLabel,
   suggestedAbout,
 } from '../../lib/shared';
@@ -55,6 +56,11 @@ export function ArrangementSheet({
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
 
   const { before, after } = bookingsAmong(plan.stops, bookings);
+  const { via } = legEnds(
+    plan.stops,
+    null,
+    before.map((list) => list.length > 0),
+  );
 
   const row = (key: string, when: string, title: string, about: string) => (
     <View key={key} accessible style={!large && styles.stop}>
@@ -128,7 +134,7 @@ export function ArrangementSheet({
             s.activity.id,
             s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
             s.activity.title,
-            suggestedAbout(s, i === 0),
+            suggestedAbout(s, i === 0, via[i] ?? null),
           )}
         </Fragment>
       ))}

@@ -33,15 +33,15 @@ try {
   await order.waitFor();
   const rows = await order.getByRole('listitem').allInnerTexts();
   const starts = rows.map((r) => /^\d\d:\d\d/.exec(r)?.[0]).filter(Boolean);
-  expect(rows.some((r) => /10:00[\s\S]*Car rental/.test(r)), 'the car is in the order', rows);
+  expect(rows.some((r) => /10:00[\s\S]*Car pick-up/.test(r)), 'the car is in the order', rows);
   expect(
     starts.every((t) => t.endsWith('0') || t.endsWith('5')),
     'times on the 5 minutes',
     starts,
   );
   expect(
-    rows.every((r) => /Car rental/.test(r) || !/^10:[0-2]/.test(r)),
-    'nothing while the car is picked up',
+    rows.every((r) => /Car rental/.test(r) || !/^10:[0-3]/.test(r)),
+    'nothing while the car is picked up, nor before there is time to get there',
     starts,
   );
   await order.getByText('was 11:00').waitFor();

@@ -3,15 +3,15 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useMessages } from '../../lib/language';
 import {
   BOOKING_TYPES,
+  bookedLine,
   bookingsAmong,
   legEnds,
   legRoute,
-  legText,
-  stopEdit,
   stopFits,
   stopLength,
   stopWhen,
   timeRange,
+  wayText,
   type AgendaState,
   type RoutePlace,
 } from '../../lib/shared';
@@ -32,6 +32,8 @@ export interface FixedBooking {
   key: string;
   booking: { id: string; type: keyof typeof BOOKING_TYPES };
   title: string;
+  /** What it is part of: the rental behind a pick-up or a return. */
+  detail: string | null;
   start: string | null;
   end: string | null;
 }
@@ -52,7 +54,7 @@ export function DayStops({
   stateOf,
   onOpen,
   onOpenBooking,
-  onEdit,
+  onChangeTime,
 }: {
   plan: DayPlan;
   issues: readonly Issue[];
@@ -67,8 +69,8 @@ export function DayStops({
   stateOf: (item: { stop: Stop } | { booking: FixedBooking }) => AgendaState | undefined;
   onOpen: (stop: Stop) => void;
   onOpenBooking: (bookingId: string) => void;
-  /** Editors only. */
-  onEdit?: (stop: Stop) => void;
+  /** Editors only: another time, for a plan whose own doesn't work. */
+  onChangeTime?: (stop: Stop) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
   const { before, after } = bookingsAmong(plan.stops, bookings);
@@ -81,7 +83,7 @@ export function DayStops({
   const rows = [
     ...plan.stops.flatMap((stop, i) => [
       ...before[i]!.map((booking) => ({ booking })),
-      { stop, from: ends.from[i] ?? null, first: i === 0 },
+      { stop, from: ends.from[i] ?? null, via: ends.via[i] ?? null, first: i === 0 },
     ]),
     ...after.map((booking) => ({ booking })),
   ].map((row) => ({ row, state: stateOf(row) }));
@@ -105,13 +107,13 @@ export function DayStops({
               onOpen={() => onOpenBooking(row.booking.booking.id)}
             />
           );
-        const { stop: s, from, first } = row;
+        const { stop: s, from, via, first } = row;
         return (
           <View key={s.activity.id}>
             {s.travel && (
               <TravelRow
                 leg={s.travel}
-                text={`${legText(s.travel)}${first ? t.fromWhereYouStay : ''}`}
+                text={wayText(s.travel, first, via)}
                 from={from}
                 to={s.activity.place}
                 toName={s.activity.title}
@@ -123,7 +125,7 @@ export function DayStops({
               ahead={isAhead(s)}
               issues={issues.filter((x) => x.activityId === s.activity.id)}
               onOpen={() => onOpen(s)}
-              onEdit={onEdit && (() => onEdit(s))}
+              onChangeTime={onChangeTime && (() => onChangeTime(s))}
             />
           </View>
         );
@@ -131,7 +133,9 @@ export function DayStops({
       {plan.backToStay && (
         <TravelRow
           leg={plan.backToStay}
-          text={(moves ? t.toNextStay : t.backToStay)(legText(plan.backToStay))}
+          text={(moves ? t.toNextStay : t.backToStay)(
+            wayText(plan.backToStay, false, ends.lastVia),
+          )}
           from={ends.last}
           to={home?.place}
           toName={home?.title ?? ''}
@@ -231,35 +235,28 @@ function StopCard({
   ahead,
   issues,
   onOpen,
-  onEdit,
+  onChangeTime,
 }: {
   stop: Stop;
   ahead: boolean;
   issues: readonly Issue[];
   onOpen: () => void;
-  onEdit?: () => void;
+  onChangeTime?: () => void;
 } & Standing) {
   const t = useMessages().itinerary.dayPlan;
-  const large = isLargeText(useWindowDimensions().fontScale);
   const blocked = issues.some((i) => i.blocking);
   const fits = stopFits(s, ahead, blocked);
-  const edit = stopEdit(s, blocked);
   const stateWord = useStateWord(state);
   const about = `${stopWhen(s)}${fits ? `, ${fits}` : ''}, ${s.activity.title}, ${stopLength(s)}`;
   return (
     <View style={[styles.card, blocked && styles.cardBad]}>
-      {/* beside large text the button would squeeze the title (§1.6) */}
-      <View style={large && onEdit ? undefined : styles.head}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${stateWord}${about}`}
-          onPress={onOpen}
-          style={({ pressed }) => [
-            styles.main,
-            !(large && onEdit) && { flex: 1 },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${stateWord}${about}`}
+        onPress={onOpen}
+        style={({ pressed }) => [styles.head, pressed && { opacity: 0.7 }]}
+      >
+        <View style={{ flex: 1 }}>
           <Live state={state} outlined={outlined} />
           <Text
             variant="strong"
@@ -280,26 +277,22 @@ function StopCard({
           <Text variant="meta" color={colors.inkMuted}>
             {stopLength(s)}
           </Text>
-        </Pressable>
-        {onEdit && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${edit}${t.editFor(s.activity.title)}`}
-            onPress={onEdit}
-            style={({ pressed }) => [styles.edit, pressed && { opacity: 0.7 }]}
-          >
-            <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-              {edit}
-            </Text>
-          </Pressable>
-        )}
-        {!onEdit && (
-          <View style={styles.chevron}>
-            <ChevronRightIcon size={16} color={colors.inkMuted} />
-          </View>
-        )}
-      </View>
+        </View>
+        <ChevronRightIcon size={16} color={colors.inkMuted} />
+      </Pressable>
       <IssueNotes issues={issues} />
+      {onChangeTime && blocked && !s.activity.booking && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${t.changeTime}${t.editFor(s.activity.title)}`}
+          onPress={onChangeTime}
+          style={({ pressed }) => [styles.edit, pressed && { opacity: 0.7 }]}
+        >
+          <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+            {t.changeTime}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -325,7 +318,7 @@ function BookingRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${stateWord}${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
+      accessibilityLabel={`${stateWord}${it.bookingSr(type.label)}${b.title}, ${when}. ${bookedLine(b)}`}
       onPress={onOpen}
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.7 }]}
     >
@@ -354,7 +347,7 @@ function BookingRow({
         <ChevronRightIcon size={16} color={colors.inkMuted} />
       </View>
       <Text variant="meta" color={colors.inkMuted}>
-        {it.dayPlan.bookedTimeFixed}
+        {bookedLine(b)}
       </Text>
     </Pressable>
   );
@@ -393,12 +386,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   cardBad: { borderColor: colors.attention },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m - 4 },
-  main: { minHeight: TOUCH, justifyContent: 'center' },
-  chevron: { alignSelf: 'center' },
+  head: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
-  edit: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center', alignItems: 'flex-end' },
+  edit: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   chip: {
     borderRadius: radius.chip,

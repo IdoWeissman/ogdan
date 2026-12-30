@@ -9,7 +9,7 @@ import { useMessages } from '../../lib/language';
 import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
 import type { GetAround, Pace } from '../../gql/graphql';
-import { canArrange, getAroundLabel, legText, paceLabel, timeRange } from './planText';
+import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
@@ -17,8 +17,11 @@ import { legEnds } from './legEnds';
 import {
   besidesTravel,
   bookedAbout,
+  bookedLine,
   bookingsAmong,
+  drivesRental,
   fixedBooking,
+  lowerFirst,
   planClaims,
   stopEdit,
   stopFits,
@@ -26,6 +29,7 @@ import {
   stopWhen,
   suggestedAbout,
   undoOrder,
+  wayText,
 } from './stopText';
 import type { DayBookingEntry } from './timeline';
 import {
@@ -183,8 +187,9 @@ export function DayPlanDialog({
       <div className="flex flex-col gap-5">
         <p className="text-meta text-ink-muted">
           {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
+          {drivesRental(plan, getAround) && t.withCar}
           {plan.freeFrom && t.freeFrom(plan.freeFrom)}
-          {plan.freeUntil && t.until(plan.freeUntil)}
+          {plan.freeUntil && t.freeUntil(plan.freeUntil)}
         </p>
 
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
@@ -227,6 +232,7 @@ export function DayPlanDialog({
                   stop={s}
                   from={ends.from[i] ?? null}
                   first={i === 0}
+                  via={ends.via[i] ?? null}
                   // a time that has passed is no advice
                   ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
                   issues={besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id)}
@@ -239,7 +245,9 @@ export function DayPlanDialog({
             {plan.backToStay && (
               <TravelRow
                 leg={plan.backToStay}
-                text={(moves ? t.toNextStay : t.backToStay)(legText(plan.backToStay))}
+                text={(moves ? t.toNextStay : t.backToStay)(
+                  wayText(plan.backToStay, false, ends.lastVia),
+                )}
                 from={ends.last}
                 to={home?.place}
                 toName={home?.title ?? ''}
@@ -339,6 +347,7 @@ function StopRow({
   stop: s,
   from,
   first,
+  via,
   ahead,
   issues,
   canEdit,
@@ -348,6 +357,8 @@ function StopRow({
   /** Where its travel row starts. */
   from: RoutePlace | null;
   first: boolean;
+  /** The stop its travel is measured from, when a booking stands between. */
+  via: string | null;
   ahead: boolean;
   issues: Issue[];
   canEdit: boolean;
@@ -361,7 +372,7 @@ function StopRow({
       {s.travel && (
         <TravelRow
           leg={s.travel}
-          text={`${legText(s.travel)}${first ? t.fromWhereYouStay : ''}`}
+          text={wayText(s.travel, first, via)}
           from={from}
           to={s.activity.place}
           toName={s.activity.title}
@@ -416,7 +427,7 @@ function ArrangementPreview({
   reason: string;
   plan: DayPlan;
   /** They keep their time, so the new order is read around them. */
-  bookings: readonly { key: string; start: string | null; end: string | null; title: string }[];
+  bookings: readonly Omit<ReturnType<typeof fixedBooking>, 'booking'>[];
   group: boolean;
   applying: boolean;
   onApply: () => void;
@@ -426,6 +437,11 @@ function ArrangementPreview({
   const toCheck = besidesTravel(plan.issues);
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
   const { before, after } = bookingsAmong(plan.stops, bookings);
+  const { via } = legEnds(
+    plan.stops,
+    null,
+    before.map((list) => list.length > 0),
+  );
   const row = (key: string, when: string, title: string, about: string) => (
     <li key={key} className="flex items-baseline gap-3 text-sm">
       <span
@@ -437,7 +453,7 @@ function ArrangementPreview({
         <bdi dir="auto" className="font-semibold">
           {title}
         </bdi>
-        {about && <span className="text-ink-muted"> · {about.toLowerCase()}</span>}
+        {about && <span className="text-ink-muted"> · {about}</span>}
       </span>
     </li>
   );
@@ -474,7 +490,7 @@ function ArrangementPreview({
               s.activity.id,
               s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
               s.activity.title,
-              suggestedAbout(s, i === 0),
+              lowerFirst(suggestedAbout(s, i === 0, via[i] ?? null)),
             )}
           </Fragment>
         ))}
@@ -504,11 +520,13 @@ function BookingRow({
   start,
   end,
   title,
+  detail,
 }: {
   booking: DayBookingEntry['booking'];
   start: string | null;
   end: string | null;
   title: string;
+  detail: string | null;
 }) {
   const t = BOOKING_TYPES[booking.type];
   const m = useMessages().itinerary;
@@ -528,7 +546,7 @@ function BookingRow({
           {title}
         </bdi>
       </p>
-      <p className="text-meta text-ink-muted">{m.dayPlan.bookedTimeFixed}</p>
+      <p className="text-meta text-ink-muted">{bookedLine({ start, detail })}</p>
     </li>
   );
 }

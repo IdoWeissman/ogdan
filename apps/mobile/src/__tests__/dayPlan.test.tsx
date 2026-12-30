@@ -297,7 +297,9 @@ describe('Day plan', () => {
     expect(
       screen.getByLabelText('Event booking: Fado night, 20:00–22:30. Booked, time fixed'),
     ).toBeTruthy();
-    expect(screen.getByText('About 12 min walk back to where you stay')).toBeTruthy();
+    expect(
+      screen.getByText('About 12 min walk from Riverside walk back to where you stay'),
+    ).toBeTruthy();
     expect(screen.getByText(/^Travel times are estimates from distance/)).toBeTruthy();
   });
 
@@ -556,10 +558,38 @@ describe('Day plan', () => {
     });
   });
 
-  test('a stop opens its form over the plan', async () => {
+  test('a plan that does not work out goes straight to another time', async () => {
     await show();
-    await fireEvent.press(await screen.findByLabelText('Edit Castle lookout'));
+    await fireEvent.press(await screen.findByLabelText('Change time Castle lookout'));
     expect((await screen.findByLabelText('What')).props.value).toBe('Castle lookout');
+    // the others open their plan, which has Edit
+    expect(screen.queryByLabelText('Change time Belém Tower')).toBeNull();
+  });
+
+  test('a leg after a booking says where it is measured from', async () => {
+    const early = { ...stops[1]!, start: '20:30', end: '22:00' };
+    await show({ mocks: [days, agenda, dayPlanMock([stops[0]!, early]), placesOff] });
+    expect(await screen.findByText('About 38 min by transit from Belém Tower')).toBeTruthy();
+  });
+
+  test('steps to the next day, and not before the first', async () => {
+    const { router } = jest.requireMock<{ router: { replace: jest.Mock } }>('expo-router');
+    await show({ mocks: [daysMock([{ id: 'day-1' }, { id: 'day-2' }]), agenda, plan, placesOff] });
+    await screen.findByText('Castle lookout');
+    await fireEvent.press(screen.getByLabelText('Next day'));
+    expect(router.replace).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/itinerary/day/[dayId]',
+      params: { id: trip.id, dayId: 'day-2' },
+    });
+    expect(screen.getByLabelText('Previous day').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  test('editors can add a plan to the day', async () => {
+    await show();
+    await fireEvent.press(await screen.findByLabelText('Add plan'));
+    expect((await screen.findByLabelText('What')).props.value).toBe('');
   });
 
   test('a day gone by warns about nothing and offers no new order', async () => {

@@ -195,7 +195,9 @@ export {
 export {
   besidesTravel,
   bookedAbout,
+  bookedLine,
   bookingsAmong,
+  drivesRental,
   fixedBooking,
   needsPlaces,
   planClaims,
@@ -205,6 +207,7 @@ export {
   stopWhen,
   suggestedAbout,
   undoOrder,
+  wayText,
   type SavedTimes,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';

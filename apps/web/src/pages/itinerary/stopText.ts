@@ -1,4 +1,4 @@
-import { localTime } from '../../lib/bookings';
+import { BOOKING_END, localTime } from '../../lib/bookings';
 import { messagesFor } from '../../lib/i18n/messages';
 import { PART_OF_DAY, partLabel, type PartOfDay } from '../../lib/partOfDay';
 import { durationText, legText, timeRange } from './planText';
@@ -84,16 +84,50 @@ export const undoOrder = (before: SavedTimes, arranged: SavedTimes) =>
     arrangedTime: arranged.find((x) => x.id === a.id)?.startTime ?? null,
   }));
 
+/** For words joined onto others; a title inside them keeps its capitals. */
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * "About 12 min walk from where you stay", or from the stop it is measured from when a booking
+ * stands between (`via`, see legEnds).
+ */
+export const wayText = (leg: Leg, first: boolean, via: string | null): string =>
+  `${legText(leg)}${via ? dt().fromStop(via) : first ? dt().fromWhereYouStay : ''}`;
+
 /** What a suggested order says about a stop: "was 13:00 · about 40 min by transit from the stay". */
-export function suggestedAbout(stop: NewTime & { travel?: Leg | null }, first: boolean): string {
+export function suggestedAbout(
+  stop: NewTime & { travel?: Leg | null },
+  first: boolean,
+  via: string | null,
+): string {
   const was = stopWas(stop);
-  const way = stop.travel && `${legText(stop.travel)}${first ? dt().fromStay : ''}`;
-  return [was, was ? way?.toLowerCase() : way].filter(Boolean).join(' · ');
+  const way =
+    stop.travel &&
+    `${legText(stop.travel)}${via ? dt().fromStop(via) : first ? dt().fromStay : ''}`;
+  return [was, was && way ? lowerFirst(way) : way].filter(Boolean).join(' · ');
 }
 
+interface Fixed {
+  start: string | null;
+  end: string | null;
+  detail: string | null;
+}
+
+/** "Car rental · Drive Example · Booked, time fixed"; only "Booked" when nobody knows its time. */
+export const bookedLine = (b: Pick<Fixed, 'start' | 'detail'>): string =>
+  [b.detail, b.start ? dt().bookedTimeFixed : dt().booked].filter(Boolean).join(' · ');
+
 /** "20:00–22:30 · Booked, time fixed", for a booking the suggested order goes around. */
-export const bookedAbout = (b: { start: string | null; end: string | null }): string =>
-  [b.start && b.end && timeRange(b.start, b.end), dt().bookedTimeFixed].filter(Boolean).join(' · ');
+export const bookedAbout = (b: Fixed): string =>
+  [b.start && b.end && timeRange(b.start, b.end), bookedLine(b)].filter(Boolean).join(' · ');
+
+/** The day has a rental car, so some of it is driven on a trip that otherwise goes without one. */
+export const drivesRental = (
+  plan: { stops: readonly { travel?: Leg | null }[]; backToStay?: Leg | null },
+  getAround: string,
+): boolean =>
+  getAround !== 'DRIVE' &&
+  [...plan.stops.map((s) => s.travel), plan.backToStay].some((l) => l?.mode === 'DRIVE');
 
 /** Problems a day's own travel rows don't already say: a long leg is the row above its stop. */
 export const besidesTravel = <I extends { kind: string }>(issues: readonly I[]): I[] =>
@@ -115,16 +149,21 @@ interface BookingEntry {
   } | null;
 }
 
-/** A booking no plan stands for, as a fixed point of the day: "LIS → TLV" for a leg. */
+/**
+ * A booking no plan stands for, as a fixed point of the day: "LIS → TLV" for a leg, "Car pick-up"
+ * or "Car return" over the rental it is about (`detail`).
+ */
 export function fixedBooking<E extends BookingEntry>(entry: E) {
   const { booking, segment: leg, kind, time } = entry;
+  const car = kind === 'PICK_UP' || kind === 'DROP_OFF' ? BOOKING_END[kind].label : null;
   return {
     key: entryKey(entry),
     booking: booking as E['booking'],
     start: time ?? null,
     // a car's return is a moment, not a range from itself to itself
     end: kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? booking.endLocal) : null,
-    title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title,
+    title: car ?? (leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title),
+    detail: car && booking.title,
   };
 }
 

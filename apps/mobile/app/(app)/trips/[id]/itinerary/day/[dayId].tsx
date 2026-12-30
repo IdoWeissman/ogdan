@@ -6,6 +6,7 @@ import { Button } from '../../../../../../src/components/Button';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  PlusIcon,
   SlidersIcon,
 } from '../../../../../../src/components/Icons';
 import { ArrangementSheet } from '../../../../../../src/components/itinerary/ArrangementSheet';
@@ -35,6 +36,7 @@ import {
   asksWho,
   besidesTravel,
   canArrange,
+  drivesRental,
   getAroundLabel,
   fixedBooking,
   needsPlaces,
@@ -79,6 +81,7 @@ export default function DayPlanScreen() {
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [settings, setSettings] = useState(planning === '1');
+  const [adding, setAdding] = useState(false);
   const [openedId, setOpenedId] = useState<string | null>(null);
   /** `time`: opened to change the time. */
   const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
@@ -158,8 +161,8 @@ export default function DayPlanScreen() {
     // a warning only asks for what's still ahead
     const issues = isPast ? [] : p.issues.filter((i) => !i.activityId || !done(i.activityId));
     const dayIssues = issues.filter((i) => !i.activityId);
-    const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}`;
-    const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.until(p.freeUntil) : ''}`;
+    const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}${drivesRental(p, how.getAround) ? t.withCar : ''}`;
+    const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.freeUntil(p.freeUntil) : ''}`;
     const { hasTravel, hasTypical } = planClaims(p);
     // The way out of a problem comes with it, over the stops.
     const problem = issues.some((i) => i.blocking);
@@ -229,14 +232,8 @@ export default function DayPlanScreen() {
               setOpenedId(s.activity.id);
             }}
             onOpenBooking={openBooking}
-            onEdit={
-              canEdit
-                ? (s) =>
-                    setEditing({
-                      id: s.activity.id,
-                      time: noRoom(s.activity),
-                    })
-                : undefined
+            onChangeTime={
+              canEdit ? (s) => setEditing({ id: s.activity.id, time: true }) : undefined
             }
           />
         )}
@@ -269,6 +266,29 @@ export default function DayPlanScreen() {
   const ready = queries.every((q) => q.data);
   // The other two fail on a day that was removed, so ask the trip's days first.
   const gone = !!daysQuery.data && !day;
+  /** The day beside this one, in its place, so Back still leads to Itinerary. */
+  const dayLink = (step: 1 | -1, label: string, Icon: typeof ChevronLeftIcon) => {
+    const at = days.findIndex((d) => d.id === dayId);
+    const to = at < 0 ? undefined : days[at + step];
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !to }}
+        disabled={!to}
+        onPress={() =>
+          to &&
+          router.replace({
+            pathname: '/trips/[id]/itinerary/day/[dayId]',
+            params: { id: trip.id, dayId: to.id },
+          })
+        }
+        style={({ pressed }) => [styles.step, pressed && { opacity: 0.7 }]}
+      >
+        <Icon size={20} color={to ? colors.accentStrong : colors.borderInput} />
+      </Pressable>
+    );
+  };
   const lost = queries.some((q) => q.error && !q.data);
 
   return (
@@ -302,13 +322,32 @@ export default function DayPlanScreen() {
             {it.title}
           </Text>
         </Pressable>
-        <View accessible accessibilityRole="header" style={{ gap: space.xs }}>
-          <Text variant="headline">{it.app.dayPlan}</Text>
-          {day && (
-            <Text variant="title" color={colors.inkSecondary}>
-              {dayName}
-            </Text>
-          )}
+        <View style={styles.header}>
+          <View accessible accessibilityRole="header" style={styles.title}>
+            <Text variant="headline">{it.app.dayPlan}</Text>
+            {day && (
+              <Text variant="title" color={colors.inkSecondary}>
+                {dayName}
+              </Text>
+            )}
+          </View>
+          <View style={styles.steps}>
+            {dayLink(-1, t.previousDay, ChevronLeftIcon)}
+            {dayLink(1, t.nextDay, ChevronRightIcon)}
+            {canEdit && day && !isPast && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={it.app.addPlan}
+                onPress={() => setAdding(true)}
+                style={({ pressed }) => [
+                  styles.add,
+                  pressed && { backgroundColor: colors.signRaised },
+                ]}
+              >
+                <PlusIcon size={20} color={colors.surface} />
+              </Pressable>
+            )}
+          </View>
         </View>
         {gone ? (
           <EmptyBlock message={it.app.dayGone} />
@@ -337,7 +376,7 @@ export default function DayPlanScreen() {
         />
       )}
       {/* an answer that arrives over an open sheet waits for it to close */}
-      {suggestion?.better && !opened && !edited && !settings && (
+      {suggestion?.better && !opened && !edited && !adding && !settings && (
         <ArrangementSheet
           dayId={dayId}
           reason={suggestion.reason}
@@ -404,6 +443,23 @@ export default function DayPlanScreen() {
           onClose={closePlan}
         />
       )}
+      {adding && day && (
+        <PlanForm
+          days={days}
+          today={today}
+          dayId={day.id}
+          nearFor={nearFor({ days, open: { dayId, agenda }, today, now })}
+          onClose={() => setAdding(false)}
+          onSaved={(saved) => {
+            setAdding(false);
+            const on = days.find((d) => d.id === saved.dayId);
+            toast(
+              it.form.added(on ? dayTitle(on, today) : it.unplanned),
+              actions.takeBack(saved.id),
+            );
+          }}
+        />
+      )}
       {edited && (
         <PlanForm
           plan={edited}
@@ -435,6 +491,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
     alignSelf: 'flex-start',
+  },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
+  title: { flexGrow: 1, flexShrink: 1, flexBasis: 140, gap: space.xs },
+  steps: { flexDirection: 'row', alignItems: 'center' },
+  step: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  add: {
+    width: TOUCH,
+    height: TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.control,
+    backgroundColor: colors.sign,
   },
   settings: {
     minHeight: 48,

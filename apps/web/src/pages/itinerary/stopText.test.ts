@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bookedLine,
   bookingsAmong,
   fixedBooking,
   stopEdit,
@@ -9,6 +10,7 @@ import {
   needsPlaces,
   undoOrder,
   stopWas,
+  suggestedAbout,
 } from './stopText';
 
 const stop = (activity = {}, rest = {}) => ({
@@ -40,6 +42,20 @@ describe('a booking on the day plan', () => {
 
   it("has no range for a car's return", () => {
     expect(fixedBooking({ kind: 'DROP_OFF', time: '18:00', booking }).end).toBeNull();
+  });
+
+  it('tells collecting a car from returning it', () => {
+    const car = { id: 'c', title: 'Drive Example' };
+    const [pickUp, back] = (['PICK_UP', 'DROP_OFF'] as const).map((kind) =>
+      fixedBooking({ kind, time: '10:00', booking: car }),
+    );
+    expect(pickUp!.title).toBe('Car pick-up');
+    expect(back!.title).toBe('Car return');
+    expect(bookedLine(back!)).toBe('Drive Example · Booked, time fixed');
+  });
+
+  it('claims no fixed time when it has none', () => {
+    expect(bookedLine({ start: null, detail: null })).toBe('Booked');
   });
 });
 
@@ -93,6 +109,17 @@ describe('a suggested order', () => {
     expect(stopWas(at('10:30', '10:30'))).toBeNull();
     expect(stopWas(at(null, '10:30'))).toBeNull();
     expect(stopWas(at(null, '14:00', { partOfDay: 'AFTERNOON' }))).toBeNull();
+  });
+
+  it('names where a leg starts, with its capitals', () => {
+    const leg = { minutes: 40, mode: 'TRANSIT' as const, estimated: true };
+    const moved = { ...at('13:00', '10:30'), travel: leg };
+    expect(suggestedAbout(moved, false, 'Belém Tower')).toBe(
+      'was 13:00 · about 40 min by transit from Belém Tower',
+    );
+    expect(suggestedAbout(moved, true, null)).toBe(
+      'was 13:00 · about 40 min by transit from the stay',
+    );
   });
 
   it('is undone with the times the day had, beside the ones it was given', () => {
