@@ -144,11 +144,12 @@ export async function readPolicy(
 }
 
 /** CI's screenshots have no key: a prepared answer shows what happens after agreeing. */
-const demoAi: Omit<AiConfig, 'allow'> = {
+export const demoAi: Omit<AiConfig, 'allow'> = {
   apiKey: 'demo',
   model: 'demo',
   fetch: async () =>
     Response.json({
+      input_tokens: 0, // the answer to how long a PDF is
       id: 'demo',
       type: 'message',
       role: 'assistant',

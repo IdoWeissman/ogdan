@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readPolicy } from '../src/documents/read.js';
+import { demoAi, readPolicy } from '../src/documents/read.js';
 import { detailsFromAi } from '../src/documents/insuranceAi.js';
 import { makePdf } from './fixtures/makePdf.js';
 
@@ -47,6 +47,12 @@ const policy = makePdf([
 ]);
 
 describe('readPolicy', () => {
+  it('has a prepared answer for a PDF where there is no key', async () => {
+    const ai = { ...demoAi, allow: async () => true };
+    const r = await readPolicy(makePdf(['Insurer: Example Cover']), 'PDF', { ai, ask: true, trip });
+    expect(r).toMatchObject({ phone: '+1 202 555 0143' });
+  });
+
   it('sends nothing to the AI unless asked to', async () => {
     const { ai, fetch } = aiWith();
     const r = await readPolicy(policy, 'PDF', { ai, ask: false, trip });
