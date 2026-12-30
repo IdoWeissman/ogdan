@@ -6,7 +6,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { askForJson, fileBlock, type AiConfig } from '../../lib/claudeJson.js';
+import { askForJson, fileBlock, strongerModel, type AiConfig } from '../../lib/claudeJson.js';
 import { dateKey } from '../../lib/time.js';
 import { normalize, printsBareTime, statesDate, timesIn } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
@@ -405,14 +405,15 @@ function better(
 
 /**
  * Reads the bookings with Claude: the fast model first, and the stronger model when the first
- * answer failed, found nothing, or has something to check. Returns null when the calls fail, so
- * callers fall back to rules.
+ * answer failed, found nothing, or has something to check. Returns null when the calls fail or
+ * today's limit is reached, so callers fall back to rules.
  */
 export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draft[] | null> {
+  if (cfg.allow && !(await cfg.allow())) return null;
   const first = await callModel(cfg, cfg.model, input);
-  const stronger = cfg.escalationModel;
-  if (!stronger || stronger === 'none' || stronger === cfg.model) return first;
   if (first?.length && first.every((d) => doubtOf(d) === 0)) return first;
+  const stronger = await strongerModel(cfg, input.pdfs ?? []);
+  if (!stronger) return first;
   const second = await callModel(cfg, stronger, input);
   return better(first, second, input.docText ?? null);
 }

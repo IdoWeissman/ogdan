@@ -139,6 +139,8 @@ const EXACT: Record<string, string> = {
   'Files can be up to 15 MB.': 'קבצים יכולים להיות עד 15MB.',
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
+  'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.':
+    'ה-AI קרא היום את כל הקבצים שאפשר. אפשר למלא ידנית או לנסות שוב מחר.',
   'You’ve reached today’s assistant limit.': 'השאלות לעוזר להיום נגמרו.',
   "We can't tell if this was added. Check the trip before you add it again.":
     'לא ברור אם זה נוסף. כדאי לבדוק בטיול לפני שמוסיפים שוב.',

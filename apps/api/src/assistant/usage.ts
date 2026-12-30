@@ -1,4 +1,8 @@
-/** Counts what people ask the AI, a day (UTC) at a time, against their own limit and the site's. */
+/**
+ * The AI costs money for each thing asked of it, so a day (UTC) has a limit, for each person and for
+ * the whole site: "questions" to the assistant (also suggested backups), and "reads" of booking and
+ * insurance files. Every call to Claude the site makes for someone goes through `takeAi`.
+ */
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 
@@ -6,42 +10,83 @@ import type { Db } from '../db.js';
 export const assistantEnabled = (env: Pick<Env, 'ANTHROPIC_API_KEY' | 'ASSISTANT_DRIVER'>) =>
   env.ASSISTANT_DRIVER === 'demo' || Boolean(env.ANTHROPIC_API_KEY);
 
+export type AiLimits = Pick<
+  Env,
+  | 'ASSISTANT_DAILY_QUESTIONS'
+  | 'ASSISTANT_SITE_DAILY_QUESTIONS'
+  | 'AI_DAILY_READS'
+  | 'AI_SITE_DAILY_READS'
+>;
+
 const today = () => new Date(new Date().toISOString().slice(0, 10));
 
 /** How many more questions someone may ask today. */
-export async function questionsLeft(
-  db: Db,
-  env: Pick<Env, 'ASSISTANT_DAILY_QUESTIONS' | 'ASSISTANT_SITE_DAILY_QUESTIONS'>,
-  userId: string,
-): Promise<number> {
+export async function questionsLeft(db: Db, env: AiLimits, userId: string): Promise<number> {
   const day = today();
   const [mine, site] = await Promise.all([
     db.assistantUsage.findUnique({ where: { day_userId: { day, userId } } }),
-    db.assistantUsage.aggregate({ where: { day }, _sum: { questions: true } }),
+    db.aiSiteUsage.findUnique({ where: { day } }),
   ]);
   return Math.max(
     0,
     Math.min(
       env.ASSISTANT_DAILY_QUESTIONS - (mine?.questions ?? 0),
-      env.ASSISTANT_SITE_DAILY_QUESTIONS - (site._sum.questions ?? 0),
+      env.ASSISTANT_SITE_DAILY_QUESTIONS - (site?.questions ?? 0),
     ),
   );
 }
 
-/** Counts a question; call what it gives with the tokens the answer took. */
-export async function countQuestion(db: Db, userId: string) {
+class LimitReached extends Error {}
+
+/**
+ * Counts one question or read before it's asked; false when the person or the site has none left.
+ * Counting and checking are one step in the database, so many sent at once can't all slip past.
+ */
+export async function takeAi(
+  db: Db,
+  env: AiLimits,
+  userId: string,
+  what: 'questions' | 'reads',
+): Promise<boolean> {
   const day = today();
-  await db.assistantUsage.upsert({
-    where: { day_userId: { day, userId } },
-    create: { day, userId, questions: 1 },
-    update: { questions: { increment: 1 } },
-  });
-  return (tokens: { inputTokens: number; outputTokens: number }) =>
-    db.assistantUsage.update({
-      where: { day_userId: { day, userId } },
-      data: {
-        inputTokens: { increment: tokens.inputTokens },
-        outputTokens: { increment: tokens.outputTokens },
-      },
+  const [mine, site] =
+    what === 'questions'
+      ? [env.ASSISTANT_DAILY_QUESTIONS, env.ASSISTANT_SITE_DAILY_QUESTIONS]
+      : [env.AI_DAILY_READS, env.AI_SITE_DAILY_READS];
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.assistantUsage.createMany({ data: [{ day, userId }], skipDuplicates: true });
+      await tx.aiSiteUsage.createMany({ data: [{ day }], skipDuplicates: true });
+      const one = { [what]: { increment: 1 } };
+      const user = await tx.assistantUsage.updateMany({
+        where: { day, userId, [what]: { lt: mine } },
+        data: one,
+      });
+      if (!user.count) throw new LimitReached();
+      const all = await tx.aiSiteUsage.updateMany({
+        where: { day, [what]: { lt: site } },
+        data: one,
+      });
+      if (!all.count) throw new LimitReached();
     });
+    return true;
+  } catch (err) {
+    if (err instanceof LimitReached) return false;
+    throw err;
+  }
+}
+
+/** Adds the tokens an answer took to the person's day. */
+export async function countTokens(
+  db: Db,
+  userId: string,
+  tokens: { inputTokens: number; outputTokens: number },
+) {
+  await db.assistantUsage.updateMany({
+    where: { day: today(), userId },
+    data: {
+      inputTokens: { increment: tokens.inputTokens },
+      outputTokens: { increment: tokens.outputTokens },
+    },
+  });
 }

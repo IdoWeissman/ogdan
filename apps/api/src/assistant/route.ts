@@ -15,7 +15,7 @@ import { askAssistant } from './ask.js';
 import { confirmOnce } from './confirmOnce.js';
 import { withCards } from './cards.js';
 import { demoClaude } from './demo.js';
-import { assistantEnabled, countQuestion, questionsLeft } from './usage.js';
+import { assistantEnabled, countTokens, questionsLeft, takeAi } from './usage.js';
 import { voyageEmbedder, type Embedder } from './embeddings.js';
 import { translateError } from '../i18n/errors.js';
 import { localeFromHeader } from '../i18n/locale.js';
@@ -113,11 +113,10 @@ export function assistantRouter(opts: {
         res.status(400).json({ error: 'Ask a question (up to 2,000 characters).' });
         return;
       }
-      if ((await questionsLeft(db, env, m.userId)) <= 0) {
+      if (!(await takeAi(db, env, m.userId, 'questions'))) {
         res.status(429).json({ error: 'You’ve reached today’s assistant limit.' });
         return;
       }
-      const countTokens = await countQuestion(db, m.userId);
 
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
@@ -154,7 +153,7 @@ export function assistantRouter(opts: {
             signal: disconnected.signal,
           },
         );
-        await countTokens(usage);
+        await countTokens(db, m.userId, usage);
         emit({ type: 'done', ...usage });
       } catch (err) {
         if (disconnected.signal.aborted) return;

@@ -14,6 +14,7 @@ import {
 import { pdfRows } from '../bookings/parse/layout.js';
 import { readMail } from '../bookings/parse/msg.js';
 import { singleFile, uploadError } from '../bookings/upload.js';
+import { takeAi } from '../assistant/usage.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import type { AiConfig, AiFile } from '../lib/claudeJson.js';
@@ -30,6 +31,9 @@ import {
   type TripDates,
 } from './insurance.js';
 import { askInsurance, type AiSource } from './insuranceAi.js';
+
+const READS_LIMIT =
+  'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.';
 
 /** Pages looked at: the details are on the first ones, the rest is terms. */
 const PAGES = 10;
@@ -221,6 +225,10 @@ export function documentReadRouter(
     const detected = sniff(buf);
     if (!detected) {
       res.status(415).json({ error: DAMAGED_FILE });
+      return;
+    }
+    if (fields.ai === 'yes' && ai && !(await takeAi(db, env, userId, 'reads'))) {
+      res.status(429).json({ error: READS_LIMIT });
       return;
     }
     const { startDate, endDate } = tripContext(member.trip);

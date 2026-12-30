@@ -3,7 +3,7 @@ import {
   suggestionsAi,
   type BackupQuestion,
 } from '../../assistant/suggestBackups.js';
-import { countQuestion, questionsLeft } from '../../assistant/usage.js';
+import { countTokens, takeAi } from '../../assistant/usage.js';
 import type { Activity, Trip } from '../../generated/prisma/client.js';
 import type { Entry, ItineraryDay } from '../../itinerary/index.js';
 import { placedAt } from '../../itinerary/partOfDay.js';
@@ -99,12 +99,11 @@ export const suggestionResolvers: Resolvers = {
       const ai = suggestionsAi(ctx.env);
       if (!ai) throw badInput('The assistant is not set up on this server.');
       const userId = ctx.viewerId!;
-      if ((await questionsLeft(ctx.db, ctx.env, userId)) <= 0)
+      if (!(await takeAi(ctx.db, ctx.env, userId, 'questions')))
         throw badInput('You’ve reached today’s assistant limit.');
-      const countTokens = await countQuestion(ctx.db, userId);
       const shown = (besides ?? []).slice(0, 50).map((title) => title.slice(0, 120));
       const suggestions = await suggestBackups(
-        { ...ai, onUsage: (usage) => void countTokens(usage).catch(console.error) },
+        { ...ai, onUsage: (usage) => void countTokens(ctx.db, userId, usage).catch(console.error) },
         await questionAbout(ctx, plan, shown),
         ctx.locale,
       );

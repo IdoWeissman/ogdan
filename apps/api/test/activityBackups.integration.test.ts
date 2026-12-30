@@ -278,6 +278,7 @@ describe.runIf(run)('Backups', () => {
 
     it('saves nothing until some are chosen, then adds them in that order', async () => {
       await db.assistantUsage.deleteMany({});
+      await db.aiSiteUsage.deleteMany({});
       const { suggestBackups: got } = await gql(SUGGEST, { id: walk });
       expect(got).toHaveLength(5);
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);

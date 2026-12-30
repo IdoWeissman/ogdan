@@ -573,12 +573,22 @@ model AssistantUsage {
   day          DateTime @db.Date
   userId       String   @db.Uuid
   questions    Int      @default(0)
+  /// Files and texts the AI read for them: bookings and insurance.
+  reads        Int      @default(0)
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([day, userId])
+}
+
+/// What the whole site asked the AI in a day. On its own, so deleting an account doesn't give back
+/// what it used.
+model AiSiteUsage {
+  day       DateTime @id @db.Date
+  questions Int      @default(0)
+  reads     Int      @default(0)
 }
 
 /// A suggestion card the user confirmed. Its key makes a repeat (the connection dropped before the

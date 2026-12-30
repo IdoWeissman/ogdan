@@ -6,6 +6,8 @@ export interface AiConfig {
   model: string;
   /** Stronger model to retry with when the first result fails verification (optional). */
   escalationModel?: string | null;
+  /** Asked before the first call: false when today's limit is reached, and nothing is sent. */
+  allow?: () => Promise<boolean>;
   /** Override for tests. */
   fetch?: typeof fetch;
   /** Called after each API call with token usage and latency (used by the evals). */
@@ -22,6 +24,26 @@ export interface AiUsage {
 export interface AiFile {
   mediaType: 'application/pdf' | 'image/png' | 'image/jpeg';
   data: Buffer;
+}
+
+/** The stronger model costs 20 times more: files longer than this are read by the first one only. */
+const MAX_ESCALATED_PAGES = 40;
+
+async function pageCount(pdf: Buffer): Promise<number> {
+  try {
+    const { getDocumentProxy } = await import('unpdf');
+    return (await getDocumentProxy(new Uint8Array(pdf))).numPages;
+  } catch {
+    return Infinity; // unknown, so it could be long
+  }
+}
+
+/** The stronger model to try next, or null when there is none or these PDFs are too long for it. */
+export async function strongerModel(cfg: AiConfig, pdfs: Buffer[]): Promise<string | null> {
+  const model = cfg.escalationModel;
+  if (!model || model === 'none' || model === cfg.model) return null;
+  const pages = await Promise.all(pdfs.map(pageCount));
+  return pages.reduce((a, b) => a + b, 0) <= MAX_ESCALATED_PAGES ? model : null;
 }
 
 /** A file as the model sees it: a PDF's pages, or a picture. */
