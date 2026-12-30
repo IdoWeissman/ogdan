@@ -1,5 +1,8 @@
 import { prefixed, type Locale } from './locale.js';
 
+/** "about 12 min walk" at the start of a sentence. */
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * Words the API writes itself: reminders, day-plan notes and emails. The web and app catalogs
  * (apps/web/src/lib/i18n) use the same voice; keep the two in step.
@@ -37,9 +40,11 @@ const en = {
       `${estimated ? 'about ' : ''}${duration} ${mode}`,
     startsBefore: (prev: string, time: string) => `Starts before ${prev} ends (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
-      `${leg} from ${prev}, but only ${gap} between them`,
+      `${capital(leg)} from ${prev}, but only ${gap} between them`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `Only ${gap} after ${booking} to get here (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
-      `${leg}${prev ? ` from ${prev}` : ' from where you stay'}`,
+      `${capital(leg)}${prev ? ` from ${prev}` : ' from where you stay'}`,
     closed: (why: string, from: string, until: string) => `${why} (planned ${from}–${until})`,
     beforeFree: (reason: string) => `Before you're free: ${reason}`,
     tooLate: (reason: string) => `Too late: ${reason}`,
@@ -137,6 +142,8 @@ const he: Text<typeof en> = {
       `מתחיל לפני ${prefixed('ש', prev)} נגמר (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
       `${leg} ${prefixed('מ', prev)}, אבל יש ביניהם רק ${gap}`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `רק ${gap} אחרי ${booking} כדי להגיע לכאן (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
       `${leg}${prev ? ` ${prefixed('מ', prev)}` : ' ממקום הלינה'}`,
     closed: (why: string, from: string, until: string) => `${why} (מתוכנן ${from}–${until})`,

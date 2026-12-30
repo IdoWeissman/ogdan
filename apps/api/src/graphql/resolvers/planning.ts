@@ -121,5 +121,33 @@ export const planningResolvers: Resolvers = {
       await publishTripEvent(day.tripId, 'ACTIVITY_MOVED', { actorId: ctx.viewerId });
       return day;
     },
+
+    undoArrangeDay: async (_p, { dayId, stops }, ctx) => {
+      requireViewer(ctx);
+      const day = await ctx.db.day.findUnique({ where: { id: dayId } });
+      if (!day) throw badInput('That day no longer exists.');
+      await requireTripRole(ctx, day.tripId, 'EDITOR');
+      const parsed = z.array(Time.nullable()).safeParse(stops.map((s) => s.startTime ?? null));
+      if (!parsed.success) throw badInput(parsed.error.issues[0]!.message);
+      const itinerary = await ctx.loaders.itineraryByTrip.load(day.tripId);
+      await ctx.db.$transaction(
+        stops.flatMap(({ activityId: id, arrangedTime }, position) => {
+          const onDay = { id, dayId, status: 'SCHEDULED' as const };
+          const moved = ctx.db.activity.updateMany({ where: onDay, data: { position } });
+          if (itinerary?.bookingOf(id)) return [moved];
+          return [
+            moved,
+            // The time it was given is part of the query, so a change made meanwhile is kept.
+            ctx.db.activity.updateMany({
+              where: { ...onDay, partOfDay: null, startTime: arrangedTime ?? null },
+              data: { startTime: parsed.data[position] },
+            }),
+          ];
+        }),
+      );
+      ctx.loaders.itineraryByTrip.clear(day.tripId);
+      await publishTripEvent(day.tripId, 'ACTIVITY_MOVED', { actorId: ctx.viewerId });
+      return day;
+    },
   },
 };

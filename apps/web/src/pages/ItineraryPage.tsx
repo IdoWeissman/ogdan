@@ -98,7 +98,6 @@ export function ItineraryPage() {
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
-  const [planForId, setPlanFor] = useState<string | null>(null);
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
@@ -115,8 +114,8 @@ export function ItineraryPage() {
       { replace: true, state: since(steps) },
     );
   // What's open is in the address too, so Back closes it: the opened activity, and the form that
-  // edits one (over it, or over the day plan), adds one, or adds, picks or
-  // asks for a backup for one.
+  // edits one (over it, or over the day plan), adds one, or adds, picks or asks for a backup for one. The day
+  // plan (`?plan=2026-12-22`) can be linked to, but adds no step to go back through.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
   const show = (key: OpenKey, value: string) =>
@@ -129,6 +128,12 @@ export function ItineraryPage() {
     );
   const hide = (key: OpenKey) =>
     setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
+  const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
+  const hidePlan = () =>
+    setParam((p) => {
+      p.delete('plan');
+      p.delete('arrange');
+    });
   const addOn = (column: Column) => show('add', dayKey(column));
   const view = maps.mapEnabled && params.get('view') === 'map' ? 'map' : 'board';
   // The destination's clock, ticking: today's done / now / next move on their own (rules §2 · 03).
@@ -169,7 +174,8 @@ export function ItineraryPage() {
     }
     return { columns, serverItems, byId };
   }, [data, today, t]);
-  const planFor = columns.find((c) => c.id === planForId);
+  const planParam = params.get('plan');
+  const planFor = columns.find((c) => dayKey(c) === planParam || c.id === planParam);
   const backupById = useMemo(() => backupsById(byId.values()), [byId]);
 
   const items = pending ?? serverItems;
@@ -581,12 +587,12 @@ export function ItineraryPage() {
   const edited = editId ? (byId.get(editId) ?? editedBackup?.activity) : undefined;
   // someone else switched it meanwhile: what's typed goes to the plan there is now
   const switchedFrom = (id: string | null) => backupById.get(id ?? '')?.plan;
-  const planParam = (key: 'backup' | 'ideas' | 'suggest') =>
+  const planIn = (key: 'backup' | 'ideas' | 'suggest') =>
     canEdit ? (byId.get(params.get(key) ?? '') ?? switchedFrom(params.get(key))) : undefined;
-  const addingBackupTo = planParam('backup');
-  const pickingFor = planParam('ideas');
+  const addingBackupTo = planIn('backup');
+  const pickingFor = planIn('ideas');
   const canSuggest = data?.trip?.assistantEnabled;
-  const suggestingFor = canSuggest ? planParam('suggest') : undefined;
+  const suggestingFor = canSuggest ? planIn('suggest') : undefined;
 
   return (
     // room under the last card for a toast, which would cover the buttons just pressed
@@ -647,7 +653,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => setPlanFor(c.id)}
+          onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
@@ -673,7 +679,7 @@ export function ItineraryPage() {
           getAround={data?.trip?.getAround}
           destination={trip.destination}
           issuesById={issuesById}
-          onOpenPlan={(c) => setPlanFor(c.id)}
+          onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
@@ -688,6 +694,7 @@ export function ItineraryPage() {
           dayId={planFor.id}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
           plan={planByDay.get(planFor.id)!}
+          activities={planFor.day?.activities ?? []}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
           stayPlace={planFor.day?.stay?.booking.place ?? null}
           home={(planFor.day?.nextStay ?? planFor.day?.stay)?.booking ?? null}
@@ -717,10 +724,12 @@ export function ItineraryPage() {
           pace={planSettings.pace}
           getAround={planSettings.getAround}
           canEdit={canEdit}
+          group={trip.members.length > 1}
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
           onEdit={(id) => show('edit', id)}
-          onClose={() => setPlanFor(null)}
+          suggestAtOnce={params.get('arrange') === '1'}
+          onClose={hidePlan}
           onChanged={refreshAll}
         />
       )}

@@ -9,6 +9,7 @@ import {
   type Period,
   type StopInput,
 } from '../src/planning/plan.js';
+import { carHours } from '../src/planning/service.js';
 
 /** Points on a line, 10 minutes' walk apart per step; point 0 is the stay. */
 const line =
@@ -217,6 +218,135 @@ describe('arrangeDay', () => {
     expect(r.order.map((o) => o.id)).toEqual(['b', 'a']);
     expect(r.plan.issues).toEqual([]);
   });
+
+  it('gives times on the 5 minutes', () => {
+    const odd = (a: number, b: number) => ({ ...travel(a, b), minutes: Math.abs(a - b) * 7 + 1 });
+    const r = arrangeDay(day({ anchor: 0, travel: odd, stops: zigzag }));
+    expect(r.order.map((o) => Number(o.startTime.slice(3)) % 5)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('leaves the time a booking takes free, picking up the car included', () => {
+    const blocks = [{ title: 'Rental car', from: 10 * 60, until: 10 * 60 + 30 }];
+    const r = arrangeDay(day({ anchor: 0, travel, stops: zigzag, blocks }));
+    expect(r.better).toBe(true);
+    // nobody knows where the car is, so there's time for the way from the stay, 10 minutes
+    expect(r.order[0]!.startTime).toBe('10:40');
+    expect(r.plan.issues.filter((i) => i.kind === 'BOOKING_CLASH')).toEqual([]);
+    // Past the car it's checked again: this one closes in between and reopens at 16:00.
+    const siesta = [...daily(9, 10), ...daily(16, 19)];
+    const later = planDay(
+      day({ stops: [stop('a', { hours: siesta })], blocks, leaveAt: 9 * 60 + 30 }),
+    );
+    expect(later.stops[0]!.start).toBe(16 * 60);
+    expect(later.issues).toEqual([]);
+    // With no time left that day it stays, and says what is in the way.
+    const allDay = [{ title: 'Boat trip', from: 9 * 60, until: 23 * 60 + 30 }];
+    const stuck = planDay(day({ stops: [stop('a')], blocks: allDay }));
+    expect(stuck.issues.map((i) => i.kind)).toEqual(['BOOKING_CLASH']);
+    // Picked up at the far end, 20 minutes beyond 'farthest': the way from there counts too.
+    const there = arrangeDay(
+      day({
+        anchor: 0,
+        travel: line([0, 3, 1, 4, 2, 6]),
+        stops: zigzag,
+        blocks: [{ ...blocks[0]!, point: 5 }],
+      }),
+    );
+    const at = { near: 1, mid: 2, far: 3, farthest: 4 }[there.order[0]!.id]!;
+    expect(there.plan.stops[0]!.start).toBe(10 * 60 + 30 + (6 - at) * 10);
+  });
+});
+
+describe('a rental car', () => {
+  const travel = (a: number, b: number, byCar?: boolean): Leg => ({
+    minutes: Math.abs(a - b) * (byCar ? 10 : 40),
+    mode: byCar ? 'DRIVE' : 'TRANSIT',
+    meters: null,
+    estimated: false,
+  });
+  const modes = (input: DayInput) => {
+    const plan = planDay(input);
+    return [...plan.stops.map((s) => s.travel), plan.backToStay].map((l) => l?.mode ?? null);
+  };
+  const stops = [stop('a', { point: 1, startTime: '09:00' }), stop('b', { point: 2 })];
+
+  it('takes the group once it is picked up, and until it is returned', () => {
+    const input = day({ anchor: 0, travel, stops });
+    expect(modes(input)).toEqual(['TRANSIT', 'TRANSIT', 'TRANSIT']);
+    expect(modes({ ...input, cars: [{ from: 0, until: 1440 }] })).toEqual([
+      'DRIVE',
+      'DRIVE',
+      'DRIVE',
+    ]);
+    const blocks = [{ title: 'Car', from: 600, until: 630 }];
+    const collected = { ...input, blocks, cars: [{ from: 630, until: 1440 }] };
+    expect(modes(collected)).toEqual(['TRANSIT', 'DRIVE', 'DRIVE']);
+    expect(planDay(collected).stops[1]!.start).toBe(640);
+    expect(modes({ ...input, cars: [{ from: 0, until: 620 }] })).toEqual([
+      'DRIVE',
+      'DRIVE',
+      'TRANSIT',
+    ]);
+  });
+
+  it('says when a plan comes too soon after a booking somewhere else', () => {
+    const show = { title: 'Show', from: 600, until: 660 };
+    const at = (point: number | null) =>
+      planDay(
+        day({
+          travel,
+          blocks: [{ ...show, point }],
+          stops: [stop('a', { point: 1, startTime: '11:10' })],
+        }),
+      ).issues.map((i) => i.message);
+    expect(at(2)).toEqual(['40 min by transit from Show, but only 10 min between them']);
+    expect(at(1)).toEqual([]);
+    expect(at(null)).toEqual([]);
+    // Where the show is isn't known, so the way from the stop before it stands in for it.
+    const unplaced = planDay(
+      day({
+        travel,
+        blocks: [show],
+        stops: [
+          stop('a', { point: 1, startTime: '08:00' }),
+          stop('b', { point: 2, startTime: '11:10' }),
+        ],
+      }),
+    );
+    expect(unplaced.issues.map((i) => i.message)).toEqual([
+      'Only 10 min after Show to get here (40 min by transit)',
+    ]);
+  });
+
+  it('goes back without the car when it is returned after the last stop', () => {
+    const blocks = [{ title: 'Car', from: 810, until: 840 }];
+    const input = day({ anchor: 0, travel, stops, blocks, cars: [{ from: 0, until: 810 }] });
+    expect(modes(input)).toEqual(['DRIVE', 'DRIVE', 'TRANSIT']);
+  });
+
+  it('counts each rental of a day by its own hours', () => {
+    const entry = (kind: string, id: string, time: string | null) => ({
+      kind,
+      time,
+      booking: { id },
+    });
+    const hours = (...entries: ReturnType<typeof entry>[]) =>
+      carHours({ carRental: null, entries } as unknown as Parameters<typeof carHours>[0]);
+    expect(hours(entry('DROP_OFF', 'a', '10:00'), entry('PICK_UP', 'b', '14:00'))).toEqual([
+      { from: 0, until: 570 },
+      { from: 870, until: 1440 },
+    ]);
+    expect(hours(entry('PICK_UP', 'a', null))).toEqual([]);
+  });
+});
+
+it('no longer calls today full once half of it is over', () => {
+  const stops = [9, 11, 13, 15, 17, 19].map((h) =>
+    stop(`s${h}`, { startTime: `${String(h).padStart(2, '0')}:00` }),
+  );
+  const kinds = (now: number | null) => planDay(day({ stops, now })).issues.map((i) => i.kind);
+  expect(kinds(9 * 60)).toContain('PACKED');
+  expect(kinds(17 * 60)).toEqual([]);
 });
 
 describe('kindOf', () => {

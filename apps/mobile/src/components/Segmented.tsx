@@ -96,6 +96,7 @@ export function Segmented<T extends string>({
           pointerEvents="none"
           style={[
             styles.highlight,
+            disabled && styles.flat,
             // onLayout's x and translateX count from the left in every language, so the highlight
             // starts from the left edge too: `end` when the layout runs right to left.
             I18nManager.isRTL ? { end: 0 } : { start: 0 },
@@ -136,6 +137,7 @@ export function Segmented<T extends string>({
               tight && styles.tight,
               someWrap && !o.label.includes(' ') && styles.whole,
               on && !target && styles.on,
+              on && !target && disabled && styles.flat,
             ]}
           >
             <Text
@@ -177,6 +179,13 @@ const styles = StyleSheet.create({
   on: {
     backgroundColor: colors.surface,
     boxShadow: '0 1px 2px rgba(16, 25, 27, 0.08)',
+  },
+  // a choice that can't be changed isn't lifted, so it doesn't look like something to press
+  flat: {
+    backgroundColor: colors.surfaceColumn,
+    boxShadow: 'none',
+    borderWidth: 1,
+    borderColor: colors.borderInput,
   },
   highlight: {
     position: 'absolute',

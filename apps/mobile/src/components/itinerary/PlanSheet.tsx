@@ -55,7 +55,7 @@ export function PlanSheet({
   backupOf?: MobilePlanFragment;
   /** Does it instead of its plan, for everyone. */
   onInstead?: () => void;
-  switching: boolean;
+  switching?: boolean;
   /** The plan's own backups. */
   children?: ReactNode;
   /** Opens there: back from adding a backup. */

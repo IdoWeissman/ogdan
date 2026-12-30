@@ -6,8 +6,6 @@ import { AgendaRow, splitCode } from '../components/AgendaRow';
 import ItineraryScreen, {
   ItineraryAgendaDocument,
   ItineraryDaysDocument,
-  ItineraryIssuesDocument,
-  RemovePlanDocument,
   SwitchPlanDocument,
 } from '../../app/(app)/trips/[id]/itinerary/index';
 import {
@@ -22,13 +20,11 @@ import {
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import { keptIdeas } from '../lib/shared';
-import type {
-  ItineraryAgendaQuery,
-  ItineraryDaysQuery,
-  ItineraryIssuesQuery,
-  MobilePlanFragment,
-} from '../gql/graphql';
+import type { ItineraryAgendaQuery, ItineraryDaysQuery, MobilePlanFragment } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
+import { dayPlanMock, planIssue } from './dayPlanMocks';
+import { MobileDayPlanDocument } from '../components/itinerary/dayPlan';
+import { RemovePlanDocument } from '../components/itinerary/usePlanActions';
 import {
   failing,
   networkError,
@@ -201,6 +197,24 @@ const museum = {
   booking: null,
   replacedBooking: null,
   backups: [],
+};
+const museumStop = {
+  __typename: 'PlanStop' as const,
+  activity: {
+    __typename: 'Activity' as const,
+    id: museum.id,
+    title: museum.title,
+    startTime: museum.startTime as string | null,
+    partOfDay: null as 'AFTERNOON' | null,
+    durationMinutes: museum.durationMinutes,
+    booking: null,
+    place: null,
+  },
+  start: '11:00',
+  end: '12:30',
+  durationMinutes: 90,
+  durationEstimated: false,
+  travel: null,
 };
 const planned = [
   {
@@ -408,47 +422,44 @@ describe('Itinerary', () => {
     openURL.mockRestore();
   });
 
-  test('a plan that does not work says why under the day, on its row and when opened', async () => {
-    const issue = (message: string, blocking: boolean) => ({
-      __typename: 'PlanIssue' as const,
-      message,
-      activityId: museum.id,
-      blocking,
+  test('the day check says what does not work over what the day holds, and opens the day plan', async () => {
+    const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+    const issues = dayPlanMock([museumStop], {
+      issues: [
+        planIssue('A long day', false, museum.id),
+        planIssue('Closed on Wednesday', true, museum.id),
+      ],
     });
-    const issues = {
-      request: {
-        query: ItineraryIssuesDocument,
-        variables: { id: trip.id, dayId: day.id },
-      },
-      result: {
-        data: {
-          __typename: 'Query',
-          trip: {
-            __typename: 'Trip',
-            id: trip.id,
-            day: {
-              __typename: 'Day',
-              id: day.id,
-              plan: {
-                __typename: 'DayPlan',
-                issues: [issue('A long day', false), issue('Closed on Wednesday', true)],
-              },
-            },
-          },
-        } satisfies ItineraryIssuesQuery,
-      },
-    };
     await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: [...planned, issues] });
+    // on its row too; advice waits until the plan is opened
     expect(await screen.findByText('Closed on Wednesday')).toBeTruthy();
-    // advice waits until the plan is opened
     expect(screen.queryByText('A long day')).toBeNull();
-    // under the day it says which plan it is about, and opens it
-    await fireEvent.press(screen.getByText(/^Tile museum: Closed on Wednesday/));
+    await fireEvent.press(
+      screen.getByLabelText('Day plan for Day 1 · Wed, May 1: Tile museum: Closed on Wednesday '),
+    );
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/itinerary/day/[dayId]',
+      params: { id: trip.id, dayId: day.id },
+    });
+    await fireEvent.press(screen.getByText('Tile museum'));
     expect(await screen.findByText('A long day')).toBeTruthy();
   });
 
+  test('a day check that did not load says so, and can be tried again', async () => {
+    const failed = failing(MobileDayPlanDocument, { id: trip.id, dayId: day.id });
+    const works = dayPlanMock([museumStop]);
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      mocks: [...planned, { ...failed, maxUsageCount: 1 }, works],
+    });
+    expect(await screen.findByText("We couldn't check this day's plan.")).toBeTruthy();
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByText(/^1\sactivity/)).toBeTruthy();
+  });
+
   test('a plan with no room in its part of the day goes straight to another time', async () => {
-    const walk = { ...museum, startTime: null, partOfDay: 'AFTERNOON' as const };
+    const rough = { startTime: null, partOfDay: 'AFTERNOON' as const };
+    const walk = { ...museum, ...rough };
     const mocks = [
       {
         ...days,
@@ -500,36 +511,13 @@ describe('Itinerary', () => {
       },
       tripDatesFit,
       placesOff,
-      {
-        request: { query: ItineraryIssuesDocument, variables: { id: trip.id, dayId: day.id } },
-        result: {
-          data: {
-            __typename: 'Query',
-            trip: {
-              __typename: 'Trip',
-              id: trip.id,
-              day: {
-                __typename: 'Day',
-                id: day.id,
-                plan: {
-                  __typename: 'DayPlan',
-                  issues: [
-                    {
-                      __typename: 'PlanIssue' as const,
-                      message: 'No room left for it in the afternoon',
-                      activityId: walk.id,
-                      blocking: true,
-                    },
-                  ],
-                },
-              },
-            },
-          } satisfies ItineraryIssuesQuery,
-        },
-      },
+      dayPlanMock([{ ...museumStop, activity: { ...museumStop.activity, ...rough } }], {
+        issues: [planIssue('No room left for it in the afternoon', true, walk.id)],
+      }),
     ];
     await renderScreen(<ItineraryScreen />, { inTrip: true, mocks });
-    await fireEvent.press(await screen.findByText(/^Tile museum: No room left/));
+    await screen.findByText(/^Tile museum: No room left/);
+    await fireEvent.press(screen.getByText('Tile museum'));
     await fireEvent.press(await screen.findByText('Change time'));
     // the time list is already up, over the form
     expect(await screen.findByText('Until midnight')).toBeTruthy();
@@ -882,6 +870,7 @@ describe('Itinerary', () => {
         inTrip: true,
         mocks: [
           ...planned,
+          dayPlanMock([museumStop]),
           failing(SuggestPlanBackupsDocument, { planId: museum.id, besides: [] }),
           suggesting([], ['Fado']),
         ],
@@ -936,7 +925,11 @@ describe('Itinerary', () => {
     test('ideas that fail to load offer another try', async () => {
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
-        mocks: [...planned, failing(PlanBackupIdeasDocument, { id: trip.id })],
+        mocks: [
+          ...planned,
+          dayPlanMock([museumStop]),
+          failing(PlanBackupIdeasDocument, { id: trip.id }),
+        ],
       });
       await fireEvent.press(await screen.findByText('Tile museum'));
       await fireEvent.press(await screen.findByText(/^Pick from the group/));

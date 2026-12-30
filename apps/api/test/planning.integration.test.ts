@@ -241,6 +241,32 @@ describe.runIf(run)('Day planner', () => {
       ['gamma', '10:40'],
       ['beta', '12:50'],
     ]);
+
+    // Undo puts back the order and the times from before, but not over a time changed since.
+    await db.activity.update({ where: { id: ids.gamma }, data: { startTime: '15:15' } });
+    const undone = await gql(
+      owner,
+      'mutation($d: ID!, $s: [StopTimeInput!]!) { undoArrangeDay(dayId: $d, stops: $s) { id } }',
+      {
+        d: dayId,
+        s: [
+          { activityId: ids.alpha, startTime: '09:30', arrangedTime: '09:30' },
+          { activityId: ids.beta, startTime: null, arrangedTime: '12:50' },
+          // taken off meanwhile
+          { activityId: '00000000-0000-4000-8000-000000000000', startTime: '10:00' },
+          { activityId: ids.gamma, startTime: null, arrangedTime: '10:40' },
+        ],
+      },
+    );
+    expect(undone.errors).toBeUndefined();
+    const back = await db.activity.findMany({ where: { dayId }, orderBy: { position: 'asc' } });
+    expect(back.map((r) => [r.title, r.startTime])).toEqual([
+      ['alpha', '09:30'],
+      ['beta', null],
+      ['gamma', '15:15'],
+    ]);
+    await db.activity.update({ where: { id: ids.gamma }, data: { startTime: null } });
+    await gql(owner, 'mutation($d: ID!) { arrangeDay(dayId: $d) { id } }', { d: dayId });
     // Running it again changes nothing.
     const again = await gql(
       owner,
@@ -286,6 +312,12 @@ describe.runIf(run)('Day planner', () => {
       d: dayId,
     });
     expect(arrange.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+    const undo = await gql(
+      outsider,
+      'mutation($d: ID!) { undoArrangeDay(dayId: $d, stops: []) { id } }',
+      { d: dayId },
+    );
+    expect(undo.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
   });
 
   it('works without Google keys: estimated travel, no opening-hours checks', async () => {

@@ -52,6 +52,10 @@ const PAGE_SCREENS = [
       '/trips/:trip/itinerary?add',
     ],
   ],
+  [
+    /^itinerary\/DayPlanDialog\.tsx$/,
+    ['/trips/:trip/itinerary?plan=:day', '/trips/:trip/itinerary?plan=:day&arrange=1'],
+  ],
   [/^expenses\/AddExpenseDialog\.tsx$/, ['/trips/:trip/expenses?add']],
   [/^expenses\/Categories\.tsx$/, ['/trips/:trip/expenses?categories']],
   // Spending stats open from the link, so the screenshot shows them expanded (Group and Mine).
@@ -143,6 +147,7 @@ export function appRoute(file) {
     '[bookingId]': ':booking',
     '[expenseId]': ':expense',
     '[placeId]': ':place',
+    '[dayId]': ':day',
     '[documentId]': ':document',
   };
   if (parts[0] === 'reset-password') params['[token]'] = ':reset';
@@ -161,6 +166,11 @@ const APP_LINK_SCREENS = [
   [
     /^apps\/mobile\/(app\/\(app\)\/trips\/\[id\]\/expenses\/index|src\/components\/expenses\/SpendingStats)\.tsx$/,
     ['/trips/:trip/expenses', '/trips/:trip/expenses?stats=open', MINE_STATS],
+  ],
+  // The day plan, and the order it suggests.
+  [
+    /^apps\/mobile\/app\/\(app\)\/trips\/\[id\]\/itinerary\/day\/\[dayId\]\.tsx$/,
+    ['/trips/:trip/itinerary/day/:day?arrange=1'],
   ],
   [/^apps\/mobile\/src\/components\/expenses\/MineList\.tsx$/, [MINE_STATS]],
 ];
@@ -232,6 +242,7 @@ export function screenName(route) {
       .replace(/:booking/g, 'detail')
       .replace(/:expense/g, 'edit')
       .replace(/\/place\/:place/g, '/place-details')
+      .replace(/\/day\/:day/g, '/day-plan')
       .replace(/:document/g, 'details')
       .replace(/[^a-z0-9]+/gi, '-')
       .replace(/^-+|-+$/g, '')

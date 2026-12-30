@@ -186,6 +186,14 @@ test('maps app files to their screens', () => {
     appRoute('apps/mobile/app/(app)/trips/[id]/itinerary/place/[placeId].tsx'),
     '/trips/:trip/itinerary/place/:place',
   );
+  assert.deepEqual(appScreens(['apps/mobile/app/(app)/trips/[id]/itinerary/day/[dayId].tsx'], ''), [
+    '/trips/:trip/itinerary/day/:day',
+    '/trips/:trip/itinerary/day/:day?arrange=1',
+  ]);
+  assert.equal(
+    screenName('/trips/:trip/itinerary/day/:day?arrange=1'),
+    'itinerary-day-plan-arrange-1',
+  );
   assert.equal(
     appRoute('apps/mobile/app/(app)/trips/[id]/itinerary/index.tsx'),
     '/trips/:trip/itinerary',

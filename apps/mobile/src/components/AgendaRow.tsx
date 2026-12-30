@@ -15,6 +15,7 @@ import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { ChevronRightIcon, ExternalIcon, PinIcon } from './Icons';
 import { Faces } from './itinerary/Faces';
 import { IssueNotes, type PlanIssue } from './itinerary/IssueNotes';
+import { LivePill } from './LivePill';
 import { Skeleton } from './States';
 import { Text } from './Text';
 
@@ -186,15 +187,7 @@ export function AgendaRow({
               </Text>
             </View>
             {(state === 'now' || state === 'next') && (
-              <View style={[styles.pill, outlined ? styles.pillNext : styles.pillNow]}>
-                <Text
-                  variant="label"
-                  color={outlined ? colors.accentStrong : colors.sign}
-                  style={{ letterSpacing: 0 }}
-                >
-                  {state === 'now' ? o.now : o.next}
-                </Text>
-              </View>
+              <LivePill state={state} outlined={outlined} />
             )}
             {state === 'during' && item.activity?.partOfDay && (
               <View style={[styles.pill, styles.pillOut]}>
@@ -397,6 +390,4 @@ const styles = StyleSheet.create({
   pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   pillOut: { backgroundColor: colors.surfaceMuted },
   pillAsk: { backgroundColor: colors.accentTint },
-  pillNow: { backgroundColor: colors.signal },
-  pillNext: { borderWidth: 1, borderColor: colors.accentStrong },
 });

@@ -3,28 +3,39 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
-import { BOOKING_TYPES, localTime } from '../../lib/bookings';
+import { BOOKING_TYPES } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { PART_OF_DAY, partLabel } from '../../lib/partOfDay';
+import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
 import type { GetAround, Pace } from '../../gql/graphql';
-import {
-  canArrange,
-  durationText,
-  getAroundLabel,
-  legText,
-  paceLabel,
-  timeRange,
-} from './planText';
+import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
-import { entryKey, type DayBookingEntry } from './timeline';
+import {
+  besidesTravel,
+  bookedAbout,
+  bookedLine,
+  bookingsAmong,
+  drivesRental,
+  fixedBooking,
+  lowerFirst,
+  planClaims,
+  stopEdit,
+  stopFits,
+  stopLength,
+  stopWhen,
+  suggestedAbout,
+  undoOrder,
+  wayText,
+} from './stopText';
+import type { DayBookingEntry } from './timeline';
 import {
   ArrangeDayDocument,
   DayArrangementDocument,
+  UndoArrangeDayDocument,
   type DayPlan,
   type TravelLeg,
 } from './queries';
@@ -38,6 +49,8 @@ interface Props {
   /** "Day 2 · Tue, Mar 2". */
   dayName: string;
   plan: DayPlan;
+  /** The day's plans in their saved order, for Undo. */
+  activities: readonly { id: string; startTime?: string | null }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
   /** Where the group wakes up: the first travel row's other end. */
@@ -52,10 +65,14 @@ interface Props {
   pace: Pace;
   getAround: GetAround;
   canEdit: boolean;
+  /** More than one person on the trip: a new order is theirs too. */
+  group: boolean;
   /** "HH:MM" when the day is today, else null. */
   now: string | null;
   /** The plans that are over. */
   doneIds: ReadonlySet<string>;
+  /** Opened with the suggested order (`?arrange=1`). */
+  suggestAtOnce: boolean;
   onClose: () => void;
   /** Opens the edit form for a stop, over this plan. */
   onEdit: (activityId: string) => void;
@@ -72,6 +89,7 @@ export function DayPlanDialog({
   dayId,
   dayName,
   plan,
+  activities,
   bookings,
   stayPlace,
   home,
@@ -81,8 +99,10 @@ export function DayPlanDialog({
   pace,
   getAround,
   canEdit,
+  group,
   now,
   doneIds,
+  suggestAtOnce,
   onEdit,
   onClose,
   onChanged,
@@ -94,10 +114,22 @@ export function DayPlanDialog({
     fetchPolicy: 'network-only',
   });
   const [arrange, { loading: applying }] = useMutation(ArrangeDayDocument);
+  const [undoArrange] = useMutation(UndoArrangeDayDocument);
   const [previewing, setPreviewing] = useState(false);
   const preview = previewing ? arrangement.data?.trip?.day?.arrangement : undefined;
   const dayIssues = plan.issues.filter((i) => !i.activityId);
   const arrangeable = canArrange(plan.stops);
+
+  const suggest = () => {
+    setPreviewing(true);
+    void loadArrangement({ variables: { tripId, dayId } });
+  };
+  const asked = useRef(!suggestAtOnce || !canEdit || !arrangeable);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    suggest();
+  });
 
   // Focus follows the preview: into it when it opens, back to "Arrange this day" when it closes.
   const previewRef = useRef<HTMLElement>(null);
@@ -110,27 +142,11 @@ export function DayPlanDialog({
   }, [preview]);
 
   // The day's bookings sit among the stops by time, fixed, so a clash names something listed.
-  const fixed = bookings
-    .map((entry) => {
-      const { booking: b, segment: leg, time } = entry;
-      return {
-        key: entryKey(entry),
-        booking: b,
-        start: time,
-        // a car's return is a moment, not a range from itself to itself
-        end: entry.kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? b.endLocal) : null,
-        title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : b.title,
-      };
-    })
-    .sort((x, y) => (x.start ?? '99').localeCompare(y.start ?? '99'));
-  const taken = new Set<string>();
-  const before = plan.stops.map((s) =>
-    fixed.filter((x) => x.start && x.start <= s.start && !taken.has(x.key) && taken.add(x.key)),
-  );
-  const after = fixed.filter((x) => !taken.has(x.key));
+  const fixed = bookings.map(fixedBooking);
+  const { before, after } = bookingsAmong(plan.stops, fixed);
   const bookingRows = (list: typeof fixed) =>
     list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
-  const hasTravel = plan.stops.some((s) => s.travel) || Boolean(plan.backToStay);
+  const { hasTravel, hasTypical } = planClaims(plan);
   const ends = legEnds(
     plan.stops,
     stayPlace,
@@ -140,13 +156,26 @@ export function DayPlanDialog({
   const byTransit =
     plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
-  const hasTypical = plan.stops.some((s) => s.durationEstimated && s.activity.place);
 
   const apply = async () => {
+    const undo = async (stops: ReturnType<typeof undoOrder>) => {
+      try {
+        await undoArrange({ variables: { dayId, stops } });
+        await onChanged();
+        toast(t.restored(dayName));
+      } catch (err) {
+        toast(messageFromError(err, t.restoreFailed), {
+          action: { label: msgs.common.tryAgain, onAction: () => void undo(stops) },
+        });
+      }
+    };
     try {
-      await arrange({ variables: { dayId } });
+      const { data } = await arrange({ variables: { dayId } });
+      const stops = undoOrder(activities, data?.arrangeDay.activities ?? []);
       await onChanged();
-      toast(t.arranged(dayName));
+      toast(t.arranged(dayName), {
+        action: { label: msgs.itinerary.sheet.undo, onAction: () => void undo(stops) },
+      });
       onClose();
     } catch (err) {
       toast(messageFromError(err, t.arrangeFailed), 'error');
@@ -158,8 +187,9 @@ export function DayPlanDialog({
       <div className="flex flex-col gap-5">
         <p className="text-meta text-ink-muted">
           {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
+          {drivesRental(plan, getAround) && t.withCar}
           {plan.freeFrom && t.freeFrom(plan.freeFrom)}
-          {plan.freeUntil && t.until(plan.freeUntil)}
+          {plan.freeUntil && t.freeUntil(plan.freeUntil)}
         </p>
 
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
@@ -185,6 +215,8 @@ export function DayPlanDialog({
             better={preview.better}
             reason={preview.reason}
             plan={preview.plan}
+            bookings={fixed}
+            group={group}
             applying={applying}
             onApply={() => void apply()}
             onDismiss={() => setPreviewing(false)}
@@ -200,9 +232,10 @@ export function DayPlanDialog({
                   stop={s}
                   from={ends.from[i] ?? null}
                   first={i === 0}
+                  via={ends.via[i] ?? null}
                   // a time that has passed is no advice
                   ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
-                  issues={plan.issues.filter((x) => x.activityId === s.activity.id)}
+                  issues={besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id)}
                   canEdit={canEdit}
                   onEdit={() => onEdit(s.activity.id)}
                 />
@@ -212,7 +245,9 @@ export function DayPlanDialog({
             {plan.backToStay && (
               <TravelRow
                 leg={plan.backToStay}
-                text={(moves ? t.toNextStay : t.backToStay)(legText(plan.backToStay))}
+                text={(moves ? t.toNextStay : t.backToStay)(
+                  wayText(plan.backToStay, false, ends.lastVia),
+                )}
                 from={ends.last}
                 to={home?.place}
                 toName={home?.title ?? ''}
@@ -233,10 +268,7 @@ export function DayPlanDialog({
               ref={arrangeRef}
               disabled={arrangement.loading}
               aria-describedby="arrange-why"
-              onClick={() => {
-                setPreviewing(true);
-                void loadArrangement({ variables: { tripId, dayId } });
-              }}
+              onClick={suggest}
               className="self-start"
             >
               {arrangement.loading ? t.working : t.arrange}
@@ -315,6 +347,7 @@ function StopRow({
   stop: s,
   from,
   first,
+  via,
   ahead,
   issues,
   canEdit,
@@ -324,28 +357,22 @@ function StopRow({
   /** Where its travel row starts. */
   from: RoutePlace | null;
   first: boolean;
+  /** The stop its travel is measured from, when a booking stands between. */
+  via: string | null;
   ahead: boolean;
   issues: Issue[];
   canEdit: boolean;
   onEdit: () => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
-  const booked = Boolean(s.activity.booking);
-  const part = s.activity.partOfDay;
-  // Nobody chose its time: say where it fits only when that means something.
   const blocked = issues.some((i) => i.blocking);
-  const fits =
-    part &&
-    ahead &&
-    s.start >= PART_OF_DAY[part].sort &&
-    s.start < PART_OF_DAY[part].until &&
-    !blocked;
+  const fits = stopFits(s, ahead, blocked);
   return (
     <>
       {s.travel && (
         <TravelRow
           leg={s.travel}
-          text={`${legText(s.travel)}${first ? t.fromWhereYouStay : ''}`}
+          text={wayText(s.travel, first, via)}
           from={from}
           to={s.activity.place}
           toName={s.activity.title}
@@ -353,32 +380,19 @@ function StopRow({
       )}
       <li
         className={`my-1 flex flex-col gap-1 rounded-card border bg-surface px-4 py-3 ${
-          issues.some((i) => i.blocking) ? 'border-attention' : 'border-border'
+          blocked ? 'border-attention' : 'border-border'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-body font-extrabold text-accent-strong figures">
-              {/* a guessed length isn't an end time */}
-              {part ? partLabel(part) : s.durationEstimated ? s.start : timeRange(s.start, s.end)}
-              {fits && (
-                <span className="text-meta font-medium text-ink-muted">
-                  {' '}
-                  · {t.fitsAround(s.start)}
-                </span>
-              )}
+              {stopWhen(s)}
+              {fits && <span className="text-meta font-medium text-ink-muted"> · {fits}</span>}
             </p>
             <p className="text-sm font-semibold text-balance wrap-anywhere">
               <bdi dir="auto">{s.activity.title}</bdi>
             </p>
-            <p className="text-meta text-ink-muted">
-              {!s.durationEstimated
-                ? durationText(s.durationMinutes)
-                : s.activity.place
-                  ? t.typicalLength(durationText(s.durationMinutes))
-                  : t.noLength}
-              {booked ? t.bookedFixed : !part && !s.activity.startTime ? t.anyTime : ''}
-            </p>
+            <p className="text-meta text-ink-muted">{stopLength(s)}</p>
           </div>
           {canEdit && (
             <Button
@@ -386,11 +400,7 @@ function StopRow({
               className="-me-2 shrink-0 px-3 text-sm text-accent-strong!"
               onClick={onEdit}
             >
-              {part && blocked
-                ? t.changeTime
-                : s.durationEstimated && !s.activity.place
-                  ? t.setLength
-                  : t.edit}
+              {stopEdit(s, blocked)}
               <span className="sr-only">{t.editFor(s.activity.title)}</span>
             </Button>
           )}
@@ -406,6 +416,8 @@ function ArrangementPreview({
   better,
   reason,
   plan,
+  bookings,
+  group,
   applying,
   onApply,
   onDismiss,
@@ -414,12 +426,40 @@ function ArrangementPreview({
   better: boolean;
   reason: string;
   plan: DayPlan;
+  /** They keep their time, so the new order is read around them. */
+  bookings: readonly Omit<ReturnType<typeof fixedBooking>, 'booking'>[];
+  group: boolean;
   applying: boolean;
   onApply: () => void;
   onDismiss: () => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
+  const toCheck = besidesTravel(plan.issues);
   const hasParts = plan.stops.some((s) => s.activity.partOfDay);
+  const { before, after } = bookingsAmong(plan.stops, bookings);
+  const { via } = legEnds(
+    plan.stops,
+    null,
+    before.map((list) => list.length > 0),
+  );
+  const row = (key: string, when: string, title: string, about: string) => (
+    <li key={key} className="flex items-baseline gap-3 text-sm">
+      <span
+        className={`shrink-0 font-bold text-accent-strong figures ${hasParts ? 'w-20' : 'w-12'}`}
+      >
+        {when}
+      </span>
+      <span className="min-w-0">
+        <bdi dir="auto" className="font-semibold">
+          {title}
+        </bdi>
+        {about && <span className="text-ink-muted"> · {about}</span>}
+      </span>
+    </li>
+  );
+  // one without a time has nothing to say about the order
+  const bookingRows = (list: typeof after) =>
+    list.map((b) => b.start && row(b.key, b.start, b.title, bookedAbout(b)));
   if (!better)
     return (
       <section
@@ -444,32 +484,24 @@ function ArrangementPreview({
       <h3 className="text-body font-bold text-accent-deep">{reason}</h3>
       <ol className="flex flex-col gap-1.5">
         {plan.stops.map((s, i) => (
-          <li key={s.activity.id} className="flex items-baseline gap-3 text-sm">
-            <span
-              className={`shrink-0 font-bold text-accent-strong figures ${hasParts ? 'w-20' : 'w-12'}`}
-            >
-              {s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start}
-            </span>
-            <span className="min-w-0">
-              <bdi dir="auto" className="font-semibold">
-                {s.activity.title}
-              </bdi>
-              {s.travel && (
-                <span className="text-ink-muted">
-                  {' '}
-                  · {legText(s.travel).toLowerCase()}
-                  {i === 0 ? t.fromStay : ''}
-                </span>
-              )}
-            </span>
-          </li>
+          <Fragment key={s.activity.id}>
+            {bookingRows(before[i]!)}
+            {row(
+              s.activity.id,
+              s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
+              s.activity.title,
+              lowerFirst(suggestedAbout(s, i === 0, via[i] ?? null)),
+            )}
+          </Fragment>
         ))}
+        {bookingRows(after)}
       </ol>
-      {plan.issues.length > 0 && (
+      {toCheck.length > 0 && (
         <p className="text-meta text-accent-ink-soft">
-          {t.stillToCheck(plan.issues.map((i) => i.message).join('; '))}
+          {t.stillToCheck(toCheck.map((i) => i.message).join('; '))}
         </p>
       )}
+      {group && <p className="text-meta text-accent-ink-soft">{t.forEveryone}</p>}
       <div className="flex flex-wrap gap-2">
         <Button disabled={applying} onClick={onApply}>
           {applying ? t.applying : t.useOrder}
@@ -488,11 +520,13 @@ function BookingRow({
   start,
   end,
   title,
+  detail,
 }: {
   booking: DayBookingEntry['booking'];
   start: string | null;
   end: string | null;
   title: string;
+  detail: string | null;
 }) {
   const t = BOOKING_TYPES[booking.type];
   const m = useMessages().itinerary;
@@ -512,7 +546,7 @@ function BookingRow({
           {title}
         </bdi>
       </p>
-      <p className="text-meta text-ink-muted">{m.dayPlan.bookedTimeFixed}</p>
+      <p className="text-meta text-ink-muted">{bookedLine({ start, detail })}</p>
     </li>
   );
 }

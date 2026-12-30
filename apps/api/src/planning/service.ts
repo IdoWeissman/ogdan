@@ -3,12 +3,13 @@ import type { Activity, Day, Place } from '../generated/prisma/client.js';
 import type { Context } from '../graphql/context.js';
 import { localDate, localTime, zoneOffsetMinutes, toMinutes } from '../lib/time.js';
 import type { PlanInfo, PlacesClient } from '../places/google.js';
+import type { ItineraryDay } from '../itinerary/index.js';
 import { placedAt } from '../itinerary/partOfDay.js';
 import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
 import { arrangeDay, hhmm, kindOf, planDay, type DayInput } from './plan.js';
 import { textFor } from '../i18n/text.js';
-import { googleRoutes, travelMatrix, type Point } from './travel.js';
+import { googleRoutes, MAX_POINTS, travelMatrix, type Point } from './travel.js';
 
 /** Routes uses the Places server key (with "Routes API" allowed on it). */
 export function routesFromEnv(env: Pick<Env, 'GOOGLE_PLACES_API_KEY'>, fetchImpl?: typeof fetch) {
@@ -44,6 +45,28 @@ const AFTER_LANDING = 90;
 const BEFORE_DEPARTURE = 150;
 /** A booking without an end time blocks this long. */
 const BLOCK_MINUTES = 120;
+/** At the desk for a rental car: after a pick-up's time, before a return's. */
+const CAR_DESK_MINUTES = 30;
+
+/** With a car at hand, walks up to this long are still walked. */
+const SHORT_WALK = 20;
+
+/** When the group has a rental car that day: from leaving the pick-up desk to being back at it. */
+export function carHours(day: Pick<ItineraryDay, 'carRental' | 'entries'> | null | undefined) {
+  const ends = (day?.entries ?? []).filter((e) => e.kind === 'PICK_UP' || e.kind === 'DROP_OFF');
+  const rentals = new Set(ends.map((e) => e.booking!.id));
+  if (day?.carRental) rentals.add(day.carRental.booking.id);
+  return [...rentals].flatMap((id) => {
+    const mine = ends.filter((e) => e.booking!.id === id);
+    // a pick-up or return without a time: nobody knows when the car is there
+    if (mine.some((e) => !e.time)) return [];
+    const [pickUp, dropOff] = ['PICK_UP', 'DROP_OFF'].map((k) => mine.find((e) => e.kind === k));
+    return {
+      from: pickUp ? toMinutes(pickUp.time!) + CAR_DESK_MINUTES : 0,
+      until: dropOff ? toMinutes(dropOff.time!) - CAR_DESK_MINUTES : 1440,
+    };
+  });
+}
 
 export type DayActivity = Activity & { place: Place | null };
 
@@ -111,9 +134,24 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
   const anchor = stayPlace ? addPoint(stayPlace) : null;
   const nextAnchor = nextPlace ? addPoint(nextPlace) : null;
   activities.forEach((a) => a.place && addPoint(a.place));
+  // Where the day's bookings are, so a stop after one leaves time to get there from it. A leg ends
+  // somewhere else than its booking's place, and a car may go back somewhere else.
+  const bookedAt = new Map<string, number>();
+  await Promise.all(
+    entries.map(async ({ kind, plan, booking, segment }) => {
+      if (plan || segment || !booking?.placeId || !(kind === 'BOOKING' || kind === 'PICK_UP'))
+        return;
+      const place = await ctx.loaders.placeById.load(booking.placeId);
+      // the plans' own travel times come first when there are too many places to ask about
+      if (place && (pointOf.has(place.id) || points.length < MAX_POINTS))
+        bookedAt.set(booking.id, addPoint(place));
+    }),
+  );
 
-  const [matrix, infos] = await Promise.all([
+  const cars = trip.getAround === 'DRIVE' ? [] : carHours(today);
+  const [matrix, driving, infos] = await Promise.all([
     travelMatrix(points, trip.getAround, ctx.routes),
+    cars.length ? travelMatrix(points, 'DRIVE', ctx.routes) : null,
     Promise.all(
       activities.map((a) =>
         a.place && ctx.places ? planInfo(ctx.places, a.place.googlePlaceId) : null,
@@ -143,9 +181,16 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     }
   }
   for (const e of entries) {
-    if (e.kind !== 'BOOKING' || e.plan || !e.time || booked.has(e.booking.id)) continue;
+    if (e.kind === 'PLAN' || e.plan || !e.time || booked.has(e.booking.id)) continue;
     const { booking: b, segment: s } = e;
     const start = toMinutes(e.time);
+    const event = { title: b.title, point: bookedAt.get(b.id) ?? null };
+    if (e.kind === 'PICK_UP')
+      blocks.push({ ...event, from: start, until: start + CAR_DESK_MINUTES });
+    if (e.kind === 'DROP_OFF')
+      blocks.push({ title: b.title, from: start - CAR_DESK_MINUTES, until: start });
+    // checking in or out leaves the group free
+    if (e.kind !== 'BOOKING') continue;
     if (b.type === 'FLIGHT') {
       if (s && inTrip(s.departsAt, s.departTz) && (!until || start - BEFORE_DEPARTURE < until.at))
         until = {
@@ -159,7 +204,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
       endsAt && (s || b.endHasTime) && localDate(endsAt, e.zone) === date
         ? toMinutes(localTime(endsAt, e.zone))
         : start + BLOCK_MINUTES;
-    blocks.push({ title: b.title, from: start, until: Math.max(end, start + 15) });
+    blocks.push({ ...event, from: start, until: Math.max(end, start + 15) });
   }
 
   const input: DayInput = {
@@ -168,7 +213,14 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     pace: trip.pace,
     anchor,
     ...(today?.nextStay && { nextAnchor }),
-    travel: (a, b) => matrix[a]?.[b] ?? null,
+    travel: (a, b, byCar) => {
+      const leg = matrix[a]?.[b] ?? null;
+      // a short walk stays a walk
+      return byCar && !(leg?.mode === 'WALK' && leg.minutes <= SHORT_WALK)
+        ? (driving?.[a]?.[b] ?? leg)
+        : leg;
+    },
+    cars,
     from,
     until,
     blocks,

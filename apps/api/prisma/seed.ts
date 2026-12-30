@@ -248,6 +248,9 @@ async function main() {
       description: 'The sea is too rough for surfing.',
       backups: [{ by: noa, title: 'Surfboard hire', location: 'Carcavelos beach' }],
     },
+    // Across town from the stop after it: the day plan has something to warn about, and Arrange
+    // this day a better order to suggest.
+    { day: 3, by: maya, title: 'Lookout by the castle', location: 'Castelo', time: '09:30' },
     {
       day: 1,
       by: maya,
@@ -772,7 +775,8 @@ async function main() {
     const activityPlaces: [string, string][] = [
       ['Tram 28 + Castelo de São Jorge', 'demo_castelo_sao_jorge'],
       ['Pastéis de Belém + Jerónimos', 'demo_jeronimos'],
-      // two places on one day, so its day plan has a way from one to the other
+      // three places on one day, so its day plan has ways from one to the next
+      ['Lookout by the castle', 'demo_castelo_sao_jorge'],
       ['Riverside walk to the tower', 'demo_torre_de_belem'],
     ];
     for (const [title, id] of activityPlaces) {

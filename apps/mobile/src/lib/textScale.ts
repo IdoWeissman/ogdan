@@ -28,3 +28,6 @@ export function isLargeText(fontScale: number): boolean {
 export function faceSize(size: number, fontScale: number): number {
   return Math.max(size, scaledWidth(21, fontScale));
 }
+
+/** "23:00–01:45 +1" and "40 min travel" never break inside; the line wraps around them. */
+export const unbroken = (part: string) => part.replaceAll(' ', '\u00a0');

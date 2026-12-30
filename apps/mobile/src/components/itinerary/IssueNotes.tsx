@@ -12,9 +12,9 @@ export interface PlanIssue {
 
 /**
  * What the day plan noticed, problems first (the web's IssueNotes, rules §2 · 03): a problem wears
- * the attention colour, advice is quiet, so it never reads as an error. `more` follows the last one.
+ * the attention colour, advice is quiet, so it never reads as an error.
  */
-export function IssueNotes({ issues, more }: { issues: readonly PlanIssue[]; more?: string }) {
+export function IssueNotes({ issues }: { issues: readonly PlanIssue[] }) {
   if (!issues.length) return null;
   const sorted = [...issues].sort((a, b) => Number(b.blocking) - Number(a.blocking));
   return (
@@ -32,7 +32,6 @@ export function IssueNotes({ issues, more }: { issues: readonly PlanIssue[]; mor
             style={[{ flex: 1 }, i.blocking && { fontFamily: font.bold }]}
           >
             {i.message}
-            {more && n === sorted.length - 1 ? ` ${more}` : ''}
           </Text>
         </View>
       ))}
