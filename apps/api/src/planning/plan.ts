@@ -9,6 +9,7 @@ import type { PartOfDay } from '../generated/prisma/client.js';
 import type { Locale } from '../i18n/locale.js';
 import { textFor } from '../i18n/text.js';
 import { PART_OF_DAY } from '../itinerary/partOfDay.js';
+import { toMinutes } from '../lib/time.js';
 
 export type Pace = 'RELAXED' | 'BALANCED' | 'PACKED';
 export type TravelMode = 'WALK' | 'TRANSIT' | 'DRIVE';
@@ -173,10 +174,6 @@ export const TYPICAL_MINUTES: Record<StopKind, number> = {
 
 const WEEK = 7 * 1440;
 
-export const toMinutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h! * 60 + m!;
-};
 /** "09:05"; past midnight wraps ("00:30"). */
 export const hhmm = (minutes: number) => {
   const m = ((Math.round(minutes) % 1440) + 1440) % 1440;

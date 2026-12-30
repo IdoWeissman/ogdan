@@ -122,6 +122,16 @@ async function main() {
     description?: string;
     link?: string;
     proposed?: boolean;
+    /** What the group can do instead, at the same time. */
+    backups?: {
+      by: { id: string };
+      title: string;
+      location: string;
+      cost?: string;
+      description?: string;
+      /** The AI suggested it, and nobody has edited it. */
+      ai?: boolean;
+    }[];
   };
   const activities: Seed[] = [
     {
@@ -166,6 +176,8 @@ async function main() {
       title: 'Presents at Ribeira market',
       location: 'Cais do Sodré',
       part: 'AFTERNOON',
+      // in case the stalls are shut
+      backups: [{ by: maya, title: 'Shops at LX Factory', location: 'Alcântara' }],
     },
     // The evening's is never folded under "done earlier", whenever the screenshots are taken.
     {
@@ -174,8 +186,35 @@ async function main() {
       title: 'Petiscos before the show',
       location: 'Bairro Alto',
       part: 'EVENING',
+      backups: [
+        {
+          by: noa,
+          title: 'Dinner at Time Out Market',
+          location: 'Cais do Sodré',
+          cost: '25.00',
+          description: 'Indoors, and no reservation needed.',
+          ai: true,
+        },
+      ],
     },
-    { day: 2, by: ido, title: 'Fado night', location: 'Bairro Alto', time: '20:00', cost: '30.00' },
+    {
+      day: 2,
+      by: ido,
+      title: 'Fado night',
+      location: 'Bairro Alto',
+      time: '20:00',
+      cost: '30.00',
+      // it has tickets: the backup says switching doesn't cancel them
+      backups: [
+        {
+          by: daniel,
+          title: 'Jazz at a wine bar',
+          location: 'Príncipe Real',
+          description: 'Live music indoors, at the same hour.',
+          ai: true,
+        },
+      ],
+    },
     {
       day: 3,
       by: daniel,
@@ -185,11 +224,33 @@ async function main() {
       cost: '12.00',
       description: 'Pastries first, the queue is shorter before noon. Bring the student cards.',
       link: 'https://pasteisdebelem.pt/en/',
+      backups: [{ by: ido, title: 'National Tile Museum', location: 'Xabregas', cost: '10.00' }],
+    },
+    {
+      day: 3,
+      by: noa,
+      title: 'Riverside walk to the tower',
+      location: 'Belém',
+      part: 'AFTERNOON',
+      // In case it rains.
+      backups: [
+        { by: maya, title: 'MAAT museum', location: 'Belém', cost: '11.00' },
+        { by: ido, title: 'Oceanário aquarium', location: 'Parque das Nações', cost: '25.00' },
+      ],
+    },
+    // The group switched to this from what's booked then, so it says the boards are still booked.
+    {
+      day: 4,
+      by: noa,
+      title: 'Walk to Boca do Inferno',
+      location: 'Cascais',
+      time: '10:00',
+      description: 'The sea is too rough for surfing.',
+      backups: [{ by: noa, title: 'Surfboard hire', location: 'Carcavelos beach' }],
     },
     // Across town from the stop after it: the day plan has something to warn about, and Arrange
     // this day a better order to suggest.
     { day: 3, by: maya, title: 'Lookout by the castle', location: 'Castelo', time: '09:30' },
-    { day: 3, by: noa, title: 'Riverside walk to the tower', location: 'Belém', part: 'AFTERNOON' },
     {
       day: 1,
       by: maya,
@@ -246,6 +307,19 @@ async function main() {
           costPerPerson: a.cost ?? null,
           status: a.proposed ? 'PROPOSED' : 'SCHEDULED',
           position: a.proposed ? 0 : pos,
+          backups: {
+            create: a.backups?.map((b, position) => ({
+              tripId: trip.id,
+              createdById: b.by.id,
+              title: b.title,
+              location: b.location,
+              costPerPerson: b.cost ?? null,
+              description: b.description ?? null,
+              suggestedByAi: b.ai ?? false,
+              status: 'BACKUP' as const,
+              position,
+            })),
+          },
         },
       }),
     );

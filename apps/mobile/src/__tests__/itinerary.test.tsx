@@ -1,19 +1,39 @@
-import { describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react-native';
 import * as ExpoRouter from 'expo-router';
 import { Linking } from 'react-native';
 import { AgendaRow, splitCode } from '../components/AgendaRow';
 import ItineraryScreen, {
   ItineraryAgendaDocument,
   ItineraryDaysDocument,
+  SwitchPlanDocument,
 } from '../../app/(app)/trips/[id]/itinerary/index';
+import {
+  BackupSwipe,
+  PlanBackupIdeasDocument,
+  SetPlanBackupDocument,
+} from '../components/itinerary/Backups';
+import {
+  AddPlanBackupsDocument,
+  SuggestPlanBackupsDocument,
+} from '../components/itinerary/SuggestBackupsSheet';
+import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
-import type { ItineraryAgendaQuery, ItineraryDaysQuery } from '../gql/graphql';
+import { keptIdeas } from '../lib/shared';
+import type { ItineraryAgendaQuery, ItineraryDaysQuery, MobilePlanFragment } from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
 import { dayPlanMock, planIssue } from './dayPlanMocks';
 import { MobileDayPlanDocument } from '../components/itinerary/dayPlan';
 import { RemovePlanDocument } from '../components/itinerary/usePlanActions';
-import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
+import {
+  failing,
+  networkError,
+  renderScreen,
+  trip,
+  tripContext,
+  tripDatesFit,
+  pending,
+} from './render';
 
 const day = {
   __typename: 'Day' as const,
@@ -35,6 +55,7 @@ const days = {
       trip: {
         __typename: 'Trip',
         id: trip.id,
+        assistantEnabled: true,
         getAround: 'WALK_TRANSIT',
         days: [day],
         unplannedActivities: [],
@@ -52,6 +73,7 @@ const midTrip = {
       trip: {
         __typename: 'Trip',
         id: trip.id,
+        assistantEnabled: true,
         getAround: 'WALK_TRANSIT' as const,
         days: [
           {
@@ -166,12 +188,15 @@ const museum = {
   partOfDay: null,
   durationMinutes: 90,
   costPerPerson: '0.00',
+  suggestedByAi: false,
   createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
   joining: [],
   notJoining: [],
   viewerJoining: null,
   place: null,
   booking: null,
+  replacedBooking: null,
+  backups: [],
 };
 const museumStop = {
   __typename: 'PlanStop' as const,
@@ -200,6 +225,7 @@ const planned = [
         trip: {
           __typename: 'Trip',
           id: trip.id,
+          assistantEnabled: true,
           getAround: 'WALK_TRANSIT' as const,
           days: [{ ...day, activities: [museum] }],
           unplannedActivities: [],
@@ -338,6 +364,7 @@ describe('Itinerary', () => {
             trip: {
               __typename: 'Trip',
               id: trip.id,
+              assistantEnabled: true,
               getAround: 'WALK_TRANSIT' as const,
               days: [{ ...day, activities: plans }],
               unplannedActivities: [],
@@ -442,6 +469,7 @@ describe('Itinerary', () => {
             trip: {
               __typename: 'Trip',
               id: trip.id,
+              assistantEnabled: true,
               getAround: 'WALK_TRANSIT' as const,
               days: [{ ...day, activities: [walk] }],
               unplannedActivities: [],
@@ -529,6 +557,423 @@ describe('Itinerary', () => {
     expect(screen.getByText('Undo')).toBeTruthy();
   });
 
+  describe('backups', () => {
+    afterEach(async () => {
+      await cleanup(); // closing keeps the ideas, so forget them after it
+      keptIdeas.clear();
+    });
+
+    const { backups: _none, replacedBooking: _no, ...fields } = museum;
+    const cinema = {
+      ...fields,
+      id: 'backup-1',
+      title: 'Old cinema',
+      description: null,
+      link: null,
+      location: 'Alvalade',
+      startTime: null,
+      costPerPerson: '9.00',
+      suggestedByAi: false,
+    };
+    const withPlan = (plan: MobilePlanFragment) => [
+      {
+        ...planned[0]!,
+        result: {
+          data: {
+            __typename: 'Query',
+            trip: {
+              __typename: 'Trip',
+              id: trip.id,
+              assistantEnabled: true,
+              getAround: 'WALK_TRANSIT' as const,
+              days: [{ ...day, activities: [plan] }],
+              unplannedActivities: [],
+            },
+          } satisfies ItineraryDaysQuery,
+        },
+      },
+      ...planned.slice(1),
+    ];
+    const withBackup = withPlan({ ...museum, backups: [cinema] });
+    const switchTo = (id: string) => ({
+      request: { query: SwitchPlanDocument, variables: { activityId: id } },
+      result: {
+        data: {
+          __typename: 'Mutation' as const,
+          switchToBackup: { __typename: 'Activity' as const, id },
+        },
+      },
+    });
+
+    const doItInstead = async () => {
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      const instead = await screen.findByLabelText('Do this instead: Old cinema');
+      // the second tap of a double tap does nothing, wherever it lands
+      await fireEvent.press(instead);
+      expect(screen.queryByLabelText('Switching…: Old cinema')).toBeNull();
+      const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+      await fireEvent.press(instead);
+      later.mockRestore();
+    };
+
+    test('the row has the backup beside the plan; doing it instead can be undone', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...withBackup, switchTo('backup-1'), switchTo(museum.id)],
+      });
+      // its price is on the row, as on a backup
+      expect(await screen.findByText(/Free$/)).toBeTruthy();
+      // off screen until then, for screen readers too
+      await doItInstead();
+      expect(await screen.findByText('Old cinema is now the plan.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Undo'));
+      expect(await screen.findByText('Tile museum is now the plan.')).toBeTruthy();
+    });
+
+    test("what's done instead of a booked plan leads to that booking", async () => {
+      const replacedBooking = {
+        __typename: 'Booking' as const,
+        id: 'booking-9',
+        title: 'Fado night',
+        confirmationCode: 'FD-20491',
+      };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, replacedBooking }),
+      });
+      await fireEvent.press(await screen.findByText('Fado night is still booked · FD-20491'));
+      const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+      expect(router.push).toHaveBeenLastCalledWith({
+        pathname: '/trips/[id]/bookings/[bookingId]',
+        params: { id: trip.id, bookingId: 'booking-9' },
+      });
+    });
+
+    test('in a group, a switch says that it is for everyone', async () => {
+      const noa = {
+        ...trip.members[0]!,
+        user: { ...trip.members[0]!.user, id: 'user-2', name: 'Noa' },
+      };
+      const context = { ...tripContext, trip: { ...trip, members: [...trip.members, noa] } };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        context,
+        mocks: [...withBackup, switchTo('backup-1')],
+      });
+      await doItInstead();
+      expect(await screen.findByText('Old cinema is now the plan for everyone.')).toBeTruthy();
+    });
+
+    test('a new plan at a taken hour can be added as a backup', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          {
+            request: {
+              query: AddPlanDocument,
+              variables: ({ input }: { input: Record<string, unknown> }) =>
+                input.backupFor === museum.id && !('startTime' in input),
+            },
+            result: {
+              data: {
+                __typename: 'Mutation' as const,
+                proposeActivity: { __typename: 'Activity' as const, id: 'backup-1' },
+              },
+            },
+          },
+        ],
+      });
+      await fireEvent.press(await screen.findByLabelText('Add plan'));
+      await fireEvent.changeText(await screen.findByLabelText('What'), 'Old cinema');
+      expect(screen.queryByText('Add this as a backup')).toBeNull();
+      await fireEvent.press(screen.getByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('11:15'));
+      expect(
+        await screen.findByText('Already planned around then: Tile museum, 11:00.'),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
+      // its time is the plan's from then on, and another one drops the choice
+      expect(screen.getByLabelText(/^Time.*11:00/)).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('10:30'));
+      expect(screen.getByLabelText(/^Time.*10:30/)).toBeTruthy();
+      expect(screen.queryByText('Add backup')).toBeNull();
+      await fireEvent.press(screen.getByRole('switch', { name: 'Add this as a backup' }));
+      await fireEvent.press(screen.getByText('Add backup'));
+      expect(await screen.findByText('Old cinema is now a backup.')).toBeTruthy();
+    });
+
+    test("a plan that has all its backups says why it can't take this one", async () => {
+      const { result, ...rest } = withBackup[0]! as (typeof withBackup)[0] & {
+        result: { data: ItineraryDaysQuery };
+      };
+      const full = structuredClone(result);
+      full.data.trip!.days[0]!.activities[0]!.backups = [1, 2, 3, 4, 5].map((n) => ({
+        ...cinema,
+        id: `backup-${n}`,
+      }));
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [{ ...rest, result: full }, ...withBackup.slice(1)],
+      });
+      await fireEvent.press(await screen.findByLabelText('Add plan'));
+      await fireEvent.press(await screen.findByLabelText(/^Time/));
+      await fireEvent.press(await screen.findByText('11:15'));
+      expect(
+        await screen.findByText('Tile museum is planned around then, and already has 5 backups.'),
+      ).toBeTruthy();
+      expect(screen.queryByText('Add this as a backup')).toBeNull();
+    });
+
+    test.each([
+      ['the server', new Error('500'), "Couldn't switch plans. Please try again."],
+      [
+        'the connection',
+        networkError,
+        "Couldn't reach Ogdan. Check your connection and try again.",
+      ],
+    ])('a switch that fails because of %s says so', async (_why, error, words) => {
+      const failed = failing(SwitchPlanDocument, { activityId: 'backup-1' });
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...withBackup, { ...failed, error }],
+      });
+      // off screen until then, for screen readers too
+      await doItInstead();
+      expect(await screen.findByText(words)).toBeTruthy();
+    });
+
+    test('an opened backup has its plan’s time, and what it is for', async () => {
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: withBackup });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByText('Old cinema'));
+      expect(await screen.findByText('A backup, in case Tile museum can’t happen.')).toBeTruthy();
+      expect(screen.getByText(/· 11:00/)).toBeTruthy();
+      // a backup has no backups, and nobody says they're in
+      expect(screen.queryByText('Add a backup')).toBeNull();
+      expect(screen.queryByText("I'm in")).toBeNull();
+      await fireEvent.press(screen.getByText('Edit'));
+      expect(await screen.findByText(/^Same time as Tile museum: .*11:00\.$/)).toBeTruthy();
+      expect(screen.queryByText('Time')).toBeNull();
+    });
+
+    test("a plan takes one of the group's ideas as its backup", async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          {
+            request: { query: PlanBackupIdeasDocument, variables: { id: trip.id } },
+            result: {
+              data: {
+                __typename: 'Query' as const,
+                trip: {
+                  __typename: 'Trip' as const,
+                  id: trip.id,
+                  voteThreshold: 3,
+                  proposals: [
+                    {
+                      __typename: 'Activity' as const,
+                      voteCount: 2,
+                      id: 'idea-1',
+                      title: 'Surf lesson',
+                      location: null,
+                      costPerPerson: null,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          {
+            request: {
+              query: SetPlanBackupDocument,
+              variables: { activityId: 'idea-1', planId: museum.id },
+            },
+            result: {
+              data: {
+                __typename: 'Mutation' as const,
+                setBackupFor: { __typename: 'Activity' as const, id: 'idea-1' },
+              },
+            },
+          },
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText(/^Pick from the group/));
+      expect(await screen.findByText('2 of 3 votes')).toBeTruthy();
+      await fireEvent.press(await screen.findByText('Surf lesson'));
+      expect(await screen.findByText('Surf lesson is now a backup.')).toBeTruthy();
+    });
+
+    const idea = (title: string) => ({
+      __typename: 'SuggestedBackup' as const,
+      title,
+      why: `${title} is indoors.`,
+      location: 'Chiado',
+      durationMinutes: 60,
+    });
+    const suggesting = (besides: string[], titles: string[]) => ({
+      request: { query: SuggestPlanBackupsDocument, variables: { planId: museum.id, besides } },
+      result: {
+        data: { __typename: 'Mutation' as const, suggestBackups: titles.map(idea) },
+      },
+    });
+
+    test('the AI suggests backups, and the ones ticked are added together', async () => {
+      const backups = ['Fado', 'Tile workshop'].map((title) => ({
+        title,
+        description: `${title} is indoors.`,
+        location: 'Chiado',
+        durationMinutes: 60,
+      }));
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          suggesting([], ['Fado', 'Bookshop']),
+          suggesting(['Fado', 'Bookshop'], ['Tile workshop']),
+          {
+            request: {
+              query: AddPlanBackupsDocument,
+              variables: { planId: museum.id, backups },
+            },
+            result: {
+              data: {
+                __typename: 'Mutation' as const,
+                addSuggestedBackups: backups.map(({ title }) => ({
+                  __typename: 'Activity' as const,
+                  id: title,
+                  title,
+                })),
+              },
+            },
+          },
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Fado'));
+      expect(screen.getAllByText('Chiado · about 1 h')).toHaveLength(2);
+      expect(screen.getByText('Add 1 backup')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Suggest others'));
+      await fireEvent.press(await screen.findByText('Tile workshop'));
+      await fireEvent.press(screen.getByText('Add 2 backups'));
+      // in the sheet, which covers the rest of the app
+      await screen.findByText('2 backups added.');
+      expect(within(screen.getByTestId('sheet')).getByText('2 backups added.')).toBeTruthy();
+    });
+
+    test('suggestions that fail offer another try', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          dayPlanMock([museumStop]),
+          failing(SuggestPlanBackupsDocument, { planId: museum.id, besides: [] }),
+          suggesting([], ['Fado']),
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Try again'));
+      expect(await screen.findByText('Fado')).toBeTruthy();
+    });
+
+    test('the ideas stay when the list is closed, and one can be looked up', async () => {
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...planned, suggesting([], ['Fado', 'Bookshop'])],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      expect(await screen.findByText('11:00, instead of Tile museum')).toBeTruthy();
+      await fireEvent.press(await screen.findByLabelText('Look it up: Fado'));
+      expect(openURL.mock.calls[0]![0]).toContain('query=Fado%2C+Chiado');
+      await fireEvent.press(screen.getByText('Fado'));
+      await fireEvent.press(screen.getByLabelText('Close'));
+      // no second answer is ready: asking again would fail
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      expect(await screen.findByText('Add 1 backup')).toBeTruthy();
+    });
+
+    test('a backup the AI suggested says so', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, backups: [{ ...cinema, suggestedByAi: true }] }),
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByLabelText(/Old cinema.*AI idea$/));
+      expect(await screen.findByText(/^The AI suggested this/)).toBeTruthy();
+    });
+
+    test('a server without the AI offers no suggestions', async () => {
+      const [days, ...rest] = planned as unknown as { result: { data: ItineraryDaysQuery } }[];
+      const { trip: withAi, ...data } = days!.result.data;
+      const off = {
+        ...days,
+        result: { data: { ...data, trip: { ...withAi!, assistantEnabled: false } } },
+      };
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: [off, ...rest] as never });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      expect(await screen.findByText('Add a backup')).toBeTruthy();
+      expect(screen.queryByText('Suggest an activity')).toBeNull();
+    });
+
+    test('ideas that fail to load offer another try', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          dayPlanMock([museumStop]),
+          failing(PlanBackupIdeasDocument, { id: trip.id }),
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText(/^Pick from the group/));
+      expect(await screen.findByText("We couldn't load the ideas.")).toBeTruthy();
+      expect(screen.getByText('Try again')).toBeTruthy();
+    });
+
+    test('a backup that was booked says so', async () => {
+      const booking = {
+        __typename: 'Booking' as const,
+        id: 'booking-9',
+        type: 'EVENT' as const,
+        confirmationCode: 'FD-20491',
+        location: null,
+        address: null,
+        startLocal: null,
+        endLocal: null,
+        segments: [],
+        place: null,
+      };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, backups: [{ ...cinema, booking }] }),
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByLabelText(/Old cinema.*Booked · FD-20491$/));
+      expect(await screen.findByLabelText('Booked · FD-20491')).toBeTruthy();
+    });
+
+    test('viewers can look at a backup but not switch to it', async () => {
+      await renderScreen(
+        <BackupSwipe title="Tile museum" backups={[cinema]} onOpen={() => {}} switching={null}>
+          {null}
+        </BackupSwipe>,
+        { inTrip: true },
+      );
+      // the line under the row walks through them, for who can't swipe
+      await fireEvent.press(await screen.findByText('Backup: Old cinema'));
+      expect(await screen.findByText('Old cinema')).toBeTruthy();
+      expect(screen.queryByText('Do this instead')).toBeNull();
+      expect(await screen.findByText('Back to the plan')).toBeTruthy();
+    });
+  });
+
   test("today's finished plans are folded until asked for", async () => {
     jest.useFakeTimers({ now: new Date('2030-05-01T18:00:00Z'), advanceTimers: true });
     try {
@@ -593,6 +1038,7 @@ describe('Itinerary', () => {
           trip: {
             __typename: 'Trip',
             id: trip.id,
+            assistantEnabled: true,
             getAround: 'WALK_TRANSIT' as const,
             days: [{ ...day, activities: [{ ...museum, joining: [noa] }] }],
             unplannedActivities: [],

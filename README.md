@@ -101,6 +101,10 @@ Uploaded confirmations are read **AI first**, checked, and reviewed by you befor
    confirmation code and a manage-booking link.
 5. **Review**: fields that couldn't be verified are tagged **Check this**; the rest **Read from file**.
 
+A day has a limit on what the AI reads, bookings and insurance files together: `AI_DAILY_READS` per user (30) and
+`AI_SITE_DAILY_READS` for the whole site (100). Past it, bookings are read by the rules below. PDFs of more than
+100 pages or 250,000 tokens are too long for the AI; the stronger model gets up to 40 pages and 100,000 tokens. Also set a monthly spend limit in the Claude Console: it's the last line of defence.
+
 Without `ANTHROPIC_API_KEY` (or if the API is down) the rule-based readers — schema.org, calendar
 files and text rules — produce the drafts on their own. Uploaded content is sent to the Anthropic API
 only when a key is set.
@@ -197,6 +201,8 @@ question ─► index sync (only changed chunks are re-embedded)
   little; `--dry-run` tries the eval itself for free.
 - **Tested**: `test/assistant.integration.test.ts` runs the full flow against Postgres + pgvector with
   scripted Claude and Voyage responses in their real wire formats.
+- **Suggested backups**: one question with a JSON answer (`src/assistant/suggestBackups.ts`), counted against
+  the same daily caps; nothing is saved until an editor picks.
 - **Demo answers**: `ASSISTANT_DRIVER=demo` replaces Claude with a few prepared answers over the real search
   and tools (no key, no calls), so CI's screenshots can show it. The API refuses it in production.
 

@@ -52,7 +52,7 @@ export function usePlanActions({
   const [restore] = useMutation(RestorePlanDocument, { refetchQueries: 'active' });
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
 
-  const undo = (onPress: () => void) => ({ action: { label: it.sheet.undo, onPress } });
+  const undo = (onPress: () => void, label = it.sheet.undo) => ({ action: { label, onPress } });
 
   const moveTo = async (plan: Plan, target: string, at?: number) => {
     const from = days.find((d) => d.activities.some((a) => a.id === plan.id));
@@ -82,8 +82,8 @@ export function usePlanActions({
     undoMove.current = moveTo;
   });
 
-  /** True once it's off the itinerary; else `removeFailed` says why not. */
-  const removePlan = async (id: string, title: string): Promise<boolean> => {
+  /** True once it's off the itinerary, with its backups; else `removeFailed` says why not. */
+  const removePlan = async (id: string, title: string, backups: number): Promise<boolean> => {
     setRemoveFailed(null);
     try {
       await remove({ variables: { activityId: id } });
@@ -92,7 +92,7 @@ export function usePlanActions({
       return false;
     }
     toast(
-      it.sheet.removed(title),
+      backups ? it.backups.removedWith(title, backups) : it.sheet.removed(title),
       undo(() => {
         restore({ variables: { activityId: id } }).then(
           () => toast(it.sheet.restored(title)),
@@ -103,13 +103,15 @@ export function usePlanActions({
     return true;
   };
 
+  const removeAll = async (ids: string[]) => {
+    try {
+      for (const activityId of ids) await remove({ variables: { activityId } });
+    } catch (err) {
+      toast(messageFromError(err, it.sheet.removeFailed), 'error');
+    }
+  };
   /** Undo of Add. */
-  const takeBack = (id: string) =>
-    undo(() => {
-      remove({ variables: { activityId: id } }).catch((err) =>
-        toast(messageFromError(err, it.sheet.removeFailed), 'error'),
-      );
-    });
+  const takeBack = (...ids: string[]) => undo(() => void removeAll(ids));
 
   return {
     moveTo,
@@ -118,5 +120,6 @@ export function usePlanActions({
     removeFailed,
     clearFailed: () => setRemoveFailed(null),
     takeBack,
+    undo,
   };
 }

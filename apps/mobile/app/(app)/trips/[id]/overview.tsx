@@ -177,6 +177,10 @@ export const DayAgendaDocument = graphql(`
           id
           viewerJoining
           durationMinutes
+          backups {
+            id
+            title
+          }
           partOfDay
           location
           place {
@@ -408,6 +412,7 @@ export default function OverviewScreen() {
         <BookingBoard
           upNext={boardBooking}
           label={later ? o.nextBooking(localDay(upNextDay) ?? '') : o.upNext}
+          plan={later ? null : nextToday?.activity}
           later={later}
           nowMs={nowMs}
           during={later ? null : during}
@@ -578,7 +583,9 @@ function PlanBoard({
           {activity ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}`)}
+              onPress={() =>
+                router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}&from=overview`)
+              }
               style={styles.boardTitle}
             >
               {name}
@@ -591,14 +598,17 @@ function PlanBoard({
               {subtitle}
             </Text>
           ) : null}
-          {way && (
+          {(way || !!activity?.backups.length) && (
             <View style={styles.boardLink}>
-              <SignLink
-                label={o.directions}
-                name={`${o.directions}, ${title}`}
-                hint={o.app.opensMaps}
-                onPress={() => void Linking.openURL(way)}
-              />
+              {way && (
+                <SignLink
+                  label={o.directions}
+                  name={`${o.directions}, ${title}`}
+                  hint={o.app.opensMaps}
+                  onPress={() => void Linking.openURL(way)}
+                />
+              )}
+              {activity && <SignBackups plan={activity} title={title} />}
             </View>
           )}
         </View>
@@ -611,6 +621,7 @@ function PlanBoard({
 function BookingBoard({
   upNext,
   label,
+  plan,
   later,
   nowMs,
   reminder,
@@ -618,6 +629,8 @@ function BookingBoard({
 }: {
   upNext: UpNext;
   label: string;
+  /** The plan it stands for, when it has one. */
+  plan?: During['plans'][number]['activity'];
   later: boolean;
   nowMs: number;
   reminder?: { title: string; when: string } | undefined;
@@ -735,6 +748,7 @@ function BookingBoard({
             onPress={() => void Linking.openURL(route.url)}
           />
         )}
+        {plan && <SignBackups plan={plan} title={b.title} />}
         {b.bookingUrl && (
           <SignLink
             label={o.manage}
@@ -784,26 +798,35 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
         const way =
           p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
         return (
-          <View key={p.activity?.id} style={styles.duringRow}>
+          <View
+            key={p.activity?.id}
+            style={p.activity?.backups.length ? undefined : styles.duringRow}
+          >
             <Pressable
               accessibilityRole="button"
               onPress={() =>
-                router.navigate(`/trips/${trip.id}/itinerary?activity=${p.activity?.id}`)
+                router.navigate(
+                  `/trips/${trip.id}/itinerary?activity=${p.activity?.id}&from=overview`,
+                )
               }
-              style={styles.duringTitle}
+              style={p.activity?.backups.length ? styles.boardTitle : styles.duringTitle}
             >
               <Text variant="strong" color={colors.surface}>
                 {p.title}
               </Text>
             </Pressable>
-            {way && (
-              <SignLink
-                label={o.directions}
-                name={`${o.directions}, ${p.title}`}
-                hint={o.app.opensMaps}
-                onPress={() => void Linking.openURL(way)}
-              />
-            )}
+            {/* a backup's name needs the room, so the links go under the title */}
+            <View style={styles.duringLinks}>
+              {way && (
+                <SignLink
+                  label={o.directions}
+                  name={`${o.directions}, ${p.title}`}
+                  hint={o.app.opensMaps}
+                  onPress={() => void Linking.openURL(way)}
+                />
+              )}
+              {p.activity && <SignBackups plan={p.activity} title={p.title} />}
+            </View>
           </View>
         );
       })}
@@ -822,6 +845,30 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
   );
 }
 
+/** What else could be done then. Opens the backup, or the plan when there are more. */
+function SignBackups({
+  plan,
+  title,
+}: {
+  plan: NonNullable<During['plans'][number]['activity']>;
+  title: string;
+}) {
+  const t = useMessages().itinerary.backups;
+  const { id } = useTrip().trip;
+  const n = plan.backups.length;
+  if (n === 0) return null;
+  const only = n === 1 ? plan.backups[0]! : null;
+  return (
+    <SignLink
+      label={only ? t.named(only.title) : t.count(n)}
+      name={only ? undefined : `${t.count(n)}${t.forTitle(title)}`}
+      onPress={() =>
+        router.navigate(`/trips/${id}/itinerary?activity=${only?.id ?? plan.id}&from=overview`)
+      }
+    />
+  );
+}
+
 function SignLink({
   label,
   name = label,
@@ -830,7 +877,7 @@ function SignLink({
 }: {
   label: string;
   name?: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
 }) {
   return (
@@ -839,7 +886,7 @@ function SignLink({
       accessibilityLabel={name}
       accessibilityHint={hint}
       onPress={onPress}
-      style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.s }}
+      style={styles.signLink}
     >
       <Text variant="ui" color={colors.surface} style={{ fontFamily: font.bold }}>
         {label}
@@ -1120,8 +1167,21 @@ const styles = StyleSheet.create({
   },
   duringRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   // its text lines up with the title above it
-  boardLink: { alignSelf: 'flex-start', marginStart: -space.s, marginBottom: -space.s },
+  boardLink: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    marginStart: -space.s,
+    marginBottom: -space.s,
+  },
+  duringLinks: { flexDirection: 'row', flexWrap: 'wrap', marginStart: -space.s },
   boardTitle: { minHeight: TOUCH, justifyContent: 'center' },
+  signLink: {
+    maxWidth: '100%',
+    minHeight: TOUCH,
+    justifyContent: 'center',
+    paddingHorizontal: space.s,
+  },
   duringTitle: { flex: 1, minHeight: TOUCH, justifyContent: 'center' },
   pad: { paddingHorizontal: space.m + 4, paddingVertical: space.m + 4, gap: space.s },
   boardRow: { flexDirection: 'row', alignItems: 'center', gap: space.m + 4 },
@@ -1142,6 +1202,7 @@ const styles = StyleSheet.create({
   },
   boardFoot: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: space.s,
     paddingHorizontal: space.s,

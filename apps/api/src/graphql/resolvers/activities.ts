@@ -3,7 +3,9 @@ import { placeForInput } from './places.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, requireTripRole } from '../errors.js';
 import type { Context } from '../context.js';
-import type { PartOfDay } from '../../generated/prisma/client.js';
+import { Prisma, type Activity, type PartOfDay } from '../../generated/prisma/client.js';
+import type { Itinerary } from '../../itinerary/index.js';
+import { namesBooking } from '../../itinerary/match.js';
 import { publishTripEvent, pubsub, tripTopic } from '../pubsub.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -49,6 +51,59 @@ async function nextPosition(
   return (_max.position ?? -1) + 1;
 }
 
+const MAX_BACKUPS = 5;
+
+/**
+ * Holds these activities, and the trip's backups with them, until the transaction ends, so what is
+ * read next can't change before it's written. One change to a trip's backups at a time.
+ */
+async function lockBackups(tx: Prisma.TransactionClient, tripId: string, ids: string[]) {
+  await tx.$queryRaw`SELECT 1 FROM "Trip" WHERE "id" = ${tripId} FOR NO KEY UPDATE`;
+  await tx.$queryRaw`SELECT 1 FROM "Activity" WHERE "id" IN (${Prisma.join(ids)}) ORDER BY "id" FOR NO KEY UPDATE`;
+}
+
+/** The plan a backup is for, on this trip and with room for one more; and the backup's place in line. */
+export async function backupSlot(
+  db: Pick<Context['db'], 'activity'>,
+  tripId: string,
+  planId: string,
+) {
+  const plan = await db.activity.findUnique({ where: { id: planId } });
+  if (!plan || plan.tripId !== tripId || plan.status !== 'SCHEDULED')
+    throw badInput('Only plans on the itinerary can have backups.');
+  return { backupForId: planId, position: await requireRoom(db, planId) };
+}
+
+/** Refuses a backup too many; gives the next one's place in line. */
+async function requireRoom(db: Pick<Context['db'], 'activity'>, planId: string): Promise<number> {
+  const { _max, _count } = await db.activity.aggregate({
+    where: { backupForId: planId, status: 'BACKUP' },
+    _max: { position: true },
+    _count: true,
+  });
+  if (_count >= MAX_BACKUPS) throw badInput('A plan can have at most 5 backups.');
+  return (_max.position ?? -1) + 1;
+}
+
+/**
+ * The time a backup takes from its plan. A plan without one that stands for a booking is shown at
+ * the booking's, so that's what the backup gets; switched back, that plan follows its booking again,
+ * unless it had a time of its own, which it kept (`startTime`).
+ */
+function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activity): string | null {
+  if (!plan.dayId || plan.partOfDay) return plan.startTime;
+  if (!plan.startTime)
+    return itinerary?.day(plan.dayId)?.entries.find((e) => e.plan?.id === plan.id)?.time ?? null;
+  // it has none of its own, and what it stood for is still booked that day, whatever hour the plan
+  // done instead has by now
+  const freed = [
+    itinerary?.replacedEntryOf(plan.id),
+    ...(itinerary?.day(plan.dayId)?.entries ?? []).filter((e) => e.booking && !e.plan),
+  ];
+  const itsBooking = freed.some((e) => e?.booking && namesBooking(backup.title, e.booking));
+  return itsBooking && !backup.startTime ? null : plan.startTime;
+}
+
 /** A plan has an exact time or a part of the day: setting one clears the other. */
 function planTime(input: { startTime?: string | null; partOfDay?: PartOfDay | null }): {
   startTime?: string | null;
@@ -72,6 +127,8 @@ export const activityResolvers: Resolvers = {
       await requireTripRole(ctx, input.tripId, 'EDITOR');
       if (!input.title.trim()) throw badInput('Title is required.');
       const time = planTime(input);
+      if (input.backupFor && (input.dayId || time.startTime || time.partOfDay))
+        throw badInput('A backup has the day and time of its plan.');
       if (input.costPerPerson && !MONEY_RE.test(input.costPerPerson)) {
         throw badInput('Cost must be a number with up to 2 decimals.');
       }
@@ -83,31 +140,43 @@ export const activityResolvers: Resolvers = {
 
       const place = input.googlePlaceId ? await placeForInput(ctx, input.googlePlaceId) : null;
 
-      const schedule = input.scheduleNow === true;
-      const position = schedule ? await nextPosition(ctx.db, input.tripId, input.dayId ?? null) : 0;
-
-      const activity = await ctx.db.activity.create({
-        data: {
-          tripId: input.tripId,
-          createdById: ctx.viewerId!,
-          title: input.title.trim(),
-          description: input.description?.trim() || null,
-          location: input.location?.trim() || null,
-          dayId: input.dayId ?? null,
-          ...time,
-          costPerPerson: input.costPerPerson || null,
-          placeId: place?.id ?? null,
-          durationMinutes: minutes(input.durationMinutes),
-          link: webLink(input.link),
-          status: schedule ? 'SCHEDULED' : 'PROPOSED',
-          position,
-        },
-      });
+      const planId = input.backupFor;
+      const schedule = !planId && input.scheduleNow === true;
+      const data = {
+        tripId: input.tripId,
+        createdById: ctx.viewerId!,
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        location: input.location?.trim() || null,
+        dayId: input.dayId ?? null,
+        ...time,
+        costPerPerson: input.costPerPerson || null,
+        placeId: place?.id ?? null,
+        durationMinutes: minutes(input.durationMinutes),
+        link: webLink(input.link),
+      };
+      const activity = planId
+        ? await ctx.db.$transaction(async (tx) => {
+            await lockBackups(tx, input.tripId, [planId]);
+            const slot = await backupSlot(tx, input.tripId, planId);
+            return tx.activity.create({ data: { ...data, status: 'BACKUP', ...slot } });
+          })
+        : await ctx.db.activity.create({
+            data: {
+              ...data,
+              status: schedule ? 'SCHEDULED' : 'PROPOSED',
+              position: schedule ? await nextPosition(ctx.db, input.tripId, data.dayId) : 0,
+            },
+          });
       ctx.loaders.itineraryByTrip.clear(activity.tripId);
-      await publishTripEvent(activity.tripId, schedule ? 'ACTIVITY_UPDATED' : 'ACTIVITY_PROPOSED', {
-        activityId: activity.id,
-        actorId: ctx.viewerId,
-      });
+      await publishTripEvent(
+        activity.tripId,
+        schedule || planId ? 'ACTIVITY_UPDATED' : 'ACTIVITY_PROPOSED',
+        {
+          activityId: activity.id,
+          actorId: ctx.viewerId,
+        },
+      );
       return activity;
     },
 
@@ -133,11 +202,14 @@ export const activityResolvers: Resolvers = {
       const target = await ctx.db.activity.findUnique({ where: { id: input.activityId } });
       if (!target) throw notFound();
       await requireTripRole(ctx, target.tripId, 'EDITOR');
-      if (target.status !== 'SCHEDULED')
+      const isBackup = target.status === 'BACKUP';
+      if (target.status !== 'SCHEDULED' && !isBackup)
         throw badInput('Only plans on the itinerary can be changed.');
       const { title, costPerPerson, dayId } = input;
       if (title !== undefined && !title?.trim()) throw badInput('Title is required.');
       const time = planTime(input);
+      if (isBackup && (dayId || time.startTime || time.partOfDay))
+        throw badInput('A backup has the day and time of its plan.');
       if (costPerPerson && !MONEY_RE.test(costPerPerson))
         throw badInput('Cost must be a number with up to 2 decimals.');
       if (dayId) {
@@ -151,12 +223,14 @@ export const activityResolvers: Resolvers = {
       const place = input.googlePlaceId ? await placeForInput(ctx, input.googlePlaceId) : null;
       const text = (v: string | null | undefined) =>
         v === undefined ? undefined : v?.trim() || null;
-      const moved = dayId !== undefined && dayId !== target.dayId;
+      const moved = !isBackup && dayId !== undefined && dayId !== target.dayId;
 
       const activity = await ctx.db.activity.update({
         where: { id: target.id },
         data: {
           title: title?.trim(),
+          // someone has looked at it
+          suggestedByAi: false,
           description: text(input.description),
           location: text(input.location),
           link,
@@ -184,8 +258,9 @@ export const activityResolvers: Resolvers = {
       if (!target) throw notFound();
       await requireTripRole(ctx, target.tripId, 'EDITOR');
       if (target.status === 'REMOVED') return true; // someone else got there first
-      if (target.status !== 'SCHEDULED')
+      if (target.status !== 'SCHEDULED' && target.status !== 'BACKUP')
         throw badInput('Only plans on the itinerary can be changed.');
+      // A plan's backups stay with it: out of sight while it's removed, and back when it is.
       await ctx.db.$transaction([
         ctx.db.activity.update({
           where: { id: activityId },
@@ -208,12 +283,18 @@ export const activityResolvers: Resolvers = {
       const target = await ctx.db.activity.findUnique({ where: { id: activityId } });
       if (!target) throw badInput('That plan can no longer be brought back.');
       await requireTripRole(ctx, target.tripId, 'EDITOR');
-      if (target.status === 'SCHEDULED') return target; // already back
+      if (target.status === 'SCHEDULED' || target.status === 'BACKUP') return target; // already back
       if (target.status !== 'REMOVED' || !target.removedAt || target.removedAt < undoLimit())
         throw badInput('That plan can no longer be brought back.');
-      const activity = await ctx.db.activity.update({
-        where: { id: activityId },
-        data: { status: 'SCHEDULED', removedAt: null },
+      const activity = await ctx.db.$transaction(async (tx) => {
+        await lockBackups(tx, target.tripId, [activityId]);
+        // its plan may have been switched meanwhile
+        const { backupForId } = await tx.activity.findUniqueOrThrow({ where: { id: activityId } });
+        if (backupForId) await requireRoom(tx, backupForId);
+        return tx.activity.update({
+          where: { id: activityId },
+          data: { status: backupForId ? 'BACKUP' : 'SCHEDULED', removedAt: null },
+        });
       });
       ctx.loaders.itineraryByTrip.clear(activity.tripId);
       await publishTripEvent(activity.tripId, 'ACTIVITY_UPDATED', {
@@ -221,6 +302,132 @@ export const activityResolvers: Resolvers = {
         actorId: ctx.viewerId,
       });
       return activity;
+    },
+
+    switchToBackup: async (_p, { activityId }, ctx) => {
+      const target = await ctx.db.activity.findUnique({ where: { id: activityId } });
+      if (!target) throw notFound();
+      await requireTripRole(ctx, target.tripId, 'EDITOR');
+      if (target.status === 'SCHEDULED') return target; // someone else got there first
+      const gone = 'That backup is no longer on the itinerary.';
+      if (target.status !== 'BACKUP' || !target.backupForId) throw badInput(gone);
+      const planId = target.backupForId;
+      const itinerary = await ctx.loaders.itineraryByTrip.load(target.tripId);
+
+      const activity = await ctx.db.$transaction(async (tx) => {
+        await lockBackups(tx, target.tripId, [activityId, planId]);
+        const [backup, plan] = await Promise.all([
+          tx.activity.findUniqueOrThrow({ where: { id: activityId } }),
+          tx.activity.findUniqueOrThrow({ where: { id: planId } }),
+        ]);
+        if (backup.status !== 'BACKUP') throw badInput(gone);
+        // someone else switched first, or removed the plan
+        if (backup.backupForId !== planId || plan.status !== 'SCHEDULED')
+          throw badInput('That plan just changed. Please try again.');
+        const startTime = timeToTake(itinerary, plan, backup);
+        await tx.activity.update({
+          where: { id: planId },
+          data: {
+            status: 'BACKUP',
+            backupForId: activityId,
+            position: backup.position,
+            dayId: null,
+            // its time stays, to tell on the way back whether it had one of its own (timeToTake)
+            partOfDay: null,
+          },
+        });
+        // The other backups follow, removed ones too, so Undo still finds their plan.
+        await tx.activity.updateMany({
+          where: { backupForId: planId, NOT: { id: activityId } },
+          data: { backupForId: activityId },
+        });
+        return tx.activity.update({
+          where: { id: activityId },
+          data: {
+            status: 'SCHEDULED',
+            backupForId: null,
+            position: plan.position,
+            dayId: plan.dayId,
+            startTime,
+            partOfDay: plan.partOfDay,
+          },
+        });
+      });
+      ctx.loaders.backupsByActivity.clear(activityId).clear(planId);
+      ctx.loaders.itineraryByTrip.clear(activity.tripId);
+      await publishTripEvent(activity.tripId, 'ACTIVITY_UPDATED', {
+        activityId,
+        actorId: ctx.viewerId,
+      });
+      return activity;
+    },
+
+    setBackupFor: async (_p, { activityId, planId }, ctx) => {
+      const target = await ctx.db.activity.findUnique({ where: { id: activityId } });
+      if (!target) throw notFound();
+      await requireTripRole(ctx, target.tripId, 'EDITOR');
+      if (planId && target.status !== 'PROPOSED')
+        throw badInput('Only open ideas can become backups.');
+      if (!planId && target.status !== 'BACKUP')
+        throw badInput('That backup is no longer on the itinerary.');
+      const activity = await ctx.db.$transaction(async (tx) => {
+        await lockBackups(tx, target.tripId, planId ? [activityId, planId] : [activityId]);
+        const { status } = await tx.activity.findUniqueOrThrow({ where: { id: activityId } });
+        if (status !== target.status) throw badInput('That plan just changed. Please try again.');
+        return tx.activity.update({
+          where: { id: activityId },
+          // the idea keeps the day it was suggested for, in case it goes back
+          data: planId
+            ? { status: 'BACKUP', ...(await backupSlot(tx, target.tripId, planId)) }
+            : { status: 'PROPOSED', backupForId: null, position: 0 },
+        });
+      });
+      ctx.loaders.backupsByActivity.clearAll();
+      ctx.loaders.itineraryByTrip.clear(activity.tripId);
+      await publishTripEvent(activity.tripId, 'ACTIVITY_UPDATED', {
+        activityId,
+        actorId: ctx.viewerId,
+      });
+      return activity;
+    },
+
+    addSuggestedBackups: async (_p, { planId, backups }, ctx) => {
+      const plan = await ctx.db.activity.findUnique({ where: { id: planId } });
+      if (!plan) throw notFound();
+      const { tripId } = plan;
+      await requireTripRole(ctx, tripId, 'EDITOR');
+      if (!backups.length) throw badInput('Choose at least one backup to add.');
+      if (backups.length > MAX_BACKUPS) throw badInput('A plan can have at most 5 backups.');
+      if (backups.some((b) => !b.title.trim())) throw badInput('Title is required.');
+      const added = await ctx.db.$transaction(async (tx) => {
+        await lockBackups(tx, tripId, [planId]);
+        const rows: Activity[] = [];
+        // one at a time: each takes the next place in line, and one too many takes them all back
+        for (const b of backups)
+          rows.push(
+            await tx.activity.create({
+              data: {
+                tripId,
+                createdById: ctx.viewerId!,
+                title: b.title.trim(),
+                description: b.description?.trim() || null,
+                location: b.location?.trim() || null,
+                durationMinutes: minutes(b.durationMinutes),
+                status: 'BACKUP',
+                suggestedByAi: true,
+                ...(await backupSlot(tx, tripId, planId)),
+              },
+            }),
+          );
+        return rows;
+      });
+      ctx.loaders.backupsByActivity.clearAll();
+      ctx.loaders.itineraryByTrip.clear(tripId);
+      await publishTripEvent(tripId, 'ACTIVITY_UPDATED', {
+        activityId: planId,
+        actorId: ctx.viewerId,
+      });
+      return added;
     },
 
     toggleVote: async (_p, { activityId }, ctx) => {
@@ -256,8 +463,9 @@ export const activityResolvers: Resolvers = {
             })),
             skipDuplicates: true,
           });
-          return tx.activity.update({
-            where: { id: activityId },
+          // unless it just became a backup
+          await tx.activity.updateMany({
+            where: { id: activityId, status: 'PROPOSED' },
             data: { status: 'SCHEDULED', position },
           });
         }
@@ -391,9 +599,17 @@ export const activityResolvers: Resolvers = {
     viewerJoining: async (a, _args, ctx) =>
       (await ctx.loaders.attendanceByActivity.load(a.id)).find((r) => r.user.id === ctx.viewerId)
         ?.joining ?? null,
+    backups: (a, _args, ctx) =>
+      a.status === 'SCHEDULED' ? ctx.loaders.backupsByActivity.load(a.id) : [],
     booking: async (a, _args, ctx) => {
-      if (a.status !== 'SCHEDULED' || !a.dayId) return null;
+      if (a.status !== 'BACKUP' && (a.status !== 'SCHEDULED' || !a.dayId)) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;
+    },
+    replacedBooking: async (a, _args, ctx) => {
+      if (a.status !== 'SCHEDULED' || !a.dayId) return null;
+      return (
+        (await ctx.loaders.itineraryByTrip.load(a.tripId))?.replacedEntryOf(a.id)?.booking ?? null
+      );
     },
   },
 };

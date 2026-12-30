@@ -26,6 +26,7 @@ import Svg, { Path } from 'react-native-svg';
 import { colors, motion, radius, space, TOUCH } from '../theme/tokens';
 import { Button } from './Button';
 import { Text } from './Text';
+import { SheetToast } from './Toast';
 import { useMessages } from '../lib/language';
 import { useSlow } from '../lib/slow';
 
@@ -183,6 +184,7 @@ export function Sheet({
           >
             {children}
           </ScrollView>
+          <SheetToast />
           {asking && dirty ? (
             <View style={[styles.footer, { gap: space.s }]} accessibilityLiveRegion="assertive">
               <Text variant="strong">{t.common.discardAsk}</Text>

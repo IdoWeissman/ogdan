@@ -58,6 +58,7 @@ test('in the evening of a free day between two stays, it leads to the next one',
           trip: {
             __typename: 'Trip',
             id: trip.id,
+            assistantEnabled: true,
             getAround: 'WALK_TRANSIT',
             days: [
               {
@@ -112,6 +113,7 @@ test('the day of the flight home leads to its airport, and never back to the sta
         trip: {
           __typename: 'Trip',
           id: trip.id,
+          assistantEnabled: true,
           getAround: 'WALK_TRANSIT',
           days: [
             {

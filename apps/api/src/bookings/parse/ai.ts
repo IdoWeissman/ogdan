@@ -6,7 +6,14 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { askForJson, fileBlock, type AiConfig } from '../../lib/claudeJson.js';
+import {
+  askForJson,
+  fileBlock,
+  fitsAi,
+  mayAsk,
+  strongerModel,
+  type AiConfig,
+} from '../../lib/claudeJson.js';
 import { dateKey } from '../../lib/time.js';
 import { normalize, printsBareTime, statesDate, timesIn } from './stated.js';
 import { withProvenance, type AiContext, type Draft } from './types.js';
@@ -405,14 +412,15 @@ function better(
 
 /**
  * Reads the bookings with Claude: the fast model first, and the stronger model when the first
- * answer failed, found nothing, or has something to check. Returns null when the calls fail, so
- * callers fall back to rules.
+ * answer failed, found nothing, or has something to check. Returns null when the calls fail, the
+ * file is too long or today's limit is reached, so callers fall back to rules.
  */
 export async function extractWithAi(cfg: AiConfig, input: AiInput): Promise<Draft[] | null> {
+  if (!(await fitsAi(input.pdfs ?? [])) || !(await mayAsk(cfg))) return null;
   const first = await callModel(cfg, cfg.model, input);
-  const stronger = cfg.escalationModel;
-  if (!stronger || stronger === 'none' || stronger === cfg.model) return first;
   if (first?.length && first.every((d) => doubtOf(d) === 0)) return first;
+  const stronger = await strongerModel(cfg, input.pdfs ?? []);
+  if (!stronger) return first;
   const second = await callModel(cfg, stronger, input);
   return better(first, second, input.docText ?? null);
 }
@@ -424,9 +432,11 @@ async function callModel(cfg: AiConfig, model: string, input: AiInput): Promise<
     content.push(fileBlock({ mediaType: 'application/pdf', data }));
   const parts = [
     contextLines(input.context),
-    input.subject ? `Subject: ${input.subject}` : null,
+    input.subject ? `Subject: ${input.subject.slice(0, 500)}` : null,
     input.text ? `Content:\n${input.text.slice(0, 40_000)}` : null,
-    ...(input.calendars ?? []).map((c, i) => `Calendar attachment ${i + 1}:\n${c.slice(0, 5_000)}`),
+    ...(input.calendars ?? [])
+      .slice(0, 5)
+      .map((c, i) => `Calendar attachment ${i + 1}:\n${c.slice(0, 5_000)}`),
   ].filter(Boolean);
   content.push({
     type: 'text',

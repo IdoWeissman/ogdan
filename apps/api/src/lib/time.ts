@@ -86,6 +86,12 @@ export const localDate = (instant: Date, tz: string) => instantToLocal(instant, 
 /** "HH:mm" of an instant in `tz`. */
 export const localTime = (instant: Date, tz: string) => instantToLocal(instant, tz).slice(11, 16);
 
+/** "09:05" as minutes into the day. */
+export const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h! * 60 + m!;
+};
+
 /** Prisma @db.Date values are UTC midnights. */
 export const dateKey = (d: Date) => d.toISOString().slice(0, 10);
 

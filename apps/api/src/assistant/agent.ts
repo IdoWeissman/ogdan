@@ -72,6 +72,11 @@ export function pathFor(hit: Pick<SearchHit, 'kind' | 'sourceId' | 'content'>): 
 
 /** Room for a full answer (a list of places with prices runs past 1,000 tokens). */
 const MAX_ANSWER_TOKENS = 4096;
+/** What the tools may give for one question, in letters, and one of them: people type the trip's texts. */
+const MAX_TOOL_TEXT = 150_000;
+const MAX_TOOL_RESULT = 60_000;
+/** Read this much for one question and the next step has to be the answer. */
+const MAX_INPUT_TOKENS = 250_000;
 /** How many times a cut-off answer is continued before we say it was cut short. */
 const MAX_CONTINUATIONS = 2;
 
@@ -434,7 +439,8 @@ export async function runAssistant(
     },
   );
   for (let step = 0; step < maxSteps; step++) {
-    const last = step === maxSteps - 1;
+    const last =
+      step === maxSteps - 1 || inputTokens >= MAX_INPUT_TOKENS || toolText.length >= MAX_TOOL_TEXT;
     wrote = false;
     const res = await streamMessage(
       opts,
@@ -516,6 +522,9 @@ export async function runAssistant(
     for (const use of uses) {
       if (STATUS[use.name]) opts.emit({ type: 'status', text: STATUS[use.name]! });
       const r = await runTool(use);
+      const room = Math.min(MAX_TOOL_RESULT, MAX_TOOL_TEXT - toolText.length);
+      if (r.content.length > room)
+        r.content = `${r.content.slice(0, Math.max(0, room))}\n(cut here: too long)`;
       toolText += `\n${r.content}`;
       results.push({
         type: 'tool_result',

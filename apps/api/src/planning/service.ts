@@ -1,13 +1,13 @@
 import type { Env } from '../config.js';
 import type { Activity, Day, Place } from '../generated/prisma/client.js';
 import type { Context } from '../graphql/context.js';
-import { localDate, localTime, zoneOffsetMinutes } from '../lib/time.js';
+import { localDate, localTime, zoneOffsetMinutes, toMinutes } from '../lib/time.js';
 import type { PlanInfo, PlacesClient } from '../places/google.js';
 import type { ItineraryDay } from '../itinerary/index.js';
 import { placedAt } from '../itinerary/partOfDay.js';
 import type { BookingModel } from '../graphql/models.js';
 import { matchBookingPlace } from '../places/service.js';
-import { arrangeDay, hhmm, kindOf, planDay, toMinutes, type DayInput } from './plan.js';
+import { arrangeDay, hhmm, kindOf, planDay, type DayInput } from './plan.js';
 import { textFor } from '../i18n/text.js';
 import { googleRoutes, MAX_POINTS, travelMatrix, type Point } from './travel.js';
 

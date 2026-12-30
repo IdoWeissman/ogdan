@@ -1,0 +1,142 @@
+/** Backups (rules §2 · 03 Backups): what the website and the phone app share. Plain TypeScript. */
+
+import { endsAt, toMinutes } from './bookings';
+import { isPartOfDay } from './partOfDay';
+
+/** As many as the API keeps for one plan. */
+export const MAX_BACKUPS = 5;
+
+/** A plan that stands for a stay has none: everyone sleeps there. */
+export const takesBackups = (plan: { booking?: { type: string } | null }) =>
+  plan.booking?.type !== 'STAY';
+
+interface Timed {
+  id: string;
+  startTime?: string | null;
+  partOfDay?: unknown;
+}
+
+/** Each backup by its id, as it would be done (at its plan's time), and the plan it's for. */
+export function backupsById<P extends Timed & { backups: Timed[] }>(plans: Iterable<P>) {
+  const all = new Map<
+    string,
+    { activity: P['backups'][number] & { backups: []; replacedBooking: null }; plan: P }
+  >();
+  for (const plan of plans)
+    for (const b of plan.backups)
+      all.set(b.id, {
+        activity: {
+          ...b,
+          startTime: plan.startTime,
+          partOfDay: plan.partOfDay,
+          backups: [],
+          replacedBooking: null,
+        },
+        plan,
+      });
+  return all;
+}
+
+/** What a plan of no set length is taken to last, as the server's day check does for most. */
+const TYPICAL_MINUTES = 90;
+
+interface Starts {
+  type: string;
+  startLocal?: string | null;
+}
+
+/** The hour a plan is at: its own, else its booking's. */
+export const hourOf = (p: {
+  startTime?: string | null;
+  partOfDay?: string | null;
+  booking?: { startLocal?: string | null } | null;
+}): string | null =>
+  p.startTime ?? (p.partOfDay ? null : p.booking?.startLocal?.slice(11, 16) || null);
+
+/** The same as a time field has it: the hour, the part of the day, or empty for any time. */
+export const slotOf = (p: Parameters<typeof hourOf>[0]): string => hourOf(p) ?? p.partOfDay ?? '';
+
+/** What an add form says about when its plan is. */
+export interface NewPlanTime {
+  /** "HH:MM", a part of the day, or empty for any time. */
+  when: string;
+  minutes: number | null;
+  /** The plan it was already chosen to be a backup of, which stays while they still meet. */
+  chosen?: string | null;
+}
+
+/**
+ * The plan a new one would be on at the same time as: their hours meet, or both are for the same
+ * part of the day. The new one is offered as its backup, where it would otherwise compete with it.
+ * One that can take another backup comes first; a full one is still worth naming.
+ */
+export const planAt = <
+  P extends {
+    id?: string;
+    startTime?: string | null;
+    partOfDay?: string | null;
+    durationMinutes?: number | null;
+    booking?: (NonNullable<Parameters<typeof endsAt>[0]['booking']> & Starts) | null;
+    backups: readonly unknown[];
+  },
+>(
+  plans: readonly P[],
+  { when, minutes, chosen }: NewPlanTime,
+  date: string,
+): P | undefined => {
+  if (!when) return undefined;
+  const from = isPartOfDay(when) ? null : toMinutes(when);
+  const meets = (p: P) => {
+    if (from === null) return p.partOfDay === when;
+    const time = hourOf(p);
+    if (!time) return false;
+    const start = toMinutes(time);
+    const end = endsAt({ time, activity: p, booking: p.booking }, date);
+    return (
+      from < (end ? toMinutes(end) : start + TYPICAL_MINUTES) &&
+      start < from + (minutes ?? TYPICAL_MINUTES)
+    );
+  };
+  const on = plans.filter((p) => takesBackups(p) && meets(p));
+  return (
+    on.find((p) => chosen && p.id === chosen) ??
+    on.find((p) => p.backups.length < MAX_BACKUPS) ??
+    on[0]
+  );
+};
+
+/** What the AI suggested, as the backup it becomes: why it fits stays as its notes. */
+export const fromSuggestion = (s: Idea) => ({
+  title: s.title,
+  description: s.why,
+  location: s.location,
+  durationMinutes: s.durationMinutes,
+});
+
+/** What the AI suggested. */
+export interface Idea {
+  title: string;
+  why: string;
+  location?: string | null;
+  durationMinutes?: number | null;
+}
+
+/**
+ * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
+ * until the page or the app is closed: asking again would lose the choice and cost another question.
+ */
+export const keptIdeas = new Map<string, { ideas: Idea[]; chosen: ReadonlySet<string> }>();
+
+/** The plan at its day and time: moved, its ideas no longer fit. */
+export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>
+  [plan.id, day, slotOf(plan)].join();
+
+/** Finds an AI idea on Google Maps, as nobody has checked that it exists or is open. */
+export const lookUpUrl = (
+  { title, location }: { title: string; location?: string | null },
+  destination: string,
+) =>
+  `https://www.google.com/maps/search/?${new URLSearchParams({
+    api: '1',
+    query: [title, location, destination].filter(Boolean).join(', '),
+  })}`;

@@ -154,6 +154,85 @@ const en = {
     /** A plan just answered "out" while the filter is on. */
     leftOut: (title: string) => `${title} is hidden from My plans.`,
   },
+  /** What to do instead of a plan, at the same time, when it can't happen. */
+  backups: {
+    title: 'Backups',
+    hint: "What to do at this time if the plan can't happen.",
+    /** After the hint, for a group: what a switch does to the others. */
+    forEveryone: 'Switching changes the plan for everyone, and asks again who’s in.',
+    count: (n: number) => `${n} ${n === 1 ? 'backup' : 'backups'}`,
+    /** The only one goes by its name. */
+    named: (title: string) => `Backup: ${title}`,
+    nth: (i: number, n: number) => (n === 1 ? 'Backup' : `Backup ${i} of ${n}`),
+    plan: (n: number) => `Plan · ${n} ${n === 1 ? 'backup' : 'backups'}`,
+    /** Read out when the card is back on its plan. */
+    showsPlan: (title: string) => `Plan: ${title}`,
+    nextOne: 'Next backup',
+    backToPlan: 'Back to the plan',
+    /** Between the options on a plan's card; `title` is the plan's. */
+    previousFor: (title: string) => `Previous option for ${title}`,
+    nextFor: (title: string) => `Next option for ${title}`,
+    instead: 'Do this instead',
+    switching: 'Switching…',
+    /** Said before the switch, when the plan has a booking. */
+    bookingStays: (plan: string) => `Switching doesn’t cancel the booking for ${plan}.`,
+    /** On what's done instead of a booked plan; opens the booking. */
+    stillBooked: (title: string) => `${title} is still booked`,
+    /** In the add form, once it would be on at the same time as another plan. */
+    taken: (plan: string, when: string) => `Already planned around then: ${plan}, ${when}.`,
+    takenFull: (plan: string, max: number) =>
+      `${plan} is planned around then, and already has ${max} backups.`,
+    asBackup: 'Add this as a backup',
+    /** After a button's words, for screen readers: what it's about. */
+    forTitle: (title: string) => `: ${title}`,
+    /** On an opened backup: the plan it's for. */
+    inCaseOf: (plan: string) => `A backup, in case ${plan} can’t happen.`,
+    add: 'Add a backup',
+    addSubmit: 'Add backup',
+    editTitle: 'Edit backup',
+    sameTime: (plan: string, when: string) => `Same time as ${plan}: ${when}.`,
+    full: (max: number) => `That’s ${max} backups, as many as a plan can have.`,
+    /** `group`: others are on the trip too; `booked`: the plan before, when it had a booking. */
+    switched: (title: string, group: boolean, booked?: string | null) =>
+      `${title} is now the plan${group ? ' for everyone' : ''}.${
+        booked ? ` The booking for ${booked} isn’t cancelled.` : ''
+      }`,
+    /** Takes a switch back. Not Hebrew's usual word, which is also "cancel" and stands by a booking. */
+    undoSwitch: 'Undo',
+    switchFailed: "Couldn't switch plans. Please try again.",
+    added: (title: string) => `${title} is now a backup.`,
+    addFailed: "Couldn't add the backup. Please try again.",
+    removedWith: (title: string, n: number) =>
+      `${title} and its ${n === 1 ? 'backup' : `${n} backups`} removed.`,
+    pickTitle: 'Pick a backup',
+    pickHint: 'It moves from Proposals to this plan. Nobody needs to vote on it.',
+    noIdeas: 'No open ideas right now',
+    noIdeasBody: 'Ideas the group is still voting on show up here.',
+    ideasFailed: "We couldn't load the ideas.",
+    /** The AI's ideas for backups. */
+    suggest: 'Suggest an activity',
+    suggestTitle: 'Backup ideas',
+    suggesting: (plan: string) => `Finding things to do instead of ${plan}…`,
+    /** What the ideas are for: the plan, and when it is. */
+    insteadOf: (plan: string, when: string | null) =>
+      when ? `${when}, instead of ${plan}` : `Instead of ${plan}`,
+    suggestHint: (room: number) =>
+      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}, and check they’re open before you count on them.`,
+    /** A search on Google Maps. */
+    lookUp: 'Look it up',
+    /** On a backup the AI suggested, until someone edits it. */
+    aiIdea: 'AI idea',
+    aiCheck:
+      'The AI suggested this. Check that it’s open at this time. Editing it removes this note.',
+    /** Before a length: nobody measured it. */
+    about: (length: string) => `about ${length}`,
+    suggestMore: 'Suggest others',
+    addChosen: (n: number) =>
+      n === 0 ? 'Add backups' : `Add ${n} ${n === 1 ? 'backup' : 'backups'}`,
+    noMoreRoom: (max: number) => `No room for more: a plan can have ${max} backups.`,
+    addedMany: (n: number) => `${n} backups added.`,
+    suggestFailed: "Couldn't get suggestions. Please try again.",
+  },
   /** An opened plan: everything about it, and what can be done with it. */
   sheet: {
     when: 'When',
@@ -525,6 +604,65 @@ const he: Translation<typeof en> = {
     hidden: (n: number) => (n === 1 ? 'אחת מוסתרת: לא אצטרף' : `${n} מוסתרות: לא אצטרף`),
     show: 'הצגה',
     leftOut: (title: string) => `${title} לא מופיע בתוכניות שלי.`,
+  },
+  backups: {
+    title: 'חלופות',
+    hint: 'מה עושים באותה שעה אם התוכנית לא מתאפשרת.',
+    forEveryone: 'ההחלפה משנה את התוכנית לכולם, ושואלת שוב מי בא.',
+    count: (n) => (n === 1 ? 'חלופה אחת' : `${n} חלופות`),
+    named: (title) => `חלופה: ${title}`,
+    nth: (i, n) => (n === 1 ? 'חלופה' : `חלופה ${i} מתוך ${n}`),
+    plan: (n) => `התוכנית · ${n === 1 ? 'חלופה אחת' : `${n} חלופות`}`,
+    showsPlan: (title) => `התוכנית: ${title}`,
+    nextOne: 'לחלופה הבאה',
+    backToPlan: 'חזרה לתוכנית',
+    previousFor: (title) => `האפשרות הקודמת במקום ${title}`,
+    nextFor: (title) => `האפשרות הבאה במקום ${title}`,
+    instead: 'להחליף לזה',
+    switching: 'מחליפים…',
+    bookingStays: (plan) => `ההחלפה לא מבטלת את ההזמנה של ${plan}.`,
+    stillBooked: (title) => `ההזמנה של ${title} עדיין בתוקף`,
+    taken: (plan, when) => `כבר מתוכנן בערך אז: ${plan}, ${when}.`,
+    takenFull: (plan, max) => `כבר מתוכנן בערך אז: ${plan}, ויש לזה כבר ${max} חלופות.`,
+    asBackup: 'להוסיף כחלופה',
+    forTitle: (title) => `: ${title}`,
+    inCaseOf: (plan) => `חלופה, למקרה שלא יתאפשר: ${plan}.`,
+    add: 'הוספת חלופה',
+    addSubmit: 'הוספת החלופה',
+    editTitle: 'עריכת חלופה',
+    sameTime: (plan, when) => `באותו זמן כמו ${plan}: ${when}.`,
+    full: (max) => `יש כבר ${max} חלופות, המספר הגדול ביותר לתוכנית אחת.`,
+    switched: (title, group, booked) =>
+      `${title}: זו התוכנית עכשיו${group ? ', לכולם' : ''}.${
+        booked ? ` ההזמנה של ${booked} לא בוטלה.` : ''
+      }`,
+    undoSwitch: 'החזרה',
+    switchFailed: 'לא הצלחנו להחליף את התוכנית. אפשר לנסות שוב.',
+    added: (title) => `${title}: נוספה כחלופה.`,
+    addFailed: 'לא הצלחנו להוסיף את החלופה. אפשר לנסות שוב.',
+    removedWith: (title, n) =>
+      `${title} הוסרה, יחד עם ${n === 1 ? 'החלופה שלה' : `${n} החלופות שלה`}.`,
+    pickTitle: 'בחירת חלופה',
+    pickHint: 'היא עוברת מההצעות לתוכנית הזו, ולא צריך להצביע עליה.',
+    noIdeas: 'אין כרגע הצעות פתוחות',
+    noIdeasBody: 'הצעות שהקבוצה עוד מצביעה עליהן מופיעות כאן.',
+    ideasFailed: 'לא הצלחנו לטעון את ההצעות.',
+    suggest: 'רעיונות מה-AI',
+    suggestTitle: 'רעיונות לחלופות',
+    suggesting: (plan) => `מחפשים מה לעשות במקום ${plan}…`,
+    insteadOf: (plan, when) => (when ? `${when}, במקום ${plan}` : `במקום ${plan}`),
+    suggestHint: (room) =>
+      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}, וכדאי לבדוק שהמקום פתוח לפני שסומכים עליו.`,
+    lookUp: 'חיפוש במפה',
+    aiIdea: 'רעיון של AI',
+    aiCheck: 'ה-AI הציע את זה. כדאי לבדוק שהמקום פתוח בשעה הזו. עריכה מסירה את ההערה.',
+    about: (length) => `בערך ${length}`,
+    suggestMore: 'רעיונות נוספים',
+    addChosen: (n) =>
+      n === 0 ? 'הוספת חלופות' : n === 1 ? 'הוספת חלופה אחת' : `הוספת ${n} חלופות`,
+    noMoreRoom: (max) => `אין מקום לעוד: לתוכנית יכולות להיות עד ${max} חלופות.`,
+    addedMany: (n) => `נוספו ${n} חלופות.`,
+    suggestFailed: 'לא הצלחנו לקבל רעיונות. אפשר לנסות שוב.',
   },
   sheet: {
     when: 'מתי',

@@ -24,9 +24,12 @@ const says = (value: unknown) =>
   });
 const aiWith = (...answers: (() => Response)[]) => {
   const fetch = vi.fn(async (_url: unknown, _init?: RequestInit) => answers.shift()!());
+  // how long a PDF is gets asked first
+  const api = async (url: unknown, init?: RequestInit) =>
+    String(url).endsWith('/count_tokens') ? Response.json({ input_tokens: 1 }) : fetch(url, init);
   return {
     fetch,
-    ai: { apiKey: 'k', model: 'first', escalationModel: 'second', fetch: fetch as never },
+    ai: { apiKey: 'k', model: 'first', escalationModel: 'second', fetch: api as never },
   };
 };
 const trip = { startDate: '2026-12-26', endDate: '2026-12-31' };

@@ -87,6 +87,7 @@ const activity = (s: DayPlan['stops'][number]) => ({
   partOfDay: s.activity.partOfDay ?? null,
   durationMinutes: 90,
   costPerPerson: null,
+  suggestedByAi: false,
   createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
   joining: [],
   notJoining: [],
@@ -94,8 +95,14 @@ const activity = (s: DayPlan['stops'][number]) => ({
   place: s.activity.place ?? null,
   booking: null,
 });
+type DayActivities = NonNullable<ItineraryDaysQuery['trip']>['days'][number]['activities'];
+const activities: DayActivities = stops.map((s) => ({
+  ...activity(s),
+  replacedBooking: null,
+  backups: [],
+}));
 
-const daysMock = (list = [{ id: 'day-1' }]) => ({
+const daysMock = (list = [{ id: 'day-1' }], planned = activities) => ({
   request: { query: ItineraryDaysDocument, variables: { id: trip.id } },
   result: {
     data: {
@@ -103,13 +110,14 @@ const daysMock = (list = [{ id: 'day-1' }]) => ({
       trip: {
         __typename: 'Trip',
         id: trip.id,
+        assistantEnabled: true,
         getAround: 'WALK_TRANSIT',
         days: list.map(({ id }) => ({
           __typename: 'Day' as const,
           id,
           date: '2030-05-01',
           position: 0,
-          activities: stops.map(activity),
+          activities: planned,
           stay: {
             __typename: 'StayNight' as const,
             night: 2,
@@ -527,6 +535,36 @@ describe('Day plan', () => {
     ).toBeTruthy();
     expect(screen.getByText('Undo')).toBeTruthy();
     expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+
+  test('backups stay out of the day, and go with their plan; what it replaced is still booked', async () => {
+    const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+    const indoors = { ...activity(stop('x', 'Tile museum', '11:45', '13:15', null)) };
+    const surf = {
+      __typename: 'Booking' as const,
+      id: 'b-9',
+      title: 'Surfboard hire',
+      confirmationCode: 'SB-40718',
+    };
+    const planned = activities.map((a) =>
+      a.id === 'b' ? { ...a, backups: [indoors], replacedBooking: surf } : a,
+    );
+    const remove = {
+      request: { query: RemovePlanDocument, variables: { activityId: 'b' } },
+      result: { data: { __typename: 'Mutation' as const, removeActivity: true } },
+    };
+    await show({ mocks: [daysMock(undefined, planned), agenda, plan, placesOff, remove] });
+    const card = await screen.findByRole('button', { name: /^11:45–13:15, .*Castle/ });
+    expect(screen.queryByText(/Tile museum|Surfboard/)).toBeNull();
+    await fireEvent.press(card);
+    await fireEvent.press(await screen.findByText('Surfboard hire is still booked · SB-40718'));
+    expect(router.push).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/bookings/[bookingId]',
+      params: { id: trip.id, bookingId: 'b-9' },
+    });
+    await fireEvent.press(card);
+    await fireEvent.press(await screen.findByText('Remove'));
+    expect(await screen.findByText('Castle lookout and its backup removed.')).toBeTruthy();
   });
 
   test('a viewer opens a plan too, with nothing to change in it', async () => {

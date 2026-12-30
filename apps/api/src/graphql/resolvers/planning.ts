@@ -78,6 +78,8 @@ export const planningResolvers: Resolvers = {
       if (!activity || activity.status === 'REMOVED')
         throw badInput('That activity no longer exists.');
       await requireTripRole(ctx, activity.tripId, 'EDITOR');
+      if (activity.status === 'BACKUP')
+        throw badInput('A backup has the day and time of its plan.');
       const parsed = z
         .object({ startTime: Time.nullable(), durationMinutes: Minutes.nullable() })
         .safeParse({ startTime: startTime ?? null, durationMinutes: durationMinutes ?? null });

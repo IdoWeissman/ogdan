@@ -257,6 +257,7 @@ export default function DayPlanScreen() {
 
   const opened = day?.activities.find((a) => a.id === openedId);
   const openedPlace = opened?.place ?? opened?.booking?.place;
+  const replaced = opened?.replacedBooking;
   const openedIssues = isPast ? [] : (plan?.issues ?? []).filter((i) => i.activityId === openedId);
   const closePlan = () => {
     setOpenedId(null);
@@ -407,7 +408,9 @@ export default function DayPlanScreen() {
             void actions.moveTo(opened, target);
           }}
           onRemove={() =>
-            void actions.removePlan(opened.id, opened.title).then((gone) => gone && closePlan())
+            void actions
+              .removePlan(opened.id, opened.title, opened.backups.length)
+              .then((gone) => gone && closePlan())
           }
           onOpenPlace={
             openedPlace
@@ -425,6 +428,19 @@ export default function DayPlanScreen() {
               ? () => {
                   closePlan();
                   openBooking(opened.booking!.id);
+                }
+              : undefined
+          }
+          stillBooked={
+            replaced
+              ? {
+                  label: [it.backups.stillBooked(replaced.title), replaced.confirmationCode]
+                    .filter(Boolean)
+                    .join(' · '),
+                  onPress: () => {
+                    closePlan();
+                    openBooking(replaced.id);
+                  },
                 }
               : undefined
           }

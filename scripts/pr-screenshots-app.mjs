@@ -75,7 +75,7 @@ async function discover() {
   const found = trip
     ? (
         await q(
-          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
+          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description booking { id } replacedBooking { id } backups { id } } } privateDocuments { id isMine } } }',
           { id: trip },
           token,
         )
@@ -88,14 +88,32 @@ async function discover() {
   const placed = found?.bookings.filter((b) => b.place) ?? [];
   const place =
     (placed.find((b) => b.place.details?.openingHours.length) ?? placed[0])?.place.id ?? null;
-  // An activity with notes and a link, so its sheet shows both.
+  // An activity with notes and a link, and backups when one has those too, so its sheet shows them.
   const planned = found?.days.flatMap((d) => d.activities) ?? [];
-  const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+  const full = planned.filter((a) => a.link && a.description);
+  const activity = (full.find((a) => a.backups.length) ?? full[0] ?? planned[0])?.id ?? null;
+  // A booked activity's backup, which also says what a switch does to the booking.
+  const backed = planned.filter((a) => a.backups.length);
+  const backup = (backed.find((a) => a.booking) ?? backed[0])?.backups[0]?.id ?? null;
+  // One done instead of something booked, which leads to that booking.
+  const replaced = planned.find((a) => a.replacedBooking)?.id ?? null;
   // A private document of the demo account's own, so its Edit shows.
   const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
   // Tomorrow: the seed puts today third.
   const day = found?.days[3]?.id ?? null;
-  return { trip, laterTrip, booking, expense, place, activity, day, document, reset: resetLink() };
+  return {
+    trip,
+    laterTrip,
+    booking,
+    expense,
+    place,
+    activity,
+    backup,
+    replaced,
+    day,
+    document,
+    reset: resetLink(),
+  };
 }
 
 /**

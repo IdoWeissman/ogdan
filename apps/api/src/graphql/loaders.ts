@@ -1,6 +1,7 @@
 import DataLoader from 'dataloader';
 import type { Db } from '../db.js';
 import type {
+  Activity,
   Attachment,
   Day,
   ExpenseSplit,
@@ -95,6 +96,15 @@ export function createLoaders(db: Db, viewerId: string | null) {
         return ids.map((id) => rows.filter((r) => r.activityId === id));
       },
     ),
+
+    /** What the group can do instead of each plan, in order. */
+    backupsByActivity: new DataLoader<string, Activity[]>(async (ids) => {
+      const rows = await db.activity.findMany({
+        where: { backupForId: { in: [...ids] }, status: 'BACKUP' },
+        orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+      });
+      return ids.map((id) => rows.filter((r) => r.backupForId === id));
+    }),
 
     splitsByExpense: new DataLoader<string, ExpenseSplit[]>(async (ids) => {
       const rows = await db.expenseSplit.findMany({ where: { expenseId: { in: [...ids] } } });
@@ -262,6 +272,12 @@ export function createLoaders(db: Db, viewerId: string | null) {
         loaders.bookingsByTrip.loadMany(ids),
         db.activity.findMany({
           where: { tripId: { in: ids }, status: 'SCHEDULED', dayId: { not: null } },
+          include: {
+            backups: {
+              where: { status: 'BACKUP' },
+              select: { id: true, title: true, location: true, startTime: true },
+            },
+          },
           orderBy: { position: 'asc' },
         }),
       ]);

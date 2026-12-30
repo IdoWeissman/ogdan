@@ -1,3 +1,4 @@
+import { assistantEnabled } from '../../assistant/usage.js';
 import { filesToDelete } from '../../documents/service.js';
 import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
@@ -139,6 +140,7 @@ export const tripResolvers: Resolvers = {
       ctx.db.tripMember.findMany({ where: { tripId: trip.id }, orderBy: { joinedAt: 'asc' } }),
     days: (trip, _a, ctx) =>
       ctx.db.day.findMany({ where: { tripId: trip.id }, orderBy: { position: 'asc' } }),
+    assistantEnabled: (_t, _a, ctx) => assistantEnabled(ctx.env),
     weather: async (trip, _a, ctx) => {
       const now = instantToLocal(new Date(), trip.timeZone);
       const [start, end] = [dateKey(trip.startDate), dateKey(trip.endDate)];

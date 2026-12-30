@@ -8,10 +8,12 @@ import { PlaceSheet } from '../../components/PlaceSheet';
 import { asksWho } from '../../lib/joining';
 import { activityDirections, linkText } from '../../lib/activityForm';
 import { BOOKING_TYPES } from '../../lib/bookings';
-import { formatMoney, toNumber } from '../../lib/format';
+import { lookUpUrl, takesBackups } from '../../lib/backups';
 import { useMessages } from '../../lib/language';
+import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
 import { dayOptions, dayTitle, firstDayAhead } from './days';
 import { IssueNotes } from './IssueNotes';
@@ -36,6 +38,15 @@ interface Props {
   removing: boolean;
   /** Why Remove didn't work. */
   failed?: string | null;
+  /** This one is a backup of that plan: shown at its day and time, with the way to do it instead. */
+  backupOf?: ItineraryActivity;
+  backups: BackupActions;
+  /** Does it instead of that plan. */
+  onInstead?: () => void;
+  /** Without it (viewers, a plan that's over) nothing can be added. */
+  onAddBackup?: () => void;
+  onPickBackup?: () => void;
+  onSuggestBackups?: () => void;
   onClose: () => void;
   /** Where focus goes when the card it opened from is gone, or there was none (a link). */
   returnFocus: () => HTMLElement | null;
@@ -59,6 +70,12 @@ export function ActivityDialog({
   onRemove,
   removing,
   failed,
+  backupOf,
+  backups,
+  onInstead,
+  onAddBackup,
+  onPickBackup,
+  onSuggestBackups,
   onClose,
   returnFocus,
 }: Props) {
@@ -68,10 +85,13 @@ export function ActivityDialog({
   const { trip } = useTrip();
   const [placeOpen, setPlaceOpen] = useState(false);
   const directions = activityDirections(a, trip.destination, column.day?.date.slice(0, 10));
-  const booked = a.booking ? BOOKING_TYPES[a.booking.type] : null;
-  const group = asksWho(a, trip.members.length);
+  /** Its own, or the one it's done instead of. */
+  const booking = a.booking ?? a.replacedBooking;
+  const group = !backupOf && asksWho(a, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(a);
+  /** Something else leads: managing it comes after the details. */
+  const manageBelow = asks || !!onInstead;
   const manage = canEdit && (
     <>
       <Button
@@ -83,7 +103,7 @@ export function ActivityDialog({
         <TrashIcon size={16} />
         {t.remove}
       </Button>
-      <Button variant={asks ? 'secondary' : 'primary'} onClick={onEdit}>
+      <Button variant={manageBelow ? 'secondary' : 'primary'} onClick={onEdit}>
         <PencilIcon size={16} />
         {t.edit}
       </Button>
@@ -95,11 +115,50 @@ export function ActivityDialog({
       onClose={onClose}
       title={a.title}
       // the common answer sits within thumb's reach; managing the activity comes after it
-      footer={asks ? <AnswerButtons activity={a} answer={answer} /> : manage}
+      footer={
+        asks ? (
+          <AnswerButtons activity={a} answer={answer} />
+        ) : onInstead ? (
+          <Button
+            className="w-full"
+            aria-busy={!!backups.switching}
+            onClick={() => !backups.switching && onInstead()}
+          >
+            {backups.switching === a.id ? m.backups.switching : m.backups.instead}
+          </Button>
+        ) : (
+          manage
+        )
+      }
       returnFocus={returnFocus}
     >
       <div className="flex flex-col gap-4">
         <IssueNotes issues={issues} />
+        {backupOf && (
+          <p className="text-sm text-ink-secondary">
+            {m.backups.inCaseOf(backupOf.title)}
+            {onInstead && trip.members.length > 1 && ` ${m.backups.forEveryone}`}
+            {onInstead && backupOf.booking && ` ${m.backups.bookingStays(backupOf.title)}`}
+          </p>
+        )}
+        {a.suggestedByAi && (
+          <div>
+            <p className="text-sm text-ink-secondary">{m.backups.aiCheck}</p>
+            <a
+              className={`${LINK} my-0!`}
+              href={lookUpUrl(a, trip.destination)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {m.backups.lookUp}
+              <ExternalIcon size={14} />
+              <span className="sr-only">
+                {m.backups.forTitle(a.title)}
+                {t.opensNewTab}
+              </span>
+            </a>
+          </div>
+        )}
         {group && (
           <WhosJoining
             activity={a}
@@ -140,11 +199,7 @@ export function ActivityDialog({
             </Row>
           )}
           {a.costPerPerson && (
-            <Row label={t.cost}>
-              {toNumber(a.costPerPerson) === 0
-                ? m.free
-                : m.perPerson(formatMoney(toNumber(a.costPerPerson), trip.currency))}
-            </Row>
+            <Row label={t.cost}>{costText(a.costPerPerson, trip.currency, m)}</Row>
           )}
           {a.description && (
             <Row label={t.notes}>
@@ -164,20 +219,37 @@ export function ActivityDialog({
               </a>
             </Row>
           )}
-          {a.booking && booked && (
+          {booking && (
             <Row label={t.booking}>
-              <Link to={`../bookings/${a.booking.id}`} relative="path" className={LINK}>
+              <Link to={`../bookings/${booking.id}`} relative="path" className={LINK}>
                 <span
-                  className={`rounded-chip px-1.5 py-0.5 text-xs tracking-[0.04em] ${booked.chip}`}
+                  className={`rounded-chip px-1.5 py-0.5 text-xs tracking-[0.04em] ${BOOKING_TYPES[booking.type].chip}`}
                 >
-                  {booked.code}
+                  {BOOKING_TYPES[booking.type].code}
                 </span>
-                {t.openBooking}
+                <span className="wrap-anywhere">
+                  {backupOf
+                    ? [m.booked, booking.confirmationCode].filter(Boolean).join(' · ')
+                    : a.booking
+                      ? t.openBooking
+                      : [m.backups.stillBooked(a.replacedBooking!.title), booking.confirmationCode]
+                          .filter(Boolean)
+                          .join(' · ')}
+                </span>
               </Link>
             </Row>
           )}
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
+        {!backupOf && takesBackups(a) && (
+          <BackupsSection
+            plan={a}
+            actions={backups}
+            onAdd={onAddBackup}
+            onPick={onPickBackup}
+            onSuggest={onSuggestBackups}
+          />
+        )}
         {movable && (
           <SelectField
             label={m.moveToAnother}
@@ -189,8 +261,8 @@ export function ActivityDialog({
             openAt={firstDayAhead(columns, column.id)}
           />
         )}
-        {asks && canEdit && (
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        {manageBelow && canEdit && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             {manage}
           </div>
         )}

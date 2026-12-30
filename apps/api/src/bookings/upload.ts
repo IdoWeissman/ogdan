@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, type ErrorRequestHandler } from 'express';
 import multer from 'multer';
 import { sessionFromRequest } from '../auth/session.js';
+import { takeAi } from '../assistant/usage.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
 import { publishTripEvent } from '../graphql/pubsub.js';
@@ -91,7 +92,7 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
       },
     });
     const drafts = await parseFile(file.buffer, detected.kind, fileName, {
-      ai: aiConfig(env),
+      ai: aiConfig(env, () => takeAi(db, env, userId, 'reads')),
       trip: tripContext(member.trip),
     });
     await publishTripEvent(tripId, 'BOOKING_CHANGED', { actorId: userId });

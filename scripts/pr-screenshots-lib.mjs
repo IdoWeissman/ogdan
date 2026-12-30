@@ -196,7 +196,8 @@ export function appScreens(files, body) {
 
 /**
  * A route with the demo data's ids filled in (`:trip`, `:laterTrip` (the demo account's trip to
- * Tel Aviv), `:booking`, `:expense`, `:place`, `:document`, `:activity`, `:day` (tomorrow on the
+ * Tel Aviv), `:booking`, `:expense`, `:place`, `:document`, `:activity`, `:backup` (a
+ * backup of an activity), `:replaced` (an activity done instead of a booked one), `:day` (tomorrow on the
  * demo trip) and `:reset` (a reset link token)), or null when the demo data has nothing for one.
  */
 export function fillRoute(route, ids) {
@@ -208,12 +209,14 @@ export function fillRoute(route, ids) {
     ':place': 'place',
     ':document': 'document',
     ':activity': 'activity',
+    ':backup': 'backup',
+    ':replaced': 'replaced',
     ':day': 'day',
     ':reset': 'reset',
   };
   let missing = false;
   const path = route.replace(
-    /:(trip|laterTrip|booking|expense|place|document|activity|day|reset)\b/g,
+    /:(trip|laterTrip|booking|expense|place|document|activity|backup|replaced|day|reset)\b/g,
     (m) => {
       const id = ids[keys[m]];
       if (!id) missing = true;

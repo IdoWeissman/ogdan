@@ -182,6 +182,7 @@ describe.runIf(run)('Trip assistant', () => {
     server = await createApp(env, db, new MemoryStorage(), { fetch: fakeFetch });
     tripId = (await db.trip.findFirstOrThrow({ where: { name: 'Lisbon with the crew' } })).id;
     await db.assistantUsage.deleteMany({});
+    await db.aiSiteUsage.deleteMany({});
     await db.tripChunk.deleteMany({ where: { tripId } });
   });
 
@@ -189,6 +190,7 @@ describe.runIf(run)('Trip assistant', () => {
     await db.expense.deleteMany({ where: { id: { in: created.expenses } } });
     await db.attachment.deleteMany({ where: { id: { in: created.attachments } } });
     await db.assistantUsage.deleteMany({});
+    await db.aiSiteUsage.deleteMany({});
     await db.assistantConfirm.deleteMany({});
     await server.stop();
     await db.$disconnect();

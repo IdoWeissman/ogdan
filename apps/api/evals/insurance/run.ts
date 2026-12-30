@@ -47,7 +47,9 @@ function privateCases(): Case[] {
     read: async () => {
       const buf = readFileSync(`${dir}${file}`);
       const kind = sniff(buf)?.kind ?? fail(`${file}: not a PDF, email, PNG or JPG.`);
-      return readPolicy(buf, kind, { ai, ask: useAi, trip: c.trip ?? null });
+      const result = await readPolicy(buf, kind, { ai, ask: useAi, trip: c.trip ?? null });
+      // no daily limit here
+      return result === 'limit' ? null : result;
     },
   }));
 }

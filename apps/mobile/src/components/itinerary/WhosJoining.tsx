@@ -2,7 +2,7 @@ import { useMutation } from '@apollo/client/react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../../gql';
-import type { MobilePlanFragment } from '../../gql/graphql';
+import type { MobilePlanFieldsFragment } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { nameList, notAnswered, withAnswer } from '../../lib/shared';
@@ -40,7 +40,7 @@ interface Answer {
 }
 
 /** Saves the viewer's own answer: it shows at once, and goes back when saving fails. */
-export function useAnswer(p: MobilePlanFragment): Answer {
+export function useAnswer(p: MobilePlanFieldsFragment): Answer {
   const t = useMessages().itinerary.joining;
   const { trip, viewerId } = useTrip();
   const [failed, setFailed] = useState<string | null>(null);
@@ -69,7 +69,13 @@ export function useAnswer(p: MobilePlanFragment): Answer {
 }
 
 /** The viewer's own answer, in the sheet's footer. Pressing the chosen one again changes nothing. */
-export function AnswerButtons({ plan: p, answer }: { plan: MobilePlanFragment; answer: Answer }) {
+export function AnswerButtons({
+  plan: p,
+  answer,
+}: {
+  plan: MobilePlanFieldsFragment;
+  answer: Answer;
+}) {
   const t = useMessages().itinerary.joining;
   return (
     <View style={{ gap: space.s }}>
@@ -118,7 +124,7 @@ export function WhosJoining({
   over = false,
   onClear,
 }: {
-  plan: MobilePlanFragment;
+  plan: MobilePlanFieldsFragment;
   over?: boolean;
   /** Takes the viewer's own answer back. */
   onClear?: () => void;

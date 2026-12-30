@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { CheckIcon, PlusIcon } from '../components/Icons';
@@ -9,6 +9,8 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
+import { backupsById, ideasKey, planAt } from '../lib/backups';
+import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
 import { messageFromError } from '../lib/errors';
@@ -23,6 +25,7 @@ import { useIsDesktop } from '../lib/useMediaQuery';
 import { ActivityCard } from './itinerary/ActivityCard';
 import { ActivityDialog } from './itinerary/ActivityDialog';
 import { ActivityFormDialog } from './itinerary/ActivityFormDialog';
+import { PickBackupDialog, type BackupActions } from './itinerary/Backups';
 import { Board, type Column } from './itinerary/Board';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayParts';
 import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
@@ -38,7 +41,10 @@ import {
   MoveActivityDocument,
   RemoveActivityDocument,
   RestoreActivityDocument,
+  SetBackupForDocument,
+  SwitchToBackupDocument,
   UNPLANNED,
+  type Backup,
   type DayPlan,
   type ItineraryActivity,
   type PlanIssue,
@@ -56,10 +62,13 @@ import {
   visibleItems,
   withEnds,
 } from './itinerary/timeline';
+import { SuggestBackupsDialog } from './itinerary/SuggestBackupsDialog';
 import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
 
 type Items = Record<string, string[]>;
+/** What can be open, in the page's address. */
+type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest';
 const NONE = new Set<string>();
 
 export function ItineraryPage() {
@@ -67,6 +76,13 @@ export function ItineraryPage() {
   const t = useMessages().itinerary;
   const avatarIndex = useMemberIndexOf();
   const isDesktop = useIsDesktop();
+  const undoAction = (onAction: () => void, label = t.sheet.undo) => ({
+    label,
+    undo: true,
+    onAction,
+  });
+  /** Which backup each plan's card shows (BackupActions). */
+  const [showing] = useState(() => new Map<string, string>());
   const toast = useToast();
   const { data, loading, error, refetch } = useQuery(ItineraryDocument, {
     variables: { id: trip.id },
@@ -76,31 +92,42 @@ export function ItineraryPage() {
   const [move] = useMutation(MoveActivityDocument);
   const [remove, { loading: removing }] = useMutation(RemoveActivityDocument);
   const [restore] = useMutation(RestoreActivityDocument);
+  const [switchPlan] = useMutation(SwitchToBackupDocument);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const [setBackupFor] = useMutation(SetBackupForDocument);
   /** Local order while dragging / until the server confirms. */
   const [pending, setPending] = useState<Items | null>(null);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
   const maps = useMaps();
   // Board or Map; kept in the URL so a link (or the back button) returns to the same view.
   const [params, setParams] = useSearchParams();
-  const setParam = (change: (p: URLSearchParams) => unknown) =>
+  const navigate = useNavigate();
+  /** Overview opened it, this many steps back: closing it goes back there. */
+  const { sinceOverview = 0 } = (useLocation().state as { sinceOverview?: number } | null) ?? {};
+  const since = (steps: number) => (steps ? { sinceOverview: steps } : null);
+  const setParam = (change: (p: URLSearchParams) => unknown, steps = sinceOverview) =>
     setParams(
       (p) => {
         change(p);
         return p;
       },
-      { replace: true },
+      { replace: true, state: since(steps) },
     );
-  // What's open is in the address too, so Back closes it: the opened activity, and the form
-  // that edits one (over it, or over the day plan) or adds one. The day plan (`?plan=2026-12-22`)
-  // can be linked to, but adds no step to go back through.
+  // What's open is in the address too, so Back closes it: the opened activity, and the form that
+  // edits one (over it, or over the day plan), adds one, or adds, picks or asks for a backup for one. The day
+  // plan (`?plan=2026-12-22`) can be linked to, but adds no step to go back through.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: 'activity' | 'edit' | 'add', value: string) =>
-    setParams((p) => {
-      p.set(key, value);
-      return p;
-    });
-  const hide = (key: 'activity' | 'edit' | 'add') => setParam((p) => p.delete(key));
+  const show = (key: OpenKey, value: string) =>
+    setParams(
+      (p) => {
+        p.set(key, value);
+        return p;
+      },
+      { state: since(sinceOverview && sinceOverview + 1) },
+    );
+  const hide = (key: OpenKey) =>
+    setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
   const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
   const hidePlan = () =>
     setParam((p) => {
@@ -149,6 +176,7 @@ export function ItineraryPage() {
   }, [data, today, t]);
   const planParam = params.get('plan');
   const planFor = columns.find((c) => dayKey(c) === planParam || c.id === planParam);
+  const backupById = useMemo(() => backupsById(byId.values()), [byId]);
 
   const items = pending ?? serverItems;
 
@@ -263,7 +291,9 @@ export function ItineraryPage() {
   });
 
   const columnOf = (activityId: string) =>
-    columns.find((c) => serverItems[c.id]?.includes(activityId));
+    columns.find((c) =>
+      serverItems[c.id]?.includes(backupById.get(activityId)?.plan.id ?? activityId),
+    );
 
   const moveTo = async (
     activityId: string,
@@ -292,10 +322,7 @@ export function ItineraryPage() {
           undoing
             ? 'info'
             : {
-                action: {
-                  label: t.sheet.undo,
-                  onAction: () => void undoRef.current(activityId, from.id, at),
-                },
+                action: undoAction(() => void undoRef.current(activityId, from.id, at)),
               },
         );
     } catch (err) {
@@ -320,9 +347,9 @@ export function ItineraryPage() {
     }
   };
   /** Undo of Add. */
-  const takeBack = async (id: string) => {
+  const takeBack = async (...ids: string[]) => {
     try {
-      await remove({ variables: { activityId: id } });
+      for (const activityId of ids) await remove({ variables: { activityId } });
       await refreshBoard();
     } catch (err) {
       toast(messageFromError(err, t.sheet.removeFailed), 'error');
@@ -334,12 +361,63 @@ export function ItineraryPage() {
       await remove({ variables: { activityId: a.id } });
       hide('activity');
       await refreshBoard();
-      toast(t.sheet.removed(a.title), {
-        action: { label: t.sheet.undo, onAction: () => void bringBack(a) },
+      const kept = a.backups.length;
+      toast(kept ? t.backups.removedWith(a.title, kept) : t.sheet.removed(a.title), {
+        action: undoAction(() => void bringBack(a)),
       });
     } catch (err) {
       setRemoveFailed(messageFromError(err, t.sheet.removeFailed));
     }
+  };
+
+  /** Does it instead of its plan, for everyone. */
+  const doSwitch = async (id: string, done: () => void) => {
+    const day = columnOf(id)?.id;
+    setSwitching(id);
+    try {
+      await switchPlan({ variables: { activityId: id } });
+      hide('activity');
+      // it's the plan now: its card starts on it
+      showing.delete(id);
+      await refreshBoard();
+      ignoreSecondTap();
+      // what was pressed left with the old card
+      setTimeout(() =>
+        // its day, when My plans leaves the new one out
+        (
+          document.querySelector<HTMLElement>(`[data-activity="${id}"]`) ??
+          document.querySelector<HTMLElement>(`[data-column="${day}"] h2`)
+        )?.focus({ preventScroll: true }),
+      );
+      done();
+    } catch (err) {
+      toast(messageFromError(err, t.backups.switchFailed), 'error');
+    } finally {
+      setSwitching(null);
+    }
+  };
+  /** Does `to` instead of `from`; Undo switches back. */
+  const switchTo = (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
+    const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title, isGroup)));
+    return doSwitch(to.id, () =>
+      toast(t.backups.switched(to.title, isGroup, from.booking && from.title), {
+        action: undoAction(back, t.backups.undoSwitch),
+      }),
+    );
+  };
+  const backToIdeas = async (id: string) => {
+    try {
+      await setBackupFor({ variables: { activityId: id, planId: null } });
+      await refreshBoard();
+    } catch (err) {
+      toast(messageFromError(err, t.sheet.removeFailed), 'error');
+    }
+  };
+  const backupActions: BackupActions = {
+    showing,
+    switching,
+    onOpen: (id) => show('activity', id),
+    onSwitch: canEdit ? (plan, b) => void switchTo(plan, b) : undefined,
   };
 
   /**
@@ -463,7 +541,8 @@ export function ItineraryPage() {
   const linked = dayParam && columns.find((c) => dayKey(c) === dayParam || c.id === dayParam);
   // A link to an activity opens it over its own day; gone from the trip (someone else removed it),
   // there's nothing to show.
-  const opened = openId ? byId.get(openId) : undefined;
+  const openedBackup = openId ? backupById.get(openId) : undefined;
+  const opened = openId ? (byId.get(openId) ?? openedBackup?.activity) : undefined;
   const openedIn = opened && columnOf(opened.id);
   const pickedDay = linked
     ? linked.id
@@ -476,7 +555,7 @@ export function ItineraryPage() {
     setParam((p) => {
       p.delete('activity');
       if (openedIn && openedIn.id !== pickedDay) p.set('day', dayKey(openedIn));
-    });
+    }, 0);
 
   const minePill = isGroup && (
     <button
@@ -504,10 +583,20 @@ export function ItineraryPage() {
   const addParam = canEdit ? params.get('add') : null;
   const adding =
     addParam === null ? undefined : (columns.find((c) => dayKey(c) === addParam) ?? addTo);
-  const edited = editId ? byId.get(editId) : undefined;
+  const editedBackup = editId ? backupById.get(editId) : undefined;
+  const edited = editId ? (byId.get(editId) ?? editedBackup?.activity) : undefined;
+  // someone else switched it meanwhile: what's typed goes to the plan there is now
+  const switchedFrom = (id: string | null) => backupById.get(id ?? '')?.plan;
+  const planIn = (key: 'backup' | 'ideas' | 'suggest') =>
+    canEdit ? (byId.get(params.get(key) ?? '') ?? switchedFrom(params.get(key))) : undefined;
+  const addingBackupTo = planIn('backup');
+  const pickingFor = planIn('ideas');
+  const canSuggest = data?.trip?.assistantEnabled;
+  const suggestingFor = canSuggest ? planIn('suggest') : undefined;
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6">
+    // room under the last card for a toast, which would cover the buttons just pressed
+    <div className="flex flex-col gap-4 pb-24 md:gap-6 lg:pb-14">
       {header}
 
       <OutsideDatesNotice />
@@ -566,6 +655,7 @@ export function ItineraryPage() {
           issuesById={issuesById}
           onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
+          backups={backupActions}
           nowTime={nowTime}
         />
       ) : (
@@ -591,6 +681,7 @@ export function ItineraryPage() {
           issuesById={issuesById}
           onOpenPlan={(c) => openDayPlan(c)}
           onOpen={(id) => show('activity', id)}
+          backups={backupActions}
           nowTime={nowTime}
         />
       )}
@@ -650,7 +741,24 @@ export function ItineraryPage() {
           columns={columns}
           issues={issuesById.get(opened.id)}
           canEdit={canEdit}
-          movable={canEdit && !opened.booking && !doneIds.has(opened.id)}
+          movable={canEdit && !openedBackup && !opened.booking && !doneIds.has(opened.id)}
+          backupOf={openedBackup?.plan}
+          backups={
+            doneIds.has(openedBackup?.plan.id ?? opened.id)
+              ? { ...backupActions, onSwitch: undefined }
+              : backupActions
+          }
+          onInstead={
+            openedBackup && canEdit && !doneIds.has(openedBackup.plan.id)
+              ? () => void switchTo(openedBackup.plan, openedBackup.activity)
+              : undefined
+          }
+          {...(canEdit &&
+            !doneIds.has(opened.id) && {
+              onAddBackup: () => show('backup', opened.id),
+              onPickBackup: () => show('ideas', opened.id),
+              onSuggestBackups: canSuggest ? () => show('suggest', opened.id) : undefined,
+            })}
           onEdit={() => show('edit', opened.id)}
           onMove={(col) => {
             closeActivity();
@@ -664,8 +772,9 @@ export function ItineraryPage() {
             document.querySelector<HTMLElement>(`[data-column="${openedIn.id}"] h2`)
           }
           onClose={() => {
-            closeActivity();
             setRemoveFailed(null);
+            if (sinceOverview) return void navigate(-sinceOverview);
+            closeActivity();
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(t.joining.leftOut(opened.title), {
                 action: { label: t.joining.show, onAction: showHidden },
@@ -678,6 +787,7 @@ export function ItineraryPage() {
       {edited && (
         <ActivityFormDialog
           activity={edited}
+          backupOf={editedBackup?.plan}
           noRoom={!!edited.partOfDay && !!issuesById.get(edited.id)?.some((i) => i.blocking)}
           columns={columns}
           dayId={columnOf(edited.id)?.id ?? UNPLANNED}
@@ -686,9 +796,64 @@ export function ItineraryPage() {
           onSaved={async (saved) => {
             await refreshBoard();
             hide('edit');
-            if (!edited.booking && !doneIds.has(edited.id) && foldsAway(saved))
+            if (!editedBackup && !edited.booking && !doneIds.has(edited.id) && foldsAway(saved))
               toast(t.form.savedOver, showPlan(saved.id));
             else toast(t.form.saved);
+          }}
+        />
+      )}
+
+      {addingBackupTo && (
+        <ActivityFormDialog
+          backupOf={addingBackupTo}
+          columns={columns}
+          dayId={columnOf(addingBackupTo.id)?.id ?? UNPLANNED}
+          nearFor={nearFor}
+          onClose={() => hide('backup')}
+          onSaved={async (saved) => {
+            await refreshBoard();
+            hide('backup');
+            toast(t.backups.added(saved.title), {
+              action: undoAction(() => void takeBack(saved.id)),
+            });
+          }}
+        />
+      )}
+
+      {pickingFor && (
+        <PickBackupDialog
+          plan={pickingFor}
+          onClose={() => hide('ideas')}
+          onAdd={() =>
+            setParam((p) => {
+              p.delete('ideas');
+              p.set('backup', pickingFor.id);
+            })
+          }
+          onPicked={async (idea) => {
+            await refreshBoard();
+            hide('ideas');
+            toast(t.backups.added(idea.title), {
+              action: undoAction(() => void backToIdeas(idea.id)),
+            });
+          }}
+        />
+      )}
+
+      {suggestingFor && (
+        <SuggestBackupsDialog
+          // moved to another time, what was suggested no longer fits: it asks again
+          key={ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}
+          day={columnOf(suggestingFor.id)?.id}
+          plan={suggestingFor}
+          onClose={() => hide('suggest')}
+          onAdded={async (added) => {
+            await refreshBoard();
+            hide('suggest');
+            const only = added.length === 1 && added[0];
+            toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
+              action: undoAction(() => void takeBack(...added.map((b) => b.id))),
+            });
           }}
         />
       )}
@@ -697,17 +862,35 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
+          planAt={(columnId, time) => {
+            const on = columns.find((c) => c.id === columnId)?.day;
+            // without a day, nothing is on at the same time
+            return (
+              on &&
+              planAt(
+                (items[columnId] ?? []).flatMap((id) =>
+                  doneIds.has(id) ? [] : (byId.get(id) ?? []),
+                ),
+                time,
+                on.date.slice(0, 10),
+              )
+            );
+          }}
           nearFor={nearFor}
           onClose={() => hide('add')}
           onSaved={async (saved) => {
             await refreshBoard();
             hide('add');
+            const undo = {
+              action: undoAction(() => void takeBack(saved.id)),
+            };
+            if (saved.asBackup) {
+              toast(t.backups.added(saved.title), undo);
+              return;
+            }
             const col = columns.find((c) => c.id === saved.dayId);
             if (col && foldsAway(saved)) toast(t.form.addedOver(dayTitle(col)), showPlan(saved.id));
-            else
-              toast(t.form.added(col ? dayTitle(col) : t.unplanned), {
-                action: { label: t.sheet.undo, onAction: () => void takeBack(saved.id) },
-              });
+            else toast(t.form.added(col ? dayTitle(col) : t.unplanned), undo);
           }}
         />
       )}
@@ -741,6 +924,7 @@ interface MobileProps {
   issuesById: Map<string, PlanIssue[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
+  backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
 }
@@ -777,6 +961,7 @@ function MobileDayList({
   issuesById,
   onOpenPlan,
   onOpen,
+  backups,
   nowTime,
 }: MobileProps) {
   const t = useMessages().itinerary;
@@ -833,6 +1018,7 @@ function MobileDayList({
         state={state}
         done={st === 'done'}
         onOpen={() => onOpen(a.id)}
+        backups={backups}
       />
     );
   };

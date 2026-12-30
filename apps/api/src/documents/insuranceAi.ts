@@ -5,7 +5,13 @@
  */
 import { z } from 'zod';
 import { normalize, statesDate } from '../bookings/parse/stated.js';
-import { askForJson, fileBlock, type AiConfig, type AiFile } from '../lib/claudeJson.js';
+import {
+  askForJson,
+  fileBlock,
+  strongerModel,
+  type AiConfig,
+  type AiFile,
+} from '../lib/claudeJson.js';
 import {
   INSURANCE_FIELDS,
   isOtherPhone,
@@ -146,7 +152,9 @@ export async function askInsurance(
     return answer === null ? null : detailsFromAi(answer, source.text);
   };
   const first = await ask(cfg.model);
-  const stronger = cfg.escalationModel;
-  if (!isEmpty(first) || !stronger || stronger === 'none' || stronger === cfg.model) return first;
+  if (!isEmpty(first)) return first;
+  const pdfs = source.files.filter((f) => f.mediaType === 'application/pdf').map((f) => f.data);
+  const stronger = await strongerModel(cfg, pdfs);
+  if (!stronger) return first;
   return (await ask(stronger)) ?? first;
 }

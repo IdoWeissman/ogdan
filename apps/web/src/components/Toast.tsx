@@ -1,6 +1,14 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useOpenDialogs } from './dialogStack';
+import { ignoreSecondTap } from '../lib/secondTap';
 import { TOAST_BUTTON, TOAST_PLATE } from './toastStyle';
 
 type Tone = 'info' | 'error';
@@ -8,6 +16,8 @@ type Tone = 'info' | 'error';
 interface ToastAction {
   label: string;
   onAction: () => void;
+  /** It takes back what was just done: Ctrl+Z (⌘Z) does it too, from anywhere on the page. */
+  undo?: boolean;
 }
 interface Toast {
   id: number;
@@ -22,7 +32,20 @@ const SHOW_FOR = 4000;
 /** Undo needs longer to read, reach and press. */
 const SHOW_ACTION_FOR = 8000;
 
+const APPLE = /mac|iphone|ipad/i.test(navigator.platform);
+
+const FIELD = 'input:not([type=checkbox], [type=radio]), textarea, [contenteditable]';
+/** The letter where the keyboard has it, else (Hebrew) the key that is Z on a Latin one. */
+const isZ = (e: KeyboardEvent) =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'z' : e.code === 'KeyZ';
+
 const ToastContext = createContext<Push>(() => () => {});
+/** The live region of an open dialog, with the toasts when it's the one on top. */
+const DialogToastsContext = createContext<(dialog: HTMLDialogElement) => ReactNode>(() => null);
+
+/** Between a dialog's content and its buttons: a toast never covers either. */
+export const DialogToasts = ({ dialog }: { dialog: HTMLDialogElement }) =>
+  useContext(DialogToastsContext)(dialog);
 
 /** `notice` sits under the page's toasts and never moves for them (NewVersionNotice). */
 export function ToastProvider({ children, notice }: { children: ReactNode; notice?: ReactNode }) {
@@ -39,7 +62,11 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
       clearTimeout(timers.current.get(id));
       timers.current.set(
         id,
-        setTimeout(() => drop(id), ms),
+        setTimeout(() => {
+          // a tap that comes too late for Undo would land on what moves into its place
+          ignoreSecondTap();
+          drop(id);
+        }, ms),
       );
     },
     [drop],
@@ -60,20 +87,36 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
     [drop, dropLater],
   );
 
+  const dialogs = useOpenDialogs();
+  const top = dialogs[dialogs.length - 1];
+  const undo = toasts.find((t) => t.action?.undo);
+  useEffect(() => {
+    // under a dialog it would change the page behind what's being done there
+    if (!undo || top) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !isZ(e)) return;
+      // in a field it takes back typing
+      if (e.target instanceof Element && e.target.closest(FIELD)) return;
+      e.preventDefault();
+      drop(undo.id);
+      undo.action?.onAction();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [undo, top, drop]);
+
   // The page and every open dialog keep a live region of their own from the start, since a screen
   // reader can miss text that arrives together with its region. The one on top holds the toasts:
   // under a dialog they'd be dimmed, covered and not announced.
-  const dialogs = useOpenDialogs();
-  const top = dialogs[dialogs.length - 1];
-  /** In a dialog they sit above its buttons, on every page. */
   const region = (shown: Toast[], place: string, last?: ReactNode) => (
     <div
       aria-live="polite"
-      className={`pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 ${place}`}
+      className={`pointer-events-none flex flex-col items-center gap-2 px-4 ${place}`}
     >
       {shown.map((t) => (
         <div
           key={t.id}
+          data-toast
           // Reading or reaching for Undo stops the clock.
           onPointerEnter={() => t.action && hold(t.id)}
           onPointerLeave={() => t.action && dropLater(t.id, SHOW_FOR)}
@@ -93,9 +136,18 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
                 drop(t.id);
                 t.action?.onAction();
               }}
+              aria-keyshortcuts={t.action.undo && !top ? 'Control+Z Meta+Z' : undefined}
               className={TOAST_BUTTON}
             >
               {t.action.label}
+              {t.action.undo && !top && (
+                <kbd
+                  aria-hidden="true"
+                  className="ms-2 inline-block font-sans text-xs font-medium text-sign-ink-soft no-underline max-lg:hidden"
+                >
+                  {APPLE ? '⌘Z' : 'Ctrl+Z'}
+                </kbd>
+              )}
             </button>
           )}
         </div>
@@ -105,21 +157,14 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
   );
   return (
     <ToastContext.Provider value={push}>
-      {children}
-      {region(top ? [] : toasts, 'bottom-(--toast-bottom)', notice)}
-      {dialogs.map((d) =>
-        createPortal(region(d === top ? toasts : [], 'bottom-24 lg:bottom-6'), d, keyOf(d)),
-      )}
+      <DialogToastsContext.Provider
+        value={(d) => region(d === top ? toasts : [], 'shrink-0 has-data-toast:py-2')}
+      >
+        {children}
+      </DialogToastsContext.Provider>
+      {region(top ? [] : toasts, 'fixed inset-x-0 z-50 bottom-(--toast-bottom)', notice)}
     </ToastContext.Provider>
   );
-}
-
-const keys = new WeakMap<HTMLDialogElement, string>();
-let nextKey = 0;
-function keyOf(dialog: HTMLDialogElement) {
-  const key = keys.get(dialog) ?? String(nextKey++);
-  keys.set(dialog, key);
-  return key;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

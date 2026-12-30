@@ -123,8 +123,12 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
     });
   }
 
+  const activityOf = new Map(trip.activities.map((a) => [a.id, a]));
   for (const a of trip.activities) {
-    const day = a.dayId ? dayOf.get(a.dayId) : null;
+    // A backup is on its plan's day, at its time; one whose plan was removed is out of sight.
+    const plan = a.status === 'BACKUP' ? activityOf.get(a.backupForId ?? '') : a;
+    if (!plan) continue;
+    const day = plan.dayId ? dayOf.get(plan.dayId) : null;
     const answered = (joining: boolean) =>
       a.attendances
         .filter((x) => x.joining === joining)
@@ -141,15 +145,18 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
           ? `Planned activity${day ? ` on ${ymd(day.date)}` : ' (no day yet)'}`
           : a.status === 'PROPOSED'
             ? `Proposed idea with ${a._count.votes} of ${trip.voteThreshold} votes`
-            : 'Declined idea',
-        line('Time', a.startTime ?? a.partOfDay?.toLowerCase()),
+            : a.status === 'BACKUP'
+              ? `Backup, not planned: only if "${plan.title}"${day ? ` on ${ymd(day.date)}` : ''} can't happen`
+              : 'Declined idea',
+        line('Time', plan.startTime ?? plan.partOfDay?.toLowerCase()),
         line('Where', a.location),
         line('Details', a.description),
         line('Link', a.link),
         a.costPerPerson ? `Cost per person: ${a.costPerPerson.toFixed(2)} ${trip.currency}` : null,
         line('Suggested by', names.get(a.createdById)),
-        line('Joining', answered(true)),
-        line('Not joining', answered(false)),
+        // a backup keeps the answers from when it was the plan; nobody is going to it now
+        a.status === 'BACKUP' ? null : line('Joining', answered(true)),
+        a.status === 'BACKUP' ? null : line('Not joining', answered(false)),
       ),
     });
   }

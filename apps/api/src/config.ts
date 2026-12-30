@@ -46,6 +46,9 @@ const EnvSchema = z.object({
   ASSISTANT_DAILY_QUESTIONS: z.coerce.number().int().min(0).default(20),
   /** Questions for the whole site per day (UTC): a hard ceiling on spend for public demos. */
   ASSISTANT_SITE_DAILY_QUESTIONS: z.coerce.number().int().min(0).default(300),
+  /** Bookings and insurance files the AI reads, per user and for the whole site, per day (UTC). */
+  AI_DAILY_READS: z.coerce.number().int().min(0).default(30),
+  AI_SITE_DAILY_READS: z.coerce.number().int().min(0).default(100),
 
   // Real places and the trip map (Google Maps Platform). Off when unset.
   /** Server key: Places API (New) only. Never sent to browsers. */
