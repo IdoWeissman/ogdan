@@ -205,7 +205,15 @@ async function main() {
       time: '20:00',
       cost: '30.00',
       // it has tickets: the backup says switching doesn't cancel them
-      backups: [{ by: daniel, title: 'Jazz at a wine bar', location: 'Príncipe Real' }],
+      backups: [
+        {
+          by: daniel,
+          title: 'Jazz at a wine bar',
+          location: 'Príncipe Real',
+          description: 'Live music indoors, at the same hour.',
+          ai: true,
+        },
+      ],
     },
     {
       day: 3,
