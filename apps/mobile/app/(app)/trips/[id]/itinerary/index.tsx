@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton } from '../../../../../src/components/AgendaRow';
 import { Segmented } from '../../../../../src/components/Segmented';
-import { CheckIcon, PlusIcon } from '../../../../../src/components/Icons';
+import { CheckIcon } from '../../../../../src/components/Icons';
+import { AddPlanButton } from '../../../../../src/components/itinerary/AddPlanButton';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { alreadyOver, type SavedPlan } from '../../../../../src/lib/alreadyOver';
@@ -629,19 +630,7 @@ export default function ItineraryScreen() {
           <Text variant="headline" accessibilityRole="header" style={styles.heading}>
             {it.title}
           </Text>
-          {canEdit && day && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.addPlan}
-              onPress={() => setOpen({ kind: 'add' })}
-              style={({ pressed }) => [
-                styles.add,
-                pressed && { backgroundColor: colors.signRaised },
-              ]}
-            >
-              <PlusIcon size={20} color={colors.surface} />
-            </Pressable>
-          )}
+          {canEdit && day && <AddPlanButton onPress={() => setOpen({ kind: 'add' })} />}
         </View>
 
         {loading && !data ? (
@@ -902,14 +891,6 @@ export default function ItineraryScreen() {
 const styles = StyleSheet.create({
   // tight at the top: Now and Next must fit a small phone's first screen
   content: { padding: space.m, paddingBottom: space.xl, gap: space.m - 4 },
-  add: {
-    width: TOUCH,
-    height: TOUCH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.control,
-    backgroundColor: colors.sign,
-  },
   headRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

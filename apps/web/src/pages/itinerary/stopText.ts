@@ -48,7 +48,9 @@ export function stopLength({ activity, durationMinutes, durationEstimated }: Pla
       ? t.typicalLength(durationText(durationMinutes))
       : t.noLength;
   const fixed = activity.booking
-    ? t.bookedFixed
+    ? activity.startTime
+      ? t.bookedFixed
+      : ` · ${lowerFirst(t.booked)}`
     : !activity.partOfDay && !activity.startTime
       ? t.anyTime
       : '';
@@ -87,12 +89,15 @@ export const undoOrder = (before: SavedTimes, arranged: SavedTimes) =>
 /** For words joined onto others; a title inside them keeps its capitals. */
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+const legWithStart = (leg: Leg, via: string | null, stay: string) =>
+  `${legText(leg)}${via ? dt().fromStop(via) : stay}`;
+
 /**
  * "About 12 min walk from where you stay", or from the stop it is measured from when a booking
  * stands between (`via`, see legEnds).
  */
 export const wayText = (leg: Leg, first: boolean, via: string | null): string =>
-  `${legText(leg)}${via ? dt().fromStop(via) : first ? dt().fromWhereYouStay : ''}`;
+  legWithStart(leg, via, first ? dt().fromWhereYouStay : '');
 
 /** What a suggested order says about a stop: "was 13:00 · about 40 min by transit from the stay". */
 export function suggestedAbout(
@@ -101,9 +106,7 @@ export function suggestedAbout(
   via: string | null,
 ): string {
   const was = stopWas(stop);
-  const way =
-    stop.travel &&
-    `${legText(stop.travel)}${via ? dt().fromStop(via) : first ? dt().fromStay : ''}`;
+  const way = stop.travel && legWithStart(stop.travel, via, first ? dt().fromStay : '');
   return [was, was && way ? lowerFirst(way) : way].filter(Boolean).join(' · ');
 }
 

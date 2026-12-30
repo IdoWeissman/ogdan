@@ -28,18 +28,24 @@ export function legEnds(
   let at = stay;
   let before: string | null = null;
   const via: (string | null)[] = [];
+  /** A booking stands between here and the last stop that counted. */
+  let between = false;
   const from = stops.map((s, i) => {
-    if (crossed[i]) at = null;
+    if (crossed[i]) {
+      at = null;
+      between = true;
+    }
     const start = at;
-    via.push(crossed[i] ? before : null);
+    via.push(between ? before : null);
     // no room left in its part of the day: the plan goes on as if it weren't there
     const skipped = !!s.activity.partOfDay && !s.travel && s.start === s.end;
     if (!skipped) {
       at = s.activity.place ?? null;
       before = s.activity.title;
+      between = false;
     }
     return start;
   });
   const end = crossed[stops.length];
-  return { from, last: end ? null : at, via, lastVia: end ? before : null };
+  return { from, last: end ? null : at, via, lastVia: end || between ? before : null };
 }

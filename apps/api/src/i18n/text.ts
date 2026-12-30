@@ -41,6 +41,8 @@ const en = {
     startsBefore: (prev: string, time: string) => `Starts before ${prev} ends (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
       `${capital(leg)} from ${prev}, but only ${gap} between them`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `Only ${gap} after ${booking} to get here (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
       `${capital(leg)}${prev ? ` from ${prev}` : ' from where you stay'}`,
     closed: (why: string, from: string, until: string) => `${why} (planned ${from}–${until})`,
@@ -140,6 +142,8 @@ const he: Text<typeof en> = {
       `מתחיל לפני ${prefixed('ש', prev)} נגמר (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
       `${leg} ${prefixed('מ', prev)}, אבל יש ביניהם רק ${gap}`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `רק ${gap} אחרי ${booking} כדי להגיע לכאן (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
       `${leg}${prev ? ` ${prefixed('מ', prev)}` : ' ממקום הלינה'}`,
     closed: (why: string, from: string, until: string) => `${why} (מתוכנן ${from}–${until})`,

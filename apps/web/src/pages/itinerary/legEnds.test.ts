@@ -49,4 +49,7 @@ it('names the stop a leg is measured from when a booking stands between', () => 
     lastVia: 'Tower',
   });
   expect(legEnds(stops, stay)).toMatchObject({ via: [null, null], lastVia: null });
+  const noRoom = { start: '12:00', end: '12:00', travel: null, activity: { partOfDay: 'MORNING' } };
+  const passed = [stops[0]!, stop(noRoom), stops[1]!];
+  expect(legEnds(passed, stay, [false, true]).via).toEqual([null, 'Castle', 'Castle']);
 });

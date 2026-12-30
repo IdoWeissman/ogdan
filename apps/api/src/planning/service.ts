@@ -53,18 +53,19 @@ const SHORT_WALK = 20;
 
 /** When the group has a rental car that day: from leaving the pick-up desk to being back at it. */
 export function carHours(day: Pick<ItineraryDay, 'carRental' | 'entries'> | null | undefined) {
-  if (!day?.carRental) return null;
-  const at = (kind: string) => {
-    const e = day.entries.find((x) => x.kind === kind);
-    return e && (e.time ? toMinutes(e.time) : null);
-  };
-  const [pickUp, dropOff] = [at('PICK_UP'), at('DROP_OFF')];
-  // a pick-up or return without a time: nobody knows when the car is there
-  if (pickUp === null || dropOff === null) return null;
-  return {
-    from: pickUp === undefined ? 0 : pickUp + CAR_DESK_MINUTES,
-    until: dropOff === undefined ? 1440 : dropOff - CAR_DESK_MINUTES,
-  };
+  const ends = (day?.entries ?? []).filter((e) => e.kind === 'PICK_UP' || e.kind === 'DROP_OFF');
+  const rentals = new Set(ends.map((e) => e.booking!.id));
+  if (day?.carRental) rentals.add(day.carRental.booking.id);
+  return [...rentals].flatMap((id) => {
+    const mine = ends.filter((e) => e.booking!.id === id);
+    // a pick-up or return without a time: nobody knows when the car is there
+    if (mine.some((e) => !e.time)) return [];
+    const [pickUp, dropOff] = ['PICK_UP', 'DROP_OFF'].map((k) => mine.find((e) => e.kind === k));
+    return {
+      from: pickUp ? toMinutes(pickUp.time!) + CAR_DESK_MINUTES : 0,
+      until: dropOff ? toMinutes(dropOff.time!) - CAR_DESK_MINUTES : 1440,
+    };
+  });
 }
 
 export type DayActivity = Activity & { place: Place | null };
@@ -147,10 +148,10 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
     }),
   );
 
-  const car = trip.getAround === 'DRIVE' ? null : carHours(today);
+  const cars = trip.getAround === 'DRIVE' ? [] : carHours(today);
   const [matrix, driving, infos] = await Promise.all([
     travelMatrix(points, trip.getAround, ctx.routes),
-    car && travelMatrix(points, 'DRIVE', ctx.routes),
+    cars.length ? travelMatrix(points, 'DRIVE', ctx.routes) : null,
     Promise.all(
       activities.map((a) =>
         a.place && ctx.places ? planInfo(ctx.places, a.place.googlePlaceId) : null,
@@ -219,7 +220,7 @@ export async function gatherDay(ctx: Context, day: Day): Promise<GatheredDay> {
         ? (driving?.[a]?.[b] ?? leg)
         : leg;
     },
-    car,
+    cars,
     from,
     until,
     blocks,

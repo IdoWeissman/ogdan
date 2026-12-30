@@ -68,6 +68,7 @@ describe('a stop of the day plan', () => {
 
   it('says how long it takes, and what keeps or frees its time', () => {
     expect(stopLength(stop({ booking: {} }))).toBe('1 h 30 min · booked, time fixed');
+    expect(stopLength(stop({ booking: {}, startTime: null }))).toBe('1 h 30 min · booked');
     expect(stopLength(stop({ startTime: null }))).toBe('1 h 30 min · any time');
     expect(stopLength(stop({ place: {} }, { durationEstimated: true }))).toBe(
       'About 1 h 30 min (typical)',

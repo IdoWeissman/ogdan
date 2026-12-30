@@ -6,7 +6,6 @@ import { Button } from '../../../../../../src/components/Button';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  PlusIcon,
   SlidersIcon,
 } from '../../../../../../src/components/Icons';
 import { ArrangementSheet } from '../../../../../../src/components/itinerary/ArrangementSheet';
@@ -18,6 +17,7 @@ import {
 import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
 import { dayTitle, UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
+import { AddPlanButton } from '../../../../../../src/components/itinerary/AddPlanButton';
 import { PlanForm } from '../../../../../../src/components/itinerary/PlanForm';
 import { PlanSheet } from '../../../../../../src/components/itinerary/PlanSheet';
 import { usePlanActions } from '../../../../../../src/components/itinerary/usePlanActions';
@@ -334,19 +334,7 @@ export default function DayPlanScreen() {
           <View style={styles.steps}>
             {dayLink(-1, t.previousDay, ChevronLeftIcon)}
             {dayLink(1, t.nextDay, ChevronRightIcon)}
-            {canEdit && day && !isPast && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={it.app.addPlan}
-                onPress={() => setAdding(true)}
-                style={({ pressed }) => [
-                  styles.add,
-                  pressed && { backgroundColor: colors.signRaised },
-                ]}
-              >
-                <PlusIcon size={20} color={colors.surface} />
-              </Pressable>
-            )}
+            {canEdit && day && !isPast && <AddPlanButton onPress={() => setAdding(true)} />}
           </View>
         </View>
         {gone ? (
@@ -453,8 +441,10 @@ export default function DayPlanScreen() {
           onSaved={(saved) => {
             setAdding(false);
             const on = days.find((d) => d.id === saved.dayId);
+            const title = on ? dayTitle(on, today) : it.unplanned;
+            const over = alreadyOver(saved, days, today, now);
             toast(
-              it.form.added(on ? dayTitle(on, today) : it.unplanned),
+              over ? it.form.addedOver(title) : it.form.added(title),
               actions.takeBack(saved.id),
             );
           }}
@@ -496,14 +486,6 @@ const styles = StyleSheet.create({
   title: { flexGrow: 1, flexShrink: 1, flexBasis: 140, gap: space.xs },
   steps: { flexDirection: 'row', alignItems: 'center' },
   step: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  add: {
-    width: TOUCH,
-    height: TOUCH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.control,
-    backgroundColor: colors.sign,
-  },
   settings: {
     minHeight: 48,
     flexDirection: 'row',

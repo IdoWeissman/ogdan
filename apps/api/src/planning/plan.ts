@@ -99,8 +99,8 @@ export interface DayInput {
   nextAnchor?: number | null;
   /** `byCar`: while the group has a rental car. */
   travel: (from: number, to: number, byCar?: boolean) => Leg | null;
-  /** When the group has a rental car that day, in minutes; left out when it never does. */
-  car?: { from: number; until: number } | null;
+  /** When the group has a rental car that day, in minutes. */
+  cars?: { from: number; until: number }[];
   /** Earliest time plans can start (e.g. 90 min after the flight lands), and why. */
   from?: { at: number; reason: string } | null;
   /** Latest time plans can end (e.g. leave for the airport), and why. */
@@ -306,6 +306,10 @@ const quarterAfter = (minutes: number) => Math.ceil(minutes / 15) * 15;
 /** A time worked out for a stop: nobody plans to be somewhere at 15:43. */
 const fiveAfter = (minutes: number) => Math.ceil(minutes / 5) * 5;
 
+/** Whether the group has a rental car then. */
+const hasCar = (input: DayInput, at: number) =>
+  !!input.cars?.some((c) => at >= c.from && at < c.until);
+
 /**
  * The first start from `start` on, on the 5 minutes, when the place is open and no booked event
  * needs the time, the way to it and from it included. `start` itself when the day has no such time.
@@ -315,13 +319,13 @@ const openAndClear = (
   s: StopInput,
   start: number,
   minutes: number,
-  /** The way to the stop from a block. */
-  wayFrom: (b: Block) => number,
+  /** Minutes to the stop from a block. */
+  minutesFrom: (b: Block) => number,
 ) => {
-  const wayTo = (b: Block) =>
+  const minutesTo = (b: Block, at: number) =>
     b.point == null || s.point === null || b.point === s.point
       ? 0
-      : (input.travel(s.point, b.point)?.minutes ?? 0);
+      : (input.travel(s.point, b.point, hasCar(input, at + minutes))?.minutes ?? 0);
   const open = (at: number) =>
     fiveAfter(s.hours ? openingAtOrAfter(s.hours, input.weekday, at) : at);
   const first = open(start);
@@ -330,10 +334,10 @@ const openAndClear = (
   // each turn moves past one more event, and never back
   for (;;) {
     const inTheWay = input.blocks?.find(
-      (b) => at < b.until + wayFrom(b) && b.from < at + minutes + wayTo(b),
+      (b) => at < b.until + minutesFrom(b) && b.from < at + minutes + minutesTo(b, at),
     );
     if (!inTheWay) return at;
-    at = open(inTheWay.until + wayFrom(inTheWay));
+    at = open(inTheWay.until + minutesFrom(inTheWay));
     if (at + minutes > 1440) return first;
   }
 };
@@ -414,7 +418,7 @@ function flexibleMinutes(input: DayInput, i: number, start: number): number {
   let point = s.point;
   for (const next of input.stops.slice(i + 1)) {
     if (point !== null && next.point !== null && point !== next.point)
-      travel += input.travel(point, next.point)?.minutes ?? 0;
+      travel += input.travel(point, next.point, hasCar(input, start))?.minutes ?? 0;
     point = next.point;
     if (next.startTime) {
       until = Math.min(until, toMinutes(next.startTime));
@@ -447,35 +451,38 @@ function layOut(input: DayInput): DayPlan {
   let travelMinutes = 0;
   let estimated = false;
   const earliest = Math.max(input.leaveAt ?? pace.dayStart, input.from?.at ?? 0);
-  const { car } = input;
-  const hasCar = (at: number) => !!car && at >= car.from && at < car.until;
 
   for (const [i, s] of input.stops.entries()) {
     const from = prevPoint !== null && prevPoint !== s.point ? prevPoint : null;
-    const way = (byCar: boolean) =>
+    const leg = (byCar: boolean) =>
       from !== null && s.point !== null ? input.travel(from, s.point, byCar) : null;
-    const [without, drive] = [way(false), car ? way(true) : null];
-    /** The way that gets there at `at`: by car once there's time for it with the car. */
-    const arriving = (at: number) =>
-      drive && car && at <= car.until && (hasCar(cursor ?? -1) || at - drive.minutes >= car.from)
-        ? drive
-        : without;
+    const [usualLeg, carLeg] = [leg(false), input.cars?.length ? leg(true) : null];
+    /** The leg that gets there at `at`: by car once there's time for it with the car. */
+    const legArriving = (at: number) =>
+      carLeg &&
+      input.cars!.some(
+        (c) =>
+          at <= c.until && ((cursor !== null && cursor >= c.from) || at - carLeg.minutes >= c.from),
+      )
+        ? carLeg
+        : usualLeg;
     const leaves = cursor ?? earliest;
-    const ready = drive && hasCar(leaves) ? arriving(leaves + drive.minutes) : without;
+    const firstLeg =
+      carLeg && hasCar(input, leaves) ? legArriving(leaves + carLeg.minutes) : usualLeg;
     /** From a booking to here. When nobody knows where it is, as long as the row before it says. */
     const legFrom = (b: Block) => {
-      const byCar = hasCar(b.until);
-      if (b.point == null) return byCar ? drive : without;
+      const byCar = hasCar(input, b.until);
+      if (b.point == null) return byCar ? carLeg : usualLeg;
       return s.point === null || b.point === s.point ? null : input.travel(b.point, s.point, byCar);
     };
-    const wayFrom = (b: Block) => legFrom(b)?.minutes ?? 0;
+    const minutesFrom = (b: Block) => legFrom(b)?.minutes ?? 0;
     const length = lengthOf(s);
     let minutes = length.minutes;
     let start: number;
     let travel: Leg | null;
     if (s.startTime) {
       start = toMinutes(s.startTime);
-      travel = arriving(start);
+      travel = legArriving(start);
       let tight = false;
       if (cursor !== null && prevTitle) {
         if (start < cursor) {
@@ -495,17 +502,23 @@ function layOut(input: DayInput): DayPlan {
       }
       // the same for the way from a booking it comes after
       const last = tight || s.fixed ? undefined : lastBlock(input, cursor ?? 0, start);
-      const leg = last && last.point != null ? legFrom(last) : null;
-      if (last && leg && last.until + leg.minutes > start + 5)
+      const after = last && legFrom(last);
+      if (last && after && last.until + after.minutes > start + 5) {
+        const [text, gap] = [legText(after, locale), duration(start - last.until, locale)];
         issues.push({
           kind: 'TIGHT',
           activityId: s.id,
-          message: t.tight(legText(leg, locale), last.title, duration(start - last.until, locale)),
+          // where the booking is isn't known, so the way isn't said to start there
+          message:
+            last.point == null
+              ? t.tightAfter(text, last.title, gap)
+              : t.tight(text, last.title, gap),
         });
+      }
     } else if (s.partOfDay) {
       const part = partMinutes(s.partOfDay);
       start = Math.max(
-        (cursor ?? input.from?.at ?? 0) + (ready?.minutes ?? 0),
+        (cursor ?? input.from?.at ?? 0) + (firstLeg?.minutes ?? 0),
         s.notBefore ?? part.from,
       );
       if (input.now != null && input.now < part.until)
@@ -516,11 +529,11 @@ function layOut(input: DayInput): DayPlan {
       for (const b of [...(input.blocks ?? [])].sort((x, y) => x.from - y.from))
         if (
           b.until > (cursor ?? 0) &&
-          start < b.until + wayFrom(b) &&
+          start < b.until + minutesFrom(b) &&
           b.from < start + minutes &&
-          b.until + wayFrom(b) < part.until
+          b.until + minutesFrom(b) < part.until
         ) {
-          start = b.until + wayFrom(b);
+          start = b.until + minutesFrom(b);
           minutes = flexibleMinutes(input, i, start);
         }
       if (start >= part.until) {
@@ -546,10 +559,10 @@ function layOut(input: DayInput): DayPlan {
           activityId: s.id,
           message: t.runsOver[s.partOfDay],
         });
-      travel = arriving(start);
+      travel = legArriving(start);
     } else {
-      start = openAndClear(input, s, leaves + (ready?.minutes ?? 0), minutes, wayFrom);
-      travel = arriving(start);
+      start = openAndClear(input, s, leaves + (firstLeg?.minutes ?? 0), minutes, minutesFrom);
+      travel = legArriving(start);
     }
     if (travel) {
       travelMinutes += travel.minutes;
@@ -608,7 +621,11 @@ function layOut(input: DayInput): DayPlan {
   const home = input.nextAnchor === undefined ? input.anchor : input.nextAnchor;
   const backToStay =
     home !== null && prevPoint !== null && prevPoint !== home
-      ? input.travel(prevPoint, home, hasCar(cursor ?? 0))
+      ? input.travel(
+          prevPoint,
+          home,
+          hasCar(input, Math.max(cursor ?? 0, ...(input.blocks ?? []).map((b) => b.until))),
+        )
       : null;
   if (backToStay) estimated ||= backToStay.estimated;
 

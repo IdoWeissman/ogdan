@@ -9,6 +9,7 @@ import {
   type Period,
   type StopInput,
 } from '../src/planning/plan.js';
+import { carHours } from '../src/planning/service.js';
 
 /** Points on a line, 10 minutes' walk apart per step; point 0 is the stay. */
 const line =
@@ -272,12 +273,16 @@ describe('a rental car', () => {
   it('takes the group once it is picked up, and until it is returned', () => {
     const input = day({ anchor: 0, travel, stops });
     expect(modes(input)).toEqual(['TRANSIT', 'TRANSIT', 'TRANSIT']);
-    expect(modes({ ...input, car: { from: 0, until: 1440 } })).toEqual(['DRIVE', 'DRIVE', 'DRIVE']);
+    expect(modes({ ...input, cars: [{ from: 0, until: 1440 }] })).toEqual([
+      'DRIVE',
+      'DRIVE',
+      'DRIVE',
+    ]);
     const blocks = [{ title: 'Car', from: 600, until: 630 }];
-    const collected = { ...input, blocks, car: { from: 630, until: 1440 } };
+    const collected = { ...input, blocks, cars: [{ from: 630, until: 1440 }] };
     expect(modes(collected)).toEqual(['TRANSIT', 'DRIVE', 'DRIVE']);
     expect(planDay(collected).stops[1]!.start).toBe(640);
-    expect(modes({ ...input, car: { from: 0, until: 620 } })).toEqual([
+    expect(modes({ ...input, cars: [{ from: 0, until: 620 }] })).toEqual([
       'DRIVE',
       'DRIVE',
       'TRANSIT',
@@ -297,6 +302,41 @@ describe('a rental car', () => {
     expect(at(2)).toEqual(['40 min by transit from Show, but only 10 min between them']);
     expect(at(1)).toEqual([]);
     expect(at(null)).toEqual([]);
+    // Where the show is isn't known, so the way from the stop before it stands in for it.
+    const unplaced = planDay(
+      day({
+        travel,
+        blocks: [show],
+        stops: [
+          stop('a', { point: 1, startTime: '08:00' }),
+          stop('b', { point: 2, startTime: '11:10' }),
+        ],
+      }),
+    );
+    expect(unplaced.issues.map((i) => i.message)).toEqual([
+      'Only 10 min after Show to get here (40 min by transit)',
+    ]);
+  });
+
+  it('goes back without the car when it is returned after the last stop', () => {
+    const blocks = [{ title: 'Car', from: 810, until: 840 }];
+    const input = day({ anchor: 0, travel, stops, blocks, cars: [{ from: 0, until: 810 }] });
+    expect(modes(input)).toEqual(['DRIVE', 'DRIVE', 'TRANSIT']);
+  });
+
+  it('counts each rental of a day by its own hours', () => {
+    const entry = (kind: string, id: string, time: string | null) => ({
+      kind,
+      time,
+      booking: { id },
+    });
+    const hours = (...entries: ReturnType<typeof entry>[]) =>
+      carHours({ carRental: null, entries } as unknown as Parameters<typeof carHours>[0]);
+    expect(hours(entry('DROP_OFF', 'a', '10:00'), entry('PICK_UP', 'b', '14:00'))).toEqual([
+      { from: 0, until: 570 },
+      { from: 870, until: 1440 },
+    ]);
+    expect(hours(entry('PICK_UP', 'a', null))).toEqual([]);
   });
 });
 

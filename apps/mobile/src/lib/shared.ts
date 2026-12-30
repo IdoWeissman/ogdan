@@ -201,7 +201,6 @@ export {
   fixedBooking,
   needsPlaces,
   planClaims,
-  stopEdit,
   stopFits,
   stopLength,
   stopWhen,
