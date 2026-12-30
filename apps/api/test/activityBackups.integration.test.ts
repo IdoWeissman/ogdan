@@ -158,14 +158,25 @@ describe.runIf(run)('Backups', () => {
     await gql(UPDATE, { i: { activityId: dinner, startTime: '19:30' } });
     await gql(SWITCH, { id: pizza });
     // what was booked is still at that hour, and is no clash for what's done instead
-    const { trip } = await gql(
-      'query($id: ID!) { trip(id: $id) { days { plan { issues { kind } } } } }',
-      { id: tripId },
-    );
-    expect(trip.days[0].plan.issues.map((i: { kind: string }) => i.kind)).not.toContain(
-      'BOOKING_CLASH',
-    );
+    const clashes = async () => {
+      const { trip } = await gql(
+        'query($id: ID!) { trip(id: $id) { days { plan { issues { kind } } } } }',
+        { id: tripId },
+      );
+      return trip.days[0].plan.issues.filter((i: { kind: string }) => i.kind === 'BOOKING_CLASH');
+    };
+    expect(await clashes()).toEqual([]);
     expect((await gql(SWITCH, { id: dinner })).switchToBackup.startTime).toBe('19:30');
+    // also when only the place told that the plan was the booking
+    await gql(UPDATE, {
+      i: { activityId: dinner, title: 'Noa’s birthday', location: 'Rua da Rosa' },
+    });
+    await gql(UPDATE, { i: { activityId: pizza, location: null } });
+    expect((await booked()).booking.title).toBe('Taberna da Rua');
+    await gql(SWITCH, { id: pizza });
+    expect(await clashes()).toEqual([]);
+    await gql(SWITCH, { id: dinner });
+    expect((await booked()).booking.title).toBe('Taberna da Rua');
   });
 
   it('go and come back with their plan, and one can go by itself', async () => {

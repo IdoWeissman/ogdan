@@ -10,6 +10,8 @@ const phone = viewport === 'mobile';
 const s = await openSession({ run: 'backups', viewport });
 const { page } = s;
 page.setDefaultTimeout(8000);
+// each its own hour, so the two can run at the same time
+const AT = viewport === 'mobile' ? '15:00' : '18:00';
 const PLAN = `QA beach (${viewport})`;
 const BACKUP = `QA cinema (${viewport})`;
 const IDEA = `QA idea (${viewport})`;
@@ -37,7 +39,7 @@ const day5 = async () => {
 const expectPlan = async (label, title, backups) => {
   const got = (await day5()).activities.find((a) => a.title.includes(`(${viewport})`));
   s.note(label, got);
-  if (got?.title !== title || got.startTime !== '15:00')
+  if (got?.title !== title || got.startTime !== AT)
     throw new Error(`${label}: the plan is ${got?.title} at ${got?.startTime}`);
   const have = got.backups.map((b) => b.title).join();
   if (have !== backups.join()) throw new Error(`${label}: backups are ${have}`);
@@ -61,7 +63,7 @@ try {
   const planId = await propose({
     title: PLAN,
     dayId: day.id,
-    startTime: '15:00',
+    startTime: AT,
     scheduleNow: true,
   });
   await propose({ title: IDEA, location: 'Belém' });
@@ -110,7 +112,7 @@ try {
   await page.goto(`${s.base}/trips/${trip}/itinerary?add=${day.date.slice(0, 10)}`);
   await dialog.getByLabel('What').first().fill(TAKEN);
   await dialog.getByLabel('Time', { exact: true }).click();
-  await page.getByRole('option', { name: '15:30', exact: true }).click();
+  await page.getByRole('option', { name: AT.replace(':00', ':30'), exact: true }).click();
   await dialog.getByText(`Already planned around then: ${PLAN}`).waitFor();
   await s.shot('08b-offered-as-backup');
   await dialog.getByLabel('Add this as a backup').check();

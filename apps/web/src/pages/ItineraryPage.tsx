@@ -378,13 +378,9 @@ export function ItineraryPage() {
   const switchTo = (from: ItineraryActivity, to: Pick<Backup, 'id' | 'title'>) => {
     const back = () => void doSwitch(from.id, () => toast(t.backups.switched(from.title, isGroup)));
     return doSwitch(to.id, () =>
-      toast(
-        [
-          t.backups.switched(to.title, isGroup),
-          ...(from.booking ? [t.backups.notCancelled(from.title)] : []),
-        ].join(' '),
-        { action: { label: t.sheet.undo, onAction: back } },
-      ),
+      toast(t.backups.switched(to.title, isGroup, from.booking && from.title), {
+        action: { label: t.sheet.undo, onAction: back },
+      }),
     );
   };
   const backToIdeas = async (id: string) => {
@@ -817,7 +813,7 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
-          planAt={(columnId, when, minutes) => {
+          planAt={(columnId, time) => {
             const on = columns.find((c) => c.id === columnId)?.day;
             // without a day, nothing is on at the same time
             return (
@@ -826,7 +822,7 @@ export function ItineraryPage() {
                 (items[columnId] ?? []).flatMap((id) =>
                   doneIds.has(id) ? [] : (byId.get(id) ?? []),
                 ),
-                { when, minutes },
+                time,
                 on.date.slice(0, 10),
               )
             );

@@ -12,7 +12,7 @@ import {
   type Fitting,
   type ActivityValues,
 } from '../../lib/activityForm';
-import { MAX_BACKUPS } from '../../lib/backups';
+import { hourOf, MAX_BACKUPS, type NewPlanTime } from '../../lib/backups';
 import { messageFromError } from '../../lib/errors';
 import { currencySymbol } from '../../lib/format';
 import { useMessages } from '../../lib/language';
@@ -38,11 +38,7 @@ interface Props {
   /** It's a backup of this plan, whose day and time it has. */
   backupOf?: ItineraryActivity;
   /** Adding: the plan already on at that time, whose backup this could be. */
-  planAt?: (
-    columnId: string,
-    when: string,
-    minutes: number | null,
-  ) => ItineraryActivity | undefined;
+  planAt?: (columnId: string, time: NewPlanTime) => ItineraryActivity | undefined;
   /** Where each day's time list opens. */
   nearFor: (columnId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
@@ -126,7 +122,13 @@ export function ActivityFormDialog({
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
   const column = values.dayId ?? UNPLANNED;
-  const taken = fixed ? undefined : planAt?.(column, values.when, values.durationMinutes);
+  const offerFor = (v: ActivityValues) =>
+    planAt?.(v.dayId ?? UNPLANNED, {
+      when: v.when,
+      minutes: v.durationMinutes,
+      chosen: backupId,
+    });
+  const taken = fixed ? undefined : offerFor(values);
   const full = !!taken && taken.backups.length >= MAX_BACKUPS;
   const asBackup = !!taken && !full && taken.id === backupId;
   /** The plan it will be a backup of. */
@@ -135,15 +137,14 @@ export function ActivityFormDialog({
 
   const whenOf = (plan: ItineraryActivity) => {
     const day = columns.find((c) => c.id === column);
-    return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? m.anyTime}`;
+    return `${day ? dayTitle(day) : m.unplanned} · ${whenText(plan) ?? hourOf(plan) ?? m.anyTime}`;
   };
 
   /** Another day, time or length keeps the choice only while it's about the same plan. */
   const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
     const next = { ...values, ...change };
     setValues(next);
-    if (planAt?.(next.dayId ?? UNPLANNED, next.when, next.durationMinutes)?.id !== backupId)
-      setBackupId(null);
+    if (offerFor(next)?.id !== backupId) setBackupId(null);
   };
 
   const submit = async (e: FormEvent) => {
@@ -315,7 +316,7 @@ export function ActivityFormDialog({
               <span className="text-meta wrap-anywhere text-ink-secondary">
                 {asBackup
                   ? m.backups.sameTime(taken.title, whenOf(taken))
-                  : m.backups.taken(taken.title, whenText(taken) ?? m.anyTime)}
+                  : m.backups.taken(taken.title, whenText(taken) ?? hourOf(taken) ?? m.anyTime)}
               </span>
             </span>
           </label>

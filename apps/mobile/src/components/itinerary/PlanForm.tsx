@@ -21,9 +21,9 @@ import {
   partOptions,
   timeListOpensAt,
   type Fitting,
+  type NewPlanTime,
   type PlanTime,
   type ActivityValues,
-  whenText,
 } from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
@@ -92,9 +92,8 @@ export function PlanForm({
   /** Adding: the plan already on at that time, whose backup this could be. */
   planAt?: (
     dayId: string,
-    when: string,
-    minutes: number | null,
-  ) => (Pick<PlanTime, 'startTime' | 'partOfDay'> & PlanOf & { full: boolean }) | undefined;
+    time: NewPlanTime,
+  ) => (PlanOf & { time: string; full: boolean }) | undefined;
   /** Where a day's time list opens. */
   nearFor: (dayId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: the time list opens where it would fit. */
@@ -150,9 +149,13 @@ export function PlanForm({
   const booked = Boolean(plan?.booking);
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
-  const taken = fixed
-    ? undefined
-    : planAt?.(values.dayId ?? UNPLANNED, values.when, values.durationMinutes);
+  const offerFor = (v: ActivityValues) =>
+    planAt?.(v.dayId ?? UNPLANNED, {
+      when: v.when,
+      minutes: v.durationMinutes,
+      chosen: backupId,
+    });
+  const taken = fixed ? undefined : offerFor(values);
   const asBackup = !!taken && !taken.full && taken.id === backupId;
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
@@ -166,13 +169,16 @@ export function PlanForm({
     if (offered.current) return;
     offered.current = true;
     // the time stays in view above it
-    scroll.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 96), animated: false });
+    scroll.current?.scrollTo({
+      y: Math.max(0, e.nativeEvent.layout.y - 2 * TOUCH),
+      animated: false,
+    });
   };
   /** Another day, time or length keeps the choice only while it's about the same plan. */
   const setTime = (change: Partial<Pick<ActivityValues, 'dayId' | 'when' | 'durationMinutes'>>) => {
     const next = { ...values, ...change };
     setValues(next);
-    const on = planAt?.(next.dayId ?? UNPLANNED, next.when, next.durationMinutes);
+    const on = offerFor(next);
     if (on?.id !== backupId) setBackupId(null);
     if (!on) offered.current = false;
   };
@@ -351,7 +357,7 @@ export function PlanForm({
               description={
                 asBackup
                   ? it.backups.sameTime(taken.title, taken.when)
-                  : it.backups.taken(taken.title, whenText(taken) ?? it.anyTime)
+                  : it.backups.taken(taken.title, taken.time)
               }
               value={asBackup}
               onChange={(on) => setBackupId(on ? taken.id : null)}

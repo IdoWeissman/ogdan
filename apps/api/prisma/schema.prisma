@@ -195,7 +195,7 @@ model Activity {
   /// When it was removed (status REMOVED).
   removedAt       DateTime?
   /// The plan this one stands in for (status BACKUP). It has no day or time of its own: it takes
-  /// that plan's when the group switches to it.
+  /// that plan's when the group switches to it. `startTime` then stays on the one it replaced, for the way back.
   backupForId     String?        @db.Uuid
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)

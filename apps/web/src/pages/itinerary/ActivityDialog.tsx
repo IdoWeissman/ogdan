@@ -134,6 +134,7 @@ export function ActivityDialog({
         {backupOf && (
           <p className="text-sm text-ink-secondary">
             {m.backups.inCaseOf(backupOf.title)}
+            {onInstead && trip.members.length > 1 && ` ${m.backups.forEveryone}`}
             {onInstead && backupOf.booking && ` ${m.backups.bookingStays(backupOf.title)}`}
           </p>
         )}

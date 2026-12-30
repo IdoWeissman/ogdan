@@ -126,6 +126,7 @@ export function PlanSheet({
       {backupOf && (
         <Text color={colors.inkSecondary}>
           {it.backups.inCaseOf(backupOf.title)}
+          {onInstead && trip.members.length > 1 ? ` ${it.backups.forEveryone}` : ''}
           {onInstead && backupOf.booking ? ` ${it.backups.bookingStays(backupOf.title)}` : ''}
         </Text>
       )}

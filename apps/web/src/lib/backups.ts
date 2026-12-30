@@ -31,6 +31,28 @@ export function backupsById<P extends Timed & { backups: Timed[] }>(plans: Itera
 /** What a plan of no set length is taken to last, as the server's day check does for most. */
 const TYPICAL_MINUTES = 90;
 
+interface Starts {
+  type: string;
+  startLocal?: string | null;
+}
+
+/** The hour a plan is at: its own, else its booking's. */
+export const hourOf = (p: {
+  startTime?: string | null;
+  partOfDay?: string | null;
+  booking?: { startLocal?: string | null } | null;
+}): string | null =>
+  p.startTime ?? (p.partOfDay ? null : p.booking?.startLocal?.slice(11, 16) || null);
+
+/** What an add form says about when its plan is. */
+export interface NewPlanTime {
+  /** "HH:MM", a part of the day, or empty for any time. */
+  when: string;
+  minutes: number | null;
+  /** The plan it was already chosen to be a backup of, which stays while they still meet. */
+  chosen?: string | null;
+}
+
 /**
  * The plan a new one would be on at the same time as: their hours meet, or both are for the same
  * part of the day. The new one is offered as its backup, where it would otherwise compete with it.
@@ -38,30 +60,35 @@ const TYPICAL_MINUTES = 90;
  */
 export const planAt = <
   P extends {
+    id?: string;
     startTime?: string | null;
     partOfDay?: string | null;
     durationMinutes?: number | null;
-    booking?: (NonNullable<Parameters<typeof endsAt>[0]['booking']> & { type: string }) | null;
+    booking?: (NonNullable<Parameters<typeof endsAt>[0]['booking']> & Starts) | null;
     backups: readonly unknown[];
   },
 >(
   plans: readonly P[],
-  /** `when`: "HH:MM", a part of the day, or empty for any time. */
-  { when, minutes }: { when: string; minutes: number | null },
+  { when, minutes, chosen }: NewPlanTime,
   date: string,
 ): P | undefined => {
   if (!when) return undefined;
   const from = isPartOfDay(when) ? null : toMinutes(when);
   const meets = (p: P) => {
     if (from === null) return p.partOfDay === when;
-    if (!p.startTime) return false;
-    const start = toMinutes(p.startTime);
-    const end = endsAt({ time: p.startTime, activity: p, booking: p.booking }, date);
+    const time = hourOf(p);
+    if (!time) return false;
+    const start = toMinutes(time);
+    const end = endsAt({ time, activity: p, booking: p.booking }, date);
     return (
       from < (end ? toMinutes(end) : start + TYPICAL_MINUTES) &&
       start < from + (minutes ?? TYPICAL_MINUTES)
     );
   };
   const on = plans.filter((p) => takesBackups(p) && meets(p));
-  return on.find((p) => p.backups.length < MAX_BACKUPS) ?? on[0];
+  return (
+    on.find((p) => chosen && p.id === chosen) ??
+    on.find((p) => p.backups.length < MAX_BACKUPS) ??
+    on[0]
+  );
 };

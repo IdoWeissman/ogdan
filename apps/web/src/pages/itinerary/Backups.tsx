@@ -276,14 +276,14 @@ export function BackupsSection({
 }) {
   const m = useMessages().itinerary;
   const t = m.backups;
-  const group = useTrip().trip.members.length > 1;
+  const isGroup = useTrip().trip.members.length > 1;
   if (plan.backups.length === 0 && !onAdd) return null;
   return (
     <section className="flex flex-col gap-2.5 border-t border-border pt-4">
       <div>
         <h3 className="text-body font-bold">{t.title}</h3>
         <p className="text-meta text-ink-secondary">
-          {group ? `${t.hint} ${t.forEveryone}` : t.hint}
+          {isGroup && actions.onSwitch ? `${t.hint} ${t.forEveryone}` : t.hint}
         </p>
       </div>
       {actions.onSwitch && plan.booking && plan.backups.length > 0 && (

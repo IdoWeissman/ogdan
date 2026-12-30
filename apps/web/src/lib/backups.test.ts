@@ -47,6 +47,28 @@ describe('planAt', () => {
     expect(at([fado], '22:30')).toBeUndefined();
   });
 
+  it('is at its booking’s hour when it has none of its own', () => {
+    const fado = {
+      startTime: null,
+      booking: {
+        type: 'EVENT' as const,
+        startLocal: `${DAY}T20:00:00`,
+        endLocal: `${DAY}T22:30:00`,
+      },
+      backups: [],
+    };
+    expect(at([fado], '20:30')).toBe(fado);
+    expect(at([fado], '18:00')).toBeUndefined();
+  });
+
+  it('keeps to the plan that was chosen while they still meet', () => {
+    const a = { id: 'a', startTime: '11:00', backups: [] };
+    const b = { id: 'b', startTime: '12:30', backups: [] };
+    const time = { when: '12:15', minutes: null };
+    expect(planAt([a, b], time, DAY)).toBe(a);
+    expect(planAt([a, b], { ...time, chosen: 'b' }, DAY)).toBe(b);
+  });
+
   it('finds the plan for the same part of the day', () => {
     const walk = { startTime: null, partOfDay: 'AFTERNOON', backups: [] };
     expect(at([lunch, walk], 'AFTERNOON')).toBe(walk);

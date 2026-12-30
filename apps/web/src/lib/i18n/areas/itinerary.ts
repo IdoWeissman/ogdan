@@ -188,11 +188,11 @@ const en = {
     editTitle: 'Edit backup',
     sameTime: (plan: string, when: string) => `Same time as ${plan}: ${when}.`,
     full: (max: number) => `That’s ${max} backups, as many as a plan can have.`,
-    /** `group`: others are on the trip too. */
-    switched: (title: string, group: boolean) =>
-      `${title} is now the plan${group ? ' for everyone' : ''}.`,
-    /** After it, when the plan before was booked. */
-    notCancelled: (was: string) => `The booking for ${was} isn’t cancelled.`,
+    /** `group`: others are on the trip too; `booked`: the plan before, when it had a booking. */
+    switched: (title: string, group: boolean, booked?: string | null) =>
+      `${title} is now the plan${group ? ' for everyone' : ''}.${
+        booked ? ` The booking for ${booked} isn’t cancelled.` : ''
+      }`,
     switchFailed: "Couldn't switch plans. Please try again.",
     added: (title: string) => `${title} is now a backup.`,
     addFailed: "Couldn't add the backup. Please try again.",
@@ -587,8 +587,10 @@ const he: Translation<typeof en> = {
     editTitle: 'עריכת חלופה',
     sameTime: (plan, when) => `באותו זמן כמו ${plan}: ${when}.`,
     full: (max) => `יש כבר ${max} חלופות, המספר הגדול ביותר לתוכנית אחת.`,
-    switched: (title, group) => `${title}: זו התוכנית עכשיו${group ? ', לכולם' : ''}.`,
-    notCancelled: (was) => `ההזמנה של ${was} לא בוטלה.`,
+    switched: (title, group, booked) =>
+      `${title}: זו התוכנית עכשיו${group ? ', לכולם' : ''}.${
+        booked ? ` ההזמנה של ${booked} לא בוטלה.` : ''
+      }`,
     switchFailed: 'לא הצלחנו להחליף את התוכנית. אפשר לנסות שוב.',
     added: (title) => `${title}: נוספה כחלופה.`,
     addFailed: 'לא הצלחנו להוסיף את החלופה. אפשר לנסות שוב.',

@@ -17,7 +17,7 @@ One thing on an itinerary day: a booking leg, a check-in, a check-out, a car pic
 _Avoid_: Item, row, stop
 
 **Backup**:
-An activity to do in place of a scheduled one, at the same time, if that can't happen. It has no day or time of its own and counts nowhere until someone chooses "Do this instead"; then the two trade places.
+An activity to do in place of a scheduled one, at the same time, if that can't happen. It has no day or time of its own and counts nowhere until someone chooses "Do this instead"; then the two trade places. The one it replaced keeps its old time out of sight, to have it back if it's switched to again.
 _Avoid_: alternative, plan B
 
 **Part of the day**:
