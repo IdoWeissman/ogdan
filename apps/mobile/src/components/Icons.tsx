@@ -199,6 +199,14 @@ export const ChevronRightIcon = (p: IconProps) => (
     <Path d="M9 6l6 6-6 6" />
   </Icon>
 );
+/** How days are planned (pace and getting around). */
+export const SlidersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <Circle cx="16" cy="7" r="2" />
+    <Circle cx="10" cy="17" r="2" />
+  </Icon>
+);
 export const SearchIcon = (p: IconProps) => (
   <Icon {...p}>
     <Circle cx="11" cy="11" r="7" />

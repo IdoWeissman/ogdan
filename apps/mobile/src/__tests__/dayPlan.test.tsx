@@ -1,0 +1,368 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as ExpoRouter from 'expo-router';
+import { Linking } from 'react-native';
+import DayPlanScreen from '../../app/(app)/trips/[id]/itinerary/day/[dayId]';
+import {
+  ItineraryAgendaDocument,
+  ItineraryDaysDocument,
+} from '../../app/(app)/trips/[id]/itinerary/index';
+import {
+  ArrangeMobileDayDocument,
+  MobileArrangementDocument,
+  MobileDayPlanDocument,
+  UpdateMobilePlanningDocument,
+  type DayPlan,
+} from '../components/itinerary/dayPlan';
+import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
+import type {
+  ItineraryAgendaQuery,
+  ItineraryDaysQuery,
+  MobileArrangementQuery,
+} from '../gql/graphql';
+import { dayPlan, dayPlanMock, planIssue } from './dayPlanMocks';
+import { failing, pending, renderScreen, trip, tripContext } from './render';
+
+const ALWAYS = Number.POSITIVE_INFINITY;
+const at = (id: string, lat: number, lng: number) => ({
+  __typename: 'Place' as const,
+  id,
+  googlePlaceId: `google-${id}`,
+  lat,
+  lng,
+});
+const stayPlace = at('stay', 38.71, -9.12);
+const [tower, castle] = [at('tower', 38.69, -9.21), at('castle', 38.713, -9.133)];
+
+const stop = (
+  id: string,
+  title: string,
+  start: string,
+  end: string,
+  place: ReturnType<typeof at> | null,
+  rest: Partial<DayPlan['stops'][number]['activity']> = {},
+): DayPlan['stops'][number] => ({
+  __typename: 'PlanStop',
+  activity: {
+    __typename: 'Activity',
+    id,
+    title,
+    startTime: start,
+    partOfDay: null,
+    durationMinutes: 90,
+    booking: null,
+    place,
+    ...rest,
+  },
+  start,
+  end,
+  durationMinutes: 90,
+  durationEstimated: false,
+  travel: { __typename: 'TravelLeg', minutes: 38, mode: 'TRANSIT', estimated: true },
+});
+const stops = [
+  stop('a', 'Belém Tower', '10:00', '11:30', tower),
+  stop('b', 'Castle lookout', '11:45', '13:15', castle),
+  stop('c', 'Riverside walk', '15:00', '16:30', null, { startTime: null, partOfDay: 'AFTERNOON' }),
+];
+const back = {
+  __typename: 'TravelLeg' as const,
+  minutes: 12,
+  mode: 'WALK' as const,
+  estimated: true,
+};
+const late = planIssue('Leaves 15 min for a 38 min trip', true, 'b');
+const plan = dayPlanMock(stops, { issues: [late], backToStay: back });
+
+const activity = (s: DayPlan['stops'][number]) => ({
+  __typename: 'Activity' as const,
+  id: s.activity.id,
+  title: s.activity.title,
+  description: null,
+  link: null,
+  location: null,
+  startTime: s.activity.startTime ?? null,
+  partOfDay: s.activity.partOfDay ?? null,
+  durationMinutes: 90,
+  costPerPerson: null,
+  createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
+  joining: [],
+  notJoining: [],
+  viewerJoining: null,
+  place: s.activity.place ?? null,
+  booking: null,
+});
+
+const daysMock = (list = [{ id: 'day-1' }]) => ({
+  request: { query: ItineraryDaysDocument, variables: { id: trip.id } },
+  result: {
+    data: {
+      __typename: 'Query',
+      trip: {
+        __typename: 'Trip',
+        id: trip.id,
+        getAround: 'WALK_TRANSIT',
+        days: list.map(({ id }) => ({
+          __typename: 'Day' as const,
+          id,
+          date: '2030-05-01',
+          position: 0,
+          activities: stops.map(activity),
+          stay: {
+            __typename: 'StayNight' as const,
+            night: 2,
+            nights: 4,
+            isCheckIn: false,
+            isCheckOut: false,
+            booking: {
+              __typename: 'Booking' as const,
+              id: 'stay-1',
+              title: 'Casa do Largo',
+              location: null,
+              address: null,
+              place: stayPlace,
+            },
+          },
+          nextStay: null,
+          carRental: null,
+          bookingEntries: [],
+        })),
+        unplannedActivities: [],
+      },
+    } satisfies ItineraryDaysQuery,
+  },
+  maxUsageCount: ALWAYS,
+});
+const days = daysMock();
+
+const agenda = {
+  request: { query: ItineraryAgendaDocument, variables: { id: trip.id, dayId: 'day-1' } },
+  result: {
+    data: {
+      __typename: 'Query',
+      trip: {
+        __typename: 'Trip',
+        id: trip.id,
+        agenda: [
+          ...stops.map((s) => ({
+            __typename: 'AgendaItem' as const,
+            kind: 'ACTIVITY' as const,
+            time: s.activity.startTime ?? null,
+            title: s.activity.title,
+            subtitle: null,
+            booking: null,
+            activity: {
+              __typename: 'Activity' as const,
+              id: s.activity.id,
+              durationMinutes: 90,
+              partOfDay: s.activity.partOfDay ?? null,
+              place: s.activity.place ?? null,
+              booking: null,
+            },
+          })),
+          {
+            __typename: 'AgendaItem' as const,
+            kind: 'BOOKING' as const,
+            time: '20:00',
+            title: 'Fado night',
+            subtitle: null,
+            activity: null,
+            booking: {
+              __typename: 'Booking' as const,
+              id: 'b-1',
+              type: 'EVENT' as const,
+              location: null,
+              address: null,
+              confirmationCode: null,
+              endLocal: '2030-05-01T22:30',
+              segments: [],
+              place: null,
+            },
+          },
+        ],
+      },
+    } satisfies ItineraryAgendaQuery,
+  },
+  maxUsageCount: ALWAYS,
+};
+const placesOff = {
+  request: { query: AppPlacesOnDocument },
+  result: {
+    data: {
+      __typename: 'Query' as const,
+      maps: { __typename: 'MapsConfig' as const, placesEnabled: false },
+    },
+  },
+};
+const mocks = [days, agenda, plan, placesOff];
+
+const variables = { id: trip.id, dayId: 'day-1' };
+const suggests = (better: boolean, reason: string) => ({
+  request: { query: MobileArrangementDocument, variables },
+  result: {
+    data: {
+      __typename: 'Query',
+      trip: {
+        __typename: 'Trip',
+        id: trip.id,
+        day: {
+          __typename: 'Day',
+          id: 'day-1',
+          arrangement: {
+            __typename: 'DayArrangement',
+            better,
+            reason,
+            plan: dayPlan([stops[1]!, stops[0]!, stops[2]!]),
+          },
+        },
+      },
+    } satisfies MobileArrangementQuery,
+  },
+});
+const arranges = {
+  request: { query: ArrangeMobileDayDocument, variables: { dayId: 'day-1' } },
+  result: {
+    data: { __typename: 'Mutation', arrangeDay: { __typename: 'Day', id: 'day-1' } },
+  },
+};
+
+const show = (list: Parameters<typeof renderScreen>[1] = {}) =>
+  renderScreen(<DayPlanScreen />, { inTrip: true, mocks, ...list });
+
+beforeEach(() => {
+  jest.mocked(ExpoRouter.useLocalSearchParams).mockReturnValue({ id: trip.id, dayId: 'day-1' });
+});
+
+describe('Day plan', () => {
+  test('loading: skeletons and no error', async () => {
+    await show({ mocks: [days, agenda, pending(plan)] });
+    expect(
+      (await screen.findAllByTestId('skeleton', { includeHiddenElements: true })).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('Try again')).toBeNull();
+  });
+
+  test('error: says what failed and offers to try again', async () => {
+    await show({ mocks: [days, agenda, failing(MobileDayPlanDocument, variables)] });
+    expect(await screen.findByText("We couldn't load this day's plan.")).toBeTruthy();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
+  test('a day no longer on the trip says so', async () => {
+    await show({ mocks: [daysMock([]), agenda, plan] });
+    expect(await screen.findByText(/^This day isn't on the trip anymore\./)).toBeTruthy();
+  });
+
+  test('the day in time order, with its travel, its bookings and what does not work', async () => {
+    await show();
+    expect(await screen.findByText('Day 1 · Wed, May 1')).toBeTruthy();
+    expect(screen.getByText('Balanced pace · Walk & transit')).toBeTruthy();
+    expect(screen.getByText('10:00–11:30')).toBeTruthy();
+    expect(screen.getByText('Leaves 15 min for a 38 min trip')).toBeTruthy();
+    // a part of the day says the word, and where it fits
+    expect(screen.getByText(/^Afternoon/)).toBeTruthy();
+    expect(screen.getByText(/fits around 15:00/)).toBeTruthy();
+    expect(
+      screen.getByLabelText('Event booking: Fado night, 20:00–22:30. Booked, time fixed'),
+    ).toBeTruthy();
+    expect(screen.getByText('About 12 min walk back to where you stay')).toBeTruthy();
+    expect(screen.getByText(/^Travel times are estimates from distance/)).toBeTruthy();
+  });
+
+  test('a travel row opens its own leg in Google Maps, the way it says to go', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await show();
+    await fireEvent.press(
+      await screen.findByLabelText(
+        'About 38 min by transit. Directions to Castle lookout, opens Google Maps',
+      ),
+    );
+    expect(openURL).toHaveBeenLastCalledWith(
+      'https://www.google.com/maps/dir/?api=1&origin=38.69%2C-9.21&origin_place_id=google-tower&destination=38.713%2C-9.133&destination_place_id=google-castle&travelmode=transit',
+    );
+    // the walk has no place, so nobody knows where the way back starts
+    expect(screen.getAllByRole('link', { name: /opens Google Maps/ })).toHaveLength(2);
+    openURL.mockRestore();
+  });
+
+  test('Arrange this day shows the order first, and changes nothing until it is used', async () => {
+    await show({ mocks: [...mocks, suggests(true, 'Saves 25 min of travel'), arranges] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText('Saves 25 min of travel')).toBeTruthy();
+    expect(screen.queryByText(/arranged\.$/)).toBeNull();
+    await fireEvent.press(screen.getByText('Use this order'));
+    expect(await screen.findByText('Day 1 · Wed, May 1 arranged.')).toBeTruthy();
+    expect(screen.queryByText('Use this order')).toBeNull();
+  });
+
+  test('an order that could not be used stays open and says so', async () => {
+    const refused = failing(ArrangeMobileDayDocument, { dayId: 'day-1' });
+    await show({ mocks: [...mocks, suggests(true, 'Saves 25 min of travel'), refused] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    await fireEvent.press(await screen.findByText('Use this order'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Keep my order')).toBeTruthy();
+  });
+
+  test('a day already in a good order says so under the button', async () => {
+    await show({ mocks: [...mocks, suggests(false, 'This order already works.')] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText('This order already works.')).toBeTruthy();
+    expect(screen.queryByText('Use this order')).toBeNull();
+  });
+
+  test('Day planning changes the pace for the whole trip', async () => {
+    const saved = jest.fn(() => ({
+      data: {
+        __typename: 'Mutation' as const,
+        updateTripPlanning: {
+          __typename: 'Trip' as const,
+          id: trip.id,
+          pace: 'RELAXED',
+          getAround: 'WALK_TRANSIT',
+        },
+      },
+    }));
+    const save = {
+      request: {
+        query: UpdateMobilePlanningDocument,
+        variables: { tripId: trip.id, pace: 'RELAXED', getAround: 'WALK_TRANSIT' },
+      },
+      result: saved,
+    };
+    await show({ mocks: [...mocks, save] });
+    await fireEvent.press(await screen.findByText('Balanced pace · Walk & transit'));
+    await fireEvent.press(await screen.findByText('Relaxed'));
+    expect(screen.getByText('Up to 3 stops, from 10:00, about 6 h out')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Save')).toBeNull());
+  });
+
+  test('a viewer sees the plan and its settings, with nothing to change', async () => {
+    await show({ context: { ...tripContext, canEdit: false, isOwner: false } });
+    await fireEvent.press(await screen.findByText('Balanced pace · Walk & transit'));
+    expect(await screen.findByText('Only editors and owners can change these.')).toBeTruthy();
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(screen.queryByText('Arrange this day')).toBeNull();
+    expect(screen.queryByText('Edit')).toBeNull();
+  });
+
+  test('a stop opens its form over the plan', async () => {
+    await show();
+    await fireEvent.press(await screen.findByLabelText('Edit Castle lookout'));
+    expect((await screen.findByLabelText('What')).props.value).toBe('Castle lookout');
+  });
+
+  test('a day gone by warns about nothing and offers no new order', async () => {
+    jest.useFakeTimers({ now: new Date('2030-05-03T10:00:00Z'), advanceTimers: true });
+    try {
+      await show();
+      expect(await screen.findByText('Castle lookout')).toBeTruthy();
+      expect(screen.queryByText('Leaves 15 min for a 38 min trip')).toBeNull();
+      expect(screen.queryByText('Arrange this day')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

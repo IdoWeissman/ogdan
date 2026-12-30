@@ -20,7 +20,8 @@ import {
 } from '../../../../../src/components/Icons';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
-import { IssueNotes } from '../../../../../src/components/itinerary/IssueNotes';
+import { DayCheck } from '../../../../../src/components/itinerary/DayCheck';
+import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
 import { DayRouteLinks } from '../../../../../src/components/itinerary/DayRouteLinks';
 import { DayStrips } from '../../../../../src/components/DayStrips';
@@ -40,10 +41,11 @@ import { readPref, writePref } from '../../../../../src/lib/devicePrefs';
 import { isLargeText } from '../../../../../src/lib/textScale';
 import { messageFromError } from '../../../../../src/lib/errors';
 import { formatDay, nowHHMM, todayIn } from '../../../../../src/lib/format';
+import { dayStates } from '../../../../../src/lib/dayStates';
 import { mapStops } from '../../../../../src/lib/mapStops';
+import { nearFor } from '../../../../../src/lib/nearFor';
 import {
   activityDirections,
-  agendaStates,
   arrival,
   PART_OF_DAY,
   endsAt,
@@ -58,15 +60,11 @@ import {
   directions,
   isOver,
   liveState,
-  localTime,
   MAX_STOPS,
   nameList,
-  firstFreeSlot,
-  nextFreeTime,
   planStop,
   routeAfter,
   stillToGo,
-  type Fitting,
   type PlanTime,
   wayHome,
   type Ride,
@@ -239,25 +237,6 @@ export const ItineraryAgendaDocument = graphql(`
   }
 `);
 
-/** What doesn't work about the chosen day; loads after it, as travel and opening hours take longer. */
-export const ItineraryIssuesDocument = graphql(`
-  query ItineraryIssues($id: ID!, $dayId: ID!) {
-    trip(id: $id) {
-      id
-      day(id: $dayId) {
-        id
-        plan {
-          issues {
-            message
-            activityId
-            blocking
-          }
-        }
-      }
-    }
-  }
-`);
-
 const MovePlanDocument = graphql(`
   mutation MovePlan($input: MoveActivityInput!) {
     moveActivity(input: $input) {
@@ -304,6 +283,7 @@ export default function ItineraryScreen() {
   const toast = useToast();
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
+  const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
   const { data, loading, refetch } = useQuery(ItineraryDaysDocument, {
     variables: { id: trip.id },
   });
@@ -322,7 +302,7 @@ export default function ItineraryScreen() {
     variables: { id: trip.id, dayId: dayId ?? '' },
     skip: !dayId,
   });
-  const issuesQuery = useQuery(ItineraryIssuesDocument, {
+  const planQuery = useQuery(MobileDayPlanDocument, {
     variables: { id: trip.id, dayId: dayId ?? '' },
     skip: !dayId || !agendaQuery.data,
   });
@@ -456,8 +436,7 @@ export default function ItineraryScreen() {
   // Undo is pressed after the refetch, so it must see the days as they are then.
   /** Saved on today at a time that has passed: it goes straight into the folded "done earlier". */
   const foldsAway = (saved: { dayId: string; durationMinutes: number | null } & PlanTime) =>
-    days.find((d) => d.id === saved.dayId)?.date.slice(0, 10) === today &&
-    isOver(saved, nowHHMM(trip.timeZone, new Date(nowMs)));
+    days.find((d) => d.id === saved.dayId)?.date.slice(0, 10) === today && isOver(saved, nowTime);
   const showPlan = (id: string) => ({
     action: { label: it.joining.show, onPress: () => setOpen({ kind: 'plan', id }) },
   });
@@ -491,7 +470,7 @@ export default function ItineraryScreen() {
     await Promise.all([
       refetch(),
       dayId ? agendaQuery.refetch() : null,
-      dayId ? issuesQuery.refetch() : null,
+      dayId ? planQuery.refetch() : null,
       refetchTripDates(),
     ]).catch(() => undefined);
     setRefreshing(false);
@@ -502,20 +481,8 @@ export default function ItineraryScreen() {
   const hiddenCount = fullAgenda.length - agenda.length;
   const unplannedShown = unplanned.filter((a) => !hidden.has(a.id));
   const dayDate = day?.date.slice(0, 10);
-  // A day gone by is all done, plans without a time included (the web's entryStates).
   // Worked out from the whole day, so leaving a plan out of sight never changes another's state.
-  const fullStates =
-    dayDate && dayDate < today
-      ? fullAgenda.map(() => 'done' as const)
-      : agendaStates(
-          fullAgenda.map((a) => ({
-            time: a.time,
-            end: endsAt(a, dayDate ?? ''),
-            part: a.activity?.partOfDay,
-          })),
-          dayDate === today ? nowHHMM(trip.timeZone, new Date(nowMs)) : '',
-          fullAgenda.map((a) => !!a.activity && outIds.has(a.activity.id)),
-        );
+  const fullStates = dayStates(fullAgenda, dayDate, today, nowTime, outIds);
   const states = fullStates.filter((_, i) => agenda.includes(fullAgenda[i]!));
   const dayLabel = day ? t.dayLabel(day.position + 1, formatDay(day.date)) : t.noDaysYet;
 
@@ -541,46 +508,16 @@ export default function ItineraryScreen() {
           })
       : undefined;
 
-  /**
-   * Where a day's time list opens: after its last timed thing, or from now on today; with
-   * `fitting`, at the first time with room for that plan.
-   */
-  const nearFor = (id: string, fitting?: Fitting) => {
-    const d = days.find((x) => x.id === id);
-    const date = d?.date.slice(0, 10);
-    const timed = (d?.activities ?? []).map((a) => ({
-      start: a.startTime,
-      minutes: a.durationMinutes,
-    }));
-    // The open day also knows when its bookings end.
-    const booked =
-      id === dayId
-        ? fullAgenda.flatMap((a) =>
-            a.kind === 'BOOKING' && a.booking
-              ? [
-                  {
-                    start: a.time,
-                    end:
-                      a.booking.endLocal?.slice(0, 10) === date
-                        ? localTime(a.booking.endLocal)
-                        : null,
-                  },
-                ]
-              : [],
-          )
-        : (d?.bookingEntries ?? []).map((e) => ({ start: e.time }));
-    const all = [...timed, ...booked];
-    const now = date === today ? nowHHMM(trip.timeZone, new Date(nowMs)) : null;
-    return (fitting && firstFreeSlot(all, fitting, now)) ?? nextFreeTime(all, now);
-  };
+  const near = nearFor({ days, open: { dayId, agenda: fullAgenda }, today, now: nowTime });
 
   const isToday = dayDate === today;
   // What's already over asks nothing of anyone (the web's day check).
   const doneIds = new Set(agenda.flatMap((a, i) => (states[i] === 'done' ? [a.activity?.id] : [])));
+  const plan = planQuery.data?.trip?.day?.plan;
   const issues =
     dayDate && dayDate < today
       ? []
-      : (issuesQuery.data?.trip?.day?.plan.issues ?? []).filter(
+      : (plan?.issues ?? []).filter(
           // My plans: what's said about the whole day doesn't fit a day with plans left out
           (i) =>
             i.activityId
@@ -591,24 +528,22 @@ export default function ItineraryScreen() {
   /** Its part of the day doesn't work out: the way on is another time. */
   const noRoomFor = (p: { id: string; partOfDay?: string | null }) =>
     !!p.partOfDay && problems.some((i) => i.activityId === p.id);
-  // Problems first and named; advice only speaks when nothing is wrong.
-  const worth = problems.length ? problems : issues;
-  // "No room left for it" says which plan it is about, and opens it.
-  const about = worth[0]?.activityId ? plansById.get(worth[0].activityId) : undefined;
-  const dayCheck = worth[0] && (
-    <Pressable
-      disabled={!about}
-      accessibilityRole={about ? 'button' : undefined}
-      onPress={() => about && setOpen({ kind: 'plan', id: about.id })}
-      style={[styles.check, problems.length > 0 && styles.checkBad]}
-    >
-      <IssueNotes
-        issues={[
-          about ? { ...worth[0], message: `${about.title}: ${worth[0].message}` } : worth[0],
-        ]}
-        more={worth.length > 1 ? it.moreIssues(worth.length - 1) : undefined}
-      />
-    </Pressable>
+  const dayCheck = plan ? (
+    <DayCheck
+      plan={plan}
+      issues={issues}
+      whole={hiddenCount === 0}
+      dayName={dayLabel}
+      onOpen={() =>
+        router.push({
+          pathname: '/trips/[id]/itinerary/day/[dayId]',
+          params: { id: trip.id, dayId: dayId ?? '' },
+        })
+      }
+    />
+  ) : (
+    planQuery.loading &&
+    fullAgenda.some((a) => a.activity) && <Skeleton style={styles.checkLoading} />
   );
   // The way through the day for the viewer: without what's over or on, and what they're out of.
   const routeStops: (RoutePoint | Ride)[] = [];
@@ -648,7 +583,6 @@ export default function ItineraryScreen() {
     );
     routeStops.push(atTime(stop, a.time, next));
   });
-  const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
   // a free day has no way back either, until the evening
   const evening = isToday && nowTime >= PART_OF_DAY.EVENING.sort;
   const stayOf = (stay?: Days[number]['stay']) => stay && { ...stay, ...bookedPoint(stay.booking) };
@@ -1010,7 +944,7 @@ export default function ItineraryScreen() {
           days={days}
           today={today}
           dayId={openedDay?.id ?? UNPLANNED}
-          nearFor={nearFor}
+          nearFor={near}
           noRoom={noRoomFor(opened)}
           changeTime={open.time}
           onClose={() => setOpen({ kind: 'plan', id: opened.id })}
@@ -1027,7 +961,7 @@ export default function ItineraryScreen() {
           days={days}
           today={today}
           dayId={day.id}
-          nearFor={nearFor}
+          nearFor={near}
           onClose={() => setOpen(null)}
           onSaved={(saved) => {
             setOpen(null);
@@ -1090,16 +1024,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.m,
   },
   foldText: { fontFamily: font.semibold, flex: 1 },
-  check: {
-    minHeight: TOUCH,
-    justifyContent: 'center',
-    marginHorizontal: space.m,
-    marginBottom: space.s,
-    paddingHorizontal: space.s,
-    paddingVertical: space.s,
-    borderRadius: radius.control,
-  },
-  checkBad: { backgroundColor: colors.tintOrange },
+  checkLoading: { height: TOUCH, marginHorizontal: space.m, marginBottom: space.s },
   // the pill drops under Day · Map when large text leaves no room beside it (§1.6)
   viewRow: {
     flexDirection: 'row',
