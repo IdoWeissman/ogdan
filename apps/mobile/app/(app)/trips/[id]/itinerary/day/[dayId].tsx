@@ -147,6 +147,13 @@ export default function DayPlanScreen() {
     void suggest();
   });
 
+  /** Its part of the day has a problem: another time is the way out. */
+  const noRoom = (a: { id: string; partOfDay?: string | null }) =>
+    !isPast &&
+    !!a.partOfDay &&
+    !done(a.id) &&
+    !!plan?.issues.some((i) => i.blocking && i.activityId === a.id);
+
   const content = (p: DayPlan, how: NonNullable<typeof settled>): ReactNode => {
     // a warning only asks for what's still ahead
     const issues = isPast ? [] : p.issues.filter((i) => !i.activityId || !done(i.activityId));
@@ -154,7 +161,6 @@ export default function DayPlanScreen() {
     const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}`;
     const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.until(p.freeUntil) : ''}`;
     const { hasTravel, hasTypical } = planClaims(p);
-    const blocks = (id: string) => issues.some((i) => i.blocking && i.activityId === id);
     // The way out of a problem comes with it, over the stops.
     const problem = issues.some((i) => i.blocking);
     const arrangeDay = arrangeable && (
@@ -217,14 +223,18 @@ export default function DayPlanScreen() {
             // a time that has passed is no advice
             isAhead={(s) => !isPast && !done(s.activity.id) && (date !== today || s.start >= now)}
             stateOf={stateOf}
-            onOpen={(s) => setOpenedId(s.activity.id)}
+            onOpen={(s) => {
+              // a form can outlive its plan, when somebody else takes it off
+              setEditing(null);
+              setOpenedId(s.activity.id);
+            }}
             onOpenBooking={openBooking}
             onEdit={
               canEdit
                 ? (s) =>
                     setEditing({
                       id: s.activity.id,
-                      time: !!s.activity.partOfDay && blocks(s.activity.id),
+                      time: noRoom(s.activity),
                     })
                 : undefined
             }
@@ -326,7 +336,8 @@ export default function DayPlanScreen() {
           onClose={() => setSettings(false)}
         />
       )}
-      {suggestion?.better && (
+      {/* an answer that arrives over an open sheet waits for it to close */}
+      {suggestion?.better && !opened && !edited && !settings && (
         <ArrangementSheet
           dayId={dayId}
           reason={suggestion.reason}
@@ -345,7 +356,7 @@ export default function DayPlanScreen() {
           }}
         />
       )}
-      {opened && day && !editing && (
+      {opened && day && !edited && (
         <PlanSheet
           plan={opened}
           days={days}
@@ -360,11 +371,7 @@ export default function DayPlanScreen() {
           issues={done(opened.id) ? [] : openedIssues}
           onEdit={() => setEditing({ id: opened.id, time: false })}
           onChangeTime={
-            canEdit &&
-            !opened.booking &&
-            !done(opened.id) &&
-            opened.partOfDay &&
-            openedIssues.some((i) => i.blocking)
+            canEdit && !opened.booking && noRoom(opened)
               ? () => setEditing({ id: opened.id, time: true })
               : undefined
           }
@@ -404,7 +411,7 @@ export default function DayPlanScreen() {
           today={today}
           dayId={day?.id ?? UNPLANNED}
           nearFor={nearFor({ days, open: { dayId, agenda }, today, now })}
-          noRoom={editing.time}
+          noRoom={noRoom(edited)}
           changeTime={editing.time}
           onClose={() => setEditing(null)}
           onSaved={(saved) => {

@@ -205,6 +205,7 @@ export {
   stopWhen,
   suggestedAbout,
   undoOrder,
+  type SavedTimes,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
 export { legEnds } from '../../../web/src/pages/itinerary/legEnds';

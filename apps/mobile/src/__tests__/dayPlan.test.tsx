@@ -534,6 +534,18 @@ describe('Day plan', () => {
     expect(screen.queryByText('Remove')).toBeNull();
   });
 
+  test('a suggested order waits for an open plan to close', async () => {
+    const slow = { ...suggests(true, 'Saves 25 min of travel'), delay: 150 };
+    await show({ mocks: [...mocks, slow] });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    await fireEvent.press(screen.getByRole('button', { name: /^11:45–13:15, .*Castle/ }));
+    await screen.findByLabelText('Close');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText('Use this order')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Close'));
+    expect(await screen.findByText('Use this order')).toBeTruthy();
+  });
+
   test('a booking opens its own screen', async () => {
     const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
     await show();

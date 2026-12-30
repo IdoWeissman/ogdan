@@ -5,6 +5,7 @@ import { failureFrom } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import {
   besidesTravel,
+  type SavedTimes,
   bookedAbout,
   bookingsAmong,
   partLabel,
@@ -40,7 +41,7 @@ export function ArrangementSheet({
   group: boolean;
   onClose: () => void;
   /** With the day's plans as they are now, for Undo. */
-  onArranged: (activities: readonly { id: string; startTime?: string | null }[]) => void;
+  onArranged: (activities: SavedTimes) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
   const { fontScale } = useWindowDimensions();

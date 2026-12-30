@@ -249,12 +249,16 @@ function StopCard({
   return (
     <View style={[styles.card, blocked && styles.cardBad]}>
       {/* beside large text the button would squeeze the title (§1.6) */}
-      <View style={large ? undefined : styles.head}>
+      <View style={large && onEdit ? undefined : styles.head}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${stateWord}${about}`}
           onPress={onOpen}
-          style={({ pressed }) => [styles.main, !large && { flex: 1 }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.main,
+            !(large && onEdit) && { flex: 1 },
+            pressed && { opacity: 0.7 },
+          ]}
         >
           <Live state={state} outlined={outlined} />
           <Text
@@ -289,7 +293,7 @@ function StopCard({
             </Text>
           </Pressable>
         )}
-        {!onEdit && !large && (
+        {!onEdit && (
           <View style={styles.chevron}>
             <ChevronRightIcon size={16} color={colors.inkMuted} />
           </View>

@@ -71,13 +71,13 @@ export const stopWas = ({ activity, start }: NewTime): string | null =>
     ? dt().was(activity.startTime)
     : null;
 
-type Saved = readonly { id: string; startTime?: string | null }[];
+export type SavedTimes = readonly { id: string; startTime?: string | null }[];
 
 /**
  * What Undo of a suggested order sends: the day's plans as they were saved (not as the day plan
  * lays them out), each with the time the order gave it, so one changed since is left alone.
  */
-export const undoOrder = (before: Saved, arranged: Saved) =>
+export const undoOrder = (before: SavedTimes, arranged: SavedTimes) =>
   before.map((a) => ({
     activityId: a.id,
     startTime: a.startTime ?? null,
