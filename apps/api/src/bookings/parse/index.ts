@@ -80,7 +80,7 @@ export function aiConfig(
     ANTHROPIC_MODEL: string;
     ANTHROPIC_ESCALATION_MODEL?: string;
   },
-  allow?: AiConfig['allow'],
+  allow: AiConfig['allow'],
 ): AiConfig | null {
   return env.ANTHROPIC_API_KEY
     ? {

@@ -144,7 +144,7 @@ export async function readPolicy(
 }
 
 /** CI's screenshots have no key: a prepared answer shows what happens after agreeing. */
-const demoAi: AiConfig = {
+const demoAi: Omit<AiConfig, 'allow'> = {
   apiKey: 'demo',
   model: 'demo',
   fetch: async () =>
@@ -181,11 +181,12 @@ export function documentReadRouter(
   fetchOverride?: typeof fetch,
 ) {
   const router = Router();
-  const configured = aiConfig(env);
-  const ai =
-    env.ASSISTANT_DRIVER === 'demo'
-      ? demoAi
-      : configured && { ...configured, ...(fetchOverride ? { fetch: fetchOverride } : {}) };
+  const aiFor = (userId: string): AiConfig | null => {
+    const allow = () => takeAi(db, env, userId, 'reads');
+    if (env.ASSISTANT_DRIVER === 'demo') return { ...demoAi, allow };
+    const ai = aiConfig(env, allow);
+    return ai && { ...ai, ...(fetchOverride && { fetch: fetchOverride }) };
+  };
 
   // Reading costs more than storing, and the AI costs money.
   const limit = rateLimit({
@@ -236,7 +237,7 @@ export function documentReadRouter(
     }
     const { startDate, endDate } = tripContext(member.trip);
     const result = await readPolicy(buf, detected.kind, {
-      ai: ai && { ...ai, allow: () => takeAi(db, env, userId, 'reads') },
+      ai: aiFor(userId),
       ask: fields.ai === 'yes',
       trip: { startDate, endDate },
     });

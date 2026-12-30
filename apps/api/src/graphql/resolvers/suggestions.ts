@@ -96,20 +96,20 @@ export const suggestionResolvers: Resolvers = {
       const itinerary = await ctx.loaders.itineraryByTrip.load(plan.tripId);
       const entry = plan.dayId && entryOf(itinerary?.day(plan.dayId), plan);
       if (entry && entry.booking?.type === 'STAY') throw badInput('A stay can’t have backups.');
-      const ai = suggestionsAi(ctx.env);
-      if (!ai) throw badInput('The assistant is not set up on this server.');
       const userId = ctx.viewerId!;
-      if (!(await takeAi(ctx.db, ctx.env, userId, 'questions')))
-        throw errorWithCode(
-          'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.',
-          'RATE_LIMITED',
-        );
+      const ai = suggestionsAi(ctx.env, () => takeAi(ctx.db, ctx.env, userId, 'questions'));
+      if (!ai) throw badInput('The assistant is not set up on this server.');
       const shown = (besides ?? []).slice(0, 50).map((title) => title.slice(0, 120));
       const suggestions = await suggestBackups(
         { ...ai, onUsage: (usage) => void countTokens(ctx.db, userId, usage).catch(console.error) },
         await questionAbout(ctx, plan, shown),
         ctx.locale,
       );
+      if (suggestions === 'limit')
+        throw errorWithCode(
+          'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.',
+          'RATE_LIMITED',
+        );
       if (!suggestions.length)
         throw badInput("The AI couldn't come up with anything. Please try again.");
       return suggestions;

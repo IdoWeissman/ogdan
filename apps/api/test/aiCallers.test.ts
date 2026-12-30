@@ -21,7 +21,7 @@ function filesWith(dir: string, pattern: RegExp): string[] {
 
 /** An AI company's address, or its package (a type alone sends nothing). */
 const AI_SERVICE =
-  /api\.(anthropic|voyageai|openai|mistral|cohere|groq|deepseek)\.|generativelanguage\.googleapis|(import (?!type\b)[^;]*? from |import\()['"](@anthropic-ai\/|voyageai|openai|@google\/gen|@ai-sdk\/|ai['"])/;
+  /api\.(anthropic|voyageai|openai|mistral|cohere|groq|deepseek|replicate|perplexity|x)\.(com|ai)|openrouter\.ai|openai\.azure|bedrock-runtime|(generativelanguage|aiplatform)\.googleapis|(import (?!type\b)[^;]*? from |import\(|require\()['"](@anthropic-ai\/|@aws-sdk\/client-bedrock|@azure\/openai|@google\/gen|@google-cloud\/(vertexai|aiplatform)|@mistralai\/|@ai-sdk\/|voyageai|openai|cohere-ai|groq-sdk|replicate|ai['"])/;
 
 const RULES = 'A new file asks a paid AI: follow docs/ai-limits.md, then add it here';
 
@@ -38,20 +38,26 @@ it('the website and the phone app never do', () => {
     expect(filesWith(dir, AI_SERVICE), 'Only the API asks an AI (docs/ai-limits.md)').toEqual([]);
 });
 
-it('only these files ask through them, and each is counted', () => {
-  // the file that asks: the files that count it first
-  const countedIn = {
-    'api/src/assistant/ask.ts': ['api/src/assistant/route.ts'],
-    'api/src/assistant/search.ts': ['api/src/assistant/route.ts'],
-    'api/src/assistant/suggestBackups.ts': ['api/src/graphql/resolvers/suggestions.ts'],
-    'api/src/bookings/parse/ai.ts': [
-      'api/src/bookings/upload.ts',
-      'api/src/graphql/resolvers/bookings.ts',
-    ],
-    'api/src/documents/insuranceAi.ts': ['api/src/documents/read.ts'],
-  };
-  const asks = filesWith('api/src', /(?<!function )\b(askForJson|runAssistant|embedder\.embed)\(/);
-  expect(asks, RULES).toEqual(Object.keys(countedIn).sort());
-  const counts = filesWith('api/src', /(?<!function )\btakeAi\(/);
-  expect(counts).toEqual([...new Set(Object.values(countedIn).flat())].sort());
+it('only these files ask through them, and only these count', () => {
+  // askForJson() refuses what mayAsk() didn't count; the assistant is counted in its route
+  const asks = /\b(askForJson|runAssistant|askAssistant|syncTrip|searchTrip)\b|embed\(/;
+  expect(filesWith('api/src', asks), RULES).toEqual([
+    'api/src/assistant/agent.ts',
+    'api/src/assistant/ask.ts',
+    'api/src/assistant/embeddings.ts',
+    'api/src/assistant/route.ts',
+    'api/src/assistant/search.ts',
+    'api/src/assistant/suggestBackups.ts',
+    'api/src/bookings/parse/ai.ts',
+    'api/src/documents/insuranceAi.ts',
+    'api/src/lib/claudeJson.ts',
+  ]);
+  expect(filesWith('api/src', /\btakeAi\(/), RULES).toEqual([
+    'api/src/assistant/route.ts',
+    'api/src/assistant/usage.ts',
+    'api/src/bookings/upload.ts',
+    'api/src/documents/read.ts',
+    'api/src/graphql/resolvers/bookings.ts',
+    'api/src/graphql/resolvers/suggestions.ts',
+  ]);
 });

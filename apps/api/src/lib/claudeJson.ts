@@ -1,13 +1,17 @@
 /** Asks Claude to read a file and answer in JSON that matches a schema (structured outputs). */
 import Anthropic from '@anthropic-ai/sdk';
 
+/** Made for each request, as what `allow` said counts for all calls made with it. */
 export interface AiConfig {
   apiKey: string;
   model: string;
   /** Stronger model to retry with when the first result fails verification (optional). */
   escalationModel?: string | null;
-  /** Asked before the first call: false when today's limit is reached, and nothing is sent. */
-  allow?: () => Promise<boolean>;
+  /**
+   * Counts the request, with `takeAi`: false when today's limit is reached, and nothing is sent.
+   * `mayAsk` asks it, and nothing can be sent before (docs/ai-limits.md).
+   */
+  allow: () => Promise<boolean>;
   /** Override for tests. */
   fetch?: typeof fetch;
   /** Called after each API call with token usage and latency (used by the evals). */
@@ -53,10 +57,14 @@ export async function strongerModel(cfg: AiConfig, pdfs: Buffer[]): Promise<stri
   return (await pagesOf(pdfs)) <= LIMITS.stronger.pages ? model : null;
 }
 
-/** Whether today's limit lets this be read. When that can't be told, no: the rules still read it. */
+const allowed = new WeakSet<AiConfig>();
+
+/** Whether today's limit lets this be asked. When that can't be told, no. */
 export async function mayAsk(cfg: AiConfig): Promise<boolean> {
   try {
-    return cfg.allow ? await cfg.allow() : true;
+    if (!(await cfg.allow())) return false;
+    allowed.add(cfg);
+    return true;
   } catch (err) {
     console.error('Could not check the AI limit', err);
     return false;
@@ -84,6 +92,7 @@ export async function askForJson(
   model: string,
   { system, schema, content }: Question,
 ): Promise<unknown> {
+  if (!allowed.has(cfg)) throw new Error('Ask mayAsk() first: AI requests are counted');
   const started = Date.now();
   try {
     const client = new Anthropic({

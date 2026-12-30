@@ -29,7 +29,9 @@ const fail = (message: string): never => {
 };
 const useAi = has('--ai');
 if (useAi && !has('--private')) fail('--ai reads files: use it with --private.');
-const ai = useAi ? (aiConfig(loadEnv()) ?? fail('--ai needs ANTHROPIC_API_KEY.')) : null;
+const ai = useAi
+  ? (aiConfig(loadEnv(), async () => true) ?? fail('--ai needs ANTHROPIC_API_KEY.'))
+  : null;
 
 type Case = Omit<InsuranceCase, 'rows'> & { read: () => Promise<InsuranceDetails | null> };
 
