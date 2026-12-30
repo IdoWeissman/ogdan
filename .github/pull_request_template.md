@@ -31,4 +31,5 @@
 - [ ] Keyboard accessible
 - [ ] Screenshots above (web desktop + 390px, and app) for new or changed screens
 - [ ] The screenshots show the feature in use (its state is seeded first, or a `Demo data:` line says what shows it), and I checked
+- [ ] Anything that asks a paid AI follows [`docs/ai-limits.md`](../docs/ai-limits.md): counted, limited in size, and its cost is said above
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass

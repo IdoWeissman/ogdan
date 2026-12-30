@@ -23,6 +23,10 @@ Read this before making any change.
 - Authorization goes through `requireTripRole()` in `apps/api/src/graphql/errors.ts`.
 - Batch per-request lookups with the DataLoaders in `apps/api/src/graphql/loaders.ts` (no N+1 queries).
 
+## Paid AI requests need limits
+
+**Every** feature that asks an AI (Claude, Voyage or another) follows [`docs/ai-limits.md`](docs/ai-limits.md), so nobody can flood it and run up the bill: only the API asks, each request is counted with `takeAi()` before it's sent (a daily limit per person and for the whole site), and its size is capped. Never call an AI service any other way. `apps/api/test/aiCallers.test.ts` fails when a new file asks an AI; don't add the file there before it follows the rules.
+
 ## Before you finish
 
 Run `pnpm lint && pnpm typecheck && pnpm test` (or `pnpm verify`). For a UI change, the PR also changes the demo seed (`apps/api/prisma/seed.ts`) so its screenshots show the feature, or says what already shows it in a `Demo data:` line; the **PR screenshots / check** job fails otherwise (`docs/design-rules.md` §3). If you touched the booking importer (`apps/api/src/bookings/parse/`), also run `pnpm --filter @ogdan/api eval:import --check`, and `--update` the baseline when scores improved. Keep commits small and conventional (`feat:`, `fix:`, `docs:`, `chore:`).
