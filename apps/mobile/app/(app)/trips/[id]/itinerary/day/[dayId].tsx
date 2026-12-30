@@ -1,4 +1,4 @@
-import { useApolloClient, useQuery } from '@apollo/client/react';
+import { useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
@@ -10,37 +10,36 @@ import {
 } from '../../../../../../src/components/Icons';
 import { ArrangementSheet } from '../../../../../../src/components/itinerary/ArrangementSheet';
 import {
-  MobileArrangementDocument,
   MobileDayPlanDocument,
   type DayPlan,
 } from '../../../../../../src/components/itinerary/dayPlan';
-import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
+import { DayStops } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
 import { UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
 import { PlanForm } from '../../../../../../src/components/itinerary/PlanForm';
 import { PlanningSheet } from '../../../../../../src/components/itinerary/PlanningSheet';
+import { useArrangement } from '../../../../../../src/components/itinerary/useArrangement';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../../../src/components/States';
 import { Text } from '../../../../../../src/components/Text';
 import { useToast } from '../../../../../../src/components/Toast';
+import { alreadyOver } from '../../../../../../src/lib/alreadyOver';
 import { dayStates } from '../../../../../../src/lib/dayStates';
-import { messageFromError } from '../../../../../../src/lib/errors';
 import { formatDay, nowHHMM, todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
   canArrange,
   getAroundLabel,
-  legAt,
-  localTime,
+  fixedBooking,
   paceLabel,
+  planClaims,
+  shownBookings,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { useNow } from '../../../../../../src/lib/useNow';
 import { colors, font, radius, space, TOUCH } from '../../../../../../src/theme/tokens';
 import { ItineraryAgendaDocument, ItineraryDaysDocument } from '../index';
 
-/** What Arrange this day answered: a better order to look at, or why there is none. */
-type Suggestion = { better: boolean; reason: string; plan: DayPlan };
 const NOBODY: ReadonlySet<string> = new Set();
 
 /**
@@ -59,7 +58,6 @@ export default function DayPlanScreen() {
   const it = useMessages().itinerary;
   const t = it.dayPlan;
   const toast = useToast();
-  const client = useApolloClient();
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
   const now = nowHHMM(trip.timeZone, new Date(nowMs));
@@ -74,9 +72,6 @@ export default function DayPlanScreen() {
 
   const [settings, setSettings] = useState(planning === '1');
   const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
-  const [working, setWorking] = useState(false);
-  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
 
   const days = daysQuery.data?.trip?.days ?? [];
   const day = days.find((d) => d.id === dayId);
@@ -85,27 +80,12 @@ export default function DayPlanScreen() {
   const plan = settled?.day?.plan;
   const agenda = agendaQuery.data?.trip?.agenda ?? [];
   const dayName = day ? it.app.dayLabel(day.position + 1, formatDay(day.date)) : '';
+  const states = dayStates(agenda, date, today, now, NOBODY);
+  const doneIds = new Set(agenda.flatMap((a, i) => (states[i] === 'done' ? [a.activity?.id] : [])));
+  const done = (id: string) => doneIds.has(id);
   const isPast = !!date && date < today;
 
-  const suggest = async () => {
-    setWorking(true);
-    setFailed(null);
-    setSuggestion(null);
-    try {
-      const { data } = await client.query({
-        query: MobileArrangementDocument,
-        variables,
-        fetchPolicy: 'network-only',
-      });
-      const found = data?.trip?.day?.arrangement;
-      if (found) setSuggestion(found);
-      else setFailed(t.betterFailed);
-    } catch (err) {
-      setFailed(messageFromError(err, t.betterFailed));
-    } finally {
-      setWorking(false);
-    }
-  };
+  const { working, suggestion, failed, suggest, clear } = useArrangement(variables, planQuery.data);
   const arrangeable = canEdit && !isPast && !!plan && canArrange(plan.stops);
   const asked = useRef(false);
   useEffect(() => {
@@ -115,31 +95,13 @@ export default function DayPlanScreen() {
   });
 
   const content = (p: DayPlan, how: NonNullable<typeof settled>): ReactNode => {
-    const states = dayStates(agenda, date, today, now, NOBODY);
-    const done = new Set(agenda.flatMap((a, i) => (states[i] === 'done' ? [a.activity?.id] : [])));
     // a warning only asks for what's still ahead
-    const issues = isPast ? [] : p.issues.filter((i) => !i.activityId || !done.has(i.activityId));
+    const issues = isPast ? [] : p.issues.filter((i) => !i.activityId || !done(i.activityId));
     const dayIssues = issues.filter((i) => !i.activityId);
-    const bookings: FixedBooking[] = agenda.flatMap((a, i) => {
-      const { booking, kind } = a;
-      if (!booking || a.activity) return [];
-      if (kind !== 'BOOKING' && kind !== 'PICK_UP' && kind !== 'DROP_OFF') return [];
-      const leg = legAt(booking.segments, date ?? '', a.time);
-      return [
-        {
-          key: `${booking.id}-${kind}-${i}`,
-          type: booking.type,
-          title: a.title,
-          start: a.time ?? null,
-          // a car's return is a moment, not a range
-          end: kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? booking.endLocal) : null,
-        },
-      ];
-    });
+    const bookings = day ? shownBookings(day).map(fixedBooking) : [];
     const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}`;
     const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.until(p.freeUntil) : ''}`;
-    const hasTravel = p.stops.some((s) => s.travel) || !!p.backToStay;
-    const hasTypical = p.stops.some((s) => s.durationEstimated && s.activity.place);
+    const { hasTravel, hasTypical } = planClaims(p);
     const blocks = (id: string) => issues.some((i) => i.blocking && i.activityId === id);
     return (
       <>
@@ -174,9 +136,7 @@ export default function DayPlanScreen() {
             home={(day?.nextStay ?? day?.stay)?.booking ?? null}
             moves={!!day?.nextStay}
             // a time that has passed is no advice
-            isAhead={(s) =>
-              !isPast && !done.has(s.activity.id) && (date !== today || s.start >= now)
-            }
+            isAhead={(s) => !isPast && !done(s.activity.id) && (date !== today || s.start >= now)}
             onEdit={
               canEdit
                 ? (s) =>
@@ -225,6 +185,8 @@ export default function DayPlanScreen() {
 
   const edited = editing && day?.activities.find((a) => a.id === editing.id);
   const ready = queries.every((q) => q.data);
+  // The other two fail on a day that was removed, so ask the trip's days first.
+  const gone = !!daysQuery.data && !day;
   const lost = queries.some((q) => q.error && !q.data);
 
   return (
@@ -265,7 +227,9 @@ export default function DayPlanScreen() {
             </Text>
           )}
         </View>
-        {lost ? (
+        {gone ? (
+          <EmptyBlock message={it.app.dayGone} />
+        ) : lost ? (
           <ErrorBlock message={it.app.planFailed} onRetry={refetchAll} />
         ) : !ready ? (
           <>
@@ -294,9 +258,9 @@ export default function DayPlanScreen() {
           dayId={dayId}
           reason={suggestion.reason}
           plan={suggestion.plan}
-          onClose={() => setSuggestion(null)}
+          onClose={clear}
           onArranged={() => {
-            setSuggestion(null);
+            clear();
             toast(t.arranged(dayName));
           }}
         />
@@ -311,11 +275,11 @@ export default function DayPlanScreen() {
           noRoom={editing.time}
           changeTime={editing.time}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
             setEditing(null);
-            // what was said about the order was about the day before this change
-            setSuggestion(null);
-            toast(it.form.saved);
+            const over =
+              !done(edited.id) && !edited.booking && alreadyOver(saved, days, today, now);
+            toast(over ? it.form.savedOver : it.form.saved);
           }}
         />
       )}

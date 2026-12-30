@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookingsAmong, stopEdit, stopFits, stopLength, stopWhen } from './stopText';
+import { bookingsAmong, fixedBooking, stopEdit, stopFits, stopLength, stopWhen } from './stopText';
 
 const stop = (activity = {}, rest = {}) => ({
   start: '14:30',
@@ -10,6 +10,28 @@ const stop = (activity = {}, rest = {}) => ({
   ...rest,
 });
 const part = { startTime: null, partOfDay: 'AFTERNOON' as const };
+
+describe('a booking on the day plan', () => {
+  const booking = { id: 'b', title: 'Flight home', endLocal: '2030-05-01T18:00' };
+  const leg = { id: 's', fromCode: 'LIS', toCode: 'TLV', arriveLocal: '2030-05-01T23:10' };
+
+  it('goes by its route when it has one, and by its own title otherwise', () => {
+    expect(fixedBooking({ kind: 'BOOKING', time: '17:40', booking, segment: leg })).toMatchObject({
+      title: 'LIS → TLV',
+      start: '17:40',
+      end: '23:10',
+    });
+    expect(fixedBooking({ kind: 'BOOKING', booking })).toMatchObject({
+      title: 'Flight home',
+      start: null,
+      end: '18:00',
+    });
+  });
+
+  it("has no range for a car's return", () => {
+    expect(fixedBooking({ kind: 'DROP_OFF', time: '18:00', booking }).end).toBeNull();
+  });
+});
 
 describe('a stop of the day plan', () => {
   it('says when it is: a guessed length is no end time, a part of the day no time at all', () => {

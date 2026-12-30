@@ -78,6 +78,7 @@ export function ArrangementSheet({
           <Text
             variant="strong"
             color={colors.accentStrong}
+            numberOfLines={s.activity.partOfDay ? undefined : 1}
             style={!large && { width: scaledWidth(hasParts ? 80 : 48, fontScale) }}
           >
             {s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start}

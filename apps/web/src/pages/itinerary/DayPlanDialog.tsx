@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
-import { BOOKING_TYPES, localTime } from '../../lib/bookings';
+import { BOOKING_TYPES } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { partLabel } from '../../lib/partOfDay';
@@ -14,8 +14,16 @@ import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
-import { bookingsAmong, stopEdit, stopFits, stopLength, stopWhen } from './stopText';
-import { entryKey, type DayBookingEntry } from './timeline';
+import {
+  bookingsAmong,
+  fixedBooking,
+  planClaims,
+  stopEdit,
+  stopFits,
+  stopLength,
+  stopWhen,
+} from './stopText';
+import type { DayBookingEntry } from './timeline';
 import {
   ArrangeDayDocument,
   DayArrangementDocument,
@@ -104,21 +112,11 @@ export function DayPlanDialog({
   }, [preview]);
 
   // The day's bookings sit among the stops by time, fixed, so a clash names something listed.
-  const fixed = bookings.map((entry) => {
-    const { booking: b, segment: leg, time } = entry;
-    return {
-      key: entryKey(entry),
-      booking: b,
-      start: time,
-      // a car's return is a moment, not a range from itself to itself
-      end: entry.kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? b.endLocal) : null,
-      title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : b.title,
-    };
-  });
+  const fixed = bookings.map(fixedBooking);
   const { before, after } = bookingsAmong(plan.stops, fixed);
   const bookingRows = (list: typeof fixed) =>
     list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
-  const hasTravel = plan.stops.some((s) => s.travel) || Boolean(plan.backToStay);
+  const { hasTravel, hasTypical } = planClaims(plan);
   const ends = legEnds(
     plan.stops,
     stayPlace,
@@ -128,7 +126,6 @@ export function DayPlanDialog({
   const byTransit =
     plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
-  const hasTypical = plan.stops.some((s) => s.durationEstimated && s.activity.place);
 
   const apply = async () => {
     try {

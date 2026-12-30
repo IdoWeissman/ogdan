@@ -1,6 +1,8 @@
+import { localTime } from '../../lib/bookings';
 import { messagesFor } from '../../lib/i18n/messages';
 import { PART_OF_DAY, partLabel, type PartOfDay } from '../../lib/partOfDay';
 import { durationText, timeRange } from './planText';
+import { entryKey } from './timeline';
 
 /** What the day plan's stops say, on the web and in the phone app (rules §2 · 03 Day plan). */
 interface PlannedStop {
@@ -59,6 +61,40 @@ export function stopEdit(s: PlannedStop, blocked: boolean): string {
   if (s.activity.partOfDay && blocked) return t.changeTime;
   return s.durationEstimated && !s.activity.place ? t.setLength : t.edit;
 }
+
+interface BookingEntry {
+  kind: string;
+  time?: string | null;
+  booking: { id: string; title: string; endLocal?: string | null };
+  segment?: {
+    id: string;
+    fromCode?: string | null;
+    toCode?: string | null;
+    arriveLocal?: string | null;
+  } | null;
+}
+
+/** A booking no plan stands for, as a fixed point of the day: "LIS → TLV" for a leg. */
+export function fixedBooking<E extends BookingEntry>(entry: E) {
+  const { booking, segment: leg, kind, time } = entry;
+  return {
+    key: entryKey(entry),
+    booking: booking as E['booking'],
+    start: time ?? null,
+    // a car's return is a moment, not a range from itself to itself
+    end: kind === 'BOOKING' ? localTime(leg?.arriveLocal ?? booking.endLocal) : null,
+    title: leg?.fromCode && leg.toCode ? `${leg.fromCode} → ${leg.toCode}` : booking.title,
+  };
+}
+
+/** What the day plan's footnote is about: only what the day shows. */
+export const planClaims = (plan: {
+  stops: readonly (PlannedStop & { travel?: unknown })[];
+  backToStay?: unknown;
+}) => ({
+  hasTravel: plan.stops.some((s) => s.travel) || !!plan.backToStay,
+  hasTypical: plan.stops.some((s) => s.durationEstimated && s.activity.place),
+});
 
 /**
  * The day's bookings among its stops by time, so a clash names something listed: those before each

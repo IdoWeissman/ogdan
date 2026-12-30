@@ -14,7 +14,7 @@ import {
   timeRange,
   type RoutePlace,
 } from '../../lib/shared';
-import { isLargeText } from '../../lib/textScale';
+import { isLargeText, unbroken } from '../../lib/textScale';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { ExternalIcon } from '../Icons';
 import { Text } from '../Text';
@@ -27,7 +27,7 @@ type Stop = DayPlan['stops'][number];
 /** A booking no plan stands for (a show, a sight): a fixed point of the day. */
 export interface FixedBooking {
   key: string;
-  type: keyof typeof BOOKING_TYPES;
+  booking: { type: keyof typeof BOOKING_TYPES };
   title: string;
   start: string | null;
   end: string | null;
@@ -179,7 +179,7 @@ function StopCard({
       <View style={large ? undefined : styles.head}>
         <View accessible style={!large && { flex: 1 }}>
           <Text variant="strong" color={colors.accentStrong} style={styles.when}>
-            {stopWhen(s)}
+            {unbroken(stopWhen(s))}
             {fits && (
               <Text variant="meta" color={colors.inkMuted}>
                 {' · '}
@@ -213,7 +213,7 @@ function StopCard({
 /** Not moved or retimed by Arrange this day. */
 function BookingRow({ booking: b }: { booking: FixedBooking }) {
   const it = useMessages().itinerary;
-  const type = BOOKING_TYPES[b.type];
+  const type = BOOKING_TYPES[b.booking.type];
   const when = b.start
     ? b.end && b.end !== b.start
       ? timeRange(b.start, b.end)
@@ -225,7 +225,7 @@ function BookingRow({ booking: b }: { booking: FixedBooking }) {
       accessibilityLabel={`${it.bookingSr(type.label)}${b.title}, ${when}. ${it.dayPlan.bookedTimeFixed}`}
       style={styles.card}
     >
-      <Text variant="strong" color={colors.accentStrong} style={styles.when}>
+      <Text variant="strong" color={colors.accentStrong} style={styles.when} numberOfLines={1}>
         {when}
       </Text>
       <View style={styles.booked}>

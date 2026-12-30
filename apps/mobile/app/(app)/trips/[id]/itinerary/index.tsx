@@ -20,6 +20,7 @@ import {
 } from '../../../../../src/components/Icons';
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
+import { alreadyOver, type SavedPlan } from '../../../../../src/lib/alreadyOver';
 import { DayCheck } from '../../../../../src/components/itinerary/DayCheck';
 import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
@@ -58,14 +59,12 @@ import {
   departure,
   legAt,
   directions,
-  isOver,
   liveState,
   MAX_STOPS,
   nameList,
   planStop,
   routeAfter,
   stillToGo,
-  type PlanTime,
   wayHome,
   type Ride,
   type RoutePoint,
@@ -113,11 +112,14 @@ export const ItineraryDaysDocument = graphql(`
           booking {
             id
             type
+            title
+            endLocal
           }
           segment {
             id
             fromCode
             toCode
+            arriveLocal
           }
         }
       }
@@ -435,8 +437,7 @@ export default function ItineraryScreen() {
   };
   // Undo is pressed after the refetch, so it must see the days as they are then.
   /** Saved on today at a time that has passed: it goes straight into the folded "done earlier". */
-  const foldsAway = (saved: { dayId: string; durationMinutes: number | null } & PlanTime) =>
-    days.find((d) => d.id === saved.dayId)?.date.slice(0, 10) === today && isOver(saved, nowTime);
+  const foldsAway = (saved: SavedPlan) => alreadyOver(saved, days, today, nowTime);
   const showPlan = (id: string) => ({
     action: { label: it.joining.show, onPress: () => setOpen({ kind: 'plan', id }) },
   });
@@ -532,7 +533,7 @@ export default function ItineraryScreen() {
     <DayCheck
       plan={plan}
       issues={issues}
-      whole={hiddenCount === 0}
+      showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
       onOpen={() =>
         router.push({

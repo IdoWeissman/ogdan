@@ -125,7 +125,22 @@ const daysMock = (list = [{ id: 'day-1' }]) => ({
           },
           nextStay: null,
           carRental: null,
-          bookingEntries: [],
+          bookingEntries: [
+            {
+              __typename: 'BookingEntry' as const,
+              kind: 'BOOKING' as const,
+              time: '20:00',
+              plan: null,
+              booking: {
+                __typename: 'Booking' as const,
+                id: 'b-1',
+                type: 'EVENT' as const,
+                title: 'Fado night',
+                endLocal: '2030-05-01T22:30',
+              },
+              segment: null,
+            },
+          ],
         })),
         unplannedActivities: [],
       },
@@ -249,7 +264,11 @@ describe('Day plan', () => {
   });
 
   test('a day no longer on the trip says so', async () => {
-    await show({ mocks: [daysMock([]), agenda, plan] });
+    // the API refuses the agenda and the plan of a day that is gone
+    const refused = [ItineraryAgendaDocument, MobileDayPlanDocument].map((q) =>
+      failing(q, variables),
+    );
+    await show({ mocks: [daysMock([]), ...refused] });
     expect(await screen.findByText(/^This day isn't on the trip anymore\./)).toBeTruthy();
   });
 
@@ -309,6 +328,42 @@ describe('Day plan', () => {
     await fireEvent.press(await screen.findByText('Arrange this day'));
     expect(await screen.findByText('This order already works.')).toBeTruthy();
     expect(screen.queryByText('Use this order')).toBeNull();
+  });
+
+  test('what was said about the order goes away when the pace changes', async () => {
+    const save = {
+      request: {
+        query: UpdateMobilePlanningDocument,
+        variables: { tripId: trip.id, pace: 'RELAXED', getAround: 'WALK_TRANSIT' },
+      },
+      result: {
+        data: {
+          __typename: 'Mutation' as const,
+          updateTripPlanning: {
+            __typename: 'Trip' as const,
+            id: trip.id,
+            pace: 'RELAXED',
+            getAround: 'WALK_TRANSIT',
+          },
+        },
+      },
+    };
+    // the day as it was, then as it is at the new pace
+    const { trip: planned } = plan.result.data;
+    const relaxed = {
+      ...plan,
+      result: { data: { ...plan.result.data, trip: { ...planned, pace: 'RELAXED' as const } } },
+    };
+    const good = suggests(false, 'This order already works.');
+    await show({
+      mocks: [days, agenda, { ...plan, maxUsageCount: 1 }, relaxed, placesOff, good, save],
+    });
+    await fireEvent.press(await screen.findByText('Arrange this day'));
+    expect(await screen.findByText('This order already works.')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Balanced pace · Walk & transit'));
+    await fireEvent.press(await screen.findByText('Relaxed'));
+    await fireEvent.press(screen.getByText('Save'));
+    await waitFor(() => expect(screen.queryByText('This order already works.')).toBeNull());
   });
 
   test('Day planning changes the pace for the whole trip', async () => {

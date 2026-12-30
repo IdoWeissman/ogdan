@@ -4,11 +4,8 @@ import { dayRouteText, type dayRoute } from '../../lib/shared';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { ExternalIcon, MapIcon } from '../Icons';
 import { Text } from '../Text';
+import { EDGE, ICON } from './dayRow';
 import { useOpenMaps } from './useOpenMaps';
-
-/** The day check's, above it: their icons and words line up. */
-const ICON = 16;
-const EDGE = space.s - 1;
 
 /**
  * The day's stops as a route in Google Maps (rules §2 · 03 Directions for the day): one row. A day

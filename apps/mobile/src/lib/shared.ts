@@ -194,11 +194,14 @@ export {
 } from '../../../web/src/pages/itinerary/planText';
 export {
   bookingsAmong,
+  fixedBooking,
+  planClaims,
   stopEdit,
   stopFits,
   stopLength,
   stopWhen,
 } from '../../../web/src/pages/itinerary/stopText';
+export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
 export { legEnds } from '../../../web/src/pages/itinerary/legEnds';
 
 /** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
