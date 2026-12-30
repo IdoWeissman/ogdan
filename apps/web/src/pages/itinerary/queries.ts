@@ -118,6 +118,7 @@ export const ItineraryDocument = graphql(`
     partOfDay
     durationMinutes
     costPerPerson
+    suggestedByAi
     createdBy {
       id
       name

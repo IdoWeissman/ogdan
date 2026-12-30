@@ -74,7 +74,7 @@ function BackupMeta({ backup: b }: { backup: Pick<Backup, 'location' | 'costPerP
           {b.location}
         </bdi>
       )}
-      {b.location && cost && <span aria-hidden="true"> · </span>}
+      {b.location && cost && ' · '}
       {cost && <span className="figures">{cost}</span>}
     </span>
   );
@@ -87,6 +87,18 @@ function StillBooked({ backup: b }: { backup: Backup }) {
   return (
     <span className="block text-xs font-semibold wrap-anywhere text-ink-secondary">
       {[t.booked, b.booking.confirmationCode].filter(Boolean).join(' · ')}
+    </span>
+  );
+}
+
+/** Nobody has checked it yet, which the rest of the group can't tell otherwise. */
+function AiIdea({ backup: b }: { backup: Backup }) {
+  const t = useMessages().itinerary.backups;
+  if (!b.suggestedByAi) return null;
+  return (
+    <span className="flex items-center gap-1 text-xs font-semibold text-ink-secondary">
+      <SparkleIcon size={12} className="shrink-0" />
+      {t.aiIdea}
     </span>
   );
 }
@@ -213,6 +225,7 @@ export function BackupTrack({
             </h4>
             <BackupMeta backup={b} />
             <StillBooked backup={b} />
+            <AiIdea backup={b} />
             {b.description && (
               <p dir="auto" className="truncate text-xs text-ink-secondary rtl:text-right">
                 {b.description}
@@ -355,7 +368,7 @@ export function BackupsSection({
               key={b.id}
               className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border-[1.5px] border-dashed border-ink-muted px-3 py-2"
             >
-              <span className="flex min-w-32 flex-1 flex-col">
+              <span className="flex min-w-[min(8rem,100%)] flex-1 flex-col">
                 <button
                   type="button"
                   onClick={() => actions.onOpen(b.id)}
@@ -364,6 +377,7 @@ export function BackupsSection({
                   <bdi dir="auto">{b.title}</bdi>
                   <BackupMeta backup={b} />
                   <StillBooked backup={b} />
+                  <AiIdea backup={b} />
                 </button>
               </span>
               {actions.onSwitch && (

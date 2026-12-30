@@ -129,6 +129,8 @@ async function main() {
       location: string;
       cost?: string;
       description?: string;
+      /** The AI suggested it, and nobody has edited it. */
+      ai?: boolean;
     }[];
   };
   const activities: Seed[] = [
@@ -191,6 +193,7 @@ async function main() {
           location: 'Cais do Sodré',
           cost: '25.00',
           description: 'Indoors, and no reservation needed.',
+          ai: true,
         },
       ],
     },
@@ -301,6 +304,7 @@ async function main() {
               location: b.location,
               costPerPerson: b.cost ?? null,
               description: b.description ?? null,
+              suggestedByAi: b.ai ?? false,
               status: 'BACKUP' as const,
               position,
             })),

@@ -1,25 +1,34 @@
 import { useMutation } from '@apollo/client/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { CancelButton, Dialog } from '../../components/Dialog';
-import { SparkleIcon } from '../../components/Icons';
+import { ExternalIcon, SparkleIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
-import type { SuggestBackupsMutation } from '../../gql/graphql';
-import { fromSuggestion, MAX_BACKUPS } from '../../lib/backups';
-import { messageFromError } from '../../lib/errors';
+import {
+  fromSuggestion,
+  keptIdeas,
+  lookUpUrl,
+  MAX_BACKUPS,
+  slotOf,
+  type Idea,
+} from '../../lib/backups';
+import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
+import { whenText } from '../../lib/partOfDay';
+import { useTrip } from '../../lib/trip';
 import { durationText } from './planText';
 import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
-
-type Suggestion = SuggestBackupsMutation['suggestBackups'][number];
 
 /** What the AI would do instead of the plan; the ones ticked become its backups (rules §2 · 03 Backups). */
 export function SuggestBackupsDialog({
   plan,
+  day,
   onClose,
   onAdded,
 }: {
   plan: ItineraryActivity;
+  /** The id of its day. */
+  day?: string;
   onClose: () => void;
   onAdded: (backups: { id: string; title: string }[]) => Promise<unknown>;
 }) {
@@ -27,11 +36,19 @@ export function SuggestBackupsDialog({
   const t = m.itinerary.backups;
   const [suggest] = useMutation(SuggestBackupsDocument);
   const [addBackups] = useMutation(AddBackupsDocument);
-  const [asking, setAsking] = useState(true);
+  const key = [plan.id, day, slotOf(plan)].join();
+  const kept = keptIdeas.get(key);
+  const [asking, setAsking] = useState(!kept);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState<{ message: string; asking: boolean } | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [failed, setFailed] = useState<{
+    message: string;
+    asking: boolean;
+    limit?: boolean;
+  } | null>(null);
+  const [suggestions, setSuggestions] = useState<Idea[]>(kept?.ideas ?? []);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
+  const { trip } = useTrip();
+  const id = useId();
   const room = MAX_BACKUPS - plan.backups.length;
 
   const ask = async () => {
@@ -44,7 +61,8 @@ export function SuggestBackupsDialog({
       setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
       setFailed(null);
     } catch (err) {
-      setFailed({ asking: true, message: messageFromError(err, t.suggestFailed) });
+      const limit = codeFromError(err) === 'RATE_LIMITED';
+      setFailed({ asking: true, limit, message: messageFromError(err, t.suggestFailed) });
     } finally {
       setAsking(false);
     }
@@ -52,11 +70,15 @@ export function SuggestBackupsDialog({
   // each question costs money, so opening asks once, also when React mounts twice
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current) return;
+    if (asked.current || kept) return;
     asked.current = true;
     void ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (suggestions.length) keptIdeas.set(key, { ideas: suggestions, chosen });
+  }, [key, suggestions, chosen]);
 
   const toggle = (title: string) => {
     const next = new Set(chosen);
@@ -69,6 +91,7 @@ export function SuggestBackupsDialog({
     try {
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
+      keptIdeas.delete(key);
       await onAdded(data?.addBackups ?? []);
     } catch (err) {
       setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
@@ -86,8 +109,24 @@ export function SuggestBackupsDialog({
       footer={
         suggestions.length > 0 && (
           <>
+            {failed ? (
+              <p role="alert" className="w-full text-sm text-negative-ink">
+                {failed.message}
+              </p>
+            ) : (
+              full && (
+                <p role="status" className="w-full text-meta text-ink-secondary">
+                  {t.noMoreRoom(MAX_BACKUPS)}
+                </p>
+              )
+            )}
             <CancelButton disabled={saving} />
-            <Button disabled={saving || chosen.size === 0} onClick={() => void add()}>
+            <Button
+              disabled={chosen.size === 0 || chosen.size > room}
+              // not disabled while it saves: that would drop the focus, also when it fails
+              aria-busy={saving}
+              onClick={() => !saving && void add()}
+            >
               {saving ? m.itinerary.form.adding : t.addChosen(chosen.size)}
             </Button>
           </>
@@ -95,44 +134,81 @@ export function SuggestBackupsDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <p role="status" className="text-meta wrap-anywhere text-ink-secondary">
-          {asking ? t.suggesting(plan.title) : suggestions.length > 0 && t.suggestHint}
-        </p>
+        <div className="flex flex-col gap-1 wrap-anywhere">
+          <p className="text-sm font-semibold">{t.insteadOf(plan.title, whenText(plan))}</p>
+          {suggestions.length > 0 && (
+            <p className="text-meta text-ink-secondary">{t.suggestHint(room)}</p>
+          )}
+          <p
+            role="status"
+            className={suggestions.length > 0 ? 'sr-only' : 'text-meta text-ink-secondary'}
+          >
+            {asking && t.suggesting(plan.title)}
+          </p>
+        </div>
         {suggestions.length > 0 && (
           <ul className="flex flex-col gap-2">
-            {suggestions.map((s) => {
+            {suggestions.map((s, i) => {
               const on = chosen.has(s.title);
+              const off = full && !on;
               const length = s.durationMinutes && t.about(durationText(s.durationMinutes));
               return (
-                <li key={s.title}>
-                  <label
-                    className={`flex min-h-14 items-start gap-3 rounded-control border-[1.5px] px-3 py-2.5 ${
-                      on
-                        ? 'border-accent bg-accent-tint'
+                <li
+                  key={s.title}
+                  className={`flex flex-col rounded-control border-[1.5px] ${
+                    on
+                      ? 'border-accent bg-accent-tint'
+                      : off
+                        ? 'border-border bg-surface-muted'
                         : 'border-border hover:border-border-input'
-                    }`}
-                  >
+                  }`}
+                >
+                  <label className="flex min-h-14 items-start gap-3 px-3 pt-2.5">
                     <input
                       type="checkbox"
                       className="mt-0.5 size-5 shrink-0 accent-accent"
+                      aria-labelledby={`${id}${i}`}
+                      aria-describedby={`${id}${i}-about`}
                       checked={on}
-                      disabled={saving || (full && !on)}
+                      disabled={saving || off}
                       onChange={() => toggle(s.title)}
                     />
                     <span className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-                      <span className="text-sm font-semibold">
+                      <span
+                        id={`${id}${i}`}
+                        className={`text-sm font-semibold ${off ? 'text-ink-muted' : ''}`}
+                      >
                         <bdi dir="auto">{s.title}</bdi>
                       </span>
-                      <span className="text-xs text-ink-secondary">
-                        {s.location && <bdi dir="auto">{s.location}</bdi>}
-                        {s.location && length && <span aria-hidden="true"> · </span>}
-                        {length}
-                      </span>
-                      <span className="text-meta text-ink-secondary">
-                        <bdi dir="auto">{s.why}</bdi>
+                      <span
+                        id={`${id}${i}-about`}
+                        className={`flex flex-col gap-0.5 ${off ? 'text-ink-muted' : 'text-ink-secondary'}`}
+                      >
+                        <span className="text-xs">
+                          {s.location && <bdi dir="auto">{s.location}</bdi>}
+                          {s.location && length && ' · '}
+                          {length}{' '}
+                        </span>
+                        <span className="text-meta">
+                          <bdi dir="auto">{s.why}</bdi>
+                        </span>
                       </span>
                     </span>
                   </label>
+                  {/* its own row, so looking it up never ticks it */}
+                  <a
+                    href={lookUpUrl(s, trip.destination)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="ms-11 inline-flex min-h-11 items-center gap-1.5 self-start pe-3 text-sm font-bold text-accent-strong underline-offset-2 hover:underline"
+                  >
+                    {t.lookUp}
+                    <ExternalIcon size={14} />
+                    <span className="sr-only">
+                      {t.forTitle(s.title)}
+                      {m.itinerary.sheet.opensNewTab}
+                    </span>
+                  </a>
                 </li>
               );
             })}
@@ -140,28 +216,21 @@ export function SuggestBackupsDialog({
         )}
         {asking && !failed && (
           <div className="flex flex-col gap-2" aria-busy="true">
-            <Skeleton className="h-20 rounded-control" />
-            <Skeleton className="h-20 rounded-control" />
-            <Skeleton className="h-20 rounded-control" />
+            <Skeleton className="h-28 rounded-control" />
+            <Skeleton className="h-28 rounded-control" />
+            <Skeleton className="h-28 rounded-control" />
           </div>
         )}
-        {full && !asking && (
-          <p role="status" className="text-meta text-ink-secondary">
-            {t.noMoreRoom(MAX_BACKUPS)}
-          </p>
+        {failed?.asking && suggestions.length === 0 && (
+          // the day's limit doesn't go away by trying again
+          <ErrorState message={failed.message} onRetry={failed.limit ? undefined : ask} />
         )}
-        {failed?.asking && <ErrorState message={failed.message} onRetry={ask} />}
-        {failed && !failed.asking && (
-          <p role="alert" className="text-sm text-negative-ink">
-            {failed.message}
-          </p>
-        )}
-        {suggestions.length > 0 && !full && !failed?.asking && (
+        {suggestions.length > 0 && !full && !failed?.limit && (
           <Button
             variant="ghost"
             className="self-start px-3 text-sm text-accent-strong!"
             disabled={saving}
-            // stays while it asks, so the keyboard keeps its place
+            // stays while it asks and when that fails, so the keyboard keeps its place
             aria-busy={asking}
             onClick={() => !asking && void ask()}
           >

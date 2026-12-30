@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import * as ExpoRouter from 'expo-router';
 import { Linking } from 'react-native';
@@ -21,6 +21,7 @@ import {
 } from '../components/itinerary/SuggestBackupsSheet';
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
+import { keptIdeas } from '../lib/shared';
 import type {
   ItineraryAgendaQuery,
   ItineraryDaysQuery,
@@ -191,6 +192,7 @@ const museum = {
   partOfDay: null,
   durationMinutes: 90,
   costPerPerson: '0.00',
+  suggestedByAi: false,
   createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
   joining: [],
   notJoining: [],
@@ -568,6 +570,8 @@ describe('Itinerary', () => {
   });
 
   describe('backups', () => {
+    afterEach(() => keptIdeas.clear());
+
     const { backups: _none, replacedBooking: _no, ...fields } = museum;
     const cinema = {
       ...fields,
@@ -578,6 +582,7 @@ describe('Itinerary', () => {
       location: 'Alvalade',
       startTime: null,
       costPerPerson: '9.00',
+      suggestedByAi: false,
     };
     const withPlan = (plan: MobilePlanFragment) => [
       {
@@ -884,8 +889,36 @@ describe('Itinerary', () => {
       expect(await screen.findByText('Fado')).toBeTruthy();
     });
 
+    test('the ideas stay when the list is closed, and one can be looked up', async () => {
+      const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined as never);
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...planned, suggesting([], ['Fado', 'Bookshop'])],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      expect(await screen.findByText('11:00, instead of Tile museum')).toBeTruthy();
+      await fireEvent.press(await screen.findByLabelText('Look it up: Fado'));
+      expect(openURL.mock.calls[0]![0]).toContain('query=Fado%2C+Chiado');
+      await fireEvent.press(screen.getByText('Fado'));
+      await fireEvent.press(screen.getByLabelText('Close'));
+      // no second answer is ready: asking again would fail
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      expect(await screen.findByText('Add 1 backup')).toBeTruthy();
+    });
+
+    test('a backup the AI suggested says so', async () => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, backups: [{ ...cinema, suggestedByAi: true }] }),
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByLabelText(/Old cinema.*AI idea$/));
+      expect(await screen.findByText(/^The AI suggested this/)).toBeTruthy();
+    });
+
     test('a server without the AI offers no suggestions', async () => {
-      const [days, ...rest] = planned as { result: { data: ItineraryDaysQuery } }[];
+      const [days, ...rest] = planned as unknown as { result: { data: ItineraryDaysQuery } }[];
       const { trip: withAi, ...data } = days!.result.data;
       const off = {
         ...days,

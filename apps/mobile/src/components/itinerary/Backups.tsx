@@ -78,6 +78,20 @@ function StillBooked({ backup: b }: { backup: Backup }) {
   );
 }
 
+/** Nobody has checked it yet, which the rest of the group can't tell otherwise. */
+function AiIdea({ backup: b }: { backup: Backup }) {
+  const t = useMessages().itinerary.backups;
+  if (!b.suggestedByAi) return null;
+  return (
+    <View style={styles.aiIdea}>
+      <SparkleIcon size={12} color={colors.inkSecondary} />
+      <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
+        {t.aiIdea}
+      </Text>
+    </View>
+  );
+}
+
 function InsteadButton({
   backup: b,
   switching,
@@ -208,7 +222,13 @@ export function BackupSwipe({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={[t.nth(i + 1, n), b.title, meta(b), stillBooked(b)]
+              accessibilityLabel={[
+                t.nth(i + 1, n),
+                b.title,
+                meta(b),
+                stillBooked(b),
+                b.suggestedByAi && t.aiIdea,
+              ]
                 .filter(Boolean)
                 .join(', ')}
               onPress={() => onOpen(b.id)}
@@ -224,6 +244,7 @@ export function BackupSwipe({
                 </Text>
               ) : null}
               <StillBooked backup={b} />
+              <AiIdea backup={b} />
             </Pressable>
             {onSwitch && booked && (
               <Text variant="meta" color={colors.inkSecondary}>
@@ -328,6 +349,7 @@ export function BackupsSection({
               </Text>
             ) : null}
             <StillBooked backup={b} />
+            <AiIdea backup={b} />
           </Pressable>
           {onSwitch && (
             <InsteadButton
@@ -469,6 +491,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderInput,
     backgroundColor: colors.accentTint,
   },
+  aiIdea: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   words: { minHeight: TOUCH, justifyContent: 'center', gap: 2 },
   instead: { paddingHorizontal: space.m - 4 },
   line: {

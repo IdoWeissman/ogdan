@@ -185,6 +185,7 @@ export const ItineraryDaysDocument = graphql(`
     partOfDay
     durationMinutes
     costPerPerson
+    suggestedByAi
     createdBy {
       id
       name
@@ -1279,6 +1280,7 @@ export default function ItineraryScreen() {
         <SuggestBackupsSheet
           // moved to another time, what was suggested no longer fits: it asks again
           key={[openedDay?.id, slotOf(openedPlan)].join()}
+          day={openedDay?.id}
           plan={openedPlan}
           onClose={() => backToBackups(openedPlan.id)}
           onAdded={(added) => {

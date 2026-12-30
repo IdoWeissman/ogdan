@@ -3,7 +3,14 @@ import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
 import { useMessages } from '../../lib/language';
-import { activityDirections, asksWho, costText, linkText, whenText } from '../../lib/shared';
+import {
+  activityDirections,
+  asksWho,
+  costText,
+  linkText,
+  lookUpUrl,
+  whenText,
+} from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
 import { Button } from '../Button';
@@ -140,6 +147,17 @@ export function PlanSheet({
           {onInstead && trip.members.length > 1 ? ` ${it.backups.forEveryone}` : ''}
           {onInstead && backupOf.booking ? ` ${it.backups.bookingStays(backupOf.title)}` : ''}
         </Text>
+      )}
+      {p.suggestedByAi && (
+        <View>
+          <Text color={colors.inkSecondary}>{it.backups.aiCheck}</Text>
+          <LinkText
+            external
+            label={it.backups.lookUp}
+            a11y={`${it.backups.lookUp}${it.backups.forTitle(p.title)}`}
+            onPress={() => void Linking.openURL(lookUpUrl(p, trip.destination))}
+          />
+        </View>
       )}
       {onChangeTime && (
         <Button variant="secondary" label={it.dayPlan.changeTime} onPress={onChangeTime} />

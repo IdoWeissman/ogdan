@@ -229,6 +229,8 @@ export const activityResolvers: Resolvers = {
         where: { id: target.id },
         data: {
           title: title?.trim(),
+          // someone has looked at it
+          suggestedByAi: false,
           description: text(input.description),
           location: text(input.location),
           link,
@@ -412,6 +414,7 @@ export const activityResolvers: Resolvers = {
                 location: b.location?.trim() || null,
                 durationMinutes: minutes(b.durationMinutes),
                 status: 'BACKUP',
+                suggestedByAi: true,
                 ...(await backupSlot(tx, tripId, planId)),
               },
             }),

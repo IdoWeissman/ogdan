@@ -12,6 +12,7 @@ import { dialogOpened } from './dialogStack';
 import { Button } from './Button';
 import { CloseIcon } from './Icons';
 import { PortalContainerContext } from './PortalContainer';
+import { DialogToasts } from './Toast';
 import { useMessages } from '../lib/language';
 import { ignoreSecondTap } from '../lib/secondTap';
 
@@ -170,7 +171,7 @@ function OpenDialog({
       onClick={(e) => e.target === ref.current && close()}
       aria-label={title}
       aria-describedby={describedBy}
-      className={`group/dialog m-0 h-full max-h-none w-full max-w-none bg-surface p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-fit sm:max-h-[90vh] sm:rounded-card sm:border sm:border-border ${
+      className={`m-0 h-full max-h-none w-full max-w-none bg-surface p-0 text-ink backdrop:bg-ink/40 sm:m-auto sm:h-fit sm:max-h-[90vh] sm:rounded-card sm:border sm:border-border ${
         extraWide ? 'sm:max-w-[1000px]' : wide ? 'sm:max-w-[560px]' : 'sm:max-w-[440px]'
       }`}
     >
@@ -193,10 +194,8 @@ function OpenDialog({
               </button>
             </header>
             {/* relative: hidden screen-reader text is positioned, and would stretch the dialog instead */}
-            {/* phones: room to scroll its last buttons out from under a toast */}
-            <div className="relative min-h-24 flex-1 overflow-y-auto p-5 max-sm:group-has-data-toast/dialog:pb-28">
-              {children}
-            </div>
+            <div className="relative min-h-24 flex-1 overflow-y-auto p-5">{children}</div>
+            <DialogToasts dialog={container} />
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
               <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>

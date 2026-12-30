@@ -61,10 +61,13 @@ export {
   backupsById,
   fromSuggestion,
   hourOf,
+  keptIdeas,
+  lookUpUrl,
   MAX_BACKUPS,
   planAt,
   slotOf,
   takesBackups,
+  type Idea,
   type NewPlanTime,
 } from '../../../web/src/lib/backups';
 

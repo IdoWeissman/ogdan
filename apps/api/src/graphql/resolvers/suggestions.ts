@@ -11,7 +11,7 @@ import { daysBetween, localDate } from '../../lib/time.js';
 import { DAYS_AHEAD } from '../../weather/forecast.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
-import { badInput, requireTripRole } from '../errors.js';
+import { badInput, errorWithCode, requireTripRole } from '../errors.js';
 import { backupSlot } from './activities.js';
 
 /** The forecast for that hour, or for the day when the plan has no time; null when there's none. */
@@ -100,7 +100,10 @@ export const suggestionResolvers: Resolvers = {
       if (!ai) throw badInput('The assistant is not set up on this server.');
       const userId = ctx.viewerId!;
       if (!(await takeAi(ctx.db, ctx.env, userId, 'questions')))
-        throw badInput('You’ve reached today’s assistant limit.');
+        throw errorWithCode(
+          'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.',
+          'RATE_LIMITED',
+        );
       const shown = (besides ?? []).slice(0, 50).map((title) => title.slice(0, 120));
       const suggestions = await suggestBackups(
         { ...ai, onUsage: (usage) => void countTokens(ctx.db, userId, usage).catch(console.error) },

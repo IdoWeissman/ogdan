@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
 import { useOpenDialogs } from './dialogStack';
+import { ignoreSecondTap } from '../lib/secondTap';
 import { TOAST_BUTTON, TOAST_PLATE } from './toastStyle';
 
 type Tone = 'info' | 'error';
@@ -40,6 +40,12 @@ const isZ = (e: KeyboardEvent) =>
   /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'z' : e.code === 'KeyZ';
 
 const ToastContext = createContext<Push>(() => () => {});
+/** The live region of an open dialog, with the toasts when it's the one on top. */
+const DialogToastsContext = createContext<(dialog: HTMLDialogElement) => ReactNode>(() => null);
+
+/** Between a dialog's content and its buttons: a toast never covers either. */
+export const DialogToasts = ({ dialog }: { dialog: HTMLDialogElement }) =>
+  useContext(DialogToastsContext)(dialog);
 
 /** `notice` sits under the page's toasts and never moves for them (NewVersionNotice). */
 export function ToastProvider({ children, notice }: { children: ReactNode; notice?: ReactNode }) {
@@ -56,7 +62,11 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
       clearTimeout(timers.current.get(id));
       timers.current.set(
         id,
-        setTimeout(() => drop(id), ms),
+        setTimeout(() => {
+          // a tap that comes too late for Undo would land on what moves into its place
+          ignoreSecondTap();
+          drop(id);
+        }, ms),
       );
     },
     [drop],
@@ -98,11 +108,10 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
   // The page and every open dialog keep a live region of their own from the start, since a screen
   // reader can miss text that arrives together with its region. The one on top holds the toasts:
   // under a dialog they'd be dimmed, covered and not announced.
-  /** In a dialog they sit above its buttons, on every page. */
   const region = (shown: Toast[], place: string, last?: ReactNode) => (
     <div
       aria-live="polite"
-      className={`pointer-events-none fixed inset-x-0 z-50 flex flex-col items-center gap-2 px-4 ${place}`}
+      className={`pointer-events-none flex flex-col items-center gap-2 px-4 ${place}`}
     >
       {shown.map((t) => (
         <div
@@ -148,21 +157,14 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
   );
   return (
     <ToastContext.Provider value={push}>
-      {children}
-      {region(top ? [] : toasts, 'bottom-(--toast-bottom)', notice)}
-      {dialogs.map((d) =>
-        createPortal(region(d === top ? toasts : [], 'bottom-24 lg:bottom-6'), d, keyOf(d)),
-      )}
+      <DialogToastsContext.Provider
+        value={(d) => region(d === top ? toasts : [], 'shrink-0 has-data-toast:py-2')}
+      >
+        {children}
+      </DialogToastsContext.Provider>
+      {region(top ? [] : toasts, 'fixed inset-x-0 z-50 bottom-(--toast-bottom)', notice)}
     </ToastContext.Provider>
   );
-}
-
-const keys = new WeakMap<HTMLDialogElement, string>();
-let nextKey = 0;
-function keyOf(dialog: HTMLDialogElement) {
-  const key = keys.get(dialog) ?? String(nextKey++);
-  keys.set(dialog, key);
-  return key;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

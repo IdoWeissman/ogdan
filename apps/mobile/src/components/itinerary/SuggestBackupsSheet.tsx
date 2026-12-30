@@ -1,16 +1,24 @@
 import { useMutation } from '@apollo/client/react';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../../gql';
-import type { SuggestPlanBackupsMutation } from '../../gql/graphql';
-import { messageFromError } from '../../lib/errors';
+import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { fromSuggestion, MAX_BACKUPS } from '../../lib/shared';
+import {
+  fromSuggestion,
+  keptIdeas,
+  lookUpUrl,
+  MAX_BACKUPS,
+  slotOf,
+  whenText,
+  type Idea,
+} from '../../lib/shared';
+import { useTrip } from '../../lib/trip';
 import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { Button } from '../Button';
-import { CheckIcon, SparkleIcon } from '../Icons';
+import { CheckIcon, ExternalIcon, SparkleIcon } from '../Icons';
 import { Sheet } from '../Sheet';
-import { ErrorBlock, Skeleton } from '../States';
+import { EmptyBlock, ErrorBlock, Skeleton } from '../States';
 import { Text } from '../Text';
 
 export const SuggestPlanBackupsDocument = graphql(`
@@ -33,15 +41,17 @@ export const AddPlanBackupsDocument = graphql(`
   }
 `);
 
-type Suggestion = SuggestPlanBackupsMutation['suggestBackups'][number];
-
 /** What the AI would do instead of the plan; the ones ticked become its backups (rules §2 · 03 Backups). */
 export function SuggestBackupsSheet({
   plan,
+  day,
   onClose,
   onAdded,
 }: {
-  plan: { id: string; title: string; backups: unknown[] };
+  plan: { id: string; title: string; backups: unknown[] } & Parameters<typeof slotOf>[0] &
+    Parameters<typeof whenText>[0];
+  /** The id of its day. */
+  day?: string;
   onClose: () => void;
   onAdded: (backups: { id: string; title: string }[]) => void;
 }) {
@@ -51,11 +61,19 @@ export function SuggestBackupsSheet({
   const [addBackups, { loading: saving }] = useMutation(AddPlanBackupsDocument, {
     refetchQueries: 'active',
   });
-  const [asking, setAsking] = useState(true);
-  const [failed, setFailed] = useState<{ message: string; asking: boolean } | null>(null);
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const full = chosen.size >= MAX_BACKUPS - plan.backups.length;
+  const key = [plan.id, day, slotOf(plan)].join();
+  const kept = keptIdeas.get(key);
+  const [asking, setAsking] = useState(!kept);
+  const [failed, setFailed] = useState<{
+    message: string;
+    asking: boolean;
+    limit?: boolean;
+  } | null>(null);
+  const [suggestions, setSuggestions] = useState<Idea[]>(kept?.ideas ?? []);
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
+  const { trip } = useTrip();
+  const room = MAX_BACKUPS - plan.backups.length;
+  const full = chosen.size >= room;
 
   const ask = async () => {
     setAsking(true);
@@ -66,9 +84,10 @@ export function SuggestBackupsSheet({
       const { data } = await suggest({ variables: { planId: plan.id, besides } });
       setSuggestions((shown) => [...shown, ...(data?.suggestBackups ?? [])]);
       setFailed(null);
-      AccessibilityInfo.announceForAccessibility(t.suggestHint);
+      AccessibilityInfo.announceForAccessibility(t.suggestHint(room));
     } catch (err) {
-      setFailed({ asking: true, message: messageFromError(err, t.suggestFailed) });
+      const limit = codeFromError(err) === 'RATE_LIMITED';
+      setFailed({ asking: true, limit, message: messageFromError(err, t.suggestFailed) });
     } finally {
       setAsking(false);
     }
@@ -76,11 +95,15 @@ export function SuggestBackupsSheet({
   // each question costs money, so opening asks once, also when React mounts twice
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current) return;
+    if (asked.current || kept) return;
     asked.current = true;
     void ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (suggestions.length) keptIdeas.set(key, { ideas: suggestions, chosen });
+  }, [key, suggestions, chosen]);
 
   const toggle = (title: string) => {
     const next = new Set(chosen);
@@ -92,6 +115,7 @@ export function SuggestBackupsSheet({
     try {
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
+      keptIdeas.delete(key);
       onAdded(data?.addBackups ?? []);
     } catch (err) {
       setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
@@ -106,12 +130,12 @@ export function SuggestBackupsSheet({
       footer={
         suggestions.length > 0 && (
           <View style={{ gap: space.s }}>
-            {failed && !failed.asking ? (
+            {failed ? (
               <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
                 {failed.message}
               </Text>
             ) : null}
-            {full && !asking ? (
+            {full && !failed ? (
               <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
                 {t.noMoreRoom(MAX_BACKUPS)}
               </Text>
@@ -119,16 +143,17 @@ export function SuggestBackupsSheet({
             <Button
               label={saving ? it.form.adding : t.addChosen(chosen.size)}
               busy={saving}
-              disabled={chosen.size === 0}
+              disabled={chosen.size === 0 || chosen.size > room}
               onPress={() => void add()}
             />
           </View>
         )
       }
     >
+      <Text variant="strong">{t.insteadOf(plan.title, whenText(plan))}</Text>
       {asking || suggestions.length > 0 ? (
         <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
-          {asking ? t.suggesting(plan.title) : t.suggestHint}
+          {suggestions.length > 0 ? t.suggestHint(room) : t.suggesting(plan.title)}
         </Text>
       ) : null}
       {suggestions.map((s) => {
@@ -139,30 +164,46 @@ export function SuggestBackupsSheet({
           (s.durationMinutes ?? 0) % 60,
         );
         const meta = [s.location, s.durationMinutes && t.about(length)].filter(Boolean).join(' · ');
+        const words = off ? colors.inkMuted : colors.inkSecondary;
         return (
-          <Pressable
-            key={s.title}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on, disabled: off }}
-            disabled={off}
-            onPress={() => toggle(s.title)}
-            style={({ pressed }) => [styles.option, on && styles.on, pressed && { opacity: 0.7 }]}
-          >
-            <View style={[styles.box, on && styles.boxOn]}>
-              {on && <CheckIcon size={14} color={colors.surface} strokeWidth={3} />}
-            </View>
-            <View style={styles.words}>
-              <Text variant="strong">{s.title}</Text>
-              {meta ? (
-                <Text variant="meta" color={colors.inkSecondary}>
-                  {meta}
+          <View key={s.title} style={[styles.option, on && styles.on, off && styles.off]}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on, disabled: off }}
+              disabled={off}
+              onPress={() => toggle(s.title)}
+              style={({ pressed }) => [styles.choice, pressed && { opacity: 0.7 }]}
+            >
+              <View style={[styles.box, on && styles.boxOn]}>
+                {on && <CheckIcon size={14} color={colors.surface} strokeWidth={3} />}
+              </View>
+              <View style={styles.words}>
+                <Text variant="strong" color={off ? colors.inkMuted : undefined}>
+                  {s.title}
                 </Text>
-              ) : null}
-              <Text variant="meta" color={colors.inkSecondary}>
-                {s.why}
+                {meta ? (
+                  <Text variant="meta" color={words}>
+                    {meta}
+                  </Text>
+                ) : null}
+                <Text variant="meta" color={words}>
+                  {s.why}
+                </Text>
+              </View>
+            </Pressable>
+            {/* its own row, so looking it up never ticks it */}
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`${t.lookUp}${t.forTitle(s.title)}`}
+              onPress={() => void Linking.openURL(lookUpUrl(s, trip.destination))}
+              style={({ pressed }) => [styles.lookUp, pressed && { opacity: 0.7 }]}
+            >
+              <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+                {t.lookUp}
               </Text>
-            </View>
-          </Pressable>
+              <ExternalIcon size={14} color={colors.accentStrong} />
+            </Pressable>
+          </View>
         );
       })}
       {asking && !failed ? (
@@ -172,8 +213,15 @@ export function SuggestBackupsSheet({
           <Skeleton style={styles.skeleton} />
         </>
       ) : null}
-      {failed?.asking ? <ErrorBlock message={failed.message} onRetry={ask} /> : null}
-      {suggestions.length > 0 && !asking && !full && !failed && (
+      {failed && suggestions.length === 0 ? (
+        // the day's limit doesn't go away by trying again
+        failed.limit ? (
+          <EmptyBlock message={failed.message} />
+        ) : (
+          <ErrorBlock message={failed.message} onRetry={ask} />
+        )
+      ) : null}
+      {suggestions.length > 0 && !asking && !full && !failed?.limit && (
         <Pressable
           accessibilityRole="button"
           disabled={saving}
@@ -191,14 +239,24 @@ export function SuggestBackupsSheet({
 }
 
 const styles = StyleSheet.create({
-  option: {
+  option: { borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.control },
+  off: { backgroundColor: colors.surfaceMuted },
+  choice: {
     minHeight: 56,
     flexDirection: 'row',
     gap: space.m - 4,
     padding: space.m - 4,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radius.control,
+    paddingBottom: 0,
+  },
+  lookUp: {
+    minHeight: TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: space.xs,
+    // under the words, not the box
+    marginStart: 22 + 2 * (space.m - 4),
+    paddingEnd: space.m,
   },
   on: { borderColor: colors.accent, backgroundColor: colors.accentTint },
   words: { flex: 1, gap: 2 },
@@ -212,7 +270,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  skeleton: { height: 84, borderRadius: radius.control },
+  skeleton: { height: 112, borderRadius: radius.control },
   more: {
     minHeight: TOUCH,
     flexDirection: 'row',

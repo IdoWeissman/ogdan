@@ -835,6 +835,7 @@ export function ItineraryPage() {
         <SuggestBackupsDialog
           // moved to another time, what was suggested no longer fits: it asks again
           key={[columnOf(suggestingFor.id)?.id, slotOf(suggestingFor)].join()}
+          day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
           onClose={() => hide('suggest')}
           onAdded={async (added) => {

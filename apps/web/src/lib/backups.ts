@@ -106,14 +106,33 @@ export const planAt = <
 };
 
 /** What the AI suggested, as the backup it becomes: why it fits stays as its notes. */
-export const fromSuggestion = (s: {
-  title: string;
-  why: string;
-  location?: string | null;
-  durationMinutes?: number | null;
-}) => ({
+export const fromSuggestion = (s: Idea) => ({
   title: s.title,
   description: s.why,
   location: s.location,
   durationMinutes: s.durationMinutes,
 });
+
+/** What the AI suggested. */
+export interface Idea {
+  title: string;
+  why: string;
+  location?: string | null;
+  durationMinutes?: number | null;
+}
+
+/**
+ * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
+ * until the page or the app is closed: asking again would lose the choice and cost another question.
+ */
+export const keptIdeas = new Map<string, { ideas: Idea[]; chosen: ReadonlySet<string> }>();
+
+/** Finds an AI idea on Google Maps, as nobody has checked that it exists or is open. */
+export const lookUpUrl = (
+  { title, location }: { title: string; location?: string | null },
+  destination: string,
+) =>
+  `https://www.google.com/maps/search/?${new URLSearchParams({
+    api: '1',
+    query: [title, location, destination].filter(Boolean).join(', '),
+  })}`;

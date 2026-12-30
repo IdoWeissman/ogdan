@@ -1028,6 +1028,8 @@ type Activity {
   A backup takes this plan's day and time when it's switched to, so it has none that count until then.
   """
   backups: [Activity!]!
+  "The AI suggested it and nobody has edited it since: it may not exist, or be closed then."
+  suggestedByAi: Boolean!
 }
 
 "Who a valid reset link is for — shown on the reset screen."
@@ -1491,7 +1493,7 @@ type Mutation {
   ones go to addBackups. Counts as one of the day's questions to the assistant.
   """
   suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
-  "Editors and owners. Adds backups to a plan, all of them or, when there's no room for all, none."
+  "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!

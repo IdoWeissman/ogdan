@@ -211,10 +211,19 @@ const en = {
     ideasFailed: "We couldn't load the ideas.",
     /** The AI's ideas for backups. */
     suggest: 'Suggest an activity',
-    suggestTitle: 'Suggested backups',
+    suggestTitle: 'Backup ideas',
     suggesting: (plan: string) => `Finding things to do instead of ${plan}…`,
-    suggestHint:
-      'AI ideas for the same time. Choose one or more, and check they’re open before you count on them.',
+    /** What the ideas are for: the plan, and when it is. */
+    insteadOf: (plan: string, when: string | null) =>
+      when ? `${when}, instead of ${plan}` : `Instead of ${plan}`,
+    suggestHint: (room: number) =>
+      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}, and check they’re open before you count on them.`,
+    /** A search on Google Maps. */
+    lookUp: 'Look it up',
+    /** On a backup the AI suggested, until someone edits it. */
+    aiIdea: 'AI idea',
+    aiCheck:
+      'The AI suggested this. Check that it’s open at this time. Editing it removes this note.',
     /** Before a length: nobody measured it. */
     about: (length: string) => `about ${length}`,
     suggestMore: 'Suggest others',
@@ -627,8 +636,12 @@ const he: Translation<typeof en> = {
     suggest: 'רעיונות מה-AI',
     suggestTitle: 'רעיונות לחלופות',
     suggesting: (plan) => `מחפשים מה לעשות במקום ${plan}…`,
-    suggestHint:
-      'רעיונות של AI לאותו זמן. בוחרים אחד או יותר, וכדאי לבדוק שהמקום פתוח לפני שסומכים עליו.',
+    insteadOf: (plan, when) => (when ? `${when}, במקום ${plan}` : `במקום ${plan}`),
+    suggestHint: (room) =>
+      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}, וכדאי לבדוק שהמקום פתוח לפני שסומכים עליו.`,
+    lookUp: 'חיפוש במפה',
+    aiIdea: 'רעיון של AI',
+    aiCheck: 'ה-AI הציע את זה. כדאי לבדוק שהמקום פתוח בשעה הזו. עריכה מסירה את ההערה.',
     about: (length) => `בערך ${length}`,
     suggestMore: 'רעיונות נוספים',
     addChosen: (n) =>

@@ -8,7 +8,7 @@ import { PlaceSheet } from '../../components/PlaceSheet';
 import { asksWho } from '../../lib/joining';
 import { activityDirections, linkText } from '../../lib/activityForm';
 import { BOOKING_TYPES } from '../../lib/bookings';
-import { takesBackups } from '../../lib/backups';
+import { lookUpUrl, takesBackups } from '../../lib/backups';
 import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
@@ -141,6 +141,24 @@ export function ActivityDialog({
             {onInstead && backupOf.booking && ` ${m.backups.bookingStays(backupOf.title)}`}
           </p>
         )}
+        {a.suggestedByAi && (
+          <div>
+            <p className="text-sm text-ink-secondary">{m.backups.aiCheck}</p>
+            <a
+              className={`${LINK} my-0!`}
+              href={lookUpUrl(a, trip.destination)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {m.backups.lookUp}
+              <ExternalIcon size={14} />
+              <span className="sr-only">
+                {m.backups.forTitle(a.title)}
+                {t.opensNewTab}
+              </span>
+            </a>
+          </div>
+        )}
         {group && (
           <WhosJoining
             activity={a}
@@ -244,7 +262,7 @@ export function ActivityDialog({
           />
         )}
         {manageBelow && canEdit && (
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             {manage}
           </div>
         )}

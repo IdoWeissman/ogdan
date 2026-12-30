@@ -197,6 +197,8 @@ model Activity {
   /// The plan this one stands in for (status BACKUP). It has no day or time of its own: it takes
   /// that plan's when the group switches to it. `startTime` then stays on the one it replaced, for the way back.
   backupForId     String?        @db.Uuid
+  /// The AI suggested it and nobody has edited it since, so nobody may have checked it.
+  suggestedByAi   Boolean        @default(false)
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
   day         Day?         @relation(fields: [dayId], references: [id], onDelete: SetNull)
