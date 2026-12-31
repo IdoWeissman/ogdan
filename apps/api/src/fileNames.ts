@@ -1,4 +1,5 @@
-import { MSG_MIME } from './bookings/parse/msg.js';
+/** An Outlook message saved as `.msg`. */
+export const MSG_MIME = 'application/vnd.ms-outlook';
 
 interface FileType {
   /** How its files may end; the first is what we add. */
@@ -38,11 +39,11 @@ export function safeFileName(name: string, mimeType: string): string {
     .replace(/[/\\?%*:|"<>\u0000-\u001f]/g, '_')
     // Windows drops these at the end, which would uncover another ending.
     .replace(/[. ]+$/, '');
-  const allowed = TYPES[mimeType]?.endings ?? ANY_ENDING;
   const written = ANY_ENDING.find((e) => clean.toLowerCase().endsWith(e));
   const base = (written ? clean.slice(0, -written.length) : clean).replace(/^\.+/, '');
-  const right = written && allowed.includes(written);
-  const ending = right ? clean.slice(-written.length) : (TYPES[mimeType]?.endings[0] ?? '');
+  const endings = TYPES[mimeType]?.endings ?? ANY_ENDING;
+  const matchesType = written && endings.includes(written);
+  const ending = matchesType ? clean.slice(-written.length) : (TYPES[mimeType]?.endings[0] ?? '');
   return (cut(base, MAX_NAME - ending.length) || 'document') + ending;
 }
 

@@ -6,6 +6,7 @@
 import 'dotenv/config';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildChunks } from '../src/assistant/chunks.js';
 import { createApp, type App } from '../src/app.js';
 import { loadEnv, type Env } from '../src/config.js';
 import { createDb, type Db } from '../src/db.js';
@@ -249,6 +250,8 @@ describe.runIf(run)('Bookings API', () => {
       },
     );
     expect(listed.data.trip.attachments).toContainEqual({ id, fileName: 'ticketfdp.bat.eml' });
+    const source = (await buildChunks(db, tripId)).find((c) => c.key === `doc:${id}#0`);
+    expect(source?.title).toBe('ticketfdp.bat.eml');
     expect(
       (await gql(owner, 'mutation($id: ID!) { deleteAttachment(id: $id) }', { id })).data
         .deleteAttachment,

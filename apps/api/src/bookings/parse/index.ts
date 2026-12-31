@@ -1,10 +1,11 @@
 import type { ParsedMail } from 'mailparser';
 import { dateKey } from '../../lib/time.js';
 import type { AiConfig } from '../../lib/claudeJson.js';
+import { MSG_MIME } from '../../fileNames.js';
 import { extractWithAi } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { pdfLayoutText } from './layout.js';
-import { isMsg, MSG_MIME, readMail } from './msg.js';
+import { isMsg, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
 import { cityNames, draftFromText, originalDate } from './text.js';
 import { flightTitle } from './title.js';
@@ -23,15 +24,16 @@ export const ACCEPTED_TYPES: Record<string, SourceKind> = {
 };
 
 /**
- * True when the text starts with an email's headers (a mailbox's "From " line, or the length
- * Apple Mail writes, may come first). One such line further down is not enough: a script can have it too.
+ * True when the text starts with an email's headers (a mailbox's "From " lines, or the
+ * length Apple Mail writes, may come first). One such line further down is not enough: a script can
+ * have it too.
  */
 function isEml(buf: Buffer): boolean {
   const start = buf.subarray(0, 4096).toString('utf8');
   if (start.includes('\u0000')) return false;
   const [headers = ''] = start
     .trimStart()
-    .replace(/^(>?From .*|\d+ *)\r?\n/, '')
+    .replace(/^((>?From .*|\d+ *)?\r?\n)+/, '')
     .split(/\r?\n\r?\n/, 1);
   return (
     /^[\w-]+[ \t]*:/.test(headers) &&

@@ -87,6 +87,9 @@ describe('telling an email from other text', () => {
     expect(kind('\uFEFF\r\nSubject: Hi\r\n\r\nHello')).toBe('EMAIL');
     expect(kind('From a@example.com Thu Dec 31 10:00:00 2026\nSubject: Hi\n\nHello')).toBe('EMAIL');
     expect(kind('1234      \nFrom: a@example.com\nSubject: Hi\n\nHello')).toBe('EMAIL');
+    expect(kind('From a@example.com Thu\n>From b@example.com Thu\n\nSubject: Hi\n\nx')).toBe(
+      'EMAIL',
+    );
     expect(kind('Subject : Hi\nFrom: a@example.com\n\nHello')).toBe('EMAIL');
     expect(kind('MIME-Version: 1.0\nContent-Type: text/plain\n\nHello')).toBe('EMAIL');
     expect(kind('ARC-Seal: i=1; a=rsa\n b=abc\nReceived: by x\n\nHello')).toBe('EMAIL');
