@@ -1,5 +1,6 @@
-import { StyleSheet, View } from 'react-native';
-import { colors, font, space } from '../../theme/tokens';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useMessages } from '../../lib/language';
+import { colors, font, space, TOUCH } from '../../theme/tokens';
 import { AlertIcon, BulbIcon } from '../Icons';
 import { Text } from '../Text';
 import { WeatherIcon } from '../TripScene';
@@ -51,6 +52,36 @@ export function IssueNotes({ issues }: { issues: readonly PlanIssue[] }) {
   );
 }
 
+export interface WayOut {
+  label: string;
+  onPress: () => void;
+}
+
+/** What to do about what the notes over it say: another time, a backup, another day. */
+export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: string }) {
+  const t = useMessages().itinerary.dayPlan;
+  if (!ways.length) return null;
+  return (
+    <View style={styles.ways}>
+      {ways.map(({ label, onPress }) => (
+        <Pressable
+          key={label}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}${t.editFor(title)}`}
+          onPress={onPress}
+          style={({ pressed }) => [styles.way, pressed && { opacity: 0.7 }]}
+        >
+          <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+            {label}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  ways: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m },
+  way: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center' },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s },
 });

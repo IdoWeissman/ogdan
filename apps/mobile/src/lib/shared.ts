@@ -164,6 +164,7 @@ export {
 
 /** Morning, Afternoon or Evening in place of a time, the same as the web's. */
 export {
+  hourPassed,
   PART_OF_DAY,
   partLabel,
   partOptions,
@@ -298,8 +299,8 @@ export {
   adviceNotes,
   backupNotes,
   dayIcon,
-  dayInShort,
   dayNote,
+  dayOption,
   dayReached,
   daySoon,
   dayUnknown,
@@ -310,6 +311,7 @@ export {
   forecastText,
   LATE_MS,
   orderAdvice,
+  rainyDay,
   readForecast,
   WEATHER_EVERY_MS,
   weatherAdvice,

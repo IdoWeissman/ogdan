@@ -33,7 +33,7 @@ import { ActivityCard } from './ActivityCard';
 import type { BackupActions } from './Backups';
 import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
-import { dayUnknown, type TripForecast, type WeatherAdvice } from '../../lib/weather';
+import { dayUnknown, rainyDay, type TripForecast, type WeatherAdvice } from '../../lib/weather';
 import { DayForecastLine } from './DayForecast';
 import { DayRouteLinks } from './DayRouteLinks';
 import type { Day, DayPlan, ItineraryActivity, PlanNote } from './queries';
@@ -425,6 +425,7 @@ export function Board({
                         plan={plans.get(c.id)}
                         loading={plansLoading}
                         advice={advice.get(c.id)}
+                        rain={rainyDay(c.day.date, plans.get(c.id)?.stops ?? [], forecast)}
                         unknown={!!c.day && dayUnknown(c.day.date, forecast)}
                         dayName={`${c.label}, ${c.sublabel}`}
                         onOpen={() => onOpenPlan(c)}

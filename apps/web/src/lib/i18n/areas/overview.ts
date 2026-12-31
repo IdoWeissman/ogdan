@@ -66,6 +66,9 @@ const en = {
       expectedAround: (condition: string, time: string) => `${condition} expected around ${time}`,
       /** A new time in the suggested order, on a plan that was out of it. */
       movesInto: (condition: string) => `Moves into the ${condition.toLowerCase()}`,
+      /** Over a suggested order that does that; `plans` is one's title or "2 activities". */
+      movesPlans: (condition: string, plans: string) =>
+        `Moves ${plans} into the ${condition.toLowerCase()}`,
       /** After what a plan says, over its backups. */
       backupsToo: (note: string) => `${note}, for backups too`,
       atTimes: (condition: string) => `${condition} at times`,
@@ -298,6 +301,8 @@ const he: Translation<typeof en> = {
       expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
       expectedAround: (condition: string, time: string) => `צפי ל${condition} בסביבות ${time}`,
       movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
+      movesPlans: (condition: string, plans: string) =>
+        `הסדר הזה מעביר לשעות של ${condition}: ${plans}`,
       backupsToo: (note: string) => `${note}, וזה נכון גם לחלופות`,
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',

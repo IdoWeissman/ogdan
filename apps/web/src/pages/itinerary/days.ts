@@ -16,14 +16,17 @@ export const dayOptions = (columns: Column[]): { value: string; label: string }[
 ];
 
 /**
- * Days to move a plan to: not its own, nor days that are over, unless they all are. The form's list
- * has them all, for a plan that was done on another day.
+ * Days to move a plan to: not its own, nor days that are over, unless they all are, nor today once
+ * the plan's hour has passed (`passed`). The form's list has them all, for a plan that was done on
+ * another day.
  */
-export function moveOptions(columns: Column[], own: string) {
+export function moveOptions(columns: Column[], own: string, passed = false) {
   const ahead = columns.filter((c) => c.day && !c.isPast);
-  return dayOptions(ahead.length ? ahead : columns).filter((o) => o.value !== own);
+  return dayOptions(ahead.length ? ahead.filter((c) => !(passed && c.isToday)) : columns).filter(
+    (o) => o.value !== own,
+  );
 }
 
-/** Where a list of days to move to opens: at the first one that isn't over, other than its own. */
-export const firstDayAhead = (columns: Column[], own: string): string | undefined =>
-  columns.find((c) => c.day && !c.isPast && c.id !== own)?.id;
+/** Where that list opens: at the first day ahead. */
+export const firstDayAhead = (columns: Column[], own: string, passed = false) =>
+  columns.find((c) => c.day && !c.isPast && c.id !== own && !(passed && c.isToday))?.id;

@@ -47,6 +47,9 @@ export interface SelectProps<T extends string> {
   acts?: boolean;
   /** Its list is open from the start: the choice is what the dialog was opened for. */
   startOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Over the choices: a list that opens upwards covers its field's label. */
+  heading?: string;
   /** The dialog it is in starts here (see Dialog). */
   autoFocus?: boolean;
   'aria-label'?: string;
@@ -55,7 +58,7 @@ export interface SelectProps<T extends string> {
 }
 
 /** Choices that scroll, in px, that must fit under the pinned ones: three rows. */
-const ROOM_UNDER_PINNED = 120;
+const ROOM_UNDER_PINNED = 132;
 
 /**
  * Styled, accessible select (Radix): keyboard type-ahead, arrow keys, Esc, screen-reader labels.
@@ -74,6 +77,8 @@ export function Select<T extends string>({
   openAt,
   acts = false,
   startOpen = false,
+  onOpenChange,
+  heading,
   autoFocus,
   ...aria
 }: SelectProps<T>) {
@@ -116,6 +121,7 @@ export function Select<T extends string>({
   useEffect(() => {
     if (!startOpen || arrived.current) return;
     arrived.current = true;
+    onOpenChange?.(true);
     goToOpenAt(true);
   });
   const item = (o: SelectOption<T>) => (
@@ -127,7 +133,7 @@ export function Select<T extends string>({
       aria-describedby={o.detail && `${detailId}-${o.value}`}
       value={o.value}
       disabled={o.disabled}
-      className={`relative flex min-h-10 cursor-pointer items-center gap-2 rounded-control pe-9 ps-3 text-sm outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:text-ink-muted data-[highlighted]:bg-surface-muted data-[state=checked]:font-semibold data-[state=checked]:text-accent-strong ${
+      className={`relative flex min-h-11 cursor-pointer items-center gap-2 rounded-control pe-9 ps-3 text-sm outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:text-ink-muted data-[highlighted]:bg-surface-muted data-[state=checked]:font-semibold data-[state=checked]:text-accent-strong ${
         o.action ? 'font-semibold text-accent-strong' : ''
       }`}
     >
@@ -162,7 +168,10 @@ export function Select<T extends string>({
   return (
     <RadixSelect.Root
       defaultOpen={startOpen}
-      onOpenChange={goToOpenAt}
+      onOpenChange={(open) => {
+        onOpenChange?.(open);
+        goToOpenAt(open);
+      }}
       dir={isRtl(useLocale()) ? 'rtl' : 'ltr'}
       value={value}
       onValueChange={(v) => onValueChange(v as T)}
@@ -214,6 +223,11 @@ export function Select<T extends string>({
           }}
           className="z-[60] max-h-[min(380px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] flex flex-col overflow-hidden rounded-card border border-border bg-surface text-ink shadow-popover"
         >
+          {heading && (
+            <p aria-hidden className="px-4 pt-2 text-meta font-semibold text-ink-muted">
+              {heading}
+            </p>
+          )}
           {/* Pinned choices and actions stay inside the Viewport, or Radix's arrow keys don't reach them. */}
           <RadixSelect.Viewport
             ref={pinned.length > 0 ? watchHeight : undefined}

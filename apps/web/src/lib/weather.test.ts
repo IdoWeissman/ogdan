@@ -5,6 +5,7 @@ import {
   adviceNotes,
   dayIcon,
   dayNote,
+  dayOption,
   forecastLabel,
   forecastReaches,
   forecastText,
@@ -14,6 +15,7 @@ import {
   daySoon,
   dayUnknown,
   orderAdvice,
+  rainyDay,
   weatherAdvice,
   forecastPlace,
   weatherText,
@@ -382,7 +384,7 @@ describe('readForecast', () => {
       };
       const moved = stop('Lunch', '11:00', '12:00');
       expect(messages([walk, moved], [walk, lunch])).toEqual([
-        undefined,
+        'Moves Lunch into the storms',
         'Storms expected at this time',
         'Moves into the storms',
       ]);
@@ -396,6 +398,9 @@ describe('readForecast', () => {
         'Storms expected at this time',
         undefined,
       ]);
+      expect(messages([moved, stop('Pier', '09:30', '10:00')], [lunch])[0]).toBe(
+        'Moves 2 activities into the storms',
+      );
       expect(messages([lunch], [lunch])).toEqual([undefined, undefined]);
       // today, one that began in the storm neither moves into it nor keeps the rest from being one
       const later = stop('Pier', '11:30', '12:00');
@@ -406,6 +411,37 @@ describe('readForecast', () => {
       expect(messages([stop('Sea walk', '11:00', '11:30')], [walk], ...today)[1]).toBe(
         'Storms expected at this time',
       );
+    });
+
+    it('says rain for the whole day about the day, while a plan is still ahead', () => {
+      const says = (weather: Partial<DayWeather>, date = '2026-11-18', time = '12:30') =>
+        rainyDay(
+          date,
+          [walk],
+          readForecast(
+            [{ ...day(date), ...weather }],
+            trip('2026-11-16', '2026-11-26'),
+            { today: now.today, time },
+            false,
+          ),
+        );
+      const allDay = { condition: 'RAIN', from: null, until: null, atTimes: false } as const;
+      expect(says(allDay)).toBe('Rain');
+      expect(says({ ...allDay, atTimes: true })).toBe('Rain at times');
+      // with hours the plans say it, and a storm always does
+      expect(says({ ...allDay, until: '09:00' })).toBeNull();
+      expect(says({ ...allDay, condition: 'STORM' })).toBeNull();
+      expect(says(allDay, '2026-11-17', '08:00')).toBe('Rain');
+      expect(says(allDay, '2026-11-17', '12:30')).toBeNull();
+    });
+
+    it('keeps a line for each day to choose from, whatever comes', () => {
+      const from = (days: DayWeather[], loading: boolean, date = '2026-11-18') =>
+        dayOption(date, readForecast(days, trip('2026-11-16', '2026-12-26'), now, loading));
+      expect(from([{ ...day('2026-11-18'), ...storm }], false)?.icon).toBeTruthy();
+      expect(from([], true)).toEqual({ detail: 'Checking the forecast…', icon: null });
+      expect(from([], false)).toEqual({ detail: 'No forecast', icon: null });
+      expect(from([], true, '2026-12-20')).toBeNull();
     });
 
     it('tells its backups, which share its time', () => {

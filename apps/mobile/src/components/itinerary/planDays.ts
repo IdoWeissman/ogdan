@@ -26,14 +26,26 @@ export const dayOptions = (days: PlanDay[], today: string): PickerOption[] => [
 ];
 
 /**
- * Days to move a plan to: not its own, nor days that are over, unless they all are. The form's list
- * has them all, for a plan that was done on another day.
+ * Days to move a plan to: not its own, nor days that are over, unless they all are, nor today once
+ * the plan's hour has passed (`passed`). The form's list has them all, for a plan that was done on
+ * another day.
  */
-export function moveOptions(days: PlanDay[], today: string, own: string): PickerOption[] {
+export function moveOptions(
+  days: PlanDay[],
+  today: string,
+  own: string,
+  passed = false,
+): PickerOption[] {
   const ahead = days.filter((d) => d.date.slice(0, 10) >= today);
-  return dayOptions(ahead.length ? ahead : days, today).filter((o) => o.value !== own);
+  return dayOptions(
+    ahead.length ? ahead.filter((d) => !(passed && d.date.slice(0, 10) === today)) : days,
+    today,
+  ).filter((o) => o.value !== own);
 }
 
-/** Where a list of days to move to opens: at the first one that isn't over, other than its own. */
-export const firstDayAhead = (days: PlanDay[], today: string, own: string): string | undefined =>
-  days.find((d) => d.date.slice(0, 10) >= today && d.id !== own)?.id;
+/** Where that list opens: at the first day ahead. */
+export const firstDayAhead = (days: PlanDay[], today: string, own: string, passed = false) =>
+  days.find((d) => {
+    const date = d.date.slice(0, 10);
+    return (passed ? date > today : date >= today) && d.id !== own;
+  })?.id;

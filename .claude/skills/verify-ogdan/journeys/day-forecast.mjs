@@ -52,7 +52,7 @@ try {
   // the day plan says it too: a dialog over the day, a tap from today's heading on phones
   if (viewport === 'mobile') {
     await cell(/^Day 3, /).click();
-    await page.getByRole('button', { name: 'Day plan', exact: true }).click();
+    await page.getByRole('button', { name: /^Day plan\s*(:|$)/ }).filter({ visible: true }).first().click();
     await page.getByRole('dialog').getByText(/^Rain( until \d\d:00)?$/).waitFor();
     await page.keyboard.press('Escape');
     await cell(/^Day 5, /).click();
@@ -64,16 +64,16 @@ try {
   await page.getByRole('dialog').getByText('Lisbon', { exact: true }).waitFor();
   await page.getByRole('dialog').getByText(/^Storms .?09:00–14:00/).waitFor();
   // and what to do about it
-  await page.getByRole('dialog').getByRole('button', { name: /^See (its|\d+) backups?/ }).waitFor();
-  await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).waitFor();
+  await page.getByRole('dialog', { name: /^Day plan/ }).getByRole('button', { name: /^Backup: Surfboard hire/ }).waitFor();
+  await page.getByRole('dialog', { name: /^Day plan/ }).getByRole('button', { name: /^Move to another day/ }).waitFor();
   await s.shot('03-day-plan');
   // its backup is in the same storm, and the days to move to open at once, with their weather
-  await page.getByRole('dialog').getByRole('button', { name: /^See (its|\d+) backups?/ }).click();
+  await page.getByRole('dialog', { name: /^Day plan/ }).getByRole('button', { name: /^Backup: Surfboard hire/ }).click();
   await line('Storms expected at this time, for backups too').waitFor();
   await page.waitForTimeout(400);
   await s.shot('03a-backup');
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).click();
+  await page.getByRole('dialog', { name: /^Day plan/ }).getByRole('button', { name: /^Move to another day/ }).click();
   await page.getByRole('option', { name: /^Day 6/ }).getByText('Sunny · 19°').waitFor();
   if (await page.getByRole('option', { name: /^Day 1/ }).count())
     throw new Error('a day gone by is offered to move to');
@@ -84,6 +84,44 @@ try {
   await page.keyboard.press('Escape');
   // focus is back on the link
   await page.waitForFunction(() => /^Move to another day/.test(document.activeElement.textContent));
+
+  // the plan's own sheet has the same ways out: the list opens there, its backups come into view
+  await page.keyboard.press('Escape');
+  const { trip: planned } = await s.gql(
+    '{ trip(id: "' + trip + '") { days { activities { id replacedBooking { id } } } } }',
+  );
+  const walk = planned.days.flatMap((d) => d.activities).find((a) => a.replacedBooking).id;
+  await open('?activity=' + walk);
+  await page.getByRole('dialog').getByText('Storms expected at this time', { exact: true }).waitFor();
+  await s.shot('03d-ways-out');
+  await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).first().click();
+  await page.getByRole('option', { name: /^Day 6/ }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('option').first().waitFor({ state: 'detached' });
+  await page.getByRole('dialog').getByRole('button', { name: /^Backup: Surfboard hire/ }).click();
+  await page.waitForFunction(() => /^Surfboard hire/.test(document.activeElement.textContent));
+
+  // the days don't move under a finger while the list is open and the forecast is late
+  hold = 2500;
+  await open('?activity=' + walk + '&at=move');
+  const sunday = page.getByRole('option', { name: /^Day 6/ });
+  await sunday.getByText('Checking the forecast…').waitFor();
+  await page.waitForTimeout(1000);
+  const early = (await sunday.boundingBox()).y;
+  await sunday.getByText('Sunny · 19°').waitFor();
+  const late = (await sunday.boundingBox()).y;
+  s.note('a day in the open list before and after the answer', { early, late });
+  if (Math.abs(early - late) > 1) throw new Error(`the days moved from ${early} to ${late}`);
+  hold = 0;
+
+  // rain all day: no plan is singled out, and the row has no check mark
+  answer = (forecast) =>
+    forecast.map((f, i) =>
+      i === 2 ? { ...f, condition: 'RAIN', from: null, until: null, atTimes: false } : f,
+    );
+  await open('?day=' + stored.forecast[2].date.slice(0, 10));
+  await page.getByRole('button', { name: /: Rain\. 1 activity/ }).filter({ visible: true }).first().waitFor();
+  await s.shot('03e-rain-all-day');
 
   // a storm on the day with a clash: the suggested order says which new times are in it
   answer = (forecast) =>

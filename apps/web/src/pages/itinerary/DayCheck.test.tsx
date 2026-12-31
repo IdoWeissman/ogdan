@@ -30,6 +30,7 @@ describe('DayCheck', () => {
     const onOpen = vi.fn();
     render(
       <DayCheck
+        rain={null}
         plan={plan()}
         loading={false}
         advice={undefined}
@@ -51,6 +52,7 @@ describe('DayCheck', () => {
     set.stops[1]!.durationEstimated = false;
     render(
       <DayCheck
+        rain={null}
         plan={set}
         loading={false}
         advice={undefined}
@@ -78,6 +80,7 @@ describe('DayCheck', () => {
   const check = (issues: object[], advice?: WeatherAdvice, unknown = false) =>
     render(
       <DayCheck
+        rain={null}
         plan={plan(issues as DayPlan['issues'])}
         loading={false}
         advice={advice}
@@ -111,6 +114,7 @@ describe('DayCheck', () => {
       day: 'Storms in Lisbon during Castle',
       plans: new Map([['Castle', 'Storms expected at this time']]),
       movesInto: 'Moves into the storms',
+      movesPlans: () => '',
     };
     const { unmount } = check([lunch], advice);
     expect(screen.getByRole('button').textContent).toBe(
@@ -125,6 +129,24 @@ describe('DayCheck', () => {
     );
   });
 
+  it('says a day of rain in place of the check', () => {
+    render(
+      <DayCheck
+        rain="Rain at times"
+        plan={plan()}
+        loading={false}
+        advice={undefined}
+        unknown={false}
+        dayName="Day 2"
+        onOpen={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day planRain at times · 2 activities · 40 min travel · from 09:30',
+    );
+    expect(screen.getByRole('button', { name: /: Rain at times\. 2 activities/ })).toBeTruthy();
+  });
+
   it('gives no check mark while the forecast is on its way', () => {
     const { container, unmount } = check([]);
     const checked = container.querySelector('svg')!.innerHTML;
@@ -137,6 +159,7 @@ describe('DayCheck', () => {
   it('shows nothing for a day without plans', () => {
     const { container } = render(
       <DayCheck
+        rain={null}
         plan={{ ...plan(), stops: [] } as DayPlan}
         loading={false}
         advice={undefined}

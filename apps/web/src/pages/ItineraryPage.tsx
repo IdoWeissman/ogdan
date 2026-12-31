@@ -23,6 +23,7 @@ import { useNow } from '../lib/useNow';
 import {
   adviceNotes,
   dayUnknown,
+  rainyDay,
   weatherAdvice,
   type TripForecast,
   type WeatherAdvice,
@@ -1115,6 +1116,7 @@ function MobileDayList({
           plan={plans.get(column.id)}
           loading={plansLoading}
           advice={advice.get(column.id)}
+          rain={rainyDay(column.day.date, dayPlan?.stops ?? [], forecast)}
           unknown={dayUnknown(column.day.date, forecast)}
           dayName={`${column.label}, ${column.sublabel}`}
           onOpen={() => onOpenPlan(column)}

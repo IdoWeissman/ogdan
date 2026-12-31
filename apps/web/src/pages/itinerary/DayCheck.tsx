@@ -26,6 +26,7 @@ export function DayCheck({
   plan,
   loading,
   advice,
+  rain,
   unknown,
   dayName,
   onOpen,
@@ -33,6 +34,8 @@ export function DayCheck({
   plan: DayPlan | undefined;
   loading: boolean;
   advice: WeatherAdvice | undefined;
+  /** Rain that no plan of its own is told about (`rainyDay`). */
+  rain: string | null;
   /** There is no forecast, or not yet: no check mark, which would say that all is fine. */
   unknown: boolean;
   dayName: string;
@@ -49,7 +52,7 @@ export function DayCheck({
       onPointerDown={(e) => e.stopPropagation()}
       aria-label={it.plan.dayCheck(
         dayName,
-        [about && `${about}:`, message, more].filter(Boolean).join(' '),
+        [about && `${about}:`, message ?? rain, more].filter(Boolean).join(' '),
         planSummary(plan),
       )}
       className={`flex w-full items-center gap-2 rounded-control border px-3 py-1.5 text-start ${ROOM} ${
@@ -66,6 +69,10 @@ export function DayCheck({
         </span>
       ) : message ? (
         <BulbIcon size={16} className="shrink-0 text-ink-muted" />
+      ) : rain ? (
+        <span className="flex text-accent-strong">
+          <WeatherIcon condition="RAIN" night={false} size={16} />
+        </span>
       ) : unknown ? (
         <CalendarIcon size={16} className="shrink-0 text-accent-strong" />
       ) : (
@@ -91,7 +98,7 @@ export function DayCheck({
         ) : (
           // Each part stays whole ("09:30–17:10" never breaks); parts wrap between.
           <span className="figures">
-            {planSummaryParts(plan).map((part, i) => (
+            {[...(rain ? [rain] : []), ...planSummaryParts(plan)].map((part, i) => (
               <Fragment key={i}>
                 {i > 0 && ' · '}
                 <span className="whitespace-nowrap">{part}</span>

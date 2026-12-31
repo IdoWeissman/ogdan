@@ -11,6 +11,12 @@ import {
 } from '../../lib/weather';
 import { TripForecastDocument } from './queries';
 
+/** A late forecast adds lines to cards on screen, so it waits until nobody is about to press one. */
+const STILL_MS = 500;
+/** … but not for ever. */
+const AT_MOST_MS = 4_000;
+const BUSY = ['pointerdown', 'pointermove', 'touchmove', 'wheel', 'scroll', 'keydown'] as const;
+
 export function useTripForecast(
   trip: { id: string; startDate: string; endDate: string; destination: string },
   { today, time }: Now,
@@ -21,19 +27,35 @@ export function useTripForecast(
     fetchPolicy: 'cache-and-network',
     pollInterval: WEATHER_EVERY_MS,
   });
-  const waiting = loading && !data;
+  const answered = !loading || !!data;
   const [late, setLate] = useState(false);
   useEffect(() => {
-    if (!waiting) return;
+    if (answered) return;
     const timer = setTimeout(() => setLate(true), LATE_MS);
-    return () => {
-      clearTimeout(timer);
-      setLate(false);
+    return () => clearTimeout(timer);
+  }, [answered]);
+  useEffect(() => {
+    if (!late || !answered) return;
+    const show = () => setLate(false);
+    const atMost = setTimeout(show, AT_MOST_MS);
+    let still = setTimeout(show, STILL_MS);
+    const busy = () => {
+      clearTimeout(still);
+      still = setTimeout(show, STILL_MS);
     };
-  }, [waiting]);
+    for (const event of BUSY)
+      window.addEventListener(event, busy, { capture: true, passive: true });
+    return () => {
+      clearTimeout(atMost);
+      clearTimeout(still);
+      for (const event of BUSY) window.removeEventListener(event, busy, { capture: true });
+    };
+  }, [late, answered]);
+  const waiting = !answered || late;
   // kept between renders: the board's notes are worked out from it.
   const forecast = useMemo(
-    () => readForecast(data?.trip?.forecast ?? [], trip, { today, time }, waiting, late),
+    () =>
+      readForecast((!waiting && data?.trip?.forecast) || [], trip, { today, time }, waiting, late),
     [data, trip, today, time, waiting, late],
   );
   const { outdated } = forecast;

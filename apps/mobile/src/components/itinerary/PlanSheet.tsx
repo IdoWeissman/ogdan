@@ -1,4 +1,4 @@
-import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
@@ -7,6 +7,7 @@ import {
   activityDirections,
   asksWho,
   costText,
+  hourPassed,
   linkText,
   lookUpUrl,
   whenText,
@@ -20,7 +21,7 @@ import { PickerField } from '../PickerField';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { withForecast } from './DayForecast';
-import { IssueNotes, type PlanIssue } from './IssueNotes';
+import { IssueNotes, WaysOut, type PlanIssue, type WayOut } from './IssueNotes';
 import { firstDayAhead, moveOptions, UNPLANNED, type PlanDay } from './planDays';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
@@ -33,6 +34,7 @@ export function PlanSheet({
   children,
   startAtChildren = false,
   startAtMove = false,
+  backupsWay,
   forecast,
   days,
   today,
@@ -66,6 +68,8 @@ export function PlanSheet({
   startAtChildren?: boolean;
   /** Opens with the days to move to. */
   startAtMove?: boolean;
+  /** Under the weather's note: to its backups, which are further down here without an `onPress`. */
+  backupsWay?: { label: string; onPress?: () => void };
   /** What the days to move to say. */
   forecast: TripForecast;
   days: PlanDay[];
@@ -106,6 +110,20 @@ export function PlanSheet({
   /** Once: what loads later moves nobody who has scrolled on. */
   const arrived = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const childrenAt = useRef(0);
+  /** Counts the times Move to another day was pressed under the weather's note. */
+  const [moves, setMoves] = useState(0);
+  const passed = hourPassed(p, forecast.now.time);
+  const inWeather = !backupOf && issues.some((i) => i.weather);
+  const toBackups = () => scroll.current?.scrollTo({ y: childrenAt.current, animated: false });
+  const ways: WayOut[] = [
+    ...(inWeather && backupsWay
+      ? [{ label: backupsWay.label, onPress: backupsWay.onPress ?? toBackups }]
+      : []),
+    ...(inWeather && movable
+      ? [{ label: it.moveToAnother, onPress: () => setMoves((n) => n + 1) }]
+      : []),
+  ];
   const group = !backupOf && asksWho(p, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(p);
@@ -148,7 +166,12 @@ export function PlanSheet({
         )
       }
     >
-      <IssueNotes issues={issues} />
+      {issues.length > 0 && (
+        <View>
+          <IssueNotes issues={issues} />
+          <WaysOut ways={ways} title={p.title} />
+        </View>
+      )}
       {backupOf && (
         <Text color={colors.inkSecondary}>
           {it.backups.inCaseOf(backupOf.title)}
@@ -240,27 +263,30 @@ export function PlanSheet({
       </Row>
       {children ? (
         <View
-          onLayout={
-            startAtChildren
-              ? (e) => {
-                  if (arrived.current) return;
-                  arrived.current = true;
-                  scroll.current?.scrollTo({ y: e.nativeEvent.layout.y, animated: false });
-                }
-              : undefined
-          }
+          onLayout={(e) => {
+            const { y } = e.nativeEvent.layout;
+            childrenAt.current = y;
+            if (!startAtChildren || arrived.current) return;
+            arrived.current = true;
+            scroll.current?.scrollTo({ y, animated: false });
+          }}
         >
           {children}
         </View>
       ) : null}
       {movable && (
         <PickerField
+          key={moves}
           label={it.moveToAnother}
           value=""
           placeholder={it.moveToPlaceholder}
-          options={withForecast(moveOptions(days, today, dayId || UNPLANNED), days, forecast)}
-          startOpen={startAtMove}
-          openAt={firstDayAhead(days, today, dayId)}
+          options={withForecast(
+            moveOptions(days, today, dayId || UNPLANNED, passed),
+            days,
+            forecast,
+          )}
+          startOpen={startAtMove || moves > 0}
+          openAt={firstDayAhead(days, today, dayId, passed)}
           onChange={onMove}
         />
       )}

@@ -83,6 +83,7 @@ import {
   departure,
   adviceNotes,
   dayUnknown,
+  rainyDay,
   dayCheckNote,
   legAt,
   directions,
@@ -391,10 +392,15 @@ export default function ItineraryScreen() {
     suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from, at);
   const [open, setOpen] = useState<Open>(linkedPlan ? fromLink(linkedPlan) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
+  /** A link that names no day opens the plan over its own, as on the web, once the days are here. */
+  const [toItsDay, setToItsDay] = useState(linkedDay ? undefined : linkedPlan);
   if (linkedPlan !== lastLink) {
     // the screen was already open when the link came
     setLastLink(linkedPlan);
-    if (linkedPlan) setOpen(fromLink(linkedPlan));
+    if (linkedPlan) {
+      setOpen(fromLink(linkedPlan));
+      if (!linkedDay) setToItsDay(linkedPlan);
+    }
   }
   const navigation = useNavigation<{
     setParams: (p: {
@@ -492,6 +498,11 @@ export default function ItineraryScreen() {
   );
 
   const dayOf = (planId: string) => days.find((d) => d.activities.some((a) => a.id === planId));
+  if (toItsDay && days.length) {
+    setToItsDay(undefined);
+    const its = dayOf(backupById.get(toItsDay)?.plan.id ?? toItsDay);
+    if (its && its.id !== dayId) setPicked(its.id);
+  }
   const { moveTo, removePlan, removing, removeFailed, clearFailed, takeBack, undo } =
     usePlanActions({
       days,
@@ -624,6 +635,15 @@ export default function ItineraryScreen() {
       plan={plan}
       issues={issues}
       advice={advice}
+      rain={
+        dayDate
+          ? rainyDay(
+              dayDate,
+              plan.stops.filter((s) => !hidden.has(s.activity.id)),
+              forecast,
+            )
+          : null
+      }
       unknown={!!dayDate && dayUnknown(dayDate, forecast)}
       showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
@@ -1079,6 +1099,18 @@ export default function ItineraryScreen() {
           plan={opened}
           startAtChildren={open.atBackups}
           startAtMove={open.atMove}
+          backupsWay={
+            backup || !takesBackups(opened)
+              ? undefined
+              : opened.backups[0]
+                ? { label: it.dayPlan.seeBackups(opened.backups[0].title, opened.backups.length) }
+                : canEdit && !openedDone
+                  ? {
+                      label: it.backups.add,
+                      onPress: () => goOn({ kind: 'backup', id: opened.id }),
+                    }
+                  : undefined
+          }
           backupOf={backup?.plan}
           onInstead={
             backup && canEdit && !openedDone

@@ -22,7 +22,7 @@ import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { DayForecastLine } from './DayForecast';
 import { DoneFold } from './DayParts';
-import { IssueNotes } from './IssueNotes';
+import { IssueNotes, WaysOut, type WayOut } from './IssueNotes';
 import { legEnds } from './legEnds';
 import { StatePill } from './StatePill';
 import {
@@ -65,7 +65,11 @@ interface Props {
   dayName: string;
   plan: DayPlan;
   /** The day's plans in their saved order, for Undo. */
-  activities: readonly { id: string; startTime?: string | null; backups: readonly unknown[] }[];
+  activities: readonly {
+    id: string;
+    startTime?: string | null;
+    backups: readonly { title: string }[];
+  }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
   /** Where the group wakes up: the first travel row's other end. */
@@ -187,11 +191,14 @@ export function DayPlanDialog({
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
 
   /** What to do about the weather that falls on a plan: a backup, or another day. */
-  const wayOut = ({ id, booking }: Stop['activity']) => {
-    const backups = activities.find((a) => a.id === id)?.backups.length;
+  const waysOut = ({ id, booking }: Stop['activity']) => {
+    const backups = activities.find((a) => a.id === id)?.backups ?? [];
     return [
-      backups
-        ? { label: t.seeBackups(backups), onClick: () => onOpen(id, 'backups') }
+      backups[0]
+        ? {
+            label: t.seeBackups(backups[0].title, backups.length),
+            onClick: () => onOpen(id, 'backups'),
+          }
         : canEdit && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
       // a booking's time is fixed
       canEdit &&
@@ -225,7 +232,7 @@ export function DayPlanDialog({
               issues={[...besidesTravel(plan.issues).filter((x) => x.activityId === id), ...notes]}
               canEdit={canEdit}
               onEdit={() => onEdit(id)}
-              wayOut={notes.length > 0 ? wayOut(s.activity) : []}
+              waysOut={notes.length > 0 ? waysOut(s.activity) : []}
             />
           ),
         },
@@ -435,7 +442,7 @@ function StopRow({
   canEdit,
   onEdit,
   state,
-  wayOut,
+  waysOut,
 }: {
   stop: Stop;
   state?: AgendaState;
@@ -449,7 +456,7 @@ function StopRow({
   canEdit: boolean;
   onEdit: () => void;
   /** What to do about the weather that falls on it. */
-  wayOut: readonly { label: string; onClick: () => void }[];
+  waysOut: readonly WayOut[];
 }) {
   const it = useMessages().itinerary;
   const t = it.dayPlan;
@@ -506,22 +513,7 @@ function StopRow({
           )}
         </div>
         <IssueNotes issues={issues} />
-        {wayOut.length > 0 && (
-          // under the note's words, past its icon
-          <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
-            {wayOut.map(({ label, onClick }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={onClick}
-                className="min-h-11 min-w-11 rounded-control text-start text-sm font-bold text-accent-strong hover:text-accent-hover"
-              >
-                {label}
-                <span className="sr-only">{t.editFor(s.activity.title)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <WaysOut ways={waysOut} title={s.activity.title} />
       </li>
     </>
   );

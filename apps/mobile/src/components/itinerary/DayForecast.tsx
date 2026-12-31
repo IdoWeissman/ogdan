@@ -4,8 +4,8 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { graphql } from '../../gql';
 import {
   dayIcon,
-  dayInShort,
   dayNote,
+  dayOption,
   dayReached,
   dayWeather,
   degreesText,
@@ -22,6 +22,7 @@ import { inAppDirection, linePart } from '../../lib/format';
 import type { PickerOption } from '../../lib/pickers';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, lineHeight, space } from '../../theme/tokens';
+import { CalendarIcon } from '../Icons';
 import { Text } from '../Text';
 import { WeatherIcon } from '../TripScene';
 
@@ -154,13 +155,15 @@ export const withForecast = (
 ): PickerOption[] =>
   options.map((o) => {
     const date = days.find((d) => d.id === o.value)?.date;
-    const f = date && dayWeather(date, forecast);
-    if (!f) return o;
+    const says = date && dayOption(date, forecast);
+    if (!says) return o;
     return {
       ...o,
-      detail: dayInShort(f, forecast.now),
-      detailIcon: (
-        <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} size={16} />
+      detail: says.detail,
+      detailIcon: says.icon ? (
+        <WeatherIcon {...says.icon} color={colors.accentStrong} size={16} />
+      ) : (
+        <CalendarIcon color={colors.inkMuted} size={16} />
       ),
     };
   });

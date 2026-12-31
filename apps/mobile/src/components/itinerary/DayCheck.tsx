@@ -20,6 +20,7 @@ export function DayCheck({
   plan,
   issues,
   advice,
+  rain,
   unknown,
   showsWholeDay,
   dayName,
@@ -30,6 +31,8 @@ export function DayCheck({
   issues: readonly Issue[];
   /** What the forecast says against its plans. */
   advice: WeatherAdvice | null;
+  /** Rain that no plan of its own is told about (`rainyDay`). */
+  rain: string | null;
   /** There is no forecast, or not yet: no check mark, which would say that all is fine. */
   unknown: boolean;
   /** My plans hides none of it, so what the day adds up to is what's shown. */
@@ -44,7 +47,10 @@ export function DayCheck({
   const { bad, message, about, more, weather } = dayCheckNote(plan.stops, issues, advice);
   const note = message && [about && `${linePart(about)}:`, message].filter(Boolean).join(' ');
   const ink = bad ? colors.attentionInk : colors.inkSecondary;
-  const summary = showsWholeDay ? planSummaryParts(plan) : [];
+  const summary = [
+    ...(rain && !note ? [rain] : []),
+    ...(showsWholeDay ? planSummaryParts(plan) : []),
+  ];
   return (
     <Pressable
       testID="day-check"
@@ -63,6 +69,8 @@ export function DayCheck({
         <WeatherIcon condition={weather} night={false} size={ICON} color={colors.accentStrong} />
       ) : message ? (
         <BulbIcon size={ICON} color={colors.inkMuted} />
+      ) : rain ? (
+        <WeatherIcon condition="RAIN" night={false} size={ICON} color={colors.accentStrong} />
       ) : !showsWholeDay || unknown ? (
         <CalendarIcon size={ICON} color={colors.accentStrong} />
       ) : (

@@ -1391,6 +1391,76 @@ describe('the forecast on each day', () => {
     });
   });
 
+  /** Day 2 holds the museum, at 09:00. */
+  const withMuseum = () => {
+    const { trip: all, ...rest } = tripDays.result.data;
+    const plan = dayPlanMock([museumStop]);
+    return [
+      {
+        ...tripDays,
+        result: {
+          data: {
+            ...rest,
+            trip: {
+              ...all,
+              days: all.days.map((d) => (d.id === 'day-2' ? { ...d, activities: [museum] } : d)),
+            },
+          } satisfies ItineraryDaysQuery,
+        },
+      },
+      agendaOf('day-1'),
+      agendaOf('day-2'),
+      { ...plan, request: { ...plan.request, variables: { id: trip.id, dayId: 'day-2' } } },
+      tripDatesFit,
+    ];
+  };
+
+  test('a link to a plan opens it over its own day, with the ways out of its storm', async () => {
+    jest
+      .mocked(ExpoRouter.useLocalSearchParams)
+      .mockReturnValue({ id: trip.id, activity: museum.id });
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [...withMuseum(), forecast],
+    });
+    await fireEvent.press(await screen.findByLabelText(`Move to another day ${museum.title}`));
+    expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
+    await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
+    // no backup yet: straight to adding one
+    await fireEvent.press(screen.getByLabelText(`Add a backup ${museum.title}`));
+    expect(await screen.findByText('Add backup')).toBeTruthy();
+    expect(
+      screen.getByRole('tab', { name: /^Day 2/, selected: true, includeHiddenElements: true }),
+    ).toBeTruthy();
+  });
+
+  test('rain all day takes the place of the check too', async () => {
+    const [storm] = forecast.result.data.trip!.forecast;
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [
+        ...withMuseum(),
+        {
+          request,
+          result: {
+            data: {
+              __typename: 'Query',
+              trip: {
+                __typename: 'Trip',
+                id: trip.id,
+                forecast: [{ ...storm!, condition: 'RAIN', from: null, until: null }],
+              },
+            } satisfies MobileTripForecastQuery,
+          },
+        },
+      ],
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: /^Day 2/ }));
+    expect(await screen.findByText(/^Rain · 1 activity/)).toBeTruthy();
+  });
+
   test('a day says so when none could be had', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,

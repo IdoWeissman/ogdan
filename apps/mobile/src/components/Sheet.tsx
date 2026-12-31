@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -72,6 +74,14 @@ function useRise(screenHeight: number) {
   return { onLayout, style: { transform: [{ translateY: y }] } };
 }
 
+const SheetShown = createContext(true);
+
+/**
+ * Whether the sheet around it is on screen. One that opens in the same moment as the sheet it belongs
+ * to would open behind it on Android, so it waits for this.
+ */
+export const useSheetShown = () => useContext(SheetShown);
+
 /** Whether the keyboard is up. It covers the phone's navigation bar, so nothing needs to clear that. */
 export function useKeyboardUp() {
   const [up, setUp] = useState(false);
@@ -124,12 +134,20 @@ export function Sheet({
   const { height } = useWindowDimensions();
   const t = useMessages();
   const [asking, setAsking] = useState(false);
+  const [shown, setShown] = useState(false);
   const rise = useRise(height);
   const bottomInset = useKeyboardUp() ? 0 : insets.bottom;
   const hasFooter = !!footer || (asking && dirty);
   const close = () => (dirty ? setAsking(true) : onClose());
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onShow={() => setShown(true)}
+      onRequestClose={close}
+      statusBarTranslucent
+    >
       <KeyboardAvoidingView
         // The sheet keeps to the space above the keyboard and under the status bar.
         style={[styles.backdrop, { paddingTop: insets.top }]}
@@ -182,7 +200,7 @@ export function Sheet({
             contentContainerStyle={flush ? styles.flush : styles.body}
             keyboardShouldPersistTaps="handled"
           >
-            {children}
+            <SheetShown value={shown}>{children}</SheetShown>
           </ScrollView>
           <SheetToast />
           {asking && dirty ? (

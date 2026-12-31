@@ -40,6 +40,7 @@ import {
   adviceNotes,
   daySoon,
   orderAdvice,
+  takesBackups,
   asksWho,
   besidesTravel,
   canArrange,
@@ -145,6 +146,13 @@ export default function DayPlanScreen() {
       params: { id: trip.id, day: dayId, activity: planId, at: 'backups', from: 'plan' },
     });
   const isPast = !!date && date < today;
+  const backupsWay = ({ id, backups }: NonNullable<typeof day>['activities'][number]) =>
+    backups[0] || canEdit
+      ? {
+          label: backups[0] ? t.seeBackups(backups[0].title, backups.length) : it.backups.add,
+          onPress: () => openBackups(id),
+        }
+      : undefined;
 
   const bookings: FixedBooking[] = day ? shownBookings(day).map(fixedBooking) : [];
 
@@ -262,13 +270,8 @@ export default function DayPlanScreen() {
             }}
             onOpenBooking={openBooking}
             onBackups={(s) => {
-              const count = day?.activities.find((a) => a.id === s.activity.id)?.backups.length;
-              return count || canEdit
-                ? {
-                    label: count ? t.seeBackups(count) : it.backups.add,
-                    onPress: () => openBackups(s.activity.id),
-                  }
-                : undefined;
+              const plan = day?.activities.find((a) => a.id === s.activity.id);
+              return plan && backupsWay(plan);
             }}
             onMove={
               canEdit
@@ -429,6 +432,7 @@ export default function DayPlanScreen() {
         <PlanSheet
           plan={opened}
           startAtMove={atMove}
+          backupsWay={takesBackups(opened) ? backupsWay(opened) : undefined}
           forecast={forecast}
           days={days}
           today={today}

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { SelectField } from '../../components/Fields';
-import { ExternalIcon, PencilIcon, TrashIcon } from '../../components/Icons';
+import { CalendarIcon, ExternalIcon, PencilIcon, TrashIcon } from '../../components/Icons';
 import { PlaceSheet } from '../../components/PlaceSheet';
 import { asksWho } from '../../lib/joining';
 import { activityDirections, linkText } from '../../lib/activityForm';
@@ -11,15 +11,15 @@ import { BOOKING_TYPES } from '../../lib/bookings';
 import { lookUpUrl, takesBackups } from '../../lib/backups';
 import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
-import { whenText } from '../../lib/partOfDay';
+import { hourPassed, whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
-import { backupNotes, dayIcon, dayInShort, dayWeather, type TripForecast } from '../../lib/weather';
+import { backupNotes, dayOption, type TripForecast } from '../../lib/weather';
 import type { SelectOption } from '../../components/Select';
 import { WeatherIcon } from '../overview/TripScene';
 import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
 import { dayTitle, firstDayAhead, moveOptions } from './days';
-import { IssueNotes } from './IssueNotes';
+import { IssueNotes, WaysOut, type WayOut } from './IssueNotes';
 import { durationText } from './planText';
 import type { ItineraryActivity, PlanNote } from './queries';
 import { useAnswer } from './useAnswer';
@@ -77,12 +77,16 @@ const withForecast = (
 ): SelectOption[] =>
   options.map((o) => {
     const date = columns.find((c) => c.id === o.value)?.day?.date;
-    const f = date && dayWeather(date, forecast);
-    if (!f) return o;
+    const says = date && dayOption(date, forecast);
+    if (!says) return o;
     return {
       ...o,
-      detail: dayInShort(f, forecast.now),
-      detailIcon: <WeatherIcon {...dayIcon(f, forecast.now)} size={16} />,
+      detail: says.detail,
+      detailIcon: says.icon ? (
+        <WeatherIcon {...says.icon} size={16} />
+      ) : (
+        <CalendarIcon size={16} className="text-ink-muted" />
+      ),
     };
   });
 
@@ -92,7 +96,7 @@ export function ActivityDialog({
   column,
   columns,
   forecast,
-  issues,
+  issues: told,
   canEdit,
   movable,
   startAt,
@@ -122,6 +126,28 @@ export function ActivityDialog({
   const group = !backupOf && asksWho(a, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(a);
+  /** What was said when the days to move to opened: a late forecast must not move that list. */
+  const [held, setHeld] = useState<{ issues: typeof told } | null>(null);
+  const issues = held ? held.issues : told;
+  /** Where the links under the weather's note go; each press starts that part anew. */
+  const [goTo, setGoTo] = useState({ at: startAt, press: 0 });
+  const go = (at: typeof startAt) => setGoTo(({ press }) => ({ at, press: press + 1 }));
+  const at = goTo.press ? goTo.at : startAt;
+  const passed = hourPassed(a, forecast.now.time);
+  const inWeather = !backupOf && issues?.some((i) => i.weather);
+  const waysOut: WayOut[] = [];
+  if (inWeather && takesBackups(a) && a.backups[0])
+    waysOut.push({
+      label: m.dayPlan.seeBackups(a.backups[0].title, a.backups.length),
+      onClick: () => go('backups'),
+    });
+  else if (inWeather && takesBackups(a) && onAddBackup)
+    waysOut.push({ label: m.backups.add, onClick: onAddBackup });
+  if (inWeather && movable)
+    waysOut.push({
+      label: m.moveToAnother,
+      onClick: () => go('move'),
+    });
   /** Something else leads: managing it comes after the details. */
   const manageBelow = asks || !!onInstead;
   const manage = canEdit && (
@@ -165,7 +191,12 @@ export function ActivityDialog({
       returnFocus={returnFocus}
     >
       <div className="flex flex-col gap-4">
-        <IssueNotes issues={issues} />
+        {!!issues?.length && (
+          <div className="flex flex-col gap-1">
+            <IssueNotes issues={issues} />
+            <WaysOut ways={waysOut} title={a.title} />
+          </div>
+        )}
         {backupOf && (
           <p className="text-sm text-ink-secondary">
             {m.backups.inCaseOf(backupOf.title)}
@@ -274,7 +305,10 @@ export function ActivityDialog({
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
         {!backupOf && takesBackups(a) && (
-          <div ref={startAt === 'backups' ? startHere : undefined}>
+          <div
+            key={at === 'backups' ? `backups-${goTo.press}` : 'backups'}
+            ref={at === 'backups' ? startHere : undefined}
+          >
             <BackupsSection
               plan={a}
               notes={backupNotes(issues)}
@@ -286,16 +320,21 @@ export function ActivityDialog({
           </div>
         )}
         {movable && (
-          <div ref={startAt === 'move' ? startHere : undefined}>
+          <div
+            key={at === 'move' ? `move-${goTo.press}` : 'move'}
+            ref={at === 'move' ? startHere : undefined}
+          >
             <SelectField
               label={m.moveToAnother}
               placeholder={m.moveToPlaceholder}
               value={undefined}
               acts
               onValueChange={onMove}
-              options={withForecast(moveOptions(columns, column.id), columns, forecast)}
-              startOpen={startAt === 'move'}
-              openAt={firstDayAhead(columns, column.id)}
+              options={withForecast(moveOptions(columns, column.id, passed), columns, forecast)}
+              startOpen={at === 'move'}
+              onOpenChange={(open) => setHeld(open ? { issues: told } : null)}
+              heading={m.moveToAnother}
+              openAt={firstDayAhead(columns, column.id, passed)}
             />
           </div>
         )}

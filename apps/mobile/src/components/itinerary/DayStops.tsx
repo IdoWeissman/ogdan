@@ -22,7 +22,7 @@ import { LivePill } from '../LivePill';
 import { Text } from '../Text';
 import type { DayPlan, TravelLeg } from './dayPlan';
 import { DoneFold } from './DoneFold';
-import { IssueNotes, type PlanIssue } from './IssueNotes';
+import { IssueNotes, WaysOut, type PlanIssue } from './IssueNotes';
 import { useOpenMaps } from './useOpenMaps';
 
 type Stop = DayPlan['stops'][number];
@@ -260,7 +260,7 @@ function StopCard({
   const fits = stopFits(s, ahead, blocked);
   const stateWord = useStateWord(state);
   const inWeather = issues.some((i) => i.weather);
-  const actions = [
+  const ways = [
     onChangeTime &&
       blocked &&
       !s.activity.booking && { label: t.changeTime, onPress: onChangeTime },
@@ -302,23 +302,7 @@ function StopCard({
         <ChevronRightIcon size={16} color={colors.inkMuted} />
       </Pressable>
       <IssueNotes issues={issues} />
-      {actions.length > 0 && (
-        <View style={styles.actions}>
-          {actions.map(({ label, onPress }) => (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              accessibilityLabel={`${label}${t.editFor(s.activity.title)}`}
-              onPress={onPress}
-              style={({ pressed }) => [styles.edit, pressed && { opacity: 0.7 }]}
-            >
-              <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-                {label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+      <WaysOut ways={ways} title={s.activity.title} />
     </View>
   );
 }
@@ -415,8 +399,6 @@ const styles = StyleSheet.create({
   head: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m },
-  edit: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center' },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   chip: {
     borderRadius: radius.chip,

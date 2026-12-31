@@ -200,9 +200,37 @@ export function forecastText(f: DayWeather, now: Now) {
   return { when: when(), degrees: rangeText(f.low, f.high) };
 }
 
-/** For a list of days: "Rain until 13:00 · 16°". */
-export const dayInShort = (f: DayWeather, now: Now) =>
-  `${forecastText(f, now).when} · ${degreesText(f.high)}`;
+/**
+ * For a list of days: "Rain until 13:00 · 16°" with its icon, or without one why it has none. It keeps
+ * its line while the forecast is on its way, so no day moves under a tap when it comes.
+ */
+export function dayOption(date: string, forecast: TripForecast) {
+  const f = dayWeather(date, forecast);
+  if (f)
+    return {
+      detail: `${forecastText(f, forecast.now).when} · ${degreesText(f.high)}`,
+      icon: dayIcon(f, forecast.now),
+    };
+  if (!dayReached(date, forecast)) return null;
+  const t = messagesFor().overview.weather.day;
+  return { detail: forecast.loading ? t.checking : t.noneShort, icon: null };
+}
+
+/**
+ * Rain all day, or at times: it says the same about every plan, so none of them has a note
+ * (`weatherAdvice`), and the day itself says it. Null once all of today's plans have begun.
+ */
+export function rainyDay(
+  date: string,
+  stops: readonly { start: string }[],
+  forecast: TripForecast,
+): string | null {
+  const f = dayWeather(date, forecast);
+  const { now } = forecast;
+  if (f?.condition !== 'RAIN' || (!f.atTimes && (f.from || f.until))) return null;
+  if (dayKey(date) === now.today && !stops.some((s) => s.start > now.time)) return null;
+  return forecastText(f, now).when;
+}
 
 const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 const max = (a: string, b: string) => (a > b ? a : b);
@@ -221,6 +249,8 @@ export interface WeatherAdvice {
   plans: ReadonlyMap<string, string>;
   /** For one that a new order puts there: "Moves into the storms". */
   movesInto: string;
+  /** Over that order: "Moves Pastéis de Belém into the storms". */
+  movesPlans: (plans: string) => string;
 }
 
 interface TimedStop {
@@ -228,6 +258,12 @@ interface TimedStop {
   start: string;
   end: string;
 }
+
+/** One by its title, more as "3 activities". */
+const whatPlans = (stops: readonly TimedStop[]) =>
+  stops.length === 1
+    ? isolated(stops[0]!.activity.title)
+    : messagesFor().itinerary.activities(stops.length);
 
 /**
  * What the forecast says against a day's plans, or null. It is advice, never a problem: Ogdan doesn't
@@ -276,15 +312,12 @@ export function weatherAdvice(
     return !!note;
   });
   if (!hit.length) return null;
-  const what =
-    hit.length === 1
-      ? isolated(hit[0]!.activity.title)
-      : messagesFor().itinerary.activities(hit.length);
   return {
     condition: f.condition,
-    day: t.during(when, forecast.place, what),
+    day: t.during(when, forecast.place, whatPlans(hit)),
     plans,
     movesInto: t.movesInto(condition),
+    movesPlans: (plans) => t.movesPlans(condition, plans),
   };
 }
 
@@ -302,7 +335,8 @@ const weatherNote = (
 
 /**
  * The advice on a suggested order of the stops a day has now: on each plan, saying which ones the new
- * times put in the weather; once over the order when all that's still ahead was in it anyway.
+ * times put in the weather, and over the order too; once over the order when all that's still ahead
+ * was in it anyway.
  */
 export function orderAdvice(
   date: string | undefined,
@@ -318,8 +352,13 @@ export function orderAdvice(
   const wasIn = ({ activity }: TimedStop) => !!before?.plans.has(activity.id);
   const ahead = suggested.filter((s) => dayKey(date) !== now.today || s.start > now.time);
   const once = ahead.length > 1 && ahead.every((s) => advice.plans.has(s.activity.id) && wasIn(s));
+  const into = suggested.filter((s) => advice.plans.has(s.activity.id) && !wasIn(s));
   return {
-    all: once ? [weatherNote(advice, advice.day)] : [],
+    all: once
+      ? [weatherNote(advice, advice.day)]
+      : into.length
+        ? [weatherNote(advice, advice.movesPlans(whatPlans(into)))]
+        : [],
     of(stop: TimedStop) {
       const { id } = stop.activity;
       const message = advice.plans.get(id);
