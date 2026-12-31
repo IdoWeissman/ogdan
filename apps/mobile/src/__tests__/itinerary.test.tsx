@@ -1435,6 +1435,25 @@ describe('the forecast on each day', () => {
     ).toBeTruthy();
   });
 
+  test('a second link to the open plan closes the list the first one opened', async () => {
+    const params = jest.mocked(ExpoRouter.useLocalSearchParams);
+    params.mockReturnValue({ id: trip.id, activity: museum.id, at: 'move' });
+    const view = await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [...withMuseum(), forecast],
+    });
+    expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
+    // the screen clears a link once it's open
+    params.mockReturnValue({ id: trip.id });
+    await view.rerender(<ItineraryScreen />);
+    expect(screen.getByRole('radio', { name: /Unplanned/ })).toBeTruthy();
+    params.mockReturnValue({ id: trip.id, activity: museum.id, at: 'backups' });
+    await view.rerender(<ItineraryScreen />);
+    expect(screen.queryByRole('radio', { name: /Unplanned/ })).toBeNull();
+    expect(screen.getByText('Backups')).toBeTruthy();
+  });
+
   test('rain all day takes the place of the check too', async () => {
     const [storm] = forecast.result.data.trip!.forecast;
     await renderScreen(<ItineraryScreen />, {

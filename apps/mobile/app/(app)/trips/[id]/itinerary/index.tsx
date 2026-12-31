@@ -392,6 +392,8 @@ export default function ItineraryScreen() {
     suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from, at);
   const [open, setOpen] = useState<Open>(linkedPlan ? fromLink(linkedPlan) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
+  /** Counts the links: each opens its plan anew, not with what the last one opened in its sheet. */
+  const [links, setLinks] = useState(0);
   /** A link that names no day opens the plan over its own, as on the web, once the days are here. */
   const [toItsDay, setToItsDay] = useState(linkedDay ? undefined : linkedPlan);
   if (linkedPlan !== lastLink) {
@@ -399,6 +401,7 @@ export default function ItineraryScreen() {
     setLastLink(linkedPlan);
     if (linkedPlan) {
       setOpen(fromLink(linkedPlan));
+      setLinks(links + 1);
       if (!linkedDay) setToItsDay(linkedPlan);
     }
   }
@@ -1103,7 +1106,7 @@ export default function ItineraryScreen() {
 
       {open?.kind === 'plan' && opened && openedPlan && (
         <PlanSheet
-          key={opened.id}
+          key={`${opened.id}-${links}`}
           plan={opened}
           startAtChildren={open.atBackups}
           startAtMove={open.atMove}
