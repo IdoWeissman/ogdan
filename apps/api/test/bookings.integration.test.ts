@@ -226,6 +226,34 @@ describe.runIf(run)('Bookings API', () => {
       .attach('file', Buffer.from('MZ\u0090\u0000binary'), 'evil.pdf');
     expect(exe.status).toBe(415);
 
+    // A script with an email's line in it, sent past the website's file picker.
+    const script = await owner
+      .post(`/api/trips/${tripId}/attachments`)
+      .attach('file', Buffer.from('@echo off\r\nDate: x\r\n'), 'ticket.bat');
+    expect(script.status).toBe(415);
+    const mail = await owner
+      .post(`/api/trips/${tripId}/attachments`)
+      .attach('file', Buffer.from('Subject: x\r\n\r\ncalc.exe\r\n'), 'ticket.bat');
+    expect(mail.body.attachment).toMatchObject({
+      fileName: 'ticket.bat.eml',
+      mimeType: 'message/rfc822',
+    });
+    const { id } = mail.body.attachment;
+    // One saved before names were made safe reads right too.
+    await db.attachment.update({ where: { id }, data: { fileName: 'ticket\u202Efdp.bat' } });
+    const listed = await gql(
+      owner,
+      'query($t: ID!) { trip(id: $t) { attachments { id fileName } } }',
+      {
+        t: tripId,
+      },
+    );
+    expect(listed.data.trip.attachments).toContainEqual({ id, fileName: 'ticketfdp.bat.eml' });
+    expect(
+      (await gql(owner, 'mutation($id: ID!) { deleteAttachment(id: $id) }', { id })).data
+        .deleteAttachment,
+    ).toBe(true);
+
     const daniel = await signIn('daniel@nislope.app'); // viewer
     const denied = await daniel
       .post(`/api/trips/${tripId}/attachments`)
