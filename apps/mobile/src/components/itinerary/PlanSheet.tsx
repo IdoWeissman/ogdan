@@ -10,6 +10,7 @@ import {
   linkText,
   lookUpUrl,
   whenText,
+  type TripForecast,
 } from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
@@ -18,8 +19,9 @@ import { ExternalIcon } from '../Icons';
 import { PickerField } from '../PickerField';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
+import { withForecast } from './DayForecast';
 import { IssueNotes, type PlanIssue } from './IssueNotes';
-import { dayOptions, firstDayAhead, UNPLANNED, type PlanDay } from './planDays';
+import { firstDayAhead, moveOptions, UNPLANNED, type PlanDay } from './planDays';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
@@ -30,6 +32,8 @@ export function PlanSheet({
   switching,
   children,
   startAtChildren = false,
+  startAtMove = false,
+  forecast,
   days,
   today,
   dayId,
@@ -60,6 +64,10 @@ export function PlanSheet({
   children?: ReactNode;
   /** Opens there: back from adding a backup. */
   startAtChildren?: boolean;
+  /** Opens with the days to move to. */
+  startAtMove?: boolean;
+  /** What the days to move to say. */
+  forecast: TripForecast;
   days: PlanDay[];
   today: string;
   dayId: string;
@@ -250,7 +258,8 @@ export function PlanSheet({
           label={it.moveToAnother}
           value=""
           placeholder={it.moveToPlaceholder}
-          options={dayOptions(days, today).filter((o) => o.value !== (dayId || UNPLANNED))}
+          options={withForecast(moveOptions(days, today, dayId || UNPLANNED), days, forecast)}
+          startOpen={startAtMove}
           openAt={firstDayAhead(days, today, dayId)}
           onChange={onMove}
         />

@@ -3,13 +3,17 @@ import { messagesFor } from './i18n/messages';
 import { setLocale } from './i18n/locale';
 import {
   adviceNotes,
-  boardNote,
   dayIcon,
   dayNote,
   forecastLabel,
   forecastReaches,
   forecastText,
   readForecast,
+  backupNotes,
+  boardNote,
+  daySoon,
+  dayUnknown,
+  orderAdvice,
   weatherAdvice,
   forecastPlace,
   weatherText,
@@ -232,6 +236,15 @@ describe('readForecast', () => {
     expect(boardNote('2026-11-19', read(false))).toBe('No forecast');
     expect(boardNote('2026-11-25', read(false))).toBeNull();
     expect(boardNote('2026-11-18', read(true))).toBeNull();
+    // one on its way is waited for a moment, then said
+    const late = readForecast([], trip('2026-11-16', '2026-11-26'), now, true, true);
+    expect(dayNote('2026-11-18', late)).toBe('Checking the forecast…');
+    expect(boardNote('2026-11-18', late)).toBe('Checking the forecast…');
+    expect([daySoon('2026-11-18', read(true)), daySoon('2026-11-18', late)]).toEqual([true, false]);
+    // a day without one can't be called fine, unless none can reach it
+    expect(dayUnknown('2026-11-17', read(false))).toBe(false);
+    expect(dayUnknown('2026-11-18', read(false))).toBe(true);
+    expect(dayUnknown('2026-11-25', read(false))).toBe(false);
     // and a screen reader hears it with the day
     expect(forecastLabel('2026-11-18', read(false))).toBe('No forecast available');
     const far = readForecast([], trip('2026-11-25', '2026-11-28'), now, false);
@@ -284,7 +297,7 @@ describe('readForecast', () => {
       );
       setLocale('he');
       expect(advise(storm)?.day).toBe('סופות ב-\u2068Lisbon\u2069 בזמן \u2068Sea walk\u2069');
-      expect(advise(storm)?.plan).toBe('צפי לסופות בשעה הזאת');
+      expect(advise(storm)?.plans.get('Sea walk')).toBe('צפי לסופות בשעה הזאת');
     });
 
     it('puts a Hebrew place right after its preposition', () => {
@@ -311,13 +324,19 @@ describe('readForecast', () => {
       expect(advise(storm, [stop('Pin', '12:00', '12:00')])).toBeNull();
     });
 
-    it('leaves a plan for a part of the day alone while some of it stays dry', () => {
+    it('reads a plan for a part of the day where it fits, or as a whole when none of it is dry', () => {
       const market = {
         ...stop('Market', '14:00', '15:00'),
         activity: { id: 'm', title: 'Market', partOfDay: 'AFTERNOON' as const },
       };
-      expect(advise({ ...storm, until: '17:00' }, [market])).toBeNull();
-      expect(advise({ ...storm, from: '14:00', until: '18:00' }, [market])).toBeNull();
+      const says = (w: Partial<DayWeather>) => advise({ ...storm, ...w }, [market])?.plans.get('m');
+      expect(says({ until: '14:00' })).toBeUndefined();
+      expect(says({ from: '15:00', until: '18:00' })).toBeUndefined();
+      expect(says({ until: '17:00' })).toBe('Storms expected around 14:00');
+      expect(says({ until: '18:00' })).toBe('Storms expected at this time');
+      // before it begins it has no time it fits at
+      const early = { ...market, start: '11:00', end: '12:00' };
+      expect(advise({ ...storm, until: '13:00' }, [early])).toBeNull();
       expect(advise({ ...storm, until: '18:00' }, [market])?.day).toBe(
         'Storms in Lisbon during Market',
       );
@@ -336,8 +355,44 @@ describe('readForecast', () => {
       );
     });
 
-    it('says nothing about bookings, plans that began, or weather that is no trouble', () => {
-      expect(advise(storm, [{ ...walk, activity: { ...walk.activity, booking: {} } }])).toBeNull();
+    it('speaks of a booked plan too: nobody else would say to call about it', () => {
+      const booked = { ...walk, activity: { ...walk.activity, booking: {} } };
+      expect(advise(storm, [booked])?.plans.get('Sea walk')).toBe('Storms expected at this time');
+    });
+
+    it('says which plans a new order puts in the weather, and once what is true of all', () => {
+      const messages = (stops: (typeof walk)[], before: (typeof walk)[]) => {
+        const told = orderAdvice(stops, advise(storm, stops), advise(storm, before));
+        return [told.all, ...stops.map((s) => told.of(s.activity.id))].map((n) => n[0]?.message);
+      };
+      const moved = stop('Lunch', '11:00', '12:00');
+      expect(messages([walk, moved], [walk, lunch])).toEqual([
+        undefined,
+        'Storms expected at this time',
+        'Moves into the storms',
+      ]);
+      expect(messages([walk, moved], [walk, moved])).toEqual([
+        'Storms in Lisbon during 2 activities',
+        undefined,
+        undefined,
+      ]);
+      expect(messages([walk, lunch], [walk, moved])).toEqual([
+        undefined,
+        'Storms expected at this time',
+        undefined,
+      ]);
+      expect(messages([lunch], [lunch])).toEqual([undefined, undefined]);
+    });
+
+    it('tells its backups, which share its time', () => {
+      expect(backupNotes(adviceNotes(advise(storm), 'Sea walk')).map((n) => n.message)).toEqual([
+        'Storms expected at this time, for backups too',
+      ]);
+      expect(backupNotes([{ message: 'No break for lunch' }])).toEqual([]);
+      expect(backupNotes(undefined)).toEqual([]);
+    });
+
+    it('says nothing about plans that began, or weather that is no trouble', () => {
       expect(advise(storm, [walk], '2026-11-17', '10:00')).toBeNull();
       expect(advise({ ...storm, from: null }, [walk], '2026-11-17', '09:30')).not.toBeNull();
       expect(advise({ ...storm, condition: 'FOG' })).toBeNull();
@@ -351,12 +406,12 @@ describe('readForecast', () => {
     });
 
     it('takes rain only when it has hours, storms and snow always', () => {
-      expect(advise({ from: '09:00' })?.planIds.size).toBe(3);
+      expect(advise({ from: '09:00' })?.plans.size).toBe(3);
       expect(advise({})).toBeNull();
       expect(advise({ from: '09:00', atTimes: true })).toBeNull();
       expect(advise({ condition: 'SNOW' })?.day).toBe('Snow in Lisbon during 3 activities');
       const passing = advise({ condition: 'STORM', atTimes: true }, [walk]);
-      expect([passing?.day, passing?.plan]).toEqual([
+      expect([passing?.day, passing?.plans.get('Sea walk')]).toEqual([
         'Storms at times in Lisbon during Sea walk',
         'Storms at times',
       ]);

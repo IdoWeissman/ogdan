@@ -4,12 +4,12 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { failureFrom } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import {
-  adviceNotes,
   besidesTravel,
   type SavedTimes,
   bookedAbout,
   bookingsAmong,
   legEnds,
+  orderAdvice,
   partLabel,
   suggestedAbout,
   type WeatherAdvice,
@@ -33,6 +33,7 @@ export function ArrangementSheet({
   plan,
   bookings,
   advice,
+  adviceBefore,
   group,
   onClose,
   onArranged,
@@ -44,6 +45,8 @@ export function ArrangementSheet({
   bookings: readonly FixedBooking[];
   /** What the forecast says against the new times. */
   advice: WeatherAdvice | null;
+  /** … and against the times they have now. */
+  adviceBefore: WeatherAdvice | null;
   /** More than one person on the trip: the new order is theirs too. */
   group: boolean;
   onClose: () => void;
@@ -67,6 +70,8 @@ export function ArrangementSheet({
     null,
     before.map((list) => list.length > 0),
   );
+
+  const weather = orderAdvice(plan.stops, advice, adviceBefore);
 
   const row = (
     key: string,
@@ -140,6 +145,7 @@ export function ArrangementSheet({
           {reason}
         </Text>
       </View>
+      <IssueNotes issues={weather.all} />
       {plan.stops.map((s, i) => (
         <Fragment key={s.activity.id}>
           {bookingRows(before[i]!)}
@@ -148,7 +154,7 @@ export function ArrangementSheet({
             s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
             s.activity.title,
             suggestedAbout(s, i === 0, via[i] ?? null),
-            adviceNotes(advice, s.activity.id),
+            weather.of(s.activity.id),
           )}
         </Fragment>
       ))}

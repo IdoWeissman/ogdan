@@ -33,7 +33,7 @@ describe('DayCheck', () => {
         plan={plan()}
         loading={false}
         advice={undefined}
-        awaited={false}
+        unknown={false}
         dayName="Day 2, Sun, Nov 15"
         onOpen={onOpen}
       />,
@@ -54,7 +54,7 @@ describe('DayCheck', () => {
         plan={set}
         loading={false}
         advice={undefined}
-        awaited={false}
+        unknown={false}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -75,13 +75,13 @@ describe('DayCheck', () => {
     activityId: null,
     blocking: false,
   };
-  const check = (issues: object[], advice?: WeatherAdvice, awaited = false) =>
+  const check = (issues: object[], advice?: WeatherAdvice, unknown = false) =>
     render(
       <DayCheck
         plan={plan(issues as DayPlan['issues'])}
         loading={false}
         advice={advice}
-        awaited={awaited}
+        unknown={unknown}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -109,8 +109,8 @@ describe('DayCheck', () => {
     const advice: WeatherAdvice = {
       condition: 'STORM',
       day: 'Storms in Lisbon during Castle',
-      plan: 'Storms expected at this time',
-      planIds: new Set(['Castle']),
+      plans: new Map([['Castle', 'Storms expected at this time']]),
+      movesInto: 'Moves into the storms',
     };
     const { unmount } = check([lunch], advice);
     expect(screen.getByRole('button').textContent).toBe(
@@ -140,7 +140,7 @@ describe('DayCheck', () => {
         plan={{ ...plan(), stops: [] } as DayPlan}
         loading={false}
         advice={undefined}
-        awaited={false}
+        unknown={false}
         dayName="Day 2"
         onOpen={() => undefined}
       />,

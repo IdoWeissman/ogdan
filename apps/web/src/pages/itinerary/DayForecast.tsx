@@ -8,7 +8,9 @@ import {
   forecastText,
   type TripForecast,
 } from '../../lib/weather';
+import type { SelectOption } from '../../components/Select';
 import { WeatherIcon } from '../overview/TripScene';
+import type { Column } from './Board';
 
 /**
  * The day's weather under its date (rules §2 · 03 Forecast): "Rain until 13:00 · 12–16°", or why it
@@ -50,6 +52,24 @@ export function DayForecastLine({
     </p>
   );
 }
+
+/** Days to move to, each with its forecast, so the dry ones can be told apart. */
+export const withForecast = (
+  options: SelectOption[],
+  columns: Column[],
+  forecast: TripForecast,
+): SelectOption[] =>
+  options.map((o) => {
+    const date = columns.find((c) => c.id === o.value)?.day?.date;
+    const f = date && dayWeather(date, forecast);
+    if (!f) return o;
+    const { when } = forecastText(f, forecast.now);
+    return {
+      ...o,
+      detail: `${when} · ${degreesText(f.high)}`,
+      detailIcon: <WeatherIcon {...dayIcon(f, forecast.now)} size={16} />,
+    };
+  });
 
 /** The day's weather in its ribbon cell: the icon and the high. */
 export function RibbonForecast({ date, forecast }: { date: string; forecast: TripForecast }) {

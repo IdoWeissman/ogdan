@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { graphql } from '../../gql';
 import {
@@ -11,12 +11,14 @@ import {
   forecastLabel,
   forecastReaches,
   forecastText,
+  LATE_MS,
   readForecast,
   WEATHER_EVERY_MS,
   type Now,
   type TripForecast,
 } from '../../lib/shared';
 import { inAppDirection, linePart } from '../../lib/format';
+import type { PickerOption } from '../../lib/pickers';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, lineHeight, space } from '../../theme/tokens';
 import { Text } from '../Text';
@@ -53,7 +55,17 @@ export function useTripForecast(
     skip,
     pollInterval: WEATHER_EVERY_MS,
   });
-  const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
+  const waiting = loading && !data;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(true), LATE_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [waiting]);
+  const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, waiting, late);
   const { outdated } = forecast;
   const askedOn = useRef(now.today);
   useEffect(() => {
@@ -132,6 +144,26 @@ export function RibbonForecast({ date, forecast }: { date: string; forecast: Tri
     </View>
   );
 }
+
+/** Days to move to, each with its forecast, so the dry ones can be told apart. */
+export const withForecast = (
+  options: PickerOption[],
+  days: readonly { id: string; date: string }[],
+  forecast: TripForecast,
+): PickerOption[] =>
+  options.map((o) => {
+    const date = days.find((d) => d.id === o.value)?.date;
+    const f = date && dayWeather(date, forecast);
+    if (!f) return o;
+    const { when } = forecastText(f, forecast.now);
+    return {
+      ...o,
+      detail: `${when} · ${degreesText(f.high)}`,
+      detailIcon: (
+        <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} size={16} />
+      ),
+    };
+  });
 
 /** ". Rain until 13:00, high 16°" for the cell's name. */
 export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {

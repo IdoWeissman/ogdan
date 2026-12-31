@@ -1,8 +1,9 @@
 import { useQuery } from '@apollo/client/react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   forecastLabel,
   forecastReaches,
+  LATE_MS,
   readForecast,
   WEATHER_EVERY_MS,
   type Now,
@@ -20,10 +21,20 @@ export function useTripForecast(
     fetchPolicy: 'cache-and-network',
     pollInterval: WEATHER_EVERY_MS,
   });
+  const waiting = loading && !data;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(true), LATE_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [waiting]);
   // kept between renders: the board's notes are worked out from it.
   const forecast = useMemo(
-    () => readForecast(data?.trip?.forecast ?? [], trip, { today, time }, loading && !data),
-    [data, trip, today, time, loading],
+    () => readForecast(data?.trip?.forecast ?? [], trip, { today, time }, waiting, late),
+    [data, trip, today, time, waiting, late],
   );
   const { outdated } = forecast;
   const askedOn = useRef(today);

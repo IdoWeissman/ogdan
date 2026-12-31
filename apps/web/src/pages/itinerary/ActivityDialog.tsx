@@ -13,9 +13,11 @@ import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import { backupNotes, type TripForecast } from '../../lib/weather';
 import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
-import { dayOptions, dayTitle, firstDayAhead } from './days';
+import { withForecast } from './DayForecast';
+import { dayTitle, firstDayAhead, moveOptions } from './days';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
 import type { ItineraryActivity, PlanNote } from './queries';
@@ -26,6 +28,8 @@ interface Props {
   activity: ItineraryActivity;
   column: Column;
   columns: Column[];
+  /** What the days to move to say. */
+  forecast: TripForecast;
   issues?: PlanNote[];
   canEdit: boolean;
   /** A booked plan moves with its booking, and a finished one stays where it happened. */
@@ -69,6 +73,7 @@ export function ActivityDialog({
   activity: a,
   column,
   columns,
+  forecast,
   issues,
   canEdit,
   movable,
@@ -254,6 +259,7 @@ export function ActivityDialog({
           <div ref={startAt === 'backups' ? startHere : undefined}>
             <BackupsSection
               plan={a}
+              notes={backupNotes(issues)}
               actions={backups}
               onAdd={onAddBackup}
               onPick={onPickBackup}
@@ -269,7 +275,8 @@ export function ActivityDialog({
               value={undefined}
               acts
               onValueChange={onMove}
-              options={dayOptions(columns).filter((o) => o.value !== column.id)}
+              options={withForecast(moveOptions(columns, column.id), columns, forecast)}
+              startOpen={startAt === 'move'}
               openAt={firstDayAhead(columns, column.id)}
             />
           </div>

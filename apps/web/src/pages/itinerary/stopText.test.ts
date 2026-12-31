@@ -144,9 +144,10 @@ describe('a suggested order', () => {
     const evening = at(null, '18:00', { partOfDay: 'EVENING' });
     expect(whyNoArrange([here, nowhere])).toMatch(/^Add places/);
     // places wouldn't help these
-    expect(whyNoArrange([nowhere])).toMatch(/^Arranging/);
+    // one plan has no order to suggest
+    expect(whyNoArrange([nowhere])).toBeNull();
+    expect(whyNoArrange([here])).toBeNull();
     expect(whyNoArrange([evening, evening])).toMatch(/^Arranging/);
     expect(whyNoArrange([here, booked])).toMatch(/^Arranging this day needs two plans/);
-    expect(whyNoArrange([here])).toMatch(/^Arranging this day needs two plans/);
   });
 });

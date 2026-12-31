@@ -1,6 +1,7 @@
 import { useLazyQuery, useMutation } from '@apollo/client/react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
+import { Skeleton } from '../../components/States';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
 import { BOOKING_TYPES, liveState, type AgendaState } from '../../lib/bookings';
@@ -10,6 +11,8 @@ import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
 import {
   adviceNotes,
+  daySoon,
+  orderAdvice,
   weatherAdvice,
   type TripForecast,
   type WeatherAdvice,
@@ -146,6 +149,9 @@ export function DayPlanDialog({
   const noArrange = editable ? whyNoArrange(plan.stops) : null;
   const advice = date ? weatherAdvice(date, plan.stops, forecast) : null;
 
+  /** The stops wait for it, so they don't move under a tap. */
+  const soon = !!date && daySoon(date, forecast);
+
   const suggest = () => {
     setPreviewing(true);
     void loadArrangement({ variables: { tripId, dayId } });
@@ -182,13 +188,15 @@ export function DayPlanDialog({
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
 
   /** What to do about the weather that falls on a plan: a backup, or another day. */
-  const wayOut = (id: string) => {
+  const wayOut = ({ id, booking }: Stop['activity']) => {
     const backups = activities.find((a) => a.id === id)?.backups.length;
     return [
       backups
         ? { label: t.seeBackups(backups), onClick: () => onOpen(id, 'backups') }
         : canEdit && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
-      canEdit && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },
+      // a booking's time is fixed
+      canEdit &&
+        !booking && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },
     ].filter((a) => !!a);
   };
   const bookingRows = (list: typeof fixed) =>
@@ -218,7 +226,7 @@ export function DayPlanDialog({
               issues={[...besidesTravel(plan.issues).filter((x) => x.activityId === id), ...notes]}
               canEdit={canEdit}
               onEdit={() => onEdit(id)}
-              wayOut={notes.length > 0 ? wayOut(id) : []}
+              wayOut={notes.length > 0 ? wayOut(s.activity) : []}
             />
           ),
         },
@@ -301,6 +309,7 @@ export function DayPlanDialog({
             plan={preview.plan}
             bookings={fixed}
             advice={date ? weatherAdvice(date, preview.plan.stops, forecast) : null}
+            adviceBefore={advice}
             group={group}
             applying={applying}
             onApply={() => void apply()}
@@ -324,7 +333,13 @@ export function DayPlanDialog({
           )}
 
         {/* "nothing to re-order" is a note above the day, never instead of it */}
-        {!preview?.better && (
+        {!preview?.better && soon && (
+          <div aria-busy="true" className="flex flex-col gap-2">
+            <Skeleton className="h-24 rounded-card" />
+            <Skeleton className="h-24 rounded-card" />
+          </div>
+        )}
+        {!preview?.better && !soon && (
           <div className="flex flex-col gap-2">
             <DoneFold count={over.length}>
               <ol aria-label={msgs.itinerary.doneEarlier(over.length)}>{over.map((r) => r.row)}</ol>
@@ -521,6 +536,7 @@ function ArrangementPreview({
   plan,
   bookings,
   advice,
+  adviceBefore,
   group,
   applying,
   onApply,
@@ -534,6 +550,8 @@ function ArrangementPreview({
   bookings: readonly Omit<ReturnType<typeof fixedBooking>, 'booking'>[];
   /** What the forecast says against the new times. */
   advice: WeatherAdvice | null;
+  /** … and against the times they have now. */
+  adviceBefore: WeatherAdvice | null;
   group: boolean;
   applying: boolean;
   onApply: () => void;
@@ -548,6 +566,7 @@ function ArrangementPreview({
     null,
     before.map((list) => list.length > 0),
   );
+  const weather = orderAdvice(plan.stops, advice, adviceBefore);
   const row = (key: string, when: string, title: string, about: string, notes: PlanNote[] = []) => (
     <li key={key} className="flex items-baseline gap-3 text-sm">
       <span
@@ -589,6 +608,7 @@ function ArrangementPreview({
       className="flex flex-col gap-3 rounded-card border border-accent-tint-border bg-accent-tint px-4 py-3"
     >
       <h3 className="text-body font-bold text-accent-deep">{reason}</h3>
+      <IssueNotes issues={weather.all} />
       <ol className="flex flex-col gap-1.5">
         {plan.stops.map((s, i) => (
           <Fragment key={s.activity.id}>
@@ -598,7 +618,7 @@ function ArrangementPreview({
               s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
               s.activity.title,
               lowerFirst(suggestedAbout(s, i === 0, via[i] ?? null)),
-              adviceNotes(advice, s.activity.id),
+              weather.of(s.activity.id),
             )}
           </Fragment>
         ))}

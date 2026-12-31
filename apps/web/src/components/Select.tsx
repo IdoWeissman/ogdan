@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import * as RadixSelect from '@radix-ui/react-select';
 import { CheckIcon, ChevronDownIcon } from './Icons';
@@ -11,6 +11,8 @@ export interface SelectOption<T extends string = string> {
   label: string;
   /** Muted, at the end of its row in the list ("Until 18:00"). */
   detail?: string;
+  /** Decorative, before the detail, which then stands under the label. */
+  detailIcon?: ReactNode;
   disabled?: boolean;
   /** Decorative, before the label (in the list and on the field when chosen). */
   icon?: ReactNode;
@@ -43,6 +45,8 @@ export interface SelectProps<T extends string> {
    * not choose, as it otherwise does.
    */
   acts?: boolean;
+  /** Its list is open from the start: the choice is what the dialog was opened for. */
+  startOpen?: boolean;
   /** The dialog it is in starts here (see Dialog). */
   autoFocus?: boolean;
   'aria-label'?: string;
@@ -69,6 +73,7 @@ export function Select<T extends string>({
   className = '',
   openAt,
   acts = false,
+  startOpen = false,
   autoFocus,
   ...aria
 }: SelectProps<T>) {
@@ -107,6 +112,12 @@ export function Select<T extends string>({
       }),
     );
   };
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current) return;
+    arrived.current = true;
+    goToOpenAt(startOpen);
+  });
   const item = (o: SelectOption<T>) => (
     <RadixSelect.Item
       key={o.value}
@@ -123,8 +134,17 @@ export function Select<T extends string>({
       {o.icon}
       <span className="min-w-0 py-1 wrap-anywhere">
         <RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
+        {o.detail && o.detailIcon && (
+          <span
+            id={`${detailId}-${o.value}`}
+            className="flex items-center gap-1 text-meta font-medium text-ink-secondary figures"
+          >
+            <span className="flex text-accent-strong">{o.detailIcon}</span>
+            {o.detail}
+          </span>
+        )}
       </span>
-      {o.detail && (
+      {o.detail && !o.detailIcon && (
         <span
           id={`${detailId}-${o.value}`}
           className="ms-auto text-meta font-medium whitespace-nowrap text-ink-muted"
@@ -141,6 +161,7 @@ export function Select<T extends string>({
   const chosenIcon = options.find((o) => o.value === value)?.icon;
   return (
     <RadixSelect.Root
+      defaultOpen={startOpen}
       onOpenChange={goToOpenAt}
       dir={isRtl(useLocale()) ? 'rtl' : 'ltr'}
       value={value}

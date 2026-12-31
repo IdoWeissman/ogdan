@@ -142,7 +142,7 @@ export const besidesTravel = <I extends { kind: string }>(issues: readonly I[]):
  * only help when two of its plans could move.
  */
 export function whyNoArrange(stops: readonly Pick<PlannedStop, 'activity'>[]): string | null {
-  if (!stops.length || canArrange(stops)) return null;
+  if (stops.length < 2 || canArrange(stops)) return null;
   const free = stops.filter(({ activity }) => !activity.booking && !activity.partOfDay);
   return free.length >= 2 ? dt().needsPlaces : dt().cantArrange;
 }

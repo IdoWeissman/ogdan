@@ -2,7 +2,7 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackupsSection, BackupTrack, PickBackupDialog } from './Backups';
-import { BackupIdeasDocument, type Backup, type ItineraryActivity } from './queries';
+import { BackupIdeasDocument, type Backup, type ItineraryActivity, type PlanNote } from './queries';
 
 vi.mock('../../lib/trip', () => ({
   useTrip: () => ({ trip: { id: 't1', currency: 'EUR', members: [{}, {}] } }),
@@ -124,14 +124,24 @@ describe('switching', () => {
 });
 
 describe('BackupsSection', () => {
-  const section = (p: ItineraryActivity, onAdd?: () => void) =>
+  const section = (p: ItineraryActivity, onAdd?: () => void, notes: PlanNote[] = []) =>
     render(
       <BackupsSection
         plan={p}
+        notes={notes}
         actions={{ switching: null, onOpen: () => undefined }}
         onAdd={onAdd}
       />,
     );
+
+  it('says that the weather is theirs too, once there are any', () => {
+    const storm = { message: 'Storms, for backups too', activityId: null, blocking: false };
+    const { unmount } = section(two, undefined, [storm]);
+    expect(screen.getByText('Storms, for backups too')).toBeTruthy();
+    unmount();
+    section(plan(), () => undefined, [storm]);
+    expect(screen.queryByText('Storms, for backups too')).toBeNull();
+  });
 
   it('says when a plan has all the backups it can', () => {
     section(plan(...['1', '2', '3', '4', '5'].map(backup)), () => undefined);

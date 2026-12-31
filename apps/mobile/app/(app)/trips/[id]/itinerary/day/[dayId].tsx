@@ -38,6 +38,7 @@ import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
   adviceNotes,
+  daySoon,
   asksWho,
   besidesTravel,
   canArrange,
@@ -90,6 +91,7 @@ export default function DayPlanScreen() {
   const [settings, setSettings] = useState(planning === '1');
   const [adding, setAdding] = useState(false);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  const [atMove, setAtMove] = useState(false);
   /** `time`: opened to change the time. */
   const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
 
@@ -134,7 +136,7 @@ export default function DayPlanScreen() {
   const openBackups = (planId: string) =>
     router.dismissTo({
       pathname: '/trips/[id]/itinerary',
-      params: { id: trip.id, day: dayId, activity: planId, at: 'backups' },
+      params: { id: trip.id, day: dayId, activity: planId, at: 'backups', from: 'plan' },
     });
   const isPast = !!date && date < today;
 
@@ -250,6 +252,7 @@ export default function DayPlanScreen() {
             onOpen={(s) => {
               // a form can outlive its plan, when somebody else takes it off
               setEditing(null);
+              setAtMove(false);
               setOpenedId(s.activity.id);
             }}
             onOpenBooking={openBooking}
@@ -262,7 +265,14 @@ export default function DayPlanScreen() {
                   }
                 : undefined;
             }}
-            onMove={canEdit ? (s) => setOpenedId(s.activity.id) : undefined}
+            onMove={
+              canEdit
+                ? (s) => {
+                    setAtMove(true);
+                    setOpenedId(s.activity.id);
+                  }
+                : undefined
+            }
             onChangeTime={
               canEdit ? (s) => setEditing({ id: s.activity.id, time: true }) : undefined
             }
@@ -367,7 +377,7 @@ export default function DayPlanScreen() {
           <EmptyBlock message={it.app.dayGone} />
         ) : lost ? (
           <ErrorBlock message={it.app.planFailed} onRetry={refetchAll} />
-        ) : !ready ? (
+        ) : !ready || (date && daySoon(date, forecast)) ? (
           <>
             <Skeleton style={{ height: 48 }} />
             <Skeleton style={{ height: 88, borderRadius: radius.card }} />
@@ -397,6 +407,7 @@ export default function DayPlanScreen() {
           plan={suggestion.plan}
           bookings={bookings}
           advice={date ? weatherAdvice(date, suggestion.plan.stops, forecast) : null}
+          adviceBefore={advice}
           group={trip.members.length > 1}
           onClose={clear}
           onArranged={(arranged) => {
@@ -413,6 +424,8 @@ export default function DayPlanScreen() {
       {opened && day && !edited && (
         <PlanSheet
           plan={opened}
+          startAtMove={atMove}
+          forecast={forecast}
           days={days}
           today={today}
           dayId={day.id}

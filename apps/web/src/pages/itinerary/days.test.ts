@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Column } from './Board';
-import { dayOptions, firstDayAhead } from './days';
+import { dayOptions, firstDayAhead, moveOptions } from './days';
 
 const column = (n: number, today: number) =>
   ({
@@ -16,6 +16,12 @@ const trip = [unplanned, ...[1, 2, 3, 4].map((n) => column(n, 3))];
 
 it('lists the days in order, with Unplanned after them all', () => {
   expect(dayOptions(trip).map((o) => o.value)).toEqual(['d1', 'd2', 'd3', 'd4', 'unplanned']);
+});
+
+it('moves a plan to the days that are not over, or to any once all are', () => {
+  expect(moveOptions(trip, 'd3').map((o) => o.value)).toEqual(['d4', 'unplanned']);
+  const over = [unplanned, column(1, 3), column(2, 3)];
+  expect(moveOptions(over, 'unplanned').map((o) => o.value)).toEqual(['d1', 'd2']);
 });
 
 it('opens at the first day that is not over, other than its own', () => {

@@ -67,6 +67,23 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: /^See (its|\d+) backups?/ }).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).waitFor();
   await s.shot('03-day-plan');
+  // its backup is in the same storm, and the days to move to open at once, with their weather
+  await page.getByRole('dialog').getByRole('button', { name: /^See (its|\d+) backups?/ }).click();
+  await line('Storms expected at this time, for backups too').waitFor();
+  await page.waitForTimeout(400);
+  await s.shot('03a-backup');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).click();
+  await page.getByRole('option', { name: /^Day 6/ }).getByText('Sunny · 19°').waitFor();
+  if (await page.getByRole('option', { name: /^Day 1/ }).count())
+    throw new Error('a day gone by is offered to move to');
+  await page.waitForTimeout(400);
+  await s.shot('03c-move');
+  await page.keyboard.press('Escape');
+  await page.getByRole('option').first().waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  // focus is back on the link
+  await page.waitForFunction(() => /^Move to another day/.test(document.activeElement.textContent));
 
   // a storm on the day with a clash: the suggested order says which new times are in it
   answer = (forecast) =>

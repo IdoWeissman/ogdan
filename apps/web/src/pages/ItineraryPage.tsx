@@ -22,7 +22,7 @@ import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
 import {
   adviceNotes,
-  dayAwaited,
+  dayUnknown,
   weatherAdvice,
   type TripForecast,
   type WeatherAdvice,
@@ -784,7 +784,13 @@ export function ItineraryPage() {
           startAt={planFor && startAt}
           column={openedIn}
           columns={columns}
-          issues={issuesById.get(opened.id)}
+          forecast={forecast}
+          // a backup is done at its plan's time, so the weather is the same
+          issues={
+            openedBackup
+              ? issuesById.get(openedBackup.plan.id)?.filter((i) => i.weather)
+              : issuesById.get(opened.id)
+          }
           canEdit={canEdit}
           movable={canEdit && !openedBackup && !opened.booking && !doneIds.has(opened.id)}
           backupOf={openedBackup?.plan}
@@ -1101,7 +1107,7 @@ function MobileDayList({
           plan={plans.get(column.id)}
           loading={plansLoading}
           advice={advice.get(column.id)}
-          awaited={dayAwaited(column.day.date, forecast)}
+          unknown={dayUnknown(column.day.date, forecast)}
           dayName={`${column.label}, ${column.sublabel}`}
           onOpen={() => onOpenPlan(column)}
         />

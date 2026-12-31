@@ -20,7 +20,7 @@ export function DayCheck({
   plan,
   issues,
   advice,
-  awaited,
+  unknown,
   showsWholeDay,
   dayName,
   onOpen,
@@ -30,8 +30,8 @@ export function DayCheck({
   issues: readonly Issue[];
   /** What the forecast says against its plans. */
   advice: WeatherAdvice | null;
-  /** The forecast isn't in yet: no check mark before it is. */
-  awaited: boolean;
+  /** There is no forecast, or not yet: no check mark, which would say that all is fine. */
+  unknown: boolean;
   /** My plans hides none of it, so what the day adds up to is what's shown. */
   showsWholeDay: boolean;
   dayName: string;
@@ -63,7 +63,7 @@ export function DayCheck({
         <WeatherIcon condition={weather} night={false} size={ICON} color={colors.accentStrong} />
       ) : message ? (
         <BulbIcon size={ICON} color={colors.inkMuted} />
-      ) : !showsWholeDay || awaited ? (
+      ) : !showsWholeDay || unknown ? (
         <CalendarIcon size={ICON} color={colors.accentStrong} />
       ) : (
         <CheckIcon size={ICON} color={colors.accentStrong} />

@@ -359,8 +359,13 @@ describe('Day plan', () => {
       await fireEvent.press(screen.getByLabelText('Add a backup Belém Tower'));
       expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
         pathname: '/trips/[id]/itinerary',
-        params: { id: trip.id, day: 'day-1', activity: 'a', at: 'backups' },
+        params: { id: trip.id, day: 'day-1', activity: 'a', at: 'backups', from: 'plan' },
       });
+      // the days open straight away, with their weather
+      await fireEvent.press(screen.getByLabelText('Move to another day Belém Tower'));
+      expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
+      await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
+      await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
       // the suggested times are in the storm too
       await fireEvent.press(screen.getByText('Arrange this day'));
       expect(await screen.findByText('Use this order')).toBeTruthy();

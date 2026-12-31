@@ -53,6 +53,7 @@ const en = {
       /** Under a day's date. */
       comes: (day: string) => `Forecast available on ${day}`,
       none: 'No forecast available',
+      checking: 'Checking the forecast…',
       noneShort: 'No forecast',
       /**
        * Advice on a day's plans, by a title or "3 activities", which may be somewhere else than the
@@ -61,6 +62,12 @@ const en = {
       during: (condition: string, place: string, plans: string) =>
         `${condition} in ${place} during ${plans}`,
       expected: (condition: string) => `${condition} expected at this time`,
+      /** For a plan with only a part of the day, where the day plan fits it in. */
+      expectedAround: (condition: string, time: string) => `${condition} expected around ${time}`,
+      /** A new time in the suggested order, on a plan that was out of it. */
+      movesInto: (condition: string) => `Moves into the ${condition.toLowerCase()}`,
+      /** After what a plan says, over its backups. */
+      backupsToo: (note: string) => `${note}, for backups too`,
       atTimes: (condition: string) => `${condition} at times`,
       rainAndStorms: 'Rain and storms',
       rainAndSnow: 'Rain and snow',
@@ -284,10 +291,14 @@ const he: Translation<typeof en> = {
       notYet: 'התחזית מופיעה שבוע לפני כל יום.',
       comes: (day: string) => `התחזית תהיה זמינה ב${day}`,
       none: 'אין תחזית זמינה',
+      checking: 'בודקים את התחזית…',
       noneShort: 'אין תחזית',
       during: (condition: string, place: string, plans: string) =>
         `${condition} ${/^[א-ת]/.test(place) ? `ב${place}` : `ב-\u2068${place}\u2069`} בזמן ${plans}`,
       expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
+      expectedAround: (condition: string, time: string) => `צפי ל${condition} בסביבות ${time}`,
+      movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
+      backupsToo: (note: string) => `${note}, גם לחלופות`,
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',
       rainAndSnow: 'גשם ושלג',

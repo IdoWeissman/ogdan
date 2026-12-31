@@ -1301,6 +1301,68 @@ describe('the forecast on each day', () => {
     expect(await screen.findByText('Storms in Lisbon during Tile museum')).toBeTruthy();
   });
 
+  test('the days to move a plan to say their weather, without those that are over', async () => {
+    const { trip: all, ...rest } = tripDays.result.data;
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [
+        {
+          ...tripDays,
+          result: {
+            data: {
+              ...rest,
+              trip: { ...all, unplannedActivities: [museum] },
+            } satisfies ItineraryDaysQuery,
+          },
+        },
+        agendaOf('day-1'),
+        forecast,
+        tripDatesFit,
+      ],
+    });
+    expect(await screen.findByText('14°')).toBeTruthy();
+    await fireEvent.press(screen.getByText(museum.title));
+    await fireEvent.press(await screen.findByLabelText(/^Move to another day/));
+    expect(await screen.findByText(/^Storms .?09:00–14:00.? · 14°$/)).toBeTruthy();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
+  test('closing the backups that the day plan opened leads back to it', async () => {
+    const link = { day: 'day-2', activity: museum.id, at: 'backups', from: 'plan' };
+    const linkParams = jest.mocked(ExpoRouter.useLocalSearchParams);
+    linkParams.mockReturnValue({ id: trip.id, ...link });
+    const { trip: all, ...rest } = tripDays.result.data;
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [
+        {
+          ...tripDays,
+          result: {
+            data: {
+              ...rest,
+              trip: {
+                ...all,
+                days: all.days.map((d) => (d.id === 'day-2' ? { ...d, activities: [museum] } : d)),
+              },
+            } satisfies ItineraryDaysQuery,
+          },
+        },
+        agendaOf('day-1'),
+        agendaOf('day-2'),
+        forecast,
+        tripDatesFit,
+      ],
+    });
+    await fireEvent.press(await screen.findByLabelText('Close'));
+    expect(ExpoRouter.router.push).toHaveBeenLastCalledWith({
+      pathname: '/trips/[id]/itinerary/day/[dayId]',
+      params: { id: trip.id, dayId: 'day-2' },
+    });
+    linkParams.mockReturnValue({ id: trip.id });
+  });
+
   test('a day says so when none could be had', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,

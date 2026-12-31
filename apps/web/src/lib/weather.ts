@@ -30,6 +30,9 @@ function rangeText(low: number, high: number) {
 /** How far ahead the forecast reaches: DAYS_AHEAD in apps/api/src/weather/forecast.ts. */
 const DAYS_AHEAD = 7;
 
+/** How long a forecast on its way is waited for in silence. */
+export const LATE_MS = 1000;
+
 const dayKey = (date: string) => date.slice(0, 10);
 
 /** The clock at the destination: "2026-11-16" and "09:20". */
@@ -57,6 +60,8 @@ export interface TripForecast {
   now: Now;
   /** Asked for and not here yet. */
   loading: boolean;
+  /** Asked for so long ago (`LATE_MS`) that the days say so. */
+  late: boolean;
   /**
    * Some of the trip's days can have a forecast. Known from the dates alone, like `ends`, so their
    * room is there before the answer is, and stays when none comes.
@@ -75,6 +80,7 @@ export function readForecast(
   trip: { startDate: string; endDate: string; destination: string },
   now: Now,
   loading: boolean,
+  late = false,
 ): TripForecast {
   // without days that ended while the page was open
   const byDay = new Map(
@@ -85,6 +91,7 @@ export function readForecast(
     byDay,
     now,
     loading,
+    late: loading && late,
     reaches: forecastReaches(trip.startDate, trip.endDate, now.today),
     ends: ends(trip, now.today),
     outdated: !!until && until <= now.time,
@@ -103,30 +110,35 @@ export const dayWeather = (date: string, forecast: TripForecast) =>
   forecast.byDay.get(dayKey(date));
 
 /** Why a day has no weather under its date: when it comes, or that none could be had. */
-export function dayNote(date: string, { byDay, loading, now }: TripForecast) {
+export function dayNote(date: string, { byDay, loading, late, now }: TripForecast) {
   const t = messagesFor().overview.weather.day;
   const day = dayKey(date);
   if (day < now.today || byDay.has(day)) return null;
   if (day > lastReached(now.today)) return t.comes(formatDay(daysFrom(day, -DAYS_AHEAD)));
-  return loading ? null : t.none;
+  if (loading) return late ? t.checking : null;
+  return t.none;
 }
 
 /**
  * The same on the board, where the days stand side by side: in short, and the line under the ribbon
  * speaks for the days further ahead.
  */
-export const boardNote = (date: string, forecast: TripForecast) =>
-  dayReached(date, forecast) && dayNote(date, forecast)
-    ? messagesFor().overview.weather.day.noneShort
-    : null;
+export function boardNote(date: string, forecast: TripForecast) {
+  const note = dayReached(date, forecast) ? dayNote(date, forecast) : null;
+  return note && !forecast.loading ? messagesFor().overview.weather.day.noneShort : note;
+}
 
 /** This day can have a forecast: its line keeps its room. */
 export const dayReached = (date: string, { now }: TripForecast) =>
   forecastReaches(date, date, now.today);
 
-/** Its forecast is on the way: too early to say that the day is fine. */
-export const dayAwaited = (date: string, forecast: TripForecast) =>
-  forecast.loading && dayReached(date, forecast);
+/** It should have a forecast and has none (yet): nobody can say that the day is fine. */
+export const dayUnknown = (date: string, forecast: TripForecast) =>
+  dayReached(date, forecast) && !dayWeather(date, forecast);
+
+/** Its forecast is about to come: worth a moment's wait, so the day plan doesn't move under a tap. */
+export const daySoon = (date: string, forecast: TripForecast) =>
+  forecast.loading && !forecast.late && dayReached(date, forecast);
 
 /** After dark today a clear sky is a moon, not a sun; before dawn the day is still ahead. */
 const clearAtNight = (f: DayWeather, now: Now) => f.condition === 'CLEAR' && afterDark(f, now);
@@ -201,9 +213,10 @@ export interface WeatherAdvice {
   condition: DayWeather['condition'];
   /** For the day: "Storms in Lisbon during Walk to Boca do Inferno", "… during 3 activities". */
   day: string;
-  /** For each of those plans: "Storms expected at this time". */
-  plan: string;
-  planIds: ReadonlySet<string>;
+  /** By plan, what it says there: "Storms expected at this time", "Rain expected around 18:00". */
+  plans: ReadonlyMap<string, string>;
+  /** For one that a new order puts there: "Moves into the storms". */
+  movesInto: string;
 }
 
 interface TimedStop {
@@ -214,9 +227,9 @@ interface TimedStop {
 
 /**
  * What the forecast says against a day's plans, or null. It is advice, never a problem: Ogdan doesn't
- * know what is indoors. Plans that have begun and bookings, whose time is fixed, are left alone, and
- * so is rain without hours: it says the same about every plan, and moving one wouldn't help. One for
- * a part of the day can wait until it's over, unless it lasts for all of that part.
+ * know what is indoors. Plans that have begun are left alone, and so is rain without hours: it says
+ * the same about every plan, and moving one wouldn't help. One for a part of the day is read at the
+ * time the day plan fits it in at, and as a whole when the weather lasts for all of that part.
  */
 export function weatherAdvice(
   date: string,
@@ -229,24 +242,39 @@ export function weatherAdvice(
   if (f.condition === 'RAIN' && (f.atTimes || (!f.from && !f.until))) return null;
   const [from, until] = [f.from ?? hhmm(DAY_HOURS[0]), f.until ?? hhmm(DAY_HOURS[1])];
   const isToday = dayKey(date) === now.today;
-  const hit = stops.filter(({ activity, start, end }) => {
-    if (activity.booking) return false;
-    if (activity.partOfDay) {
-      const part = PART_OF_DAY[activity.partOfDay];
-      // its start is only where it fits, so that passing doesn't mean it began
-      if (isToday && now.time >= part.until) return false;
-      const left = isToday && now.time > part.from ? now.time : part.from;
-      return from <= max(left, hhmm(DAY_HOURS[0])) && until >= min(part.until, hhmm(DAY_HOURS[1]));
-    }
+  const t = messagesFor().overview.weather.day;
+  const condition = conditionText(f, now);
+  const when = f.atTimes ? t.atTimes(condition) : condition;
+  const meets = ({ start, end }: TimedStop) => {
     if (isToday && start <= now.time) return false;
     // past midnight, or no length at all
     const over = end < start ? '24:00' : end;
     return start < until && (over > from || start >= from);
+  };
+  const said = (stop: TimedStop) => {
+    const atThisTime = f.atTimes ? when : t.expected(condition);
+    if (!stop.activity.partOfDay) return meets(stop) ? atThisTime : null;
+    const part = PART_OF_DAY[stop.activity.partOfDay];
+    // its start is only where it fits, so that passing doesn't mean it began
+    if (isToday && now.time >= part.until) return null;
+    const left = isToday && now.time > part.from ? now.time : part.from;
+    if (from <= max(left, hhmm(DAY_HOURS[0])) && until >= min(part.until, hhmm(DAY_HOURS[1])))
+      return atThisTime;
+    // some of it stays dry, but not where it fits
+    const fits = stop.start >= part.sort && stop.start < part.until;
+    return fits && meets(stop)
+      ? f.atTimes
+        ? when
+        : t.expectedAround(condition, stop.start)
+      : null;
+  };
+  const plans = new Map<string, string>();
+  const hit = stops.filter((stop) => {
+    const note = said(stop);
+    if (note) plans.set(stop.activity.id, note);
+    return !!note;
   });
   if (!hit.length) return null;
-  const t = messagesFor().overview.weather.day;
-  const condition = conditionText(f, now);
-  const when = f.atTimes ? t.atTimes(condition) : condition;
   const what =
     hit.length === 1
       ? isolated(hit[0]!.activity.title)
@@ -254,16 +282,54 @@ export function weatherAdvice(
   return {
     condition: f.condition,
     day: t.during(when, forecast.place, what),
-    plan: f.atTimes ? when : t.expected(condition),
-    planIds: new Set(hit.map((s) => s.activity.id)),
+    plans,
+    movesInto: t.movesInto(condition),
   };
 }
 
 /** The advice as a note on one of the plans it is about, beside what the day plan noticed. */
-export const adviceNotes = (advice: WeatherAdvice | null, activityId: string) =>
-  advice?.planIds.has(activityId)
-    ? [{ message: advice.plan, activityId, blocking: false, weather: advice.condition }]
-    : [];
+export function adviceNotes(advice: WeatherAdvice | null, activityId: string) {
+  const message = advice?.plans.get(activityId);
+  return advice && message ? [weatherNote(advice, message, activityId)] : [];
+}
+
+const weatherNote = (
+  { condition }: Pick<WeatherAdvice, 'condition'>,
+  message: string,
+  activityId: string | null = null,
+) => ({ message, activityId, blocking: false, weather: condition });
+
+/**
+ * The advice on a suggested order: on each plan, saying which ones the new times put in the weather;
+ * once over the order when it says the same about all of them.
+ */
+export function orderAdvice(
+  stops: readonly { activity: { id: string } }[],
+  advice: WeatherAdvice | null,
+  before: WeatherAdvice | null,
+) {
+  const said = new Set(stops.map(({ activity: { id } }) => noteOf(id)));
+  function noteOf(id: string) {
+    if (!advice?.plans.has(id)) return null;
+    return before?.plans.has(id) ? advice.plans.get(id)! : advice.movesInto;
+  }
+  const all = !!advice && stops.length > 1 && said.size === 1 && !said.has(advice.movesInto);
+  return {
+    all: all && !said.has(null) ? [weatherNote(advice, advice.day)] : [],
+    of(id: string) {
+      const message = noteOf(id);
+      return advice && message && !all ? [weatherNote(advice, message, id)] : [];
+    },
+  };
+}
+
+/** Over a plan's backups, which share its time: "Storms expected at this time, for backups too". */
+export const backupNotes = <T extends { message: string; weather?: DayWeather['condition'] }>(
+  notes: readonly T[] | undefined,
+) =>
+  (notes ?? []).flatMap((n) =>
+    n.weather ? [{ ...n, message: messagesFor().overview.weather.day.backupsToo(n.message) }] : [],
+  );
 
 /** "Lisbon" of "Lisbon, Portugal" or "Lisbon & Porto": the one place apps/api/src/weather looks up. */
 export const forecastPlace = (destination: string) =>

@@ -26,15 +26,15 @@ export function DayCheck({
   plan,
   loading,
   advice,
-  awaited,
+  unknown,
   dayName,
   onOpen,
 }: {
   plan: DayPlan | undefined;
   loading: boolean;
   advice: WeatherAdvice | undefined;
-  /** The forecast isn't in yet: no check mark before it is. */
-  awaited: boolean;
+  /** There is no forecast, or not yet: no check mark, which would say that all is fine. */
+  unknown: boolean;
   dayName: string;
   onOpen: () => void;
 }) {
@@ -66,7 +66,7 @@ export function DayCheck({
         </span>
       ) : message ? (
         <BulbIcon size={16} className="shrink-0 text-ink-muted" />
-      ) : awaited ? (
+      ) : unknown ? (
         <CalendarIcon size={16} className="shrink-0 text-accent-strong" />
       ) : (
         <CheckIcon size={16} className="shrink-0 text-accent-strong" />

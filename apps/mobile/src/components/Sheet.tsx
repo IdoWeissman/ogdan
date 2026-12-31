@@ -230,7 +230,14 @@ export function OptionSheet<T extends string>({
   value: T | null;
   /** Opens the list around this option instead of the chosen one (nothing is chosen for you). */
   openAt?: T;
-  options: { value: T; label: string; detail?: string; icon?: ReactNode; pinned?: boolean }[];
+  options: {
+    value: T;
+    label: string;
+    detail?: string;
+    detailIcon?: ReactNode;
+    icon?: ReactNode;
+    pinned?: boolean;
+  }[];
   onPick: (value: T) => void;
   onClose: () => void;
   /** Under the choices: something other than choosing one ("New category…"). */
@@ -269,9 +276,12 @@ export function OptionSheet<T extends string>({
             {o.label}
           </Text>
           {o.detail ? (
-            <Text variant="meta" color={colors.inkMuted}>
-              {o.detail}
-            </Text>
+            <View style={styles.detail}>
+              {o.detailIcon}
+              <Text variant="meta" color={colors.inkMuted} style={{ flexShrink: 1 }}>
+                {o.detail}
+              </Text>
+            </View>
           ) : null}
         </View>
         {on && (
@@ -344,6 +354,7 @@ const styles = StyleSheet.create({
   close: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   body: { padding: space.m, gap: space.m },
   flush: { paddingVertical: space.s },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   // Laid out like the flush list it stays above.
   pinned: { paddingVertical: space.s, borderBottomWidth: 1, borderBottomColor: colors.border },
   footer: {

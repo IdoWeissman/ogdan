@@ -82,7 +82,7 @@ import {
   dayRoute,
   departure,
   adviceNotes,
-  dayAwaited,
+  dayUnknown,
   dayCheckNote,
   legAt,
   directions,
@@ -306,8 +306,8 @@ type Open =
       /** A new backup of this plan, one of the group's ideas, or the AI's. */
       | { kind: 'backup' | 'ideas' | 'suggest'; id: string }
     ) & {
-      /** Overview opened it: closing the plan goes back there. */
-      fromOverview?: boolean;
+      /** What opened it: closing the plan goes back there. */
+      from?: 'overview' | 'plan';
     })
   | { kind: 'add' }
   | null;
@@ -316,7 +316,7 @@ const linkedOpen = (id: string, from?: string, at?: string): Open => ({
   kind: 'plan',
   id,
   atBackups: at === 'backups',
-  fromOverview: from === 'overview',
+  from: from === 'overview' || from === 'plan' ? from : undefined,
 });
 
 /**
@@ -372,7 +372,7 @@ export default function ItineraryScreen() {
   } = useLocalSearchParams<{
     activity?: string;
     suggest?: string;
-    /** 'overview' when a link there opened it. */
+    /** 'overview' or 'plan' (the day plan) when a link there opened it. */
     from?: string;
     /** 'backups' opens the plan at them. */
     at?: string;
@@ -613,20 +613,20 @@ export default function ItineraryScreen() {
   /** Its part of the day doesn't work out: the way on is another time. */
   const noRoomFor = (p: { id: string; partOfDay?: string | null }) =>
     !!p.partOfDay && problems.some((i) => i.activityId === p.id);
-  const openDayPlan = () =>
+  const openDayPlan = (id = dayId ?? '') =>
     router.push({
       pathname: '/trips/[id]/itinerary/day/[dayId]',
-      params: { id: trip.id, dayId: dayId ?? '' },
+      params: { id: trip.id, dayId: id },
     });
   const dayCheck = plan ? (
     <DayCheck
       plan={plan}
       issues={issues}
       advice={advice}
-      awaited={!!dayDate && dayAwaited(dayDate, forecast)}
+      unknown={!!dayDate && dayUnknown(dayDate, forecast)}
       showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
-      onOpen={openDayPlan}
+      onOpen={() => openDayPlan()}
     />
   ) : (
     fullAgenda.some((a) => a.activity) &&
@@ -722,7 +722,7 @@ export default function ItineraryScreen() {
   const goOn = (next: Exclude<Open, { kind: 'add' } | null>) =>
     setOpen((now) => ({
       ...next,
-      fromOverview: now && 'fromOverview' in now ? now.fromOverview : undefined,
+      from: now && 'from' in now ? now.from : undefined,
     }));
   const openPlan = (id: string) => goOn({ kind: 'plan', id });
   const backToBackups = (id: string) => goOn({ kind: 'plan', id, atBackups: true });
@@ -952,7 +952,7 @@ export default function ItineraryScreen() {
                           testID="today-day-plan"
                           accessibilityRole="button"
                           accessibilityLabel={problem ? `${t.dayPlan}. ${problem}` : t.dayPlan}
-                          onPress={openDayPlan}
+                          onPress={() => openDayPlan()}
                           style={({ pressed }) => [styles.toDayPlan, pressed && { opacity: 0.7 }]}
                         >
                           {problem && <AlertIcon size={16} color={colors.attentionInk} />}
@@ -1095,8 +1095,10 @@ export default function ItineraryScreen() {
           failed={removeFailed}
           issues={[
             ...issues.filter((i) => i.activityId === opened.id),
-            ...adviceNotes(advice, opened.id),
+            // a backup is done at its plan's time
+            ...adviceNotes(advice, openedPlan.id),
           ]}
+          forecast={forecast}
           onEdit={() => goOn({ kind: 'edit', id: opened.id })}
           onChangeTime={
             canEdit && !backup && !opened.booking && noRoomFor(opened)
@@ -1132,7 +1134,8 @@ export default function ItineraryScreen() {
           onClose={() => {
             setOpen(null);
             clearFailed();
-            if (open.fromOverview) return router.navigate(`/trips/${trip.id}/overview`);
+            if (open.from === 'overview') return router.navigate(`/trips/${trip.id}/overview`);
+            if (open.from === 'plan' && openedDay) return openDayPlan(openedDay.id);
             if (hidden.has(opened.id))
               closeLeftOut.current = toast(it.joining.leftOut(opened.title), {
                 action: { label: it.joining.show, onPress: () => chooseMine(false) },
@@ -1146,6 +1149,7 @@ export default function ItineraryScreen() {
               onSwitch={canEdit && !openedDone ? (b) => void switchTo(openedPlan, b) : undefined}
               switching={switching}
               bookedTitle={openedPlan.booking ? openedPlan.title : undefined}
+              notes={adviceNotes(advice, openedPlan.id)}
               onAdd={
                 canEdit && !openedDone
                   ? () => goOn({ kind: 'backup', id: openedPlan.id })

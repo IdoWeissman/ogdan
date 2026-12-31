@@ -18,6 +18,8 @@ import { costText } from '../../lib/planCost';
 import { useTrip } from '../../lib/trip';
 import { ignoreSecondTap } from '../../lib/secondTap';
 import { useIsDesktop } from '../../lib/useMediaQuery';
+import { IssueNotes } from './IssueNotes';
+import type { PlanNote } from './queries';
 import {
   BackupIdeasDocument,
   SetBackupForDocument,
@@ -333,12 +335,15 @@ function Arrow({
 /** An opened plan's backups: open one, do it instead, or add another. */
 export function BackupsSection({
   plan,
+  notes,
   actions,
   onAdd,
   onPick,
   onSuggest,
 }: {
   plan: ItineraryActivity;
+  /** What its weather means for them. */
+  notes: PlanNote[];
   actions: BackupActions;
   /** Without them (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
@@ -358,6 +363,7 @@ export function BackupsSection({
           {isGroup && actions.onSwitch ? `${t.hint} ${t.forEveryone}` : t.hint}
         </p>
       </div>
+      {plan.backups.length > 0 && <IssueNotes issues={notes} />}
       {actions.onSwitch && plan.booking && plan.backups.length > 0 && (
         <p className="text-meta text-ink-secondary">{t.bookingStays(plan.title)}</p>
       )}

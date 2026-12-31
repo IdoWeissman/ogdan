@@ -265,7 +265,8 @@ function StopCard({
       blocked &&
       !s.activity.booking && { label: t.changeTime, onPress: onChangeTime },
     inWeather && backups,
-    inWeather && onMove && { label: it.moveToAnother, onPress: onMove },
+    // a booking's time is fixed
+    inWeather && !s.activity.booking && onMove && { label: it.moveToAnother, onPress: onMove },
   ].filter((a) => !!a);
   const about = `${stopWhen(s)}${fits ? `, ${fits}` : ''}, ${s.activity.title}, ${stopLength(s)}`;
   return (
