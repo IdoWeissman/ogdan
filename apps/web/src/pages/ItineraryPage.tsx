@@ -33,6 +33,7 @@ import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
 import { DayRouteLinks } from './itinerary/DayRouteLinks';
+import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
 import { PlanningSettings } from './itinerary/PlanningSettings';
 import { OutsideDatesNotice, OutsideTripBookings, TripDatesButton } from '../components/TripDates';
 import {
@@ -68,12 +69,12 @@ import { TripRibbon } from './itinerary/TripRibbon';
 
 type Items = Record<string, string[]>;
 /** What can be open, in the page's address. */
-type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest';
+type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest' | 'import';
 const NONE = new Set<string>();
 
 export function ItineraryPage() {
   const { trip, canEdit } = useTrip();
-  const t = useMessages().itinerary;
+  const { itinerary: t, importPlaces: importText } = useMessages();
   const avatarIndex = useMemberIndexOf();
   const isDesktop = useIsDesktop();
   const undoAction = (onAction: () => void, label = t.sheet.undo) => ({
@@ -477,6 +478,9 @@ export function ItineraryPage() {
             <Link to="../proposals" className={SECONDARY_LINK}>
               {t.proposeIdea}
             </Link>
+            <Button variant="secondary" onClick={() => show('import', '')}>
+              {importText.title}
+            </Button>
             <Button onClick={() => addOn(addTo)}>
               <PlusIcon />
               {t.addActivity}
@@ -580,6 +584,7 @@ export function ItineraryPage() {
     document.getElementById('my-plans')?.focus();
   };
 
+  const importing = canEdit ? params.get('import') : null;
   const addParam = canEdit ? params.get('add') : null;
   const adding =
     addParam === null ? undefined : (columns.find((c) => dayKey(c) === addParam) ?? addTo);
@@ -674,6 +679,7 @@ export function ItineraryPage() {
           avatarIndex={avatarIndex}
           canEdit={canEdit}
           onAdd={addOn}
+          onImport={() => show('import', '')}
           plans={planByDay}
           plansLoading={plans.loading}
           getAround={data?.trip?.getAround}
@@ -858,6 +864,30 @@ export function ItineraryPage() {
         />
       )}
 
+      {importing !== null && (
+        <ImportPlacesDialog
+          as="plans"
+          days={data?.trip?.days ?? []}
+          startText={importing}
+          onClose={() => hide('import')}
+          onAdded={({ ids, as, day }) => {
+            void refreshBoard();
+            hide('import');
+            if (as === 'ideas')
+              toast(importText.addedIdeas(ids.length), {
+                action: {
+                  label: importText.view,
+                  onAction: () => void navigate(`/trips/${trip.id}/proposals`),
+                },
+              });
+            else
+              toast(importText.addedPlans(ids.length, day ?? t.unplanned), {
+                action: undoAction(() => void takeBack(...ids)),
+              });
+          }}
+        />
+      )}
+
       {adding && (
         <ActivityFormDialog
           columns={columns}
@@ -917,6 +947,7 @@ interface MobileProps {
   avatarIndex: (userId: string) => number;
   canEdit: boolean;
   onAdd: (column: Column) => void;
+  onImport: () => void;
   plans: Map<string, DayPlan>;
   plansLoading: boolean;
   getAround?: string;
@@ -954,6 +985,7 @@ function MobileDayList({
   avatarIndex,
   canEdit,
   onAdd,
+  onImport,
   plans,
   plansLoading,
   getAround,
@@ -964,7 +996,10 @@ function MobileDayList({
   backups,
   nowTime,
 }: MobileProps) {
-  const t = useMessages().itinerary;
+  const {
+    itinerary: t,
+    importPlaces: { title: importPlacesTitle },
+  } = useMessages();
   const column = columns.find((c) => c.id === selected)!;
   const bookings = column.day ? shownBookings(column.day) : [];
   const all = items[selected] ?? [];
@@ -1112,6 +1147,13 @@ function MobileDayList({
           >
             {t.orPropose}
           </Link>
+          <button
+            type="button"
+            onClick={onImport}
+            className="flex min-h-11 items-center justify-center text-sm font-bold text-accent-strong"
+          >
+            {importPlacesTitle}
+          </button>
         </div>
       )}
     </div>

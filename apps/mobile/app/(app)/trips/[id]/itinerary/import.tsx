@@ -1,0 +1,527 @@
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Button } from '../../../../../src/components/Button';
+import { DiscardSheet } from '../../../../../src/components/DiscardSheet';
+import { CheckIcon, CloseIcon, ImageIcon } from '../../../../../src/components/Icons';
+import { dayOptions, dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
+import { usePlanActions } from '../../../../../src/components/itinerary/usePlanActions';
+import { KeyboardScreen } from '../../../../../src/components/KeyboardScreen';
+import { MapCanvas } from '../../../../../src/components/MapCanvas';
+import { MapMark } from '../../../../../src/components/MapMark';
+import { PickerField } from '../../../../../src/components/PickerField';
+import { Segmented } from '../../../../../src/components/Segmented';
+import { Skeleton } from '../../../../../src/components/States';
+import { Text } from '../../../../../src/components/Text';
+import { TextField } from '../../../../../src/components/TextField';
+import { useToast } from '../../../../../src/components/Toast';
+import { graphql } from '../../../../../src/gql';
+import { messageFromError } from '../../../../../src/lib/errors';
+import { todayIn } from '../../../../../src/lib/format';
+import { readPlacesIn, type PickedFile } from '../../../../../src/lib/importer';
+import { useMessages } from '../../../../../src/lib/language';
+import type { MapStop } from '../../../../../src/lib/mapStops';
+import { pickPicture } from '../../../../../src/lib/pick';
+import {
+  MAX_PLACES_TEXT,
+  onlyMapsLinks,
+  otherName,
+  pictureProblem,
+  placeArea,
+  toImported,
+  type PlacesFound,
+} from '../../../../../src/lib/shared';
+import { takeSharedImport } from '../../../../../src/lib/sharedImport';
+import { useTrip } from '../../../../../src/lib/trip';
+import { colors, font, radius, space, TOUCH } from '../../../../../src/theme/tokens';
+
+export const ImportDaysDocument = graphql(`
+  query ImportDays($id: ID!) {
+    maps {
+      placesEnabled
+    }
+    trip(id: $id) {
+      id
+      days {
+        id
+        position
+        date
+      }
+    }
+  }
+`);
+
+export const ImportPlacesDocument = graphql(`
+  mutation ImportPlaces(
+    $tripId: ID!
+    $places: [ImportedPlaceInput!]!
+    $scheduleNow: Boolean
+    $dayId: ID
+  ) {
+    importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
+      id
+    }
+  }
+`);
+
+/**
+ * Import places on the phone (rules §2 · 21, M1–M4 · App import places): paste a text or Google
+ * Maps links, or add a screenshot; then choose which of the places found become ideas or plans.
+ * `?shared=1` takes what another app shared, `?text=` starts with a text, `?as=ideas` comes from
+ * Proposals and goes back there.
+ */
+export default function ImportPlacesScreen() {
+  const { trip } = useTrip();
+  const { importPlaces: t, common, itinerary } = useMessages();
+  const params = useLocalSearchParams<{ shared?: string; text?: string; as?: string }>();
+  const client = useApolloClient();
+  const toast = useToast();
+  const today = todayIn(trip.timeZone);
+  const { data } = useQuery(ImportDaysDocument, { variables: { id: trip.id } });
+  const days = data?.trip?.days ?? [];
+  const { takeBack } = usePlanActions({ days: [], unplanned: [], today });
+  const [start] = useState(() => {
+    const shared = params.shared ? takeSharedImport() : null;
+    return { text: shared?.text ?? params.text ?? '', picture: shared?.files[0] ?? null };
+  });
+  const [text, setText] = useState(start.text);
+  const [picture, setPicture] = useState<PickedFile | null>(start.picture);
+  const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [found, setFound] = useState<PlacesFound | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [as, setAs] = useState<'ideas' | 'plans'>(params.as === 'ideas' ? 'ideas' : 'plans');
+  const [dayId, setDayId] = useState<string>(UNPLANNED);
+  const [importPlaces, { loading: saving }] = useMutation(ImportPlacesDocument);
+  const [done, setDone] = useState(false);
+  const [leave, setLeave] = useState<{ go: () => void } | null>(null);
+  const dirty = !!text.trim() || !!picture;
+  const letGo = usePreventRemove(dirty && !done, ({ repeat }) => setLeave({ go: repeat }));
+
+  const goTo = (screen: 'itinerary' | 'proposals') => {
+    router.dismissTo({ pathname: '/trips/[id]/itinerary', params: { id: trip.id } });
+    if (screen === 'proposals')
+      router.navigate({ pathname: '/trips/[id]/proposals', params: { id: trip.id } });
+  };
+  const close = () => {
+    if (dirty) setLeave({ go: () => goTo(params.as === 'ideas' ? 'proposals' : 'itinerary') });
+    else goTo(params.as === 'ideas' ? 'proposals' : 'itinerary');
+  };
+
+  // What was read stays good until it's changed: asking again would cost again.
+  const changed = () => {
+    setFound(null);
+    setFailed(null);
+  };
+  const choosePicture = async () => {
+    try {
+      const file = await pickPicture();
+      if (!file) return;
+      changed();
+      setPicture(file);
+    } catch (err) {
+      setFailed(messageFromError(err, t.readFailed));
+    }
+  };
+
+  const find = async () => {
+    if (found) return setReviewing(true);
+    const problem = picture && pictureProblem({ type: picture.mimeType, size: picture.size });
+    if (problem) return setFailed(problem);
+    setReading(true);
+    setFailed(null);
+    try {
+      const answer = await readPlacesIn(trip.id, { text, picture });
+      if (!answer.places.length) return setFailed(t.none);
+      setFound(answer);
+      setChosen(new Set(answer.places.flatMap((p, i) => (p.onTrip ? [] : i))));
+      setSelected(null);
+      setReviewing(true);
+    } catch (err) {
+      setFailed(err instanceof Error ? err.message : t.readFailed);
+    } finally {
+      setReading(false);
+    }
+  };
+  // Links to places cost no AI question, so they're read at once; anything else waits for a press.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || start.picture || !onlyMapsLinks(start.text)) return;
+    started.current = true;
+    void find();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const places = useMemo(() => found?.places ?? [], [found]);
+  const stops = useMemo(
+    () =>
+      places.flatMap((p, i): MapStop[] =>
+        p.match
+          ? [
+              {
+                key: String(i),
+                kind: 'stop',
+                title: p.name,
+                mark: String(i + 1),
+                time: null,
+                place: {
+                  id: p.match.googlePlaceId,
+                  googlePlaceId: p.match.googlePlaceId,
+                  lat: p.match.lat,
+                  lng: p.match.lng,
+                },
+              },
+            ]
+          : [],
+      ),
+    [places],
+  );
+  const toggle = (i: number) => {
+    const next = new Set(chosen);
+    if (!next.delete(i)) next.add(i);
+    setChosen(next);
+    setSelected(String(i));
+  };
+
+  const add = async () => {
+    setFailed(null);
+    const day = as === 'plans' ? days.find((d) => d.id === dayId) : undefined;
+    try {
+      const { data: added } = await importPlaces({
+        variables: {
+          tripId: trip.id,
+          places: places.filter((_, i) => chosen.has(i)).map(toImported),
+          scheduleNow: as === 'plans',
+          dayId: day?.id ?? null,
+        },
+      });
+      const ids = (added?.importPlaces ?? []).map((a) => a.id);
+      // they're added: a failed refresh mustn't offer to add them again
+      await client.refetchQueries({ include: 'active' }).catch(() => undefined);
+      if (as === 'ideas') toast(t.addedIdeas(ids.length));
+      else
+        toast(
+          t.addedPlans(ids.length, day ? dayTitle(day, today) : itinerary.unplanned),
+          takeBack(...ids),
+        );
+      letGo();
+      setDone(true);
+      goTo(as === 'ideas' ? 'proposals' : 'itinerary');
+    } catch (err) {
+      setFailed(messageFromError(err, t.addFailed));
+    }
+  };
+
+  const tooLong = text.trim().length > MAX_PLACES_TEXT;
+  const problem = failed && (
+    <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
+      {failed}
+    </Text>
+  );
+
+  return (
+    <KeyboardScreen>
+      <View style={styles.head}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={() => {
+            setFailed(null);
+            if (reviewing) setReviewing(false);
+            else close();
+          }}
+          style={styles.headBtn}
+        >
+          <Text variant="ui" color={colors.accentStrong} style={styles.bold}>
+            {reviewing ? common.back : common.cancel}
+          </Text>
+        </Pressable>
+        <Text variant="title" accessibilityRole="header" style={styles.title}>
+          {reviewing ? t.foundTitle(places.length) : t.title}
+        </Text>
+        <View style={styles.headBtn} />
+      </View>
+
+      {reviewing ? (
+        <>
+          <ScrollView contentContainerStyle={styles.content}>
+            {stops.length > 0 && (
+              <MapCanvas stops={stops} selected={selected} onSelect={setSelected} height={200} />
+            )}
+            <Text variant="ui" color={colors.inkSecondary}>
+              {t.choose}
+            </Text>
+            <View accessibilityLabel={t.places} style={{ gap: space.s }}>
+              {places.map((p, i) => {
+                const on = chosen.has(i);
+                const google = otherName(p);
+                const stop = stops.find((s) => s.key === String(i));
+                const about = [
+                  placeArea(p),
+                  p.note,
+                  google && t.onMaps(google),
+                  data?.maps.placesEnabled && !p.match && t.notOnMaps,
+                ].flatMap((line) => line || []);
+                return (
+                  <Pressable
+                    key={i}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on, disabled: saving }}
+                    accessibilityLabel={[p.name, ...about, p.onTrip && t.onTrip]
+                      .filter(Boolean)
+                      .join(', ')}
+                    disabled={saving}
+                    onPress={() => toggle(i)}
+                    style={({ pressed }) => [
+                      styles.option,
+                      on && styles.on,
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <View style={[styles.box, on && styles.boxOn]}>
+                      {on && <CheckIcon size={14} color={colors.surface} strokeWidth={3} />}
+                    </View>
+                    <View style={styles.words}>
+                      <Text variant="strong">{p.name}</Text>
+                      {about.map((line) => (
+                        <Text key={line} variant="meta" color={colors.inkSecondary}>
+                          {line}
+                        </Text>
+                      ))}
+                      {p.onTrip && (
+                        <Text variant="meta" style={{ fontFamily: font.semibold }}>
+                          {t.onTrip}
+                        </Text>
+                      )}
+                    </View>
+                    {stop && <MapMark stop={stop} active={selected === stop.key} />}
+                  </Pressable>
+                );
+              })}
+            </View>
+            {found?.more && (
+              <Text variant="meta" color={colors.inkSecondary}>
+                {t.more}
+              </Text>
+            )}
+            <View style={{ gap: space.s }}>
+              <Text variant="strong">{t.addAs}</Text>
+              <Segmented
+                kind="radio"
+                label={t.addAs}
+                value={as}
+                onChange={setAs}
+                disabled={saving}
+                options={[
+                  { value: 'ideas', label: t.asIdeas },
+                  { value: 'plans', label: t.asPlans },
+                ]}
+              />
+            </View>
+            {as === 'plans' && (
+              <PickerField
+                label={t.day}
+                value={dayId}
+                onChange={setDayId}
+                options={dayOptions(days, today)}
+                openAt={days.find((d) => d.date.slice(0, 10) >= today)?.id}
+              />
+            )}
+          </ScrollView>
+          <View style={styles.footer}>
+            {problem}
+            <Button
+              label={saving ? t.adding : t.add(chosen.size)}
+              busy={saving}
+              disabled={chosen.size === 0}
+              onPress={() => void add()}
+            />
+          </View>
+        </>
+      ) : (
+        <>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {reading ? (
+              <>
+                <Text variant="ui" color={colors.inkSecondary} accessibilityLiveRegion="polite">
+                  {t.findingLong}
+                </Text>
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} style={{ height: 88, borderRadius: radius.control }} />
+                ))}
+              </>
+            ) : (
+              <>
+                <Text variant="ui" color={colors.inkSecondary}>
+                  {t.intro}
+                </Text>
+                <TextField
+                  label={t.text}
+                  value={text}
+                  onChangeText={(value) => {
+                    changed();
+                    setText(value);
+                  }}
+                  placeholder={t.textPlaceholder}
+                  multiline
+                  style={styles.text}
+                />
+                {tooLong && (
+                  <Text variant="meta" color={colors.negativeInk} accessibilityRole="alert">
+                    {t.tooLong(MAX_PLACES_TEXT.toLocaleString())}
+                  </Text>
+                )}
+                {picture ? (
+                  <View style={styles.picture}>
+                    <Image source={{ uri: picture.uri }} style={styles.thumb} />
+                    <View style={styles.words}>
+                      <Text variant="strong">{t.screenshot}</Text>
+                      <Text variant="meta" color={colors.inkMuted} numberOfLines={1}>
+                        {picture.name}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t.removeScreenshot}
+                      onPress={() => {
+                        changed();
+                        setPicture(null);
+                      }}
+                      style={styles.iconBtn}
+                    >
+                      <CloseIcon size={16} color={colors.inkMuted} />
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void choosePicture()}
+                    style={({ pressed }) => [
+                      styles.pick,
+                      pressed && { backgroundColor: colors.surfaceMuted },
+                    ]}
+                  >
+                    <View style={styles.pickIcon}>
+                      <ImageIcon size={20} color={colors.accent} />
+                    </View>
+                    <Text variant="strong" style={{ flex: 1 }}>
+                      {t.app.choosePhoto}
+                    </Text>
+                  </Pressable>
+                )}
+                <Text variant="meta" color={colors.inkMuted}>
+                  {t.notYet}
+                </Text>
+                <Text variant="meta" color={colors.inkMuted}>
+                  {t.privacy}
+                </Text>
+              </>
+            )}
+          </ScrollView>
+          <View style={styles.footer}>
+            {problem}
+            <Button
+              label={reading ? t.finding : t.find}
+              busy={reading}
+              disabled={!dirty || tooLong}
+              onPress={() => void find()}
+            />
+          </View>
+        </>
+      )}
+      {leave && !saving && (
+        <DiscardSheet
+          onKeep={() => setLeave(null)}
+          onDiscard={() => {
+            setLeave(null);
+            letGo();
+            setDone(true);
+            leave.go();
+          }}
+        />
+      )}
+    </KeyboardScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  bold: { fontFamily: font.bold },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.s,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  headBtn: { minWidth: 72, minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.s },
+  title: { flex: 1, textAlign: 'center' },
+  content: { padding: space.m, paddingBottom: space.xl, gap: space.m },
+  text: { height: 160, paddingTop: 12, textAlignVertical: 'top' },
+  words: { flex: 1, minWidth: 0, gap: 2 },
+  option: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.m - 4,
+    padding: space.m - 4,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radius.control,
+    backgroundColor: colors.surface,
+  },
+  on: { borderColor: colors.accent, backgroundColor: colors.accentTint },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: radius.chip,
+    borderWidth: 1.5,
+    borderColor: colors.borderInput,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  picture: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m - 4,
+    padding: space.m - 4,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  thumb: { width: 48, height: 64, borderRadius: radius.chip },
+  iconBtn: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  pick: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m - 4,
+    padding: space.m - 4,
+    borderRadius: radius.card,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.borderInput,
+    backgroundColor: colors.surface,
+  },
+  pickIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.accentTint,
+  },
+  footer: {
+    gap: space.s,
+    padding: space.m,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+});

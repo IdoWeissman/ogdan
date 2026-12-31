@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton, splitCode } from '../../../../../src/components/AgendaRow';
+import { Button } from '../../../../../src/components/Button';
 import { Segmented } from '../../../../../src/components/Segmented';
 import { CheckIcon } from '../../../../../src/components/Icons';
 import { AddPlanButton } from '../../../../../src/components/itinerary/AddPlanButton';
@@ -313,7 +314,10 @@ const linkedOpen = (id: string, from?: string): Open => ({
  */
 export default function ItineraryScreen() {
   const { trip, canEdit, viewerId } = useTrip();
-  const it = useMessages().itinerary;
+  const {
+    itinerary: it,
+    importPlaces: { title: importTitle },
+  } = useMessages();
   const t = it.app;
   const toast = useToast();
   const nowMs = useNow();
@@ -985,6 +989,18 @@ export default function ItineraryScreen() {
                   </View>
                 )}
               </>
+            )}
+            {canEdit && (
+              <Button
+                variant="secondary"
+                label={importTitle}
+                onPress={() =>
+                  router.push({
+                    pathname: '/trips/[id]/itinerary/import',
+                    params: { id: trip.id },
+                  })
+                }
+              />
             )}
             <OutsideTripBookings />
           </>

@@ -288,6 +288,20 @@ export {
   type TypedForm,
 } from '../../../web/src/lib/documents';
 
+/** Import places: what the API found, and how it's shown and added, the same as the web's. */
+export {
+  looksLikePlaces,
+  MAX_PLACES_TEXT,
+  onlyMapsLinks,
+  otherName,
+  pictureProblem,
+  placeArea,
+  placesReadPath,
+  toImported,
+  type FoundPlace,
+  type PlacesFound,
+} from '../../../web/src/lib/importPlaces';
+
 /** The account anyone can try Ogdan with. */
 export { isDemoAccount } from '../../../web/src/lib/demo';
 

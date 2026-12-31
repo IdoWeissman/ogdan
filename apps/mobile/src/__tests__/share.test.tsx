@@ -1,0 +1,62 @@
+import { beforeEach, expect, jest, test } from '@jest/globals';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { useShareIntentContext } from 'expo-share-intent';
+import ShareScreen, { ShareTripsDocument } from '../../app/(app)/share';
+import { renderScreen } from './render';
+
+jest.mock('expo-share-intent', () => ({ useShareIntentContext: jest.fn() }));
+
+const trips = {
+  request: { query: ShareTripsDocument },
+  result: {
+    data: {
+      trips: [
+        {
+          __typename: 'Trip' as const,
+          id: 'trip-1',
+          name: 'Lisbon',
+          destination: 'Lisbon',
+          startDate: '2030-05-01',
+          endDate: '2030-05-05',
+          timeZone: 'Europe/Lisbon',
+          myRole: 'OWNER' as const,
+        },
+      ],
+    },
+  },
+};
+const share = (shareIntent: object) => {
+  jest
+    .mocked(useShareIntentContext)
+    .mockReturnValue({ shareIntent, resetShareIntent: jest.fn() } as never);
+  return renderScreen(<ShareScreen />, { mocks: [trips] as never });
+};
+const lisbon = () => screen.findByRole('button', { name: /^Lisbon/ });
+const opened = (pathname: string) =>
+  expect(router.replace).toHaveBeenCalledWith({ pathname, params: { id: 'trip-1', shared: '1' } });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+test('a Google Maps link opens Import places', async () => {
+  await share({ text: 'LX Factory https://maps.app.goo.gl/abc', files: null });
+  await fireEvent.press(await lisbon());
+  opened('/trips/[id]/itinerary/import');
+});
+
+test('a screenshot is a booking unless you say it is places', async () => {
+  await share({ files: [{ path: '/a.png', fileName: 'a.png', mimeType: 'image/png' }] });
+  expect(screen.getByRole('radio', { name: 'A booking', checked: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('radio', { name: 'Places to go' }));
+  await fireEvent.press(await lisbon());
+  opened('/trips/[id]/itinerary/import');
+});
+
+test('a PDF is a booking, without asking', async () => {
+  await share({ files: [{ path: '/a.pdf', fileName: 'a.pdf', mimeType: 'application/pdf' }] });
+  expect(screen.queryByText('Places to go')).toBeNull();
+  await fireEvent.press(await lisbon());
+  opened('/trips/[id]/bookings/add');
+});

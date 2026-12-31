@@ -16,7 +16,7 @@ type Items = Record<string, string[]>;
 const ALL = 'all';
 
 /** One thing on the map: a planned stop, an idea without a day, or the stay. */
-interface Stop {
+export interface Stop {
   key: string;
   kind: 'stop' | 'idea' | 'stay';
   title: string;
@@ -296,13 +296,14 @@ function pinElement(stop: Stop, active: boolean): HTMLElement {
   return el;
 }
 
-function GoogleMap({
+export function GoogleMap({
   stops,
   selected,
   onSelect,
   browserKey,
   mapId,
   showRoute,
+  className = 'h-[50vh] min-h-80 lg:h-[640px]',
 }: {
   stops: Stop[];
   selected: string | null;
@@ -310,6 +311,8 @@ function GoogleMap({
   browserKey: string;
   mapId: string;
   showRoute: boolean;
+  /** Its height. */
+  className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
@@ -406,7 +409,9 @@ function GoogleMap({
   }, [selected, stops, state]);
 
   return (
-    <div className="relative h-[50vh] min-h-80 overflow-hidden rounded-card border border-border bg-surface-column lg:h-[640px]">
+    <div
+      className={`relative shrink-0 overflow-hidden rounded-card border border-border bg-surface-column ${className}`}
+    >
       <div ref={box} className="absolute inset-0" aria-hidden="true" />
       {state === 'loading' && <Skeleton className="absolute inset-0 rounded-card" />}
       {state === 'error' && (

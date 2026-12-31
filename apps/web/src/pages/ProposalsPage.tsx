@@ -1,10 +1,12 @@
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { useState, type FormEvent } from 'react';
 import { Avatar } from '../components/Avatar';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { TextAreaField, SelectField, TextField } from '../components/Fields';
 import { PlaceSearchField, type PlaceMatch } from '../components/PlaceSearchField';
+import { useNavigate, useSearchParams } from 'react-router';
+import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
 import { useMaps } from '../lib/maps';
 import { CheckIcon, ChevronUpIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
@@ -103,8 +105,15 @@ export function ProposalsPage() {
   const { trip, canEdit, isOwner, viewerId } = useTrip();
   const me = trip.members.find((m) => m.user.id === viewerId)?.user;
   const avatarIndex = useMemberIndexOf();
-  const t = useMessages().proposals;
+  const { proposals: t, importPlaces: importText } = useMessages();
   const toast = useToast();
+  const client = useApolloClient();
+  const { unplanned } = useMessages().itinerary;
+  const navigate = useNavigate();
+  // in the address, so Back closes it
+  const [params, setParams] = useSearchParams();
+  const importing = canEdit ? params.get('import') : null;
+  const closeImport = () => setParams((p) => (p.delete('import'), p), { replace: true });
   const [status, setStatus] = useState<ActivityStatus>('PROPOSED');
   const [showForm, setShowForm] = useState(false);
   const { data, loading, error, refetch } = useQuery(ProposalsDocument, {
@@ -174,14 +183,22 @@ export function ProposalsPage() {
           subtitle={t.subtitle(threshold)}
           actions={
             canEdit && (
-              <Button
-                className="lg:hidden"
-                onClick={() => setShowForm((v) => !v)}
-                aria-expanded={showForm}
-              >
-                <PlusIcon />
-                {t.propose}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => setParams((p) => (p.set('import', ''), p))}
+                >
+                  {importText.title}
+                </Button>
+                <Button
+                  className="lg:hidden"
+                  onClick={() => setShowForm((v) => !v)}
+                  aria-expanded={showForm}
+                >
+                  <PlusIcon />
+                  {t.propose}
+                </Button>
+              </>
             )
           }
         />
@@ -316,6 +333,29 @@ export function ProposalsPage() {
         <aside aria-label={t.newProposal} className="hidden flex-[1_1_300px] lg:block">
           {form}
         </aside>
+      )}
+
+      {importing !== null && (
+        <ImportPlacesDialog
+          as="ideas"
+          days={days}
+          startText={importing}
+          onClose={closeImport}
+          onAdded={({ ids, as, day }) => {
+            void client.refetchQueries({ include: 'active' });
+            closeImport();
+            if (as === 'ideas') {
+              setStatus('PROPOSED');
+              toast(importText.addedIdeas(ids.length));
+            } else
+              toast(importText.addedPlans(ids.length, day ?? unplanned), {
+                action: {
+                  label: importText.view,
+                  onAction: () => void navigate(`/trips/${trip.id}/itinerary`),
+                },
+              });
+          }}
+        />
       )}
     </div>
   );

@@ -48,11 +48,12 @@ const en = {
   share: {
     cancel: 'Cancel',
     title: 'Add to a trip',
-    nothing: 'Nothing came through to add. Share a confirmation email, PDF or screenshot to Ogdan.',
+    nothing:
+      'Nothing came through to add. Share a confirmation email, PDF, screenshot or Google Maps place to Ogdan.',
     shared: 'SHARED WITH OGDAN',
     which: 'Which trip is it for?',
     noTrips:
-      "You don't have a trip you can add bookings to yet. Plan one on Ogdan for the web, then share again.",
+      "You don't have a trip you can add to yet. Plan one on Ogdan for the web, then share again.",
   },
 };
 
@@ -102,10 +103,11 @@ const he: Translation<typeof en> = {
   share: {
     cancel: 'ביטול',
     title: 'הוספה לטיול',
-    nothing: 'לא הגיע שום דבר להוספה. אפשר לשתף לאוגדן אימייל אישור, PDF או צילום מסך.',
+    nothing:
+      'לא הגיע שום דבר להוספה. אפשר לשתף לאוגדן אימייל אישור, PDF, צילום מסך או מקום מ-Google Maps.',
     shared: 'שותף עם אוגדן',
     which: 'לאיזה טיול זה?',
-    noTrips: 'עדיין אין טיול שאפשר להוסיף אליו הזמנות. מתכננים טיול באתר של אוגדן ואז משתפים שוב.',
+    noTrips: 'עדיין אין טיול שאפשר להוסיף אליו. מתכננים טיול באתר של אוגדן ואז משתפים שוב.',
   },
 };
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from '@apollo/client/react';
+import { router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -125,7 +126,10 @@ function voterLine(voters: Voter[], viewerId: string, t: Messages['proposals']) 
 export default function ProposalsScreen() {
   const { trip, canEdit, isOwner, viewerId } = useTrip();
   const stacked = isLargeText(useWindowDimensions().fontScale);
-  const t = useMessages().proposals;
+  const {
+    proposals: t,
+    importPlaces: { title: importTitle },
+  } = useMessages();
   const toast = useToast();
   const me = trip.members.find((m) => m.user.id === viewerId)?.user;
   const memberIndex = (id: string) =>
@@ -203,6 +207,18 @@ export default function ProposalsScreen() {
           </View>
           {canEdit && <Button label={t.propose} onPress={() => setProposing(true)} />}
         </View>
+        {canEdit && (
+          <Button
+            variant="secondary"
+            label={importTitle}
+            onPress={() =>
+              router.navigate({
+                pathname: '/trips/[id]/itinerary/import',
+                params: { id: trip.id, as: 'ideas' },
+              })
+            }
+          />
+        )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Segmented
             label={t.status}

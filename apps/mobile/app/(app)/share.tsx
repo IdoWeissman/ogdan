@@ -1,20 +1,21 @@
 import { useQuery } from '@apollo/client/react';
 import { router } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRightIcon } from '../../src/components/Icons';
+import { Segmented } from '../../src/components/Segmented';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../src/components/States';
 import { Text } from '../../src/components/Text';
 import { graphql } from '../../src/gql';
 import { daysUntil, formatDateRange, todayIn } from '../../src/lib/format';
 import { useMessages } from '../../src/lib/language';
 import { fromShareIntent, putSharedImport } from '../../src/lib/sharedImport';
-import { fileExt } from '../../src/lib/shared';
+import { fileExt, looksLikePlaces } from '../../src/lib/shared';
 import { colors, font, radius, space, TOUCH } from '../../src/theme/tokens';
 
-const ShareTripsDocument = graphql(`
+export const ShareTripsDocument = graphql(`
   query ShareTrips {
     trips {
       id
@@ -30,15 +31,22 @@ const ShareTripsDocument = graphql(`
 
 /**
  * "Share to Ogdan" (rules M1–M4 · App share): something shared from another app (a confirmation
- * PDF, a screenshot, an email's text) lands here. Choose the trip, and Add booking opens with it
- * already being read.
+ * PDF, a screenshot, an email's text, a Google Maps place) lands here. Say whether it's a booking
+ * or places when it could be either, choose the trip, and Add booking or Import places opens with it.
  */
 export default function ShareScreen() {
-  const { account, trips: tripText } = useMessages();
+  const { account, trips: tripText, importPlaces: places } = useMessages();
   const msg = account.share;
   const insets = useSafeAreaInsets();
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const shared = useMemo(() => fromShareIntent(shareIntent), [shareIntent]);
+  // Import places reads text and one picture; a PDF, an email or several files are bookings.
+  const [first] = shared.files;
+  const either = first ? shared.files.length === 1 && /^image\//.test(first.mimeType) : !!shared.text;
+  const [picked, setPicked] = useState<'booking' | 'places' | null>(null);
+  const kind = !either
+    ? 'booking'
+    : (picked ?? (looksLikePlaces(shared.text ?? '') ? 'places' : 'booking'));
   const { data, loading, error, refetch } = useQuery(ShareTripsDocument, {
     fetchPolicy: 'cache-and-network',
   });
@@ -62,7 +70,10 @@ export default function ShareScreen() {
   const choose = (tripId: string) => {
     putSharedImport(shared);
     resetShareIntent();
-    router.replace({ pathname: '/trips/[id]/bookings/add', params: { id: tripId, shared: '1' } });
+    router.replace({
+      pathname: kind === 'places' ? '/trips/[id]/itinerary/import' : '/trips/[id]/bookings/add',
+      params: { id: tripId, shared: '1' },
+    });
   };
 
   const nothing = shared.files.length === 0 && !shared.text;
@@ -115,6 +126,21 @@ export default function ShareScreen() {
 
         {!nothing && (
           <>
+            {either && (
+              <View style={{ gap: space.s }}>
+                <Text variant="strong">{places.app.kind}</Text>
+                <Segmented
+                  kind="radio"
+                  label={places.app.kind}
+                  value={kind}
+                  onChange={setPicked}
+                  options={[
+                    { value: 'booking', label: places.app.booking },
+                    { value: 'places', label: places.app.places },
+                  ]}
+                />
+              </View>
+            )}
             <Text variant="strong" accessibilityRole="header">
               {msg.which}
             </Text>
