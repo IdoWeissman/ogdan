@@ -69,14 +69,13 @@ export function DayCheck({
         )}
         {/* Each part stays whole ("09:30–17:10" never breaks); parts wrap between. */}
         <span className="figures">
-          {[...(problems.length ? [it.app.dayPlan] : []), ...planSummaryParts(plan)].map(
-            (part, i) => (
-              <Fragment key={i}>
-                {i > 0 && ' · '}
-                <span className="whitespace-nowrap">{part}</span>
-              </Fragment>
-            ),
-          )}
+          {problems.length > 0 && <span className="font-bold">{it.app.dayPlan} · </span>}
+          {planSummaryParts(plan).map((part, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' · '}
+              <span className="whitespace-nowrap">{part}</span>
+            </Fragment>
+          ))}
         </span>
       </span>
       <ChevronRightIcon size={16} className="shrink-0" />

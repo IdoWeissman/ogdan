@@ -905,7 +905,7 @@ export default function ItineraryScreen() {
                         {dayLabel}
                       </Text>
                       {/* today its row comes after the plans */}
-                      {isToday && fullAgenda.some((a) => a.activity) && (
+                      {isToday && !!day?.activities.length && (
                         <Pressable
                           testID="today-day-plan"
                           accessibilityRole="button"

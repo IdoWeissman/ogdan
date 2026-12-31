@@ -42,7 +42,7 @@ export function DayCheck({
   const bad = problems.length > 0;
   // A problem has the row to itself, in two lines: the day plan says all of it.
   const summary = showsWholeDay && !bad ? planSummaryParts(plan) : [];
-  const under = [bad && it.app.dayPlan, more, ...summary].filter((x) => !!x) as string[];
+  const under = more ? [more, ...summary] : summary;
   return (
     <Pressable
       testID="day-check"
@@ -80,8 +80,14 @@ export function DayCheck({
             {inAppDirection(note)}
           </Text>
         )}
-        {under.length > 0 && (
+        {(bad || under.length > 0) && (
           <Text variant="meta" color={bad ? colors.attentionInk : colors.inkSecondary}>
+            {bad && (
+              <Text variant="meta" color={colors.attentionInk} style={{ fontFamily: font.bold }}>
+                {it.app.dayPlan}
+              </Text>
+            )}
+            {bad && under.length > 0 && ' · '}
             {under.map(unbroken).join(' · ')}
           </Text>
         )}

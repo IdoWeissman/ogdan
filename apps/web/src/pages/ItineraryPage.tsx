@@ -1091,10 +1091,15 @@ function MobileDayList({
           )}
         </div>
         {column.day && (
-          <div className="flex items-center justify-between gap-3">
+          <div
+            className={`flex items-center justify-between gap-2 ${
+              // beside the link it may take two lines on the narrowest phones
+              column.isToday ? 'max-[359px]:min-h-10' : ''
+            }`}
+          >
             <DayForecastLine date={column.day.date} forecast={forecast} />
-            {/* today its row comes after the cards; 44px that take no room of their own */}
-            {column.isToday && ids.length > 0 && (
+            {/* today its row comes after the cards, or is left out by My plans; 44px that take no room */}
+            {column.isToday && !!plans.get(column.id)?.stops.length && (
               <button
                 type="button"
                 onClick={() => onOpenPlan(column)}

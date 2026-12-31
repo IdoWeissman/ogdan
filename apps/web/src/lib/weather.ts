@@ -61,7 +61,7 @@ export interface TripForecast {
    */
   reaches: boolean;
   /** The first day ("2026-11-16") that should have one and doesn't, once the answer is in. */
-  missing: string | null;
+  firstMissing: string | null;
   /** Why the last days, or all of them, have none yet. */
   ends: string | null;
   /** Today's rain, snow or storms ended since it was asked for: time to ask again. */
@@ -84,13 +84,13 @@ export function readForecast(
     now,
     loading,
     reaches: forecastReaches(trip.startDate, trip.endDate, now.today),
-    missing: loading ? null : missing(trip, byDay, now.today),
+    firstMissing: loading ? null : firstMissing(trip, byDay, now.today),
     ends: ends(trip, now.today),
     outdated: !!until && until <= now.time,
   };
 }
 
-function missing(
+function firstMissing(
   trip: { startDate: string; endDate: string },
   byDay: Map<string, DayWeather>,
   today: string,
@@ -126,7 +126,7 @@ export function dayNote(date: string, { byDay, loading, now }: TripForecast) {
  * rest, and the line under the ribbon for the days further ahead.
  */
 export const boardNote = (date: string, forecast: TripForecast) =>
-  dayKey(date) === forecast.missing ? dayNote(date, forecast) : null;
+  dayKey(date) === forecast.firstMissing ? dayNote(date, forecast) : null;
 
 /** This day can have a forecast: its line keeps its room. */
 export const dayReached = (date: string, { now }: TripForecast) =>

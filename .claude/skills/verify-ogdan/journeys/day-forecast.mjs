@@ -53,7 +53,7 @@ try {
   if (viewport === 'mobile') {
     await cell(/^Day 3, /).click();
     await page.getByRole('button', { name: 'Day plan', exact: true }).click();
-    await page.getByRole('dialog').getByText(/^Rain until/).waitFor();
+    await page.getByRole('dialog').getByText(/^Rain( until \d\d:00)?$/).waitFor();
     await page.keyboard.press('Escape');
     await cell(/^Day 5, /).click();
   }
