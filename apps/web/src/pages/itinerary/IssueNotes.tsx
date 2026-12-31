@@ -44,7 +44,7 @@ export interface WayOut {
 
 /** What to do about the weather that falls on a plan, under the note's words, past its icon. */
 export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: string }) {
-  const t = useMessages().itinerary.dayPlan;
+  const t = useMessages().itinerary.backups;
   if (!ways.length) return null;
   return (
     <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
@@ -56,7 +56,7 @@ export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: strin
           className="min-h-11 min-w-11 rounded-control text-start text-sm font-bold wrap-anywhere text-accent-strong hover:text-accent-hover"
         >
           {label}
-          <span className="sr-only">{t.editFor(title)}</span>
+          <span className="sr-only">{t.forTitle(title)}</span>
         </button>
       ))}
     </div>

@@ -1424,11 +1424,11 @@ describe('the forecast on each day', () => {
       context,
       mocks: [...withMuseum(), forecast],
     });
-    await fireEvent.press(await screen.findByLabelText(`Move to another day ${museum.title}`));
+    await fireEvent.press(await screen.findByLabelText(`Move to another day: ${museum.title}`));
     expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
     await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
     // no backup yet: straight to adding one
-    await fireEvent.press(screen.getByLabelText(`Add a backup ${museum.title}`));
+    await fireEvent.press(screen.getByLabelText(`Add a backup: ${museum.title}`));
     expect(await screen.findByText('Add backup')).toBeTruthy();
     expect(
       screen.getByRole('tab', { name: /^Day 2/, selected: true, includeHiddenElements: true }),

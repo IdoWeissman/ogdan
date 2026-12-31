@@ -146,11 +146,17 @@ export default function DayPlanScreen() {
       params: { id: trip.id, day: dayId, activity: planId, at: 'backups', from: 'plan' },
     });
   const isPast = !!date && date < today;
-  const backupsWay = ({ id, backups }: NonNullable<typeof day>['activities'][number]) =>
+  const backupsWay = (
+    { id, backups }: NonNullable<typeof day>['activities'][number],
+    leave?: () => void,
+  ) =>
     backups[0] || canEdit
       ? {
           label: backups[0] ? t.seeBackups(backups[0].title, backups.length) : it.backups.add,
-          onPress: () => openBackups(id),
+          onPress: () => {
+            leave?.();
+            openBackups(id);
+          },
         }
       : undefined;
 
@@ -432,7 +438,7 @@ export default function DayPlanScreen() {
         <PlanSheet
           plan={opened}
           startAtMove={atMove}
-          backupsWay={takesBackups(opened) ? backupsWay(opened) : undefined}
+          backupsWay={takesBackups(opened) ? backupsWay(opened, closePlan) : undefined}
           forecast={forecast}
           days={days}
           today={today}

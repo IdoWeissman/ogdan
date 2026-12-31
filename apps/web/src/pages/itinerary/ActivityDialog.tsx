@@ -18,7 +18,7 @@ import type { SelectOption } from '../../components/Select';
 import { WeatherIcon } from '../overview/TripScene';
 import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
-import { dayTitle, firstDayAhead, moveOptions } from './days';
+import { dayTitle, moveOptions } from './days';
 import { IssueNotes, WaysOut, type WayOut } from './IssueNotes';
 import { durationText } from './planText';
 import type { ItineraryActivity, PlanNote } from './queries';
@@ -128,11 +128,18 @@ export function ActivityDialog({
   const answer = useAnswer(a);
   /** What was said when the days to move to opened: a late forecast must not move that list. */
   const [held, setHeld] = useState<{ issues: typeof told } | null>(null);
-  const issues = held ? held.issues : told;
+  const issues = held && movable ? held.issues : told;
   /** Where the links under the weather's note go; each press starts that part anew. */
   const [goTo, setGoTo] = useState({ at: startAt, press: 0 });
   const go = (at: typeof startAt) => setGoTo(({ press }) => ({ at, press: press + 1 }));
   const at = goTo.press ? goTo.at : startAt;
+  // on to a backup and back: nothing opens by itself again
+  const [shownId, setShownId] = useState(a.id);
+  if (shownId !== a.id) {
+    setShownId(a.id);
+    setGoTo({ at: undefined, press: 0 });
+    setHeld(null);
+  }
   const passed = hourPassed(a, forecast.now.time);
   const inWeather = !backupOf && issues?.some((i) => i.weather);
   const waysOut: WayOut[] = [];
@@ -334,7 +341,6 @@ export function ActivityDialog({
               startOpen={at === 'move'}
               onOpenChange={(open) => setHeld(open ? { issues: told } : null)}
               heading={m.moveToAnother}
-              openAt={firstDayAhead(columns, column.id, passed)}
             />
           </div>
         )}

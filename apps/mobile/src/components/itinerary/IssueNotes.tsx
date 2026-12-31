@@ -59,7 +59,7 @@ export interface WayOut {
 
 /** What to do about what the notes over it say: another time, a backup, another day. */
 export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: string }) {
-  const t = useMessages().itinerary.dayPlan;
+  const t = useMessages().itinerary.backups;
   if (!ways.length) return null;
   return (
     <View style={styles.ways}>
@@ -67,7 +67,7 @@ export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: strin
         <Pressable
           key={label}
           accessibilityRole="button"
-          accessibilityLabel={`${label}${t.editFor(title)}`}
+          accessibilityLabel={`${label}${t.forTitle(title)}`}
           onPress={onPress}
           style={({ pressed }) => [styles.way, pressed && { opacity: 0.7 }]}
         >

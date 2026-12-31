@@ -433,6 +433,16 @@ describe('readForecast', () => {
       expect(says({ ...allDay, condition: 'STORM' })).toBeNull();
       expect(says(allDay, '2026-11-17', '08:00')).toBe('Rain');
       expect(says(allDay, '2026-11-17', '12:30')).toBeNull();
+      // a part of the day is still ahead until it is over, wherever its plan fits in
+      const evening = { ...stop('Bar', '18:00', '19:00') };
+      const bar = { ...evening, activity: { ...evening.activity, partOfDay: 'EVENING' as const } };
+      const late = readForecast(
+        [{ ...day('2026-11-17'), ...allDay }],
+        trip('2026-11-16', '2026-11-26'),
+        { today: '2026-11-17', time: '18:30' },
+        false,
+      );
+      expect(rainyDay('2026-11-17', [bar], late)).toBe('Rain');
     });
 
     it('keeps a line for each day to choose from, whatever comes', () => {

@@ -48,7 +48,7 @@ export interface SelectProps<T extends string> {
   /** Its list is open from the start: the choice is what the dialog was opened for. */
   startOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Over the choices: a list that opens upwards covers its field's label. */
+  /** Over the choices of a list that opens upwards, which covers its field's label. */
   heading?: string;
   /** The dialog it is in starts here (see Dialog). */
   autoFocus?: boolean;
@@ -221,18 +221,21 @@ export function Select<T extends string>({
               openAtRef.current.scrollIntoView?.({ block: 'center' });
             }
           }}
-          className="z-[60] max-h-[min(380px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] flex flex-col overflow-hidden rounded-card border border-border bg-surface text-ink shadow-popover"
+          className="group/list z-[60] max-h-[min(380px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] flex flex-col overflow-hidden rounded-card border border-border bg-surface text-ink shadow-popover"
         >
           {heading && (
-            <p aria-hidden className="px-4 pt-2 text-meta font-semibold text-ink-muted">
+            <p
+              aria-hidden
+              className="hidden px-4 pt-2 text-meta font-semibold text-ink-muted group-data-[side=top]/list:block"
+            >
               {heading}
             </p>
           )}
           {/* Pinned choices and actions stay inside the Viewport, or Radix's arrow keys don't reach them. */}
           <RadixSelect.Viewport
             ref={pinned.length > 0 ? watchHeight : undefined}
-            className={`min-h-0 p-1 ${actions.length > 0 ? 'scroll-pb-12 pb-0' : ''} ${
-              pinned.length > 0 ? (sticks ? 'scroll-pt-44 pt-0' : 'pt-0') : ''
+            className={`min-h-0 p-1 ${actions.length > 0 ? 'scroll-pb-14 pb-0' : ''} ${
+              pinned.length > 0 ? (sticks ? 'scroll-pt-48 pt-0' : 'pt-0') : ''
             }`}
           >
             {pinned.length > 0 && (

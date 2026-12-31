@@ -355,14 +355,14 @@ describe('Day plan', () => {
       // the tower and the lookout, not the walk at 15:00
       expect(screen.getAllByText('Storms expected at this time')).toHaveLength(2);
       // what to do about it: another day, from the plan's sheet, or a backup, on Itinerary
-      expect(screen.getByLabelText('Move to another day Belém Tower')).toBeTruthy();
-      await fireEvent.press(screen.getByLabelText('Add a backup Belém Tower'));
+      expect(screen.getByLabelText('Move to another day: Belém Tower')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Add a backup: Belém Tower'));
       expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
         pathname: '/trips/[id]/itinerary',
         params: { id: trip.id, day: 'day-1', activity: 'a', at: 'backups', from: 'plan' },
       });
       // the days open straight away, with their weather
-      await fireEvent.press(screen.getByLabelText('Move to another day Belém Tower'));
+      await fireEvent.press(screen.getByLabelText('Move to another day: Belém Tower'));
       expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
       await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
       // once: not again on the way back from the form
@@ -679,10 +679,10 @@ describe('Day plan', () => {
 
   test('a plan that does not work out goes straight to another time', async () => {
     await show();
-    await fireEvent.press(await screen.findByLabelText('Change time Castle lookout'));
+    await fireEvent.press(await screen.findByLabelText('Change time: Castle lookout'));
     expect((await screen.findByLabelText('What')).props.value).toBe('Castle lookout');
     // the others open their plan, which has Edit
-    expect(screen.queryByLabelText('Change time Belém Tower')).toBeNull();
+    expect(screen.queryByLabelText('Change time: Belém Tower')).toBeNull();
   });
 
   test('a leg after a booking says where it is measured from', async () => {

@@ -498,9 +498,11 @@ export default function ItineraryScreen() {
   );
 
   const dayOf = (planId: string) => days.find((d) => d.activities.some((a) => a.id === planId));
-  if (toItsDay && days.length) {
+  const itsPlan = toItsDay && (backupById.get(toItsDay)?.plan.id ?? toItsDay);
+  // just added, it may not be in the days kept from before
+  if (itsPlan && days.length && (plansById.has(itsPlan) || !loading)) {
     setToItsDay(undefined);
-    const its = dayOf(backupById.get(toItsDay)?.plan.id ?? toItsDay);
+    const its = dayOf(itsPlan);
     if (its && its.id !== dayId) setPicked(its.id);
   }
   const { moveTo, removePlan, removing, removeFailed, clearFailed, takeBack, undo } =
@@ -512,7 +514,13 @@ export default function ItineraryScreen() {
   /** Saved on today at a time that has passed: it goes straight into the folded "done earlier". */
   const foldsAway = (saved: SavedPlan) => alreadyOver(saved, days, today, nowTime);
   const showPlan = (id: string) => ({
-    action: { label: it.joining.show, onPress: () => setOpen({ kind: 'plan', id }) },
+    action: {
+      label: it.joining.show,
+      onPress: () => {
+        setOpen({ kind: 'plan', id });
+        setToItsDay(id);
+      },
+    },
   });
   /** The plan just switched to: its row takes a screen reader's focus once it's there. */
   const arriving = useRef<string>(undefined);

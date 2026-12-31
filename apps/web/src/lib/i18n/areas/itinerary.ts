@@ -386,7 +386,6 @@ const en = {
     fitsAround: (time: string) => `fits around ${time}`,
     edit: 'Edit',
     changeTime: 'Change time',
-    /** What to do about the weather, under it. */
     /** Under the weather on a plan: the way to its backups, by name when there is one. */
     seeBackups: (first: string, n: number) => (n === 1 ? `Backup: ${first}` : `See ${n} backups`),
     editFor: (title: string) => ` ${title}`,

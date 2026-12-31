@@ -2,7 +2,7 @@ import type { TripForecastQuery, TripWeatherQuery } from '../gql/graphql';
 import { formatDay } from './format';
 import { getLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
-import { PART_OF_DAY, type PartOfDay } from './partOfDay';
+import { hourPassed, PART_OF_DAY, type PartOfDay } from './partOfDay';
 import { lightAt, type Light } from './scenes';
 
 type TripWeather = NonNullable<NonNullable<TripWeatherQuery['trip']>['weather']>;
@@ -222,13 +222,22 @@ export function dayOption(date: string, forecast: TripForecast) {
  */
 export function rainyDay(
   date: string,
-  stops: readonly { start: string }[],
+  stops: readonly Pick<TimedStop, 'activity' | 'start'>[],
   forecast: TripForecast,
 ): string | null {
   const f = dayWeather(date, forecast);
   const { now } = forecast;
   if (f?.condition !== 'RAIN' || (!f.atTimes && (f.from || f.until))) return null;
-  if (dayKey(date) === now.today && !stops.some((s) => s.start > now.time)) return null;
+  if (
+    dayKey(date) === now.today &&
+    stops.every(({ activity, start }) =>
+      hourPassed(
+        { startTime: activity.partOfDay ? null : start, partOfDay: activity.partOfDay },
+        now.time,
+      ),
+    )
+  )
+    return null;
   return forecastText(f, now).when;
 }
 

@@ -22,7 +22,7 @@ import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { withForecast } from './DayForecast';
 import { IssueNotes, WaysOut, type PlanIssue, type WayOut } from './IssueNotes';
-import { firstDayAhead, moveOptions, UNPLANNED, type PlanDay } from './planDays';
+import { moveOptions, UNPLANNED, type PlanDay } from './planDays';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
@@ -286,7 +286,6 @@ export function PlanSheet({
             forecast,
           )}
           startOpen={startAtMove || moves > 0}
-          openAt={firstDayAhead(days, today, dayId, passed)}
           onChange={onMove}
         />
       )}
