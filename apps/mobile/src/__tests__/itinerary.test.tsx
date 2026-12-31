@@ -982,6 +982,19 @@ describe('Itinerary', () => {
     });
   });
 
+  test("today's link to the day plan says what is wrong with the day", async () => {
+    jest.useFakeTimers({ now: new Date('2030-05-01T08:00:00Z'), advanceTimers: true });
+    try {
+      const clash = dayPlanMock([museumStop], {
+        issues: [planIssue('Closes at 13:00', true, museumStop.activity.id)],
+      });
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: [...planned, clash] });
+      expect(await screen.findByLabelText('Day plan. Tile museum: Closes at 13:00')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("today's heading opens the day plan, whose row is below the plans", async () => {
     jest.useFakeTimers({ now: new Date('2030-05-01T08:00:00Z'), advanceTimers: true });
     const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');

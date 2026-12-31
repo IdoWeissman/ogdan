@@ -108,12 +108,14 @@ describe('DayCheck', () => {
   it('leads with the weather in place of the check, unless something is wrong', () => {
     const advice: WeatherAdvice = {
       condition: 'STORM',
-      day: 'Storms during Castle',
+      day: 'Storms in Lisbon during Castle',
       plan: 'Storms expected at this time',
       planIds: new Set(['Castle']),
     };
     const { unmount } = check([lunch], advice);
-    expect(screen.getByRole('button').textContent).toBe('Day plan · +1 moreStorms during Castle');
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreStorms in Lisbon during Castle',
+    );
     expect(screen.getByRole('button').className).not.toContain('attention');
     unmount();
     // the problem leads, and the weather is counted

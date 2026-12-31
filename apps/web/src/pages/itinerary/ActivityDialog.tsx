@@ -30,6 +30,8 @@ interface Props {
   canEdit: boolean;
   /** A booked plan moves with its booking, and a finished one stays where it happened. */
   movable: boolean;
+  /** Opens there, instead of at the top. */
+  startAt?: 'backups' | 'move';
   /** Its day is over: who joined is a record now. */
   over: boolean;
   onEdit: () => void;
@@ -56,6 +58,12 @@ const LINK =
   // the 44px target reaches into the gaps around it, so the rows stay evenly spaced
   '-my-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-accent-strong underline-offset-2 hover:underline';
 
+/** Opens the sheet at this part of it. As a ref: the dialog's content comes after its first render. */
+const startHere = (part: HTMLDivElement | null) => {
+  part?.scrollIntoView({ block: 'start' });
+  part?.querySelector('button')?.focus({ preventScroll: true });
+};
+
 /** An opened activity — rules §2 · 03 Activity sheet: everything about it, and what to do with it. */
 export function ActivityDialog({
   activity: a,
@@ -64,6 +72,7 @@ export function ActivityDialog({
   issues,
   canEdit,
   movable,
+  startAt,
   over,
   onEdit,
   onMove,
@@ -242,24 +251,28 @@ export function ActivityDialog({
           <Row label={t.addedBy}>{a.createdBy.name}</Row>
         </dl>
         {!backupOf && takesBackups(a) && (
-          <BackupsSection
-            plan={a}
-            actions={backups}
-            onAdd={onAddBackup}
-            onPick={onPickBackup}
-            onSuggest={onSuggestBackups}
-          />
+          <div ref={startAt === 'backups' ? startHere : undefined}>
+            <BackupsSection
+              plan={a}
+              actions={backups}
+              onAdd={onAddBackup}
+              onPick={onPickBackup}
+              onSuggest={onSuggestBackups}
+            />
+          </div>
         )}
         {movable && (
-          <SelectField
-            label={m.moveToAnother}
-            placeholder={m.moveToPlaceholder}
-            value={undefined}
-            acts
-            onValueChange={onMove}
-            options={dayOptions(columns).filter((o) => o.value !== column.id)}
-            openAt={firstDayAhead(columns, column.id)}
-          />
+          <div ref={startAt === 'move' ? startHere : undefined}>
+            <SelectField
+              label={m.moveToAnother}
+              placeholder={m.moveToPlaceholder}
+              value={undefined}
+              acts
+              onValueChange={onMove}
+              options={dayOptions(columns).filter((o) => o.value !== column.id)}
+              openAt={firstDayAhead(columns, column.id)}
+            />
+          </div>
         )}
         {manageBelow && canEdit && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">

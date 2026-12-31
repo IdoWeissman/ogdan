@@ -91,8 +91,8 @@ interface Props {
   onClose: () => void;
   /** Opens the edit form for a stop, over this plan. */
   onEdit: (activityId: string) => void;
-  /** Opens a stop's sheet, where its backups and Move to another day are. */
-  onOpen: (activityId: string) => void;
+  /** Opens a stop's sheet at its backups, or at Move to another day. */
+  onOpen: (activityId: string, at: 'backups' | 'move') => void;
   onAddBackup: (activityId: string) => void;
   /** Called after a change, so the board and plans refetch. */
   onChanged: () => Promise<unknown>;
@@ -181,6 +181,16 @@ export function DayPlanDialog({
     plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
 
+  /** What to do about the weather that falls on a plan: a backup, or another day. */
+  const wayOut = (id: string) => {
+    const backups = activities.find((a) => a.id === id)?.backups.length;
+    return [
+      backups
+        ? { label: t.seeBackups(backups), onClick: () => onOpen(id, 'backups') }
+        : canEdit && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
+      canEdit && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },
+    ].filter((a) => !!a);
+  };
   const bookingRows = (list: typeof fixed) =>
     list.map(({ key, ...x }) => {
       const state = states.get(key);
@@ -191,7 +201,6 @@ export function DayPlanDialog({
       const { id } = s.activity;
       const state = states.get(id);
       const notes = adviceNotes(advice, id);
-      const backups = activities.find((a) => a.id === id)?.backups.length ?? 0;
       return [
         ...bookingRows(before[i]!),
         {
@@ -209,17 +218,7 @@ export function DayPlanDialog({
               issues={[...besidesTravel(plan.issues).filter((x) => x.activityId === id), ...notes]}
               canEdit={canEdit}
               onEdit={() => onEdit(id)}
-              wayOut={
-                notes.length > 0 && {
-                  backups,
-                  onBackups: backups
-                    ? () => onOpen(id)
-                    : canEdit
-                      ? () => onAddBackup(id)
-                      : undefined,
-                  onMove: canEdit ? () => onOpen(id) : undefined,
-                }
-              }
+              wayOut={notes.length > 0 ? wayOut(id) : []}
             />
           ),
         },
@@ -229,6 +228,7 @@ export function DayPlanDialog({
   ];
   // today it starts at what's on now or next
   const over = rows.filter((r) => r.state === 'done');
+  const ahead = rows.filter((r) => r.state !== 'done');
 
   const apply = async () => {
     const undo = async (stops: ReturnType<typeof undoOrder>) => {
@@ -327,22 +327,24 @@ export function DayPlanDialog({
         {!preview?.better && (
           <div className="flex flex-col gap-2">
             <DoneFold count={over.length}>
-              <ol>{over.map((r) => r.row)}</ol>
+              <ol aria-label={msgs.itinerary.doneEarlier(over.length)}>{over.map((r) => r.row)}</ol>
             </DoneFold>
-            <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
-              {rows.filter((r) => !over.includes(r)).map((r) => r.row)}
-              {plan.backToStay && (
-                <TravelRow
-                  leg={plan.backToStay}
-                  text={(moves ? t.toNextStay : t.backToStay)(
-                    wayText(plan.backToStay, false, ends.lastVia),
-                  )}
-                  from={ends.last}
-                  to={home?.place}
-                  toName={home?.title ?? ''}
-                />
-              )}
-            </ol>
+            {(ahead.length > 0 || plan.backToStay) && (
+              <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
+                {ahead.map((r) => r.row)}
+                {plan.backToStay && (
+                  <TravelRow
+                    leg={plan.backToStay}
+                    text={(moves ? t.toNextStay : t.backToStay)(
+                      wayText(plan.backToStay, false, ends.lastVia),
+                    )}
+                    from={ends.last}
+                    to={home?.place}
+                    toName={home?.title ?? ''}
+                  />
+                )}
+              </ol>
+            )}
           </div>
         )}
 
@@ -434,21 +436,12 @@ function StopRow({
   canEdit: boolean;
   onEdit: () => void;
   /** What to do about the weather that falls on it. */
-  wayOut?: { backups: number; onBackups?: () => void; onMove?: () => void } | false;
+  wayOut: readonly { label: string; onClick: () => void }[];
 }) {
   const it = useMessages().itinerary;
   const t = it.dayPlan;
   const live = liveState(state);
-  const wayOutLink = (label: string, onClick: () => void) => (
-    <button
-      type="button"
-      onClick={onClick}
-      className="min-h-11 rounded-control text-sm font-bold text-accent-strong hover:text-accent-hover"
-    >
-      {label}
-      <span className="sr-only">{t.editFor(s.activity.title)}</span>
-    </button>
-  );
+  const done = state === 'done';
   const blocked = issues.some((i) => i.blocking);
   const fits = stopFits(s, ahead, blocked);
   return (
@@ -469,14 +462,21 @@ function StopRow({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2 text-body font-extrabold text-accent-strong figures">
+            <p
+              className={`flex flex-wrap items-center gap-x-2 text-body font-extrabold figures ${
+                done ? 'text-ink-muted' : 'text-accent-strong'
+              }`}
+            >
               <span>
+                {done && <span className="sr-only">{it.doneSr}</span>}
                 {stopWhen(s)}
                 {fits && <span className="text-meta font-medium text-ink-muted"> · {fits}</span>}
               </span>
               {live && <StatePill state={live} part={s.activity.partOfDay} />}
             </p>
-            <p className="text-sm font-semibold text-balance wrap-anywhere">
+            <p
+              className={`text-sm font-semibold text-balance wrap-anywhere ${done ? 'text-ink-muted' : ''}`}
+            >
               <bdi dir="auto">{s.activity.title}</bdi>
             </p>
             <p className="text-meta text-ink-muted">{stopLength(s)}</p>
@@ -493,15 +493,20 @@ function StopRow({
           )}
         </div>
         <IssueNotes issues={issues} />
-        {wayOut && (wayOut.onBackups || wayOut.onMove) && (
+        {wayOut.length > 0 && (
           // under the note's words, past its icon
           <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
-            {wayOut.onBackups &&
-              wayOutLink(
-                wayOut.backups ? t.seeBackups(wayOut.backups) : it.backups.add,
-                wayOut.onBackups,
-              )}
-            {wayOut.onMove && wayOutLink(it.moveToAnother, wayOut.onMove)}
+            {wayOut.map(({ label, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                className="min-h-11 min-w-11 rounded-control text-start text-sm font-bold text-accent-strong hover:text-accent-hover"
+              >
+                {label}
+                <span className="sr-only">{t.editFor(s.activity.title)}</span>
+              </button>
+            ))}
           </div>
         )}
       </li>
@@ -636,9 +641,15 @@ function BookingRow({
   const t = BOOKING_TYPES[booking.type];
   const m = useMessages().itinerary;
   const live = liveState(state);
+  const done = state === 'done';
   return (
     <li className="my-1 flex flex-col gap-1 rounded-card border border-border bg-surface px-4 py-3">
-      <p className="flex flex-wrap items-center gap-x-2 text-body font-extrabold text-accent-strong figures">
+      <p
+        className={`flex flex-wrap items-center gap-x-2 text-body font-extrabold figures ${
+          done ? 'text-ink-muted' : 'text-accent-strong'
+        }`}
+      >
+        {done && <span className="sr-only">{m.doneSr}</span>}
         {start ? (end && end !== start ? timeRange(start, end) : start) : m.timeMissing}
         {live && <StatePill state={live} />}
       </p>
@@ -649,7 +660,10 @@ function BookingRow({
           <span className="sr-only">{m.bookingSr(t.label)}</span>
           {t.code}
         </span>
-        <bdi dir="auto" className="min-w-0 text-balance wrap-anywhere">
+        <bdi
+          dir="auto"
+          className={`min-w-0 text-balance wrap-anywhere ${done ? 'text-ink-muted' : ''}`}
+        >
           {title}
         </bdi>
       </p>

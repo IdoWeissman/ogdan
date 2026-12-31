@@ -80,7 +80,10 @@ export function DayCheck({
           <span className={`line-clamp-2 ${bad ? 'font-bold' : 'font-medium'}`}>
             {about && (
               <>
-                <bdi className="wrap-anywhere">{about}</bdi>:{' '}
+                {/* one line at most, so a long name leaves room for what is wrong */}
+                <span className="inline-block max-w-full truncate align-bottom">
+                  <bdi>{about}</bdi>:
+                </span>{' '}
               </>
             )}
             {message}

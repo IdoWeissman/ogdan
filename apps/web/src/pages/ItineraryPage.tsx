@@ -60,6 +60,7 @@ import {
 } from './itinerary/queries';
 import { routeAfter } from '../lib/dayRoute';
 import { homeOfNight, routeOfDay } from './itinerary/routeOfDay';
+import { dayCheckNote } from './itinerary/stopText';
 import {
   dayTimeline,
   doneActivityIds,
@@ -137,6 +138,8 @@ export function ItineraryPage() {
     );
   const hide = (key: OpenKey) =>
     setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
+  /** Where the day plan opened an activity's sheet. */
+  const [startAt, setStartAt] = useState<'backups' | 'move'>();
   const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
   const hidePlan = () =>
     setParam((p) => {
@@ -763,7 +766,10 @@ export function ItineraryPage() {
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
           states={statesOf(planFor)}
-          onOpen={(id) => show('activity', id)}
+          onOpen={(id, at) => {
+            setStartAt(at);
+            show('activity', id);
+          }}
           onAddBackup={(id) => show('backup', id)}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
@@ -775,6 +781,7 @@ export function ItineraryPage() {
       {opened && openedIn && (
         <ActivityDialog
           activity={opened}
+          startAt={planFor && startAt}
           column={openedIn}
           columns={columns}
           issues={issuesById.get(opened.id)}
@@ -813,7 +820,8 @@ export function ItineraryPage() {
             setRemoveFailed(null);
             if (sinceOverview) return void navigate(-sinceOverview);
             closeActivity();
-            if (hidden.has(opened.id))
+            // over the day plan, which shows it all the same
+            if (hidden.has(opened.id) && !planFor)
               closeLeftOut.current = toast(t.joining.leftOut(opened.title), {
                 action: { label: t.joining.show, onAction: showHidden },
               });
@@ -1076,9 +1084,15 @@ function MobileDayList({
     </div>
   );
   /** Said on today's link too: its row is below the cards. */
-  const problem = plans
-    .get(column.id)
-    ?.issues.find((i) => i.blocking && !(i.activityId && hidden.has(i.activityId)));
+  const dayPlan = plans.get(column.id);
+  const said =
+    dayPlan &&
+    dayCheckNote(
+      dayPlan.stops,
+      dayPlan.issues.filter((i) => !i.activityId || !hidden.has(i.activityId)),
+      null,
+    );
+  const problem = said?.bad && [said.about, said.message].filter(Boolean).join(': ');
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
@@ -1147,7 +1161,7 @@ function MobileDayList({
               >
                 {problem && <AlertIcon size={16} />}
                 {t.app.dayPlan}
-                {problem && <span className="sr-only">: {problem.message}</span>}
+                {problem && <span className="sr-only">: {problem}</span>}
                 <ChevronRightIcon size={16} />
               </button>
             )}

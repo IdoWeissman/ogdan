@@ -83,6 +83,7 @@ import {
   departure,
   adviceNotes,
   dayAwaited,
+  dayCheckNote,
   legAt,
   directions,
   liveState,
@@ -298,7 +299,7 @@ const NONE: ReadonlySet<string> = new Set();
 /** What's on top of the day: an opened plan, its edit form, or a new plan. */
 type Open =
   | ((
-      | /** `atBackups`: back from adding one, where it was left. */
+      | /** `atBackups`: back from adding one, or from the day plan's link to them. */
         { kind: 'plan'; id: string; atBackups?: boolean }
         /** `time`: opened to change the time. */
       | { kind: 'edit'; id: string; time?: boolean }
@@ -395,12 +396,19 @@ export default function ItineraryScreen() {
     if (linkedPlan) setOpen(fromLink(linkedPlan));
   }
   const navigation = useNavigation<{
-    setParams: (p: { activity?: string; suggest?: string; from?: string; at?: string }) => void;
+    setParams: (p: {
+      day?: string;
+      activity?: string;
+      suggest?: string;
+      from?: string;
+      at?: string;
+    }) => void;
   }>();
   // it's open now: the same link pressed again is a new one
   useEffect(() => {
     if (linkedPlan)
       navigation.setParams({
+        day: undefined,
         activity: undefined,
         suggest: undefined,
         from: undefined,
@@ -591,6 +599,9 @@ export default function ItineraryScreen() {
               : hiddenCount === 0,
         );
   const problems = issues.filter((i) => i.blocking);
+  const said = plan && dayCheckNote(plan.stops, problems, null);
+  /** Said on today's link too, as its row is below the plans: "Late walk: No time to get there". */
+  const problem = said?.bad && [said.about, said.message].filter(Boolean).join(': ');
   const advice =
     plan && dayDate
       ? weatherAdvice(
@@ -940,23 +951,21 @@ export default function ItineraryScreen() {
                         <Pressable
                           testID="today-day-plan"
                           accessibilityRole="button"
-                          accessibilityLabel={
-                            problems[0] ? `${t.dayPlan}: ${problems[0].message}` : t.dayPlan
-                          }
+                          accessibilityLabel={problem ? `${t.dayPlan}. ${problem}` : t.dayPlan}
                           onPress={openDayPlan}
                           style={({ pressed }) => [styles.toDayPlan, pressed && { opacity: 0.7 }]}
                         >
-                          {problems[0] && <AlertIcon size={16} color={colors.attentionInk} />}
+                          {problem && <AlertIcon size={16} color={colors.attentionInk} />}
                           <Text
                             variant="ui"
-                            color={problems[0] ? colors.attentionInk : colors.accentStrong}
+                            color={problem ? colors.attentionInk : colors.accentStrong}
                             style={{ fontFamily: font.bold }}
                           >
                             {t.dayPlan}
                           </Text>
                           <ChevronRightIcon
                             size={16}
-                            color={problems[0] ? colors.attentionInk : colors.accentStrong}
+                            color={problem ? colors.attentionInk : colors.accentStrong}
                           />
                         </Pressable>
                       )}

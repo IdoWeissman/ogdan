@@ -145,6 +145,7 @@ export async function discover(page) {
     const replaced = planned.find((a) => a.replacedBooking)?.id ?? null;
     // A private document of the demo account's own, so its Edit shows.
     const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
+    const today = found?.days[2]?.id ?? null;
     // Tomorrow: the seed puts today third.
     const day = found?.days[3]?.id ?? null;
     // The demo forecast's storm falls on the day after it.
@@ -159,6 +160,7 @@ export async function discover(page) {
       replaced,
       day,
       stormDay,
+      today,
       document,
     };
   });
