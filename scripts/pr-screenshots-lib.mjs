@@ -23,12 +23,13 @@ const PUBLIC =
 
 /**
  * Google Maps links to three demo places. Links alone are read without the AI, so Import places
- * opens on what it found.
+ * opens on what it found. Android decodes a link twice, so nothing here may turn into a space or a
+ * line break inside an address: the demo places are found with "_" too.
  */
 const MAPS_LINKS = encodeURIComponent(
-  ['Time+Out+Market', 'LX+Factory', 'Jer%C3%B3nimos+Monastery']
+  ['Time_Out_Market', 'LX_Factory', 'Jerónimos_Monastery']
     .map((name) => `https://www.google.com/maps/place/${name}/`)
-    .join('\n'),
+    .join(' '),
 );
 
 /**

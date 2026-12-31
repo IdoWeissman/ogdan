@@ -189,7 +189,8 @@ function periods(hours: Hours[]): PlanInfo['periods'] {
 export function demoPlaces(now: () => Date = () => new Date()): PlacesClient {
   return {
     async search(query) {
-      const q = query.toLowerCase();
+      // "_" stands for a space in the screenshots' links (scripts/pr-screenshots-lib.mjs)
+      const q = query.replaceAll('_', ' ').toLowerCase();
       return DEMO_PLACES.filter((p) => q.includes(p.name.split(',')[0]!.toLowerCase())).map(
         (p) => ({
           googlePlaceId: p.googlePlaceId,
