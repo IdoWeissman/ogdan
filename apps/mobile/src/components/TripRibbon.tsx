@@ -2,8 +2,9 @@ import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatDayShort } from '../lib/format';
 import { useMessages } from '../lib/language';
+import type { TripForecast } from '../lib/shared';
 import { colors, font, radius, space } from '../theme/tokens';
-import { RibbonForecast, ribbonForecastLabel, type TripForecast } from './itinerary/DayForecast';
+import { RibbonForecast, ribbonForecastLabel } from './itinerary/DayForecast';
 import { Text } from './Text';
 
 const MAX_MARKS = 6;
@@ -142,7 +143,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: colors.surface, boxShadow: '0 1px 2px rgba(16, 25, 27, 0.08)' },
   // days not chosen: a lighter white wash, legible, never "disabled" grey
   off: { backgroundColor: 'rgba(255, 255, 255, 0.55)' },
-  ends: { paddingHorizontal: 4, paddingTop: space.s },
+  ends: { paddingHorizontal: space.xs, paddingTop: space.s },
   marks: { flexDirection: 'row', gap: 2, height: 6 },
   mark: { width: 12, height: 6, borderRadius: 3 },
   booking: { backgroundColor: colors.sign },

@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n/locale';
 import {
   clearAtNight,
-  forecastByDay,
-  forecastEnds,
   forecastLabel,
   forecastReaches,
   forecastText,
+  readForecast,
   weatherText,
   type DayWeather,
   type Weather,
@@ -75,6 +74,8 @@ describe('the forecast of a day', () => {
     condition: 'RAIN',
     from: '09:00',
     until: '14:00',
+    atTimes: false,
+    withRain: false,
     sunrise: '07:20',
     sunset: '17:20',
   };
@@ -115,23 +116,69 @@ describe('the forecast of a day', () => {
     expect(read(clear, at('21:00'))).toBe('Clear · 12–16°');
     expect(clearAtNight(clear, at('21:00'))).toBe(true);
     expect(clearAtNight(clear, before)).toBe(false);
+    // before dawn the sunny day is still ahead
+    expect(read(clear, at('05:00'))).toBe('Sunny · 12–16°');
     expect(forecastLabel(clear, before)).toBe('Sunny, high 16°');
   });
 
-  it('is worth asking for from a week before', () => {
-    expect(forecastReaches(['2026-11-16', '2026-11-20'], '2026-11-09')).toBe(true);
-    expect(forecastReaches(['2026-11-16'], '2026-11-08')).toBe(false);
-    expect(forecastReaches(['2026-11-16'], '2026-11-17')).toBe(false);
+  it('names rain beside worse weather, and weather that comes and goes', () => {
+    expect(read({ condition: 'STORM', withRain: true })).toBe(
+      'Rain and storms 09:00–14:00 · 12–16°',
+    );
+    expect(read({ from: null, until: null, atTimes: true })).toBe('Rain at times · 12–16°');
+    expect(forecastLabel({ ...wet, condition: 'SNOW', withRain: true }, before)).toBe(
+      'Rain and snow, high 16°',
+    );
+    setLocale('he');
+    expect(read({ from: null, until: null, atTimes: true })).toBe('גשם לסירוגין · 12–16°');
   });
 
+  it('is worth asking for from a week before', () => {
+    expect(forecastReaches('2026-11-16', '2026-11-20', '2026-11-09')).toBe(true);
+    expect(forecastReaches('2026-11-16', '2026-11-20', '2026-11-20')).toBe(true);
+    expect(forecastReaches('2026-11-16', '2026-11-20', '2026-11-08')).toBe(false);
+    expect(forecastReaches('2026-11-16', '2026-11-20', '2026-11-21')).toBe(false);
+  });
+});
+
+describe('readForecast', () => {
+  const day = (date: string, until: string | null = null): DayWeather => ({
+    date: `${date}T00:00:00.000Z`,
+    low: 12,
+    high: 16,
+    condition: 'RAIN',
+    from: null,
+    until,
+    atTimes: false,
+    withRain: false,
+    sunrise: '07:20',
+    sunset: '17:20',
+  });
+  const on = (...dates: string[]) => dates.map((d) => ({ date: `${d}T00:00:00.000Z` }));
+  const now = { today: '2026-11-17', time: '12:30' };
+
   it('leaves out a day that ended, and says how far it reaches', () => {
-    const next = { ...wet, date: '2026-11-17T00:00:00.000Z' };
-    const byDay = forecastByDay([wet, next], '2026-11-17');
-    expect([...byDay.keys()]).toEqual(['2026-11-17']);
-    expect(forecastEnds([{ date: '2026-11-17' }], byDay)).toBeNull();
-    expect(forecastEnds([{ date: '2026-11-17' }, { date: '2026-11-18' }], byDay)).toBe(
+    const list = [day('2026-11-16'), day('2026-11-17')];
+    const all = readForecast(list, on('2026-11-16', '2026-11-17'), now, false);
+    expect([...all.byDay.keys()]).toEqual(['2026-11-17']);
+    expect(all.ends).toBeNull();
+    expect(readForecast(list, on('2026-11-17', '2026-11-18'), now, false).ends).toBe(
       'The forecast reaches Tue, Nov 17. Later days fill in as they get closer.',
     );
-    expect(forecastEnds([{ date: '2026-11-18' }], new Map())).toBeNull();
+  });
+
+  it('says when it comes on a trip further ahead, and nothing when it failed', () => {
+    expect(readForecast([], on('2026-11-25'), now, false).ends).toBe(
+      'The forecast appears a week before each day.',
+    );
+    expect(readForecast([], on('2026-11-24', '2026-11-25'), now, false).ends).toBeNull();
+  });
+
+  it("asks again once today's rain is over", () => {
+    const outdated = (until: string | null) =>
+      readForecast([day('2026-11-17', until)], on('2026-11-17'), now, false).outdated;
+    expect(outdated('12:00')).toBe(true);
+    expect(outdated('13:00')).toBe(false);
+    expect(outdated(null)).toBe(false);
   });
 });

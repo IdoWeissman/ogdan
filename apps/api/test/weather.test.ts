@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEnv } from '../src/config.js';
 import type { WeatherCondition } from '../src/graphql/__generated__/resolvers-types.js';
 import {
@@ -93,8 +93,12 @@ describe('tripForecast', () => {
       time,
       condition: conditions[h - start] ?? 'CLEAR',
     }));
-    const { condition, from, until } = tripForecast({ ...forecast, hours }, trip, now).at(-1)!;
-    return [condition, from, until];
+    const day = tripForecast({ ...forecast, hours }, trip, now).at(-1)!;
+    return [
+      `${day.condition}${day.withRain ? ' + RAIN' : ''}${day.atTimes ? ', at times' : ''}`,
+      day.from,
+      day.until,
+    ];
   };
   const times = (n: number, c: WeatherCondition) => Array.from({ length: n }, () => c);
 
@@ -117,6 +121,8 @@ describe('tripForecast', () => {
       condition: 'CLOUDY',
       from: null,
       until: null,
+      atTimes: false,
+      withRain: false,
       sunrise: '07:11',
       sunset: '17:21',
     });
@@ -130,11 +136,17 @@ describe('tripForecast', () => {
   });
 
   it('is named by the worst of it, over a single dry hour', () => {
-    expect(on16(9, ['RAIN', 'STORM', 'CLEAR', 'RAIN'])).toEqual(['STORM', '09:00', '13:00']);
+    expect(on16(9, ['RAIN', 'STORM', 'CLEAR', 'RAIN'])).toEqual(['STORM + RAIN', '09:00', '13:00']);
+    expect(on16(9, ['STORM', 'STORM'])).toEqual(['STORM', '09:00', '11:00']);
   });
 
   it('names no time when it comes and goes', () => {
-    expect(on16(9, ['RAIN', 'CLEAR', 'CLEAR', 'RAIN'])).toEqual(['RAIN', null, null]);
+    expect(on16(9, ['RAIN', 'CLEAR', 'CLEAR', 'RAIN'])).toEqual(['RAIN, at times', null, null]);
+  });
+
+  it('before dawn has the rain still to come', () => {
+    expect(on16(7, times(3, 'RAIN'), '2026-11-16T02:00')).toEqual(['RAIN', '07:00', '10:00']);
+    expect(on16(7, times(3, 'RAIN'), '2026-11-16T07:30')).toEqual(['RAIN', null, '10:00']);
   });
 
   it("isn't a rainy day for rain at night", () => {
@@ -274,6 +286,43 @@ describe('openMeteo', () => {
     expect(String(fetchImpl.mock.calls[0]![0])).toContain('language=he');
     ok = true;
     await expect(client.forecast('ליסבון', 'Europe/Lisbon')).resolves.not.toBeNull();
+  });
+});
+
+describe('openMeteo during an outage', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('serves the earlier forecast for three hours, then fails', async () => {
+    vi.useFakeTimers({ now: new Date('2026-11-16T09:00:00Z') });
+    let up = true;
+    const client = openMeteo((async (input: string | URL | Request) => {
+      if (String(input).includes('geocoding'))
+        return Response.json({
+          results: [{ latitude: 1, longitude: 1, timezone: 'Europe/Lisbon' }],
+        });
+      if (!up) return new Response('busy', { status: 503 });
+      return Response.json({
+        current: { temperature_2m: 10, weather_code: 0 },
+        hourly: { time: [], weather_code: [] },
+        daily: {
+          time: [],
+          weather_code: [],
+          temperature_2m_max: [],
+          temperature_2m_min: [],
+          sunrise: [],
+          sunset: [],
+        },
+      });
+    }) as typeof fetch);
+    const ask = () => client.forecast('Lisbon', 'Europe/Lisbon');
+    const first = await ask();
+    up = false;
+    for (const minutes of [40, 40, 40, 40]) {
+      vi.advanceTimersByTime(minutes * 60_000);
+      await expect(ask()).resolves.toEqual(first);
+    }
+    vi.advanceTimersByTime(40 * 60_000);
+    await expect(ask()).rejects.toThrow('503');
   });
 });
 

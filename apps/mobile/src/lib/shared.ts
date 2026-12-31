@@ -294,14 +294,16 @@ export { isDemoAccount } from '../../../web/src/lib/demo';
 /** The overview's drawn destination and its weather line, the same as the web's. */
 export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
 export {
+  awaitsWeather,
   clearAtNight,
+  dayWeather,
   degreesText,
-  forecastByDay,
-  forecastEnds,
   forecastLabel,
   forecastReaches,
   forecastText,
+  readForecast,
   WEATHER_EVERY_MS,
   weatherText,
-  type DayWeather,
+  type Now,
+  type TripForecast,
 } from '../../../web/src/lib/weather';

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { formatDayShort } from '../../lib/format';
 import { useMessages } from '../../lib/language';
+import type { TripForecast } from '../../lib/weather';
 import type { Column } from './Board';
-import { RibbonForecast, ribbonForecastLabel, type TripForecast } from './DayForecast';
+import { RibbonForecast } from './DayForecast';
+import { ribbonForecastLabel } from './useTripForecast';
 import type { ItineraryActivity } from './queries';
 import { dayTimeline, shownBookings } from './timeline';
 

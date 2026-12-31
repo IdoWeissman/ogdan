@@ -410,6 +410,8 @@ export const TripForecastDocument = graphql(`
         condition
         from
         until
+        atTimes
+        withRain
         sunrise
         sunset
       }

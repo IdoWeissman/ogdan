@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The forecast on each itinerary day: the trip strip's icons and highs, the line under a day's date,
+// The forecast on each itinerary day: the trip ribbon's icons and highs, the line under a day's date,
 // a forecast that ends before the trip does, one that can't be had, and Hebrew. Saves nothing.
 // Needs WEATHER_DRIVER=demo (up.sh sets it). Usage: node …/day-forecast.mjs [mobile|desktop]
 import { openSession } from '../scripts/session.mjs';
@@ -17,7 +17,7 @@ try {
     '{ trip(id: "' + trip + '") { forecast { date low high condition from until } } }',
   );
   s.note('forecast', stored.forecast);
-  /** What the page is told in place of the API's answer; null fails the request. */
+  /** What the page is told in place of the API's answer. */
   let answer = (forecast) => forecast;
   await page.route('**/graphql', async (route) => {
     if (!route.request().postData()?.includes('query TripForecast')) return route.continue();

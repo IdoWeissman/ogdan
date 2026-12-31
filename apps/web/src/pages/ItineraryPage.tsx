@@ -20,6 +20,7 @@ import { asksWho } from '../lib/joining';
 import { keepMine, keptMine } from '../lib/myPlans';
 import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
+import type { TripForecast } from '../lib/weather';
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import { useIsDesktop } from '../lib/useMediaQuery';
 import { ActivityCard } from './itinerary/ActivityCard';
@@ -31,7 +32,8 @@ import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayPart
 import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
 import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
-import { DayForecastLine, useTripForecast, type TripForecast } from './itinerary/DayForecast';
+import { DayForecastLine } from './itinerary/DayForecast';
+import { useTripForecast } from './itinerary/useTripForecast';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
 import { DayRouteLinks } from './itinerary/DayRouteLinks';
 import { PlanningSettings } from './itinerary/PlanningSettings';
@@ -141,7 +143,7 @@ export function ItineraryPage() {
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
   const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
-  const forecast = useTripForecast(trip.id, data?.trip?.days ?? [], today, nowTime);
+  const forecast = useTripForecast(trip, data?.trip?.days ?? [], { today, time: nowTime });
 
   const { columns, serverItems, byId } = useMemo(() => {
     const tr = data?.trip;
@@ -494,7 +496,7 @@ export function ItineraryPage() {
       <div className="flex flex-col gap-6" aria-busy="true">
         {header}
         {/* ribbon placeholder, so nothing shifts when the days arrive */}
-        <Skeleton className="-mb-2 h-[69px] rounded-card" />
+        <Skeleton className={`-mb-2 rounded-card ${forecast.loading ? 'h-[89px]' : 'h-[69px]'}`} />
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: isDesktop ? 4 : 1 }, (_, i) => (
             <div

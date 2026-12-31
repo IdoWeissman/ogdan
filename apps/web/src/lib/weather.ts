@@ -15,10 +15,8 @@ const BAD: readonly Weather['condition'][] = ['RAIN', 'STORM', 'SNOW', 'FOG'];
 /** Ask again while a page stays open; the API keeps a forecast for as long. */
 export const WEATHER_EVERY_MS = 30 * 60_000;
 
-const signed = (n: number) => (n < 0 ? `−${-n}` : `${n}`);
-
 /** "14°"; an isolate below zero, so the minus stays in front of the number in Hebrew too. */
-export const degreesText = (n: number) => (n < 0 ? `\u2066${signed(n)}°\u2069` : `${n}°`);
+export const degreesText = (n: number) => (n < 0 ? `\u2066−${-n}°\u2069` : `${n}°`);
 
 /** "12–16°", "−3° to 2°" below zero; an isolate, so the low comes first in Hebrew too. */
 function rangeText(low: number, high: number) {
@@ -27,65 +25,109 @@ function rangeText(low: number, high: number) {
   return `\u2066${low}–${high}°\u2069`;
 }
 
-/** How far ahead the API's forecast reaches. */
+/** How far ahead the forecast reaches: DAYS_AHEAD in apps/api/src/weather/forecast.ts. */
 const DAYS_AHEAD = 7;
 
-/** Some of these days can have a forecast: worth asking for one, and keeping its room. */
-export function forecastReaches(dates: string[], today: string): boolean {
-  const last = new Date(Date.parse(`${today}T00:00:00Z`) + DAYS_AHEAD * 86_400_000);
-  const until = last.toISOString().slice(0, 10);
-  return dates.some((d) => d.slice(0, 10) >= today && d.slice(0, 10) <= until);
+const dayKey = (date: string) => date.slice(0, 10);
+
+/** The clock at the destination: "2026-11-16" and "09:20". */
+export interface Now {
+  today: string;
+  time: string;
 }
 
+const lastReached = (today: string) =>
+  new Date(Date.parse(`${today}T00:00:00Z`) + DAYS_AHEAD * 86_400_000).toISOString().slice(0, 10);
+
+/** Some of these days can have a forecast: worth asking for one, and keeping its room. */
+export const forecastReaches = (from: string, to: string, today: string) =>
+  dayKey(to) >= today && dayKey(from) <= lastReached(today);
+
 type ForecastDay = NonNullable<TripForecastQuery['trip']>['forecast'][number];
-export type DayWeather = Pick<
-  ForecastDay,
-  'date' | 'low' | 'high' | 'condition' | 'from' | 'until' | 'sunrise' | 'sunset'
->;
+export type DayWeather = Omit<ForecastDay, '__typename'>;
 
-/** The forecast by day ("2026-11-16"), without days that ended while the page was open. */
-export const forecastByDay = (forecast: readonly DayWeather[], today: string) =>
-  new Map(
-    forecast.filter((f) => f.date.slice(0, 10) >= today).map((f) => [f.date.slice(0, 10), f]),
+/** The forecast of the trip's days, read against the destination's clock. */
+export interface TripForecast {
+  /** By day ("2026-11-16"). */
+  byDay: Map<string, DayWeather>;
+  now: Now;
+  /** Asked for and not here yet: keep its room, so nothing moves when it comes. */
+  loading: boolean;
+  /** Why the last days, or all of them, have none yet. */
+  ends: string | null;
+  /** Today's rain, snow or storms ended since it was asked for: time to ask again. */
+  outdated: boolean;
+}
+
+export function readForecast(
+  forecast: readonly DayWeather[],
+  days: { date: string }[],
+  now: Now,
+  loading: boolean,
+): TripForecast {
+  // without days that ended while the page was open
+  const byDay = new Map(
+    forecast.filter((f) => dayKey(f.date) >= now.today).map((f) => [dayKey(f.date), f]),
   );
+  const until = byDay.get(now.today)?.until;
+  return {
+    byDay,
+    now,
+    loading,
+    ends: ends(days, byDay, now),
+    outdated: !!until && until <= now.time,
+  };
+}
 
-/** After dark today a clear sky is a moon, not a sun. `now` is at the destination. */
-export const clearAtNight = (f: DayWeather, now: { today: string; time: string }) =>
-  f.condition === 'CLEAR' && f.date.slice(0, 10) === now.today && lightAt(now.time, f) === 'night';
+function ends(days: { date: string }[], byDay: Map<string, DayWeather>, { today }: Now) {
+  const t = messagesFor().overview.weather.day;
+  const last = [...byDay.values()].at(-1);
+  if (last) return days.some((d) => d.date > last.date) ? t.ends(formatDay(last.date)) : null;
+  // none reached: say so before the trip, not when the forecast couldn't be had
+  return days[0] && dayKey(days[0].date) > lastReached(today) ? t.notYet : null;
+}
+
+export const dayWeather = (date: string, forecast: TripForecast) =>
+  forecast.byDay.get(dayKey(date));
+
+/** This day's weather may be on its way. */
+export const awaitsWeather = (date: string, { loading, now }: TripForecast) =>
+  loading && forecastReaches(date, date, now.today);
+
+/** After dark today a clear sky is a moon, not a sun; before dawn the day is still ahead. */
+export const clearAtNight = (f: DayWeather, now: Now) =>
+  f.condition === 'CLEAR' &&
+  dayKey(f.date) === now.today &&
+  now.time >= '12:00' &&
+  lightAt(now.time, f) === 'night';
+
+function conditionText(f: DayWeather, now: Now) {
+  const t = messagesFor().overview.weather;
+  if (f.withRain && f.condition === 'STORM') return t.day.rainAndStorms;
+  if (f.withRain && f.condition === 'SNOW') return t.day.rainAndSnow;
+  return clearAtNight(f, now) ? t.clearNight : t.condition[f.condition];
+}
 
 /** The day in words: "Rain until 13:00" (its icon is beside it) and "12–16°". */
-export function forecastText(f: DayWeather, now: { today: string; time: string }) {
-  const t = messagesFor().overview.weather;
-  const isToday = f.date.slice(0, 10) === now.today;
-  const condition = clearAtNight(f, now) ? t.clearNight : t.condition[f.condition];
-  // what has started, or ended since the page asked, isn't news any more
-  const from = isToday && f.from && f.from <= now.time ? null : f.from;
-  const until = isToday && f.until && f.until <= now.time ? null : f.until;
-  const when = from
-    ? until
-      ? t.day.between(condition, `\u2066${from}–${until}\u2069`)
-      : t.day.from(condition, from)
-    : until
-      ? t.day.until(condition, until)
-      : condition;
-  return { when, degrees: rangeText(f.low, f.high) };
+export function forecastText(f: DayWeather, now: Now) {
+  const t = messagesFor().overview.weather.day;
+  const condition = conditionText(f, now);
+  // today, a time that has passed isn't news any more
+  const ahead = (time: string | null | undefined) =>
+    time && (dayKey(f.date) !== now.today || time > now.time) ? time : null;
+  const [from, until] = [ahead(f.from), ahead(f.until)];
+  const when = () => {
+    if (f.atTimes) return t.atTimes(condition);
+    if (from && until) return t.between(condition, `\u2066${from}–${until}\u2069`);
+    if (from) return t.from(condition, from);
+    return until ? t.until(condition, until) : condition;
+  };
+  return { when: when(), degrees: rangeText(f.low, f.high) };
 }
 
 /** A ribbon cell's weather for a screen reader: "Rain, high 16°". */
-export const forecastLabel = (f: DayWeather, now: { today: string; time: string }) => {
-  const t = messagesFor().overview.weather;
-  return t.day.label(
-    clearAtNight(f, now) ? t.clearNight : t.condition[f.condition],
-    degreesText(f.high),
-  );
-};
-
-/** Why the last days have no weather yet; null when they all do, or none does. */
-export function forecastEnds(days: { date: string }[], byDay: Map<string, DayWeather>) {
-  const last = [...byDay.values()].at(-1);
-  if (!last || !days.some((d) => d.date.slice(0, 10) > last.date.slice(0, 10))) return null;
-  return messagesFor().overview.weather.day.ends(formatDay(last.date));
-}
+export const forecastLabel = (f: DayWeather, now: Now) =>
+  messagesFor().overview.weather.day.label(conditionText(f, now), degreesText(f.high));
 
 /**
  * "14° · Rain until 15:00" or "18° · Sunny, rain from 15:00" during the trip, "Sun, Nov 15: 21° ·

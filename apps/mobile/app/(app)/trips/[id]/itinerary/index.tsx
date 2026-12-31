@@ -327,7 +327,10 @@ export default function ItineraryScreen() {
     variables: { id: trip.id },
   });
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
-  const { forecast, refetch: refetchForecast } = useTripForecast(trip.id, days, today, nowTime);
+  const { forecast, refetch: refetchForecast } = useTripForecast(trip, days, {
+    today,
+    time: nowTime,
+  });
   const unplanned = useMemo(() => data?.trip?.unplannedActivities ?? [], [data]);
   const [picked, setPicked] = useState<string>();
   // Opens on today while the trip is on, otherwise the first day.
@@ -836,7 +839,7 @@ export default function ItineraryScreen() {
 
         {loading && !data ? (
           <>
-            <Skeleton style={{ height: 68, borderRadius: radius.card }} />
+            <Skeleton style={{ height: forecast.loading ? 90 : 68, borderRadius: radius.card }} />
             <Skeleton style={{ height: 240, borderRadius: radius.card }} />
           </>
         ) : !data?.trip ? (

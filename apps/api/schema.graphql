@@ -1406,10 +1406,14 @@ type DayForecast {
   high: Int!
   "The worst it gets between 07:00 and 23:00: rain, snow or storms, else the sky it has the longest. Today, only what's still ahead."
   condition: WeatherCondition!
-  "When rain, snow or storms start; null when they start the day or are on now, when they come and go, and on a dry day."
+  "When rain, snow or storms start; null when they start the day or are on now, when they come and go (atTimes), and on a dry day."
   from: String
-  "When they end; null when they last to the end of the day, when they come and go, and on a dry day."
+  "When they end; null when they last to the end of the day, when they come and go (atTimes), and on a dry day."
   until: String
+  "They come and go, with dry hours between."
+  atTimes: Boolean!
+  "With SNOW or STORM: there is plain rain in those hours too."
+  withRain: Boolean!
   "That day's sunrise and sunset, as on TripWeather."
   sunrise: String!
   sunset: String!

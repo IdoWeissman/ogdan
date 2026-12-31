@@ -30,6 +30,8 @@ const GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search';
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const TIMEOUT_MS = 3000;
 const FORECAST_MAX_AGE_MS = 30 * 60_000;
+/** While Open-Meteo is down, an earlier answer is better than none for this long. */
+const STALE_MAX_AGE_MS = 3 * 60 * 60_000;
 const CACHE_LIMIT = 500;
 /** Today and the week ahead: a forecast further out isn't worth showing. */
 export const DAYS_AHEAD = 7;
@@ -114,7 +116,10 @@ export function toForecast(body: ForecastBody): Forecast {
 
 export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
   const places = new Map<string, Promise<GeoResult | null>>();
-  const forecasts = new Map<string, { at: number; forecast: Promise<Forecast> }>();
+  const forecasts = new Map<
+    string,
+    { askedAt: number; loadedAt: number; forecast: Promise<Forecast> }
+  >();
 
   const getJson = async (url: string, params: Record<string, string>) => {
     const res = await fetchImpl(`${url}?${new URLSearchParams(params)}`, {
@@ -165,13 +170,19 @@ export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
       const found = await place;
       if (!found) return null;
 
+      const now = Date.now();
       const hit = forecasts.get(key);
-      if (hit && Date.now() - hit.at < FORECAST_MAX_AGE_MS) return hit.forecast;
+      if (hit && now - hit.askedAt < FORECAST_MAX_AGE_MS) return hit.forecast;
       if (forecasts.size >= CACHE_LIMIT) forecasts.clear();
-      const forecast = loadForecast(found, timeZone);
-      forecasts.set(key, { at: Date.now(), forecast });
-      forecast.catch(() => forecasts.delete(key));
-      return forecast;
+      const entry = { askedAt: now, loadedAt: now, forecast: loadForecast(found, timeZone) };
+      if (hit && now - hit.loadedAt < STALE_MAX_AGE_MS)
+        entry.forecast = entry.forecast.catch(() => {
+          entry.loadedAt = hit.loadedAt;
+          return hit.forecast;
+        });
+      forecasts.set(key, entry);
+      entry.forecast.catch(() => forecasts.delete(key));
+      return entry.forecast;
     },
   };
 }
@@ -265,18 +276,28 @@ const hourOf = (time: string) => Number(time.slice(11, 13));
 
 /**
  * One day in a few words: the worst it gets while people are out, and when. `from` is null when it
- * starts the day (or is on now), `until` when it lasts to the end of it; both are null when it comes
- * and goes, too. Today counts only what's still ahead.
+ * starts the day (or is on now), `until` when it lasts to the end of it; when it comes and goes
+ * (`atTimes`) there is neither. Today counts only what's still ahead.
  */
 function dayForecast(forecast: Forecast, day: Forecast['days'][number], nowLocal: string) {
   const { date, low, high, sunrise, sunset } = day;
-  const about = { date: new Date(`${date}T00:00:00Z`), low, high, sunrise, sunset };
+  const about = {
+    date: new Date(`${date}T00:00:00Z`),
+    low,
+    high,
+    sunrise,
+    sunset,
+    from: null,
+    until: null,
+    atTimes: false,
+    withRain: false,
+  };
   const left = forecast.hours.filter(
     ({ time }) => time.slice(0, 10) === date && time.slice(0, 13) >= nowLocal.slice(0, 13),
   );
   const out = left.filter((h) => hourOf(h.time) >= DAY_FROM && hourOf(h.time) < DAY_UNTIL);
   const hours = out.length ? out : left;
-  if (!hours.length) return { ...about, condition: day.condition, from: null, until: null };
+  if (!hours.length) return { ...about, condition: day.condition };
 
   const wetAt = hours.flatMap((h, i) => (WET.includes(h.condition) ? [i] : []));
   if (!wetAt.length) {
@@ -286,17 +307,22 @@ function dayForecast(forecast: Forecast, day: Forecast['days'][number], nowLocal
       (most, h) => (count(h.condition) > count(most) ? h.condition : most),
       hours[0]!.condition,
     );
-    return { ...about, condition, from: null, until: null };
+    return { ...about, condition };
   }
   const condition = WET.find((c) => hours.some((h) => h.condition === c))!;
   const [first, last] = [wetAt[0]!, wetAt.at(-1)!];
   // a single dry hour doesn't end it; a longer break means it comes and goes
   const steady = wetAt.every((at, i) => i === 0 || at - wetAt[i - 1]! <= 2);
+  // before dawn the day's first hour is still to come
+  const startsLater = first > 0 || hours[0]!.time > nowLocal;
+  const opensDay = first === 0 && date !== nowLocal.slice(0, 10);
   return {
     ...about,
     condition,
-    from: steady && first > 0 ? hours[first]!.time.slice(11, 16) : null,
+    from: steady && startsLater && !opensDay ? hours[first]!.time.slice(11, 16) : null,
     until: steady && last < hours.length - 1 ? hours[last + 1]!.time.slice(11, 16) : null,
+    atTimes: !steady,
+    withRain: condition !== 'RAIN' && hours.some((h) => h.condition === 'RAIN'),
   };
 }
 

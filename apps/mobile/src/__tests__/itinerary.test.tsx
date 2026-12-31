@@ -1192,6 +1192,10 @@ describe('the forecast on each day', () => {
       } satisfies ItineraryDaysQuery,
     },
   };
+  const context = {
+    ...tripContext,
+    trip: { ...trip, startDate: dateIn(-1), endDate: dateIn(8) },
+  };
   const agendaOf = (dayId: string) => ({
     ...emptyAgenda,
     request: { ...emptyAgenda.request, variables: { id: trip.id, dayId } },
@@ -1214,6 +1218,8 @@ describe('the forecast on each day', () => {
               condition: 'STORM',
               from: '09:00',
               until: '14:00',
+              atTimes: false,
+              withRain: false,
               sunrise: '07:30',
               sunset: '18:00',
             },
@@ -1226,6 +1232,7 @@ describe('the forecast on each day', () => {
   test('is in the trip ribbon and under the day, and says how far it reaches', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,
+      context,
       mocks: [tripDays, agendaOf('day-1'), agendaOf('day-2'), forecast, tripDatesFit],
     });
     expect(await screen.findByText('14°')).toBeTruthy();
@@ -1239,6 +1246,7 @@ describe('the forecast on each day', () => {
   test("the days do without one that can't be had", async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,
+      context,
       mocks: [tripDays, agendaOf('day-1'), failing(request.query, request.variables), tripDatesFit],
     });
     expect(await screen.findByRole('tab', { name: /^Day 2/ })).toBeTruthy();
