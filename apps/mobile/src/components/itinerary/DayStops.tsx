@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   head: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m },
   edit: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: 'center' },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   chip: {

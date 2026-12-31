@@ -230,12 +230,15 @@ export function weatherAdvice(
   const [from, until] = [f.from ?? hhmm(DAY_HOURS[0]), f.until ?? hhmm(DAY_HOURS[1])];
   const isToday = dayKey(date) === now.today;
   const hit = stops.filter(({ activity, start, end }) => {
-    if (activity.booking || (isToday && start <= now.time)) return false;
+    if (activity.booking) return false;
     if (activity.partOfDay) {
       const part = PART_OF_DAY[activity.partOfDay];
+      // its start is only where it fits, so that passing doesn't mean it began
+      if (isToday && now.time >= part.until) return false;
       const left = isToday && now.time > part.from ? now.time : part.from;
       return from <= max(left, hhmm(DAY_HOURS[0])) && until >= min(part.until, hhmm(DAY_HOURS[1]));
     }
+    if (isToday && start <= now.time) return false;
     // past midnight, or no length at all
     const over = end < start ? '24:00' : end;
     return start < until && (over > from || start >= from);

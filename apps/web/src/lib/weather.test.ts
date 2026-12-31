@@ -326,6 +326,11 @@ describe('readForecast', () => {
       expect(
         advise({ ...storm, from: '13:00', until: '18:00' }, [market], '2026-11-17', now),
       ).not.toBeNull();
+      // also when the time it fits at has just come, until its part is over
+      const soaked = { ...storm, until: '20:00' };
+      expect(advise(soaked, [market], '2026-11-17', '14:00')).not.toBeNull();
+      expect(advise(soaked, [market], '2026-11-17', '17:30')).not.toBeNull();
+      expect(advise(soaked, [market], '2026-11-17', '18:00')).toBeNull();
       expect(advise({ ...storm, until: null }, [market])?.day).toBe(
         'Storms in Lisbon during Market',
       );
