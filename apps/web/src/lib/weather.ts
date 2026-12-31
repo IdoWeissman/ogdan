@@ -111,23 +111,21 @@ export const dayReached = (date: string, { now }: TripForecast) =>
   forecastReaches(date, date, now.today);
 
 /** After dark today a clear sky is a moon, not a sun; before dawn the day is still ahead. */
-const clearAtNight = (f: DayWeather, now: Now) =>
-  f.condition === 'CLEAR' &&
-  dayKey(f.date) === now.today &&
-  now.time >= '12:00' &&
-  lightAt(now.time, f) === 'night';
+const clearAtNight = (f: DayWeather, now: Now) => f.condition === 'CLEAR' && afterDark(f, now);
+
+const afterDark = (f: DayWeather, now: Now) =>
+  dayKey(f.date) === now.today && now.time >= '12:00' && lightAt(now.time, f) === 'night';
 
 /** The hours that name a day, as in apps/api/src/weather/forecast.ts. */
 const DAY_HOURS = [7, 23] as const;
 
-/** Rain that leaves at least half of the day dry; after dark there is no sun to come out. */
+/** Rain that leaves at least half of the day dry, today half of what's left of it; never after dark. */
 function showers(f: DayWeather, now: Now) {
-  if (f.condition !== 'RAIN') return false;
-  if (dayKey(f.date) === now.today && now.time >= '12:00' && lightAt(now.time, f) === 'night')
-    return false;
+  if (f.condition !== 'RAIN' || afterDark(f, now)) return false;
   const hour = (time: string | null | undefined, otherwise: number) =>
     time ? Number(time.slice(0, 2)) : otherwise;
-  const [first, last] = DAY_HOURS;
+  const [morning, last] = DAY_HOURS;
+  const first = dayKey(f.date) === now.today ? Math.max(morning, hour(now.time, morning)) : morning;
   return f.atTimes || hour(f.until, last) - hour(f.from, first) <= (last - first) / 2;
 }
 

@@ -103,6 +103,8 @@ describe('tripForecast', () => {
   const times = (n: number, c: WeatherCondition) => Array.from({ length: n }, () => c);
 
   it('has the trip days from today on that the forecast reaches', () => {
+    // no further than a week, though a day more is kept for after midnight
+    expect(days('2026-11-08T09:20')).toEqual(['2026-11-15']);
     expect(days('2026-11-14T09:00')).toEqual(['2026-11-15', '2026-11-16']);
     expect(days('2026-11-16T09:00')).toEqual(['2026-11-16']);
     expect(days('2026-11-14T09:00', { startDate: '2026-11-10', endDate: '2026-11-14' })).toEqual([

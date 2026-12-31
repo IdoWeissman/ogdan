@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   dayWeather,
   forecastLabel,
@@ -23,9 +23,13 @@ export function useTripForecast(
   });
   const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
   const { outdated } = forecast;
+  const askedOn = useRef(now.today);
   useEffect(() => {
-    if (outdated) refetch().catch(() => undefined);
-  }, [outdated, refetch]);
+    // after midnight it reaches a day further
+    if (!outdated && askedOn.current === now.today) return;
+    askedOn.current = now.today;
+    refetch().catch(() => undefined);
+  }, [outdated, now.today, refetch]);
   return forecast;
 }
 

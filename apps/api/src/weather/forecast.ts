@@ -150,7 +150,8 @@ export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
         latitude: place.latitude.toFixed(1),
         longitude: place.longitude.toFixed(1),
         timezone: timeZone,
-        forecast_days: String(DAYS_AHEAD + 1),
+        // today, the week ahead and a day more, for an answer kept past midnight
+        forecast_days: String(DAYS_AHEAD + 2),
         current: 'temperature_2m,weather_code',
         hourly: 'weather_code',
         daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset',
@@ -212,7 +213,7 @@ export function demoWeather(clock: () => Date = () => new Date()): WeatherClient
       const local = (ms: number) => instantToLocal(new Date(ms), timeZone);
       const hour = 60 * 60_000;
       const today = Date.parse(`${local(start).slice(0, 10)}T00:00:00Z`);
-      const dates = Array.from({ length: DAYS_AHEAD + 1 }, (_, i) =>
+      const dates = Array.from({ length: DAYS_AHEAD + 2 }, (_, i) =>
         new Date(today + i * 24 * hour).toISOString().slice(0, 10),
       );
       const demoDay = (i: number) => DEMO_DAYS[i % DEMO_DAYS.length]!;
@@ -334,8 +335,12 @@ export function tripForecast(
   nowLocal: string,
 ) {
   const today = nowLocal.slice(0, 10);
+  const last = new Date(Date.parse(`${today}T00:00:00Z`) + DAYS_AHEAD * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
   return forecast.days
-    .filter(({ date }) => date >= today && date >= trip.startDate && date <= trip.endDate)
+    .filter(({ date }) => date >= today && date <= last)
+    .filter(({ date }) => date >= trip.startDate && date <= trip.endDate)
     .map((day) => dayForecast(forecast, day, nowLocal));
 }
 

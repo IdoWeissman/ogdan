@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { graphql } from '../../gql';
 import {
@@ -16,8 +16,8 @@ import {
   type Now,
   type TripForecast,
 } from '../../lib/shared';
-import { isLargeText } from '../../lib/textScale';
-import { colors, font, space } from '../../theme/tokens';
+import { isLargeText, scaledWidth } from '../../lib/textScale';
+import { colors, font, lineHeight, space } from '../../theme/tokens';
 import { Text } from '../Text';
 import { WeatherIcon } from '../TripScene';
 
@@ -54,22 +54,34 @@ export function useTripForecast(
   });
   const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
   const { outdated } = forecast;
+  const askedOn = useRef(now.today);
   useEffect(() => {
-    if (outdated) refetch().catch(() => undefined);
-  }, [outdated, refetch]);
+    // after midnight it reaches a day further
+    if (!outdated && askedOn.current === now.today) return;
+    askedOn.current = now.today;
+    refetch().catch(() => undefined);
+  }, [outdated, now.today, refetch]);
   // the days do without; its failure is not the screen's
   return { forecast, refetch: async () => void (skip || (await refetch().catch(() => undefined))) };
 }
 
+/** The room its text takes at the phone's text size, kept while there is none. */
+function useRoom(lines: number) {
+  const { fontScale } = useWindowDimensions();
+  return { minHeight: lines * scaledWidth(lineHeight.meta, fontScale) };
+}
+
 /** The day's weather under its date, as on the web: "Rain until 13:00 · 12–16°", or why it has none. */
 export function DayForecastLine({ date, forecast }: { date: string; forecast: TripForecast }) {
-  const { fontScale } = useWindowDimensions();
+  const large = isLargeText(useWindowDimensions().fontScale);
+  // large text: the degrees get a line of their own, not a dot left at the end of the first
+  const room = useRoom(large ? 2 : 1);
   const f = dayWeather(date, forecast);
   if (!f) {
     const note = dayNote(date, forecast);
     if (!note && !dayReached(date, forecast)) return null;
     return (
-      <View style={styles.line}>
+      <View style={[styles.line, room]}>
         {note && (
           <Text variant="meta" color={colors.inkMuted} style={{ flexShrink: 1 }}>
             {note}
@@ -80,14 +92,13 @@ export function DayForecastLine({ date, forecast }: { date: string; forecast: Tr
   }
   const { when, degrees } = forecastText(f, forecast.now);
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, room]}>
       <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} />
       <Text variant="meta" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
         <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
           {when}
         </Text>
-        {/* large text: a line of its own, not a dot left at the end of the first */}
-        {`${isLargeText(fontScale) ? '\n' : ' · '}${degrees}`}
+        {`${large ? '\n' : ' · '}${degrees}`}
       </Text>
     </View>
   );
@@ -95,9 +106,10 @@ export function DayForecastLine({ date, forecast }: { date: string; forecast: Tr
 
 /** The day's weather in its ribbon cell: the icon and the high. */
 export function RibbonForecast({ date, forecast }: { date: string; forecast: TripForecast }) {
+  const room = useRoom(1);
   const f = dayWeather(date, forecast);
   return (
-    <View style={styles.cell}>
+    <View style={[styles.cell, room]}>
       {f && (
         <>
           <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} size={16} />
@@ -117,6 +129,6 @@ export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {
 };
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 20 },
-  cell: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 18 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cell: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

@@ -143,6 +143,9 @@ describe('the forecast of a day', () => {
     expect(showers({ from: null, until: null })).toBe(false);
     expect(showers({ from: '08:00', until: '20:00' })).toBe(false);
     expect(showers({ condition: 'STORM' })).toBe(false);
+    // today, of what's left
+    expect(showers({ from: null, until: '16:00' }, at('14:00'))).toBe(true);
+    expect(showers({ from: null, until: '20:00' }, at('14:00'))).toBe(false);
     // no sun after dark
     expect(showers({ from: '20:00', until: null }, at('19:00'))).toBe(false);
   });
