@@ -54,8 +54,12 @@ const en = {
       comes: (day: string) => `Forecast available on ${day}`,
       none: 'No forecast available',
       noneShort: 'No forecast',
-      /** Advice on a day's plans, by a title or "3 activities"; then a plan's own words. */
-      during: (condition: string, plans: string) => `${condition} during ${plans}`,
+      /**
+       * Advice on a day's plans, by a title or "3 activities", which may be somewhere else than the
+       * forecast; then a plan's own words.
+       */
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} in ${place} during ${plans}`,
       expected: (condition: string) => `${condition} expected at this time`,
       atTimes: (condition: string) => `${condition} at times`,
       rainAndStorms: 'Rain and storms',
@@ -281,7 +285,8 @@ const he: Translation<typeof en> = {
       comes: (day: string) => `התחזית תהיה זמינה ב${day}`,
       none: 'אין תחזית זמינה',
       noneShort: 'אין תחזית',
-      during: (condition: string, plans: string) => `${condition} בזמן ${plans}`,
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} ${/^[א-ת]/.test(place) ? `ב${place}` : `ב-\u2068${place}\u2069`} בזמן ${plans}`,
       expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',

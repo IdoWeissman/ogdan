@@ -296,13 +296,13 @@ export { isDemoAccount } from '../../../web/src/lib/demo';
 export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
 export {
   adviceNotes,
+  dayAwaited,
   dayIcon,
   dayNote,
   dayReached,
   dayWeather,
   degreesText,
   forecastLabel,
-  forecastPlace,
   forecastReaches,
   forecastText,
   readForecast,

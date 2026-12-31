@@ -1,9 +1,11 @@
 import { AlertIcon, BulbIcon } from '../../components/Icons';
+import { WeatherIcon } from '../overview/TripScene';
 import type { PlanNote } from './queries';
 
 /**
  * What the day plan noticed. A problem (closed, no time to get there) wears the attention colour;
- * advice (a full day, no lunch) is quiet, so it never reads as an error (rules §2 · 03).
+ * advice (a full day, no lunch) is quiet, so it never reads as an error (rules §2 · 03). The
+ * forecast's has the weather's own icon.
  */
 export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?: 'sm' | 'md' }) {
   if (!issues?.length) return null;
@@ -20,6 +22,10 @@ export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?
           >
             {i.blocking ? (
               <AlertIcon size={16} className="mt-px shrink-0" />
+            ) : i.weather ? (
+              <span className="mt-px flex text-accent-strong">
+                <WeatherIcon condition={i.weather} night={false} size={16} />
+              </span>
             ) : (
               <BulbIcon size={16} className="mt-px shrink-0 text-ink-muted" />
             )}

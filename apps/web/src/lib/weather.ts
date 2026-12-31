@@ -66,11 +66,13 @@ export interface TripForecast {
   ends: string | null;
   /** Today's rain, snow or storms ended since it was asked for: time to ask again. */
   outdated: boolean;
+  /** Where it is for: "Lisbon". */
+  place: string;
 }
 
 export function readForecast(
   forecast: readonly DayWeather[],
-  trip: { startDate: string; endDate: string },
+  trip: { startDate: string; endDate: string; destination: string },
   now: Now,
   loading: boolean,
 ): TripForecast {
@@ -86,6 +88,7 @@ export function readForecast(
     reaches: forecastReaches(trip.startDate, trip.endDate, now.today),
     ends: ends(trip, now.today),
     outdated: !!until && until <= now.time,
+    place: forecastPlace(trip.destination),
   };
 }
 
@@ -121,6 +124,10 @@ export const boardNote = (date: string, forecast: TripForecast) =>
 export const dayReached = (date: string, { now }: TripForecast) =>
   forecastReaches(date, date, now.today);
 
+/** Its forecast is on the way: too early to say that the day is fine. */
+export const dayAwaited = (date: string, forecast: TripForecast) =>
+  forecast.loading && dayReached(date, forecast);
+
 /** After dark today a clear sky is a moon, not a sun; before dawn the day is still ahead. */
 const clearAtNight = (f: DayWeather, now: Now) => f.condition === 'CLEAR' && afterDark(f, now);
 
@@ -130,9 +137,19 @@ const afterDark = (f: DayWeather, now: Now) =>
 /** The hours that name a day, as in apps/api/src/weather/forecast.ts. */
 const DAY_HOURS = [7, 23] as const;
 
-/** Rain that leaves at least half of the day dry, today half of what's left of it; never after dark. */
+/** It is raining, as far as the day's own hours say. */
+const underWay = (f: DayWeather, now: Now) =>
+  dayKey(f.date) === now.today &&
+  !f.atTimes &&
+  (f.from ?? hhmm(DAY_HOURS[0])) <= now.time &&
+  now.time < (f.until ?? hhmm(DAY_HOURS[1]));
+
+/**
+ * Rain that leaves at least half of the day dry, today half of what's left of it; never after dark
+ * or while it rains, when a sun would be wrong.
+ */
 function showers(f: DayWeather, now: Now) {
-  if (f.condition !== 'RAIN' || afterDark(f, now)) return false;
+  if (f.condition !== 'RAIN' || afterDark(f, now) || underWay(f, now)) return false;
   const hour = (time: string | null | undefined, otherwise: number) =>
     time ? Number(time.slice(0, 2)) : otherwise;
   const [morning, last] = DAY_HOURS;
@@ -180,7 +197,9 @@ const isolated = (name: string) => (getLocale() === 'he' ? `\u2068${name}\u2069`
 
 /** Rain, snow or storms over some of a day's plans. */
 export interface WeatherAdvice {
-  /** For the day: "Storms during Walk to Boca do Inferno", "Storms during 3 activities". */
+  /** Its icon, in place of other advice's bulb. */
+  condition: DayWeather['condition'];
+  /** For the day: "Storms in Lisbon during Walk to Boca do Inferno", "… during 3 activities". */
   day: string;
   /** For each of those plans: "Storms expected at this time". */
   plan: string;
@@ -230,7 +249,8 @@ export function weatherAdvice(
       ? isolated(hit[0]!.activity.title)
       : messagesFor().itinerary.activities(hit.length);
   return {
-    day: t.during(when, what),
+    condition: f.condition,
+    day: t.during(when, forecast.place, what),
     plan: f.atTimes ? when : t.expected(condition),
     planIds: new Set(hit.map((s) => s.activity.id)),
   };
@@ -238,7 +258,9 @@ export function weatherAdvice(
 
 /** The advice as a note on one of the plans it is about, beside what the day plan noticed. */
 export const adviceNotes = (advice: WeatherAdvice | null, activityId: string) =>
-  advice?.planIds.has(activityId) ? [{ message: advice.plan, activityId, blocking: false }] : [];
+  advice?.planIds.has(activityId)
+    ? [{ message: advice.plan, activityId, blocking: false, weather: advice.condition }]
+    : [];
 
 /** "Lisbon" of "Lisbon, Portugal" or "Lisbon & Porto": the one place apps/api/src/weather looks up. */
 export const forecastPlace = (destination: string) =>

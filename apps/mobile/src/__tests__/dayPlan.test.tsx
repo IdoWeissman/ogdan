@@ -350,10 +350,23 @@ describe('Day plan', () => {
         },
         maxUsageCount: ALWAYS,
       };
-      await show({ mocks: [...mocks, forecast] });
+      await show({ mocks: [...mocks, forecast, suggests(true, 'Saves 25 min of travel')] });
       expect(await screen.findByText(/^Lisbon · Storms .?09:00–14:00/)).toBeTruthy();
       // the tower and the lookout, not the walk at 15:00
       expect(screen.getAllByText('Storms expected at this time')).toHaveLength(2);
+      // what to do about it: another day, from the plan's sheet, or a backup, on Itinerary
+      expect(screen.getByLabelText('Move to another day Belém Tower')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Add a backup Belém Tower'));
+      expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
+        pathname: '/trips/[id]/itinerary',
+        params: { id: trip.id, day: 'day-1', activity: 'a', at: 'backups' },
+      });
+      // the suggested times are in the storm too
+      await fireEvent.press(screen.getByText('Arrange this day'));
+      expect(await screen.findByText('Use this order')).toBeTruthy();
+      expect(
+        screen.getAllByText('Storms expected at this time', { includeHiddenElements: true }),
+      ).toHaveLength(4);
     } finally {
       jest.useRealTimers();
     }

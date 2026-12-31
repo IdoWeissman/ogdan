@@ -1285,7 +1285,7 @@ describe('the forecast on each day', () => {
       ],
     });
     await fireEvent.press(await screen.findByRole('tab', { name: /^Day 2/ }));
-    expect(await screen.findByText('Storms during Tile museum')).toBeTruthy();
+    expect(await screen.findByText('Storms in Lisbon during Tile museum')).toBeTruthy();
   });
 
   test('a day says so when none could be had', async () => {

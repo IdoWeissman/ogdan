@@ -1,6 +1,7 @@
 import { BOOKING_END, localTime } from '../../lib/bookings';
 import { messagesFor } from '../../lib/i18n/messages';
 import { PART_OF_DAY, partLabel, type PartOfDay } from '../../lib/partOfDay';
+import type { WeatherAdvice } from '../../lib/weather';
 import { canArrange, durationText, legText, timeRange } from './planText';
 import { entryKey } from './timeline';
 
@@ -159,17 +160,19 @@ interface Issue {
 export function dayCheckNote(
   stops: readonly { activity: { id: string; title: string } }[],
   issues: readonly Issue[],
-  advice: { day: string } | null | undefined,
+  advice: Pick<WeatherAdvice, 'day' | 'condition'> | null | undefined,
 ) {
   const problems = issues.filter((i) => i.blocking);
   const bad = problems.length > 0;
-  const shown = bad
-    ? problems
-    : [...(advice ? [{ message: advice.day, activityId: null }] : []), ...issues];
+  const weather = advice ? [{ message: advice.day, activityId: null }] : [];
+  // other advice can wait until the problem is solved; the weather can't
+  const shown = bad ? [...problems, ...weather] : [...weather, ...issues];
   const first = shown[0];
   return {
     bad,
     message: first?.message,
+    /** What it says is about the weather. */
+    weather: bad ? undefined : advice?.condition,
     // "No room left for it" says which plan it is about
     about:
       first?.activityId && stops.find((s) => s.activity.id === first.activityId)?.activity.title,

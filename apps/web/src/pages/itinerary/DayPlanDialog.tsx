@@ -3,19 +3,26 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
-import { BOOKING_TYPES } from '../../lib/bookings';
+import { BOOKING_TYPES, liveState, type AgendaState } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
-import { adviceNotes, weatherAdvice, type TripForecast } from '../../lib/weather';
+import {
+  adviceNotes,
+  weatherAdvice,
+  type TripForecast,
+  type WeatherAdvice,
+} from '../../lib/weather';
 import type { GetAround, Pace } from '../../gql/graphql';
 import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
 import { DayForecastLine } from './DayForecast';
+import { DoneFold } from './DayParts';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
+import { StatePill } from './StatePill';
 import {
   besidesTravel,
   bookedAbout,
@@ -52,13 +59,11 @@ interface Props {
   dayId: string;
   date: string | undefined;
   forecast: TripForecast;
-  /** Where the forecast is for. */
-  place: string;
   /** "Day 2 · Tue, Mar 2". */
   dayName: string;
   plan: DayPlan;
   /** The day's plans in their saved order, for Undo. */
-  activities: readonly { id: string; startTime?: string | null }[];
+  activities: readonly { id: string; startTime?: string | null; backups: readonly unknown[] }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
   bookings: DayBookingEntry[];
   /** Where the group wakes up: the first travel row's other end. */
@@ -79,11 +84,16 @@ interface Props {
   now: string | null;
   /** The plans that are over. */
   doneIds: ReadonlySet<string>;
+  /** Today, where each plan (by id) and booking (by key) stands; empty on another day. */
+  states: ReadonlyMap<string, AgendaState>;
   /** Opened with the suggested order (`?arrange=1`). */
   suggestAtOnce: boolean;
   onClose: () => void;
   /** Opens the edit form for a stop, over this plan. */
   onEdit: (activityId: string) => void;
+  /** Opens a stop's sheet, where its backups and Move to another day are. */
+  onOpen: (activityId: string) => void;
+  onAddBackup: (activityId: string) => void;
   /** Called after a change, so the board and plans refetch. */
   onChanged: () => Promise<unknown>;
 }
@@ -97,7 +107,6 @@ export function DayPlanDialog({
   dayId,
   date,
   forecast,
-  place,
   dayName,
   plan,
   activities,
@@ -113,8 +122,11 @@ export function DayPlanDialog({
   group,
   now,
   doneIds,
+  states,
   suggestAtOnce,
   onEdit,
+  onOpen,
+  onAddBackup,
   onClose,
   onChanged,
 }: Props) {
@@ -158,8 +170,6 @@ export function DayPlanDialog({
   // The day's bookings sit among the stops by time, fixed, so a clash names something listed.
   const fixed = bookings.map(fixedBooking);
   const { before, after } = bookingsAmong(plan.stops, fixed);
-  const bookingRows = (list: typeof fixed) =>
-    list.map(({ key, ...x }) => <BookingRow key={key} {...x} />);
   const { hasTravel, hasTypical } = planClaims(plan);
   const ends = legEnds(
     plan.stops,
@@ -170,6 +180,55 @@ export function DayPlanDialog({
   const byTransit =
     plan.stops.some((x, i) => x.travel?.mode === 'TRANSIT' && ends.from[i] && x.activity.place) ||
     (plan.backToStay?.mode === 'TRANSIT' && ends.last && home?.place);
+
+  const bookingRows = (list: typeof fixed) =>
+    list.map(({ key, ...x }) => {
+      const state = states.get(key);
+      return { state, row: <BookingRow key={key} {...x} state={state} /> };
+    });
+  const rows = [
+    ...plan.stops.flatMap((s, i) => {
+      const { id } = s.activity;
+      const state = states.get(id);
+      const notes = adviceNotes(advice, id);
+      const backups = activities.find((a) => a.id === id)?.backups.length ?? 0;
+      return [
+        ...bookingRows(before[i]!),
+        {
+          state,
+          row: (
+            <StopRow
+              key={id}
+              stop={s}
+              state={state}
+              from={ends.from[i] ?? null}
+              first={i === 0}
+              via={ends.via[i] ?? null}
+              // a time that has passed is no advice
+              ahead={!doneIds.has(id) && (!now || s.start >= now)}
+              issues={[...besidesTravel(plan.issues).filter((x) => x.activityId === id), ...notes]}
+              canEdit={canEdit}
+              onEdit={() => onEdit(id)}
+              wayOut={
+                notes.length > 0 && {
+                  backups,
+                  onBackups: backups
+                    ? () => onOpen(id)
+                    : canEdit
+                      ? () => onAddBackup(id)
+                      : undefined,
+                  onMove: canEdit ? () => onOpen(id) : undefined,
+                }
+              }
+            />
+          ),
+        },
+      ];
+    }),
+    ...bookingRows(after),
+  ];
+  // today it starts at what's on now or next
+  const over = rows.filter((r) => r.state === 'done');
 
   const apply = async () => {
     const undo = async (stops: ReturnType<typeof undoOrder>) => {
@@ -200,7 +259,7 @@ export function DayPlanDialog({
     <Dialog open onClose={onClose} title={t.title(dayName)} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          {date && <DayForecastLine date={date} forecast={forecast} place={place} />}
+          {date && <DayForecastLine date={date} forecast={forecast} named />}
           <p className="text-meta text-ink-muted">
             {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
             {drivesRental(plan, getAround) && t.withCar}
@@ -241,6 +300,7 @@ export function DayPlanDialog({
             reason={preview.reason}
             plan={preview.plan}
             bookings={fixed}
+            advice={date ? weatherAdvice(date, preview.plan.stops, forecast) : null}
             group={group}
             applying={applying}
             onApply={() => void apply()}
@@ -265,39 +325,25 @@ export function DayPlanDialog({
 
         {/* "nothing to re-order" is a note above the day, never instead of it */}
         {!preview?.better && (
-          <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
-            {plan.stops.map((s, i) => (
-              <Fragment key={s.activity.id}>
-                {bookingRows(before[i]!)}
-                <StopRow
-                  stop={s}
-                  from={ends.from[i] ?? null}
-                  first={i === 0}
-                  via={ends.via[i] ?? null}
-                  // a time that has passed is no advice
-                  ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
-                  issues={[
-                    ...besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id),
-                    ...adviceNotes(advice, s.activity.id),
-                  ]}
-                  canEdit={canEdit}
-                  onEdit={() => onEdit(s.activity.id)}
+          <div className="flex flex-col gap-2">
+            <DoneFold count={over.length}>
+              <ol>{over.map((r) => r.row)}</ol>
+            </DoneFold>
+            <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
+              {rows.filter((r) => !over.includes(r)).map((r) => r.row)}
+              {plan.backToStay && (
+                <TravelRow
+                  leg={plan.backToStay}
+                  text={(moves ? t.toNextStay : t.backToStay)(
+                    wayText(plan.backToStay, false, ends.lastVia),
+                  )}
+                  from={ends.last}
+                  to={home?.place}
+                  toName={home?.title ?? ''}
                 />
-              </Fragment>
-            ))}
-            {bookingRows(after)}
-            {plan.backToStay && (
-              <TravelRow
-                leg={plan.backToStay}
-                text={(moves ? t.toNextStay : t.backToStay)(
-                  wayText(plan.backToStay, false, ends.lastVia),
-                )}
-                from={ends.last}
-                to={home?.place}
-                toName={home?.title ?? ''}
-              />
-            )}
-          </ol>
+              )}
+            </ol>
+          </div>
         )}
 
         {(hasTravel || hasTypical) && (
@@ -373,8 +419,11 @@ function StopRow({
   issues,
   canEdit,
   onEdit,
+  state,
+  wayOut,
 }: {
   stop: Stop;
+  state?: AgendaState;
   /** Where its travel row starts. */
   from: RoutePlace | null;
   first: boolean;
@@ -384,8 +433,22 @@ function StopRow({
   issues: PlanNote[];
   canEdit: boolean;
   onEdit: () => void;
+  /** What to do about the weather that falls on it. */
+  wayOut?: { backups: number; onBackups?: () => void; onMove?: () => void } | false;
 }) {
-  const t = useMessages().itinerary.dayPlan;
+  const it = useMessages().itinerary;
+  const t = it.dayPlan;
+  const live = liveState(state);
+  const wayOutLink = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      onClick={onClick}
+      className="min-h-11 rounded-control text-sm font-bold text-accent-strong hover:text-accent-hover"
+    >
+      {label}
+      <span className="sr-only">{t.editFor(s.activity.title)}</span>
+    </button>
+  );
   const blocked = issues.some((i) => i.blocking);
   const fits = stopFits(s, ahead, blocked);
   return (
@@ -406,9 +469,12 @@ function StopRow({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-body font-extrabold text-accent-strong figures">
-              {stopWhen(s)}
-              {fits && <span className="text-meta font-medium text-ink-muted"> · {fits}</span>}
+            <p className="flex flex-wrap items-center gap-x-2 text-body font-extrabold text-accent-strong figures">
+              <span>
+                {stopWhen(s)}
+                {fits && <span className="text-meta font-medium text-ink-muted"> · {fits}</span>}
+              </span>
+              {live && <StatePill state={live} part={s.activity.partOfDay} />}
             </p>
             <p className="text-sm font-semibold text-balance wrap-anywhere">
               <bdi dir="auto">{s.activity.title}</bdi>
@@ -427,6 +493,17 @@ function StopRow({
           )}
         </div>
         <IssueNotes issues={issues} />
+        {wayOut && (wayOut.onBackups || wayOut.onMove) && (
+          // under the note's words, past its icon
+          <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
+            {wayOut.onBackups &&
+              wayOutLink(
+                wayOut.backups ? t.seeBackups(wayOut.backups) : it.backups.add,
+                wayOut.onBackups,
+              )}
+            {wayOut.onMove && wayOutLink(it.moveToAnother, wayOut.onMove)}
+          </div>
+        )}
       </li>
     </>
   );
@@ -438,6 +515,7 @@ function ArrangementPreview({
   reason,
   plan,
   bookings,
+  advice,
   group,
   applying,
   onApply,
@@ -449,6 +527,8 @@ function ArrangementPreview({
   plan: DayPlan;
   /** They keep their time, so the new order is read around them. */
   bookings: readonly Omit<ReturnType<typeof fixedBooking>, 'booking'>[];
+  /** What the forecast says against the new times. */
+  advice: WeatherAdvice | null;
   group: boolean;
   applying: boolean;
   onApply: () => void;
@@ -463,19 +543,20 @@ function ArrangementPreview({
     null,
     before.map((list) => list.length > 0),
   );
-  const row = (key: string, when: string, title: string, about: string) => (
+  const row = (key: string, when: string, title: string, about: string, notes: PlanNote[] = []) => (
     <li key={key} className="flex items-baseline gap-3 text-sm">
       <span
         className={`shrink-0 font-bold text-accent-strong figures ${hasParts ? 'w-20' : 'w-12'}`}
       >
         {when}
       </span>
-      <span className="min-w-0">
+      <div className="min-w-0">
         <bdi dir="auto" className="font-semibold">
           {title}
         </bdi>
         {about && <span className="text-ink-muted"> · {about}</span>}
-      </span>
+        <IssueNotes issues={notes} />
+      </div>
     </li>
   );
   // one without a time has nothing to say about the order
@@ -512,6 +593,7 @@ function ArrangementPreview({
               s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
               s.activity.title,
               lowerFirst(suggestedAbout(s, i === 0, via[i] ?? null)),
+              adviceNotes(advice, s.activity.id),
             )}
           </Fragment>
         ))}
@@ -542,8 +624,10 @@ function BookingRow({
   end,
   title,
   detail,
+  state,
 }: {
   booking: DayBookingEntry['booking'];
+  state?: AgendaState;
   start: string | null;
   end: string | null;
   title: string;
@@ -551,10 +635,12 @@ function BookingRow({
 }) {
   const t = BOOKING_TYPES[booking.type];
   const m = useMessages().itinerary;
+  const live = liveState(state);
   return (
     <li className="my-1 flex flex-col gap-1 rounded-card border border-border bg-surface px-4 py-3">
-      <p className="text-body font-extrabold text-accent-strong figures">
+      <p className="flex flex-wrap items-center gap-x-2 text-body font-extrabold text-accent-strong figures">
         {start ? (end && end !== start ? timeRange(start, end) : start) : m.timeMissing}
+        {live && <StatePill state={live} />}
       </p>
       <p className="flex items-center gap-2 text-sm font-semibold">
         <span

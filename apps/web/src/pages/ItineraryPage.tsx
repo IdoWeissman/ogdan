@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
-import { CheckIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
+import { AlertIcon, CheckIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
@@ -22,7 +22,7 @@ import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
 import {
   adviceNotes,
-  forecastPlace,
+  dayAwaited,
   weatherAdvice,
   type TripForecast,
   type WeatherAdvice,
@@ -235,7 +235,7 @@ export function ItineraryPage() {
   }, [columns, items, byId, nowTime]);
 
   /** A day's rows with their states, as the board and the phone's day show them. */
-  const rowsOf = (col: Column) =>
+  const rowsOf = (col: Column, leftOut: ReadonlySet<string> = hidden) =>
     dayRows(
       withEnds(
         dayTimeline(
@@ -249,7 +249,18 @@ export function ItineraryPage() {
       col,
       nowTime,
       outIds,
-      hidden,
+      leftOut,
+    );
+  /** Where today's plans and bookings stand, for the day plan: it shows the whole group's day. */
+  const statesOf = (col: Column) =>
+    new Map(
+      col.isToday
+        ? rowsOf(col, NONE).map(({ entry: e, state }) => [
+            e.kind === 'booking' ? entryKey(e.entry) : e.id,
+            // what's on without the viewer isn't their Now
+            e.kind === 'activity' && outIds.has(e.id) && state !== 'done' ? 'ahead' : state,
+          ])
+        : [],
     );
 
   const { planByDay, adviceByDay, issuesById } = useMemo(() => {
@@ -716,7 +727,6 @@ export function ItineraryPage() {
           dayId={planFor.id}
           date={planFor.day?.date}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
-          place={forecastPlace(trip.destination)}
           plan={planByDay.get(planFor.id)!}
           activities={planFor.day?.activities ?? []}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
@@ -752,6 +762,9 @@ export function ItineraryPage() {
           group={trip.members.length > 1}
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
+          states={statesOf(planFor)}
+          onOpen={(id) => show('activity', id)}
+          onAddBackup={(id) => show('backup', id)}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
           onClose={hidePlan}
@@ -1062,6 +1075,10 @@ function MobileDayList({
       )}
     </div>
   );
+  /** Said on today's link too: its row is below the cards. */
+  const problem = plans
+    .get(column.id)
+    ?.issues.find((i) => i.blocking && !(i.activityId && hidden.has(i.activityId)));
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
@@ -1070,6 +1087,7 @@ function MobileDayList({
           plan={plans.get(column.id)}
           loading={plansLoading}
           advice={advice.get(column.id)}
+          awaited={dayAwaited(column.day.date, forecast)}
           dayName={`${column.label}, ${column.sublabel}`}
           onOpen={() => onOpenPlan(column)}
         />
@@ -1123,9 +1141,13 @@ function MobileDayList({
               <button
                 type="button"
                 onClick={() => onOpenPlan(column)}
-                className="-my-3 ms-auto flex min-h-11 shrink-0 items-center gap-1 rounded-control text-meta font-bold text-accent-strong hover:text-accent-hover"
+                className={`-my-3 ms-auto flex min-h-11 shrink-0 items-center gap-1 rounded-control text-meta font-bold ${
+                  problem ? 'text-attention-ink' : 'text-accent-strong hover:text-accent-hover'
+                }`}
               >
+                {problem && <AlertIcon size={16} />}
                 {t.app.dayPlan}
+                {problem && <span className="sr-only">: {problem.message}</span>}
                 <ChevronRightIcon size={16} />
               </button>
             )}

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { messagesFor } from './i18n/messages';
 import { setLocale } from './i18n/locale';
 import {
   adviceNotes,
@@ -95,7 +96,12 @@ describe('the forecast of a day', () => {
   const label = (f: DayWeather) =>
     forecastLabel(
       f.date,
-      readForecast([f], { startDate: '2026-11-16', endDate: '2026-11-16' }, before, false),
+      readForecast(
+        [f],
+        { startDate: '2026-11-16', endDate: '2026-11-16', destination: 'Lisbon' },
+        before,
+        false,
+      ),
     );
 
   it('says what to expect and when, with the low and the high', () => {
@@ -148,14 +154,17 @@ describe('the forecast of a day', () => {
     const showers = (f: Partial<DayWeather>, now = before) =>
       dayIcon({ ...wet, ...f }, now).showers;
     expect(showers({})).toBe(true);
-    expect(showers({ from: null, until: '12:00' }, at('09:20'))).toBe(true);
+    // no sun while it rains, but once it is a while off
+    expect(showers({ from: null, until: '12:00' }, at('09:20'))).toBe(false);
+    expect(showers({ from: null, until: '12:00' }, at('06:30'))).toBe(true);
+    expect(showers({ from: null, until: null, atTimes: true }, at('09:20'))).toBe(true);
     expect(showers({ from: null, until: null, atTimes: true })).toBe(true);
     expect(showers({ from: null, until: null })).toBe(false);
     expect(showers({ from: '08:00', until: '20:00' })).toBe(false);
     expect(showers({ condition: 'STORM' })).toBe(false);
     // today, of what's left
-    expect(showers({ from: null, until: '16:00' }, at('14:00'))).toBe(true);
-    expect(showers({ from: null, until: '20:00' }, at('14:00'))).toBe(false);
+    expect(showers({ from: '15:00', until: '17:00' }, at('14:00'))).toBe(true);
+    expect(showers({ from: '15:00', until: '21:00' }, at('14:00'))).toBe(false);
     // no sun after dark
     expect(showers({ from: '20:00', until: null }, at('19:00'))).toBe(false);
   });
@@ -181,7 +190,11 @@ describe('readForecast', () => {
     sunrise: '07:20',
     sunset: '17:20',
   });
-  const trip = (startDate: string, endDate: string) => ({ startDate, endDate });
+  const trip = (startDate: string, endDate: string) => ({
+    startDate,
+    endDate,
+    destination: 'Lisbon, Portugal',
+  });
   const now = { today: '2026-11-17', time: '12:30' };
 
   it('leaves out a day that ended', () => {
@@ -255,18 +268,30 @@ describe('readForecast', () => {
 
     it('names the one plan, counts more, and says it on each', () => {
       const one = advise(storm);
-      expect(one?.day).toBe('Storms during Sea walk');
+      expect(one?.day).toBe('Storms in Lisbon during Sea walk');
       expect(adviceNotes(one, 'Sea walk')).toEqual([
-        { message: 'Storms expected at this time', activityId: 'Sea walk', blocking: false },
+        {
+          message: 'Storms expected at this time',
+          activityId: 'Sea walk',
+          blocking: false,
+          weather: 'STORM',
+        },
       ]);
       expect(adviceNotes(one, 'Lunch')).toEqual([]);
       expect(adviceNotes(null, 'Lunch')).toEqual([]);
       expect(advise({ ...storm, until: '14:00', withRain: true })?.day).toBe(
-        'Rain and storms during 2 activities',
+        'Rain and storms in Lisbon during 2 activities',
       );
       setLocale('he');
-      expect(advise(storm)?.day).toBe('סופות בזמן \u2068Sea walk\u2069');
+      expect(advise(storm)?.day).toBe('סופות ב-\u2068Lisbon\u2069 בזמן \u2068Sea walk\u2069');
       expect(advise(storm)?.plan).toBe('צפי לסופות בשעה הזאת');
+    });
+
+    it('puts a Hebrew place right after its preposition', () => {
+      setLocale('he');
+      expect(messagesFor().overview.weather.day.during('סופות', 'ליסבון', '3 תוכניות')).toBe(
+        'סופות בליסבון בזמן 3 תוכניות',
+      );
     });
 
     it('names the place the API looks up', () => {
@@ -276,9 +301,13 @@ describe('readForecast', () => {
 
     it('touches a plan only when their hours meet', () => {
       expect(advise({ ...storm, from: '11:00', until: '13:00' })).toBeNull();
-      expect(advise({ ...storm, from: '22:00', until: null })?.day).toBe('Storms during Bar');
+      expect(advise({ ...storm, from: '22:00', until: null })?.day).toBe(
+        'Storms in Lisbon during Bar',
+      );
       // no length at all
-      expect(advise(storm, [stop('Pin', '09:00', '09:00')])?.day).toBe('Storms during Pin');
+      expect(advise(storm, [stop('Pin', '09:00', '09:00')])?.day).toBe(
+        'Storms in Lisbon during Pin',
+      );
       expect(advise(storm, [stop('Pin', '12:00', '12:00')])).toBeNull();
     });
 
@@ -289,13 +318,17 @@ describe('readForecast', () => {
       };
       expect(advise({ ...storm, until: '17:00' }, [market])).toBeNull();
       expect(advise({ ...storm, from: '14:00', until: '18:00' }, [market])).toBeNull();
-      expect(advise({ ...storm, until: '18:00' }, [market])?.day).toBe('Storms during Market');
+      expect(advise({ ...storm, until: '18:00' }, [market])?.day).toBe(
+        'Storms in Lisbon during Market',
+      );
       // today, of what's left of it
       const now = '13:00';
       expect(
         advise({ ...storm, from: '13:00', until: '18:00' }, [market], '2026-11-17', now),
       ).not.toBeNull();
-      expect(advise({ ...storm, until: null }, [market])?.day).toBe('Storms during Market');
+      expect(advise({ ...storm, until: null }, [market])?.day).toBe(
+        'Storms in Lisbon during Market',
+      );
     });
 
     it('says nothing about bookings, plans that began, or weather that is no trouble', () => {
@@ -316,10 +349,10 @@ describe('readForecast', () => {
       expect(advise({ from: '09:00' })?.planIds.size).toBe(3);
       expect(advise({})).toBeNull();
       expect(advise({ from: '09:00', atTimes: true })).toBeNull();
-      expect(advise({ condition: 'SNOW' })?.day).toBe('Snow during 3 activities');
+      expect(advise({ condition: 'SNOW' })?.day).toBe('Snow in Lisbon during 3 activities');
       const passing = advise({ condition: 'STORM', atTimes: true }, [walk]);
       expect([passing?.day, passing?.plan]).toEqual([
-        'Storms at times during Sea walk',
+        'Storms at times in Lisbon during Sea walk',
         'Storms at times',
       ]);
       // nobody checked the hours before 07:00

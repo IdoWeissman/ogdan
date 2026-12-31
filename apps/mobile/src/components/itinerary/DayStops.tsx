@@ -55,6 +55,8 @@ export function DayStops({
   onOpen,
   onOpenBooking,
   onChangeTime,
+  onBackups,
+  onMove,
 }: {
   plan: DayPlan;
   issues: readonly PlanIssue[];
@@ -71,6 +73,9 @@ export function DayStops({
   onOpenBooking: (bookingId: string) => void;
   /** Editors only: another time, for a plan whose own doesn't work. */
   onChangeTime?: (stop: Stop) => void;
+  /** What to do about the weather that falls on a plan: its backups (or a first one), or another day. */
+  onBackups: (stop: Stop) => { label: string; onPress: () => void } | undefined;
+  onMove?: (stop: Stop) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
   const { before, after } = bookingsAmong(plan.stops, bookings);
@@ -126,6 +131,8 @@ export function DayStops({
               issues={issues.filter((x) => x.activityId === s.activity.id)}
               onOpen={() => onOpen(s)}
               onChangeTime={onChangeTime && (() => onChangeTime(s))}
+              backups={onBackups(s)}
+              onMove={onMove && (() => onMove(s))}
             />
           </View>
         );
@@ -236,17 +243,30 @@ function StopCard({
   issues,
   onOpen,
   onChangeTime,
+  backups,
+  onMove,
 }: {
   stop: Stop;
   ahead: boolean;
   issues: readonly PlanIssue[];
   onOpen: () => void;
   onChangeTime?: () => void;
+  backups?: { label: string; onPress: () => void };
+  onMove?: () => void;
 } & Standing) {
-  const t = useMessages().itinerary.dayPlan;
+  const it = useMessages().itinerary;
+  const t = it.dayPlan;
   const blocked = issues.some((i) => i.blocking);
   const fits = stopFits(s, ahead, blocked);
   const stateWord = useStateWord(state);
+  const inWeather = issues.some((i) => i.weather);
+  const actions = [
+    onChangeTime &&
+      blocked &&
+      !s.activity.booking && { label: t.changeTime, onPress: onChangeTime },
+    inWeather && backups,
+    inWeather && onMove && { label: it.moveToAnother, onPress: onMove },
+  ].filter((a) => !!a);
   const about = `${stopWhen(s)}${fits ? `, ${fits}` : ''}, ${s.activity.title}, ${stopLength(s)}`;
   return (
     <View style={[styles.card, blocked && styles.cardBad]}>
@@ -281,17 +301,22 @@ function StopCard({
         <ChevronRightIcon size={16} color={colors.inkMuted} />
       </Pressable>
       <IssueNotes issues={issues} />
-      {onChangeTime && blocked && !s.activity.booking && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t.changeTime}${t.editFor(s.activity.title)}`}
-          onPress={onChangeTime}
-          style={({ pressed }) => [styles.edit, pressed && { opacity: 0.7 }]}
-        >
-          <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
-            {t.changeTime}
-          </Text>
-        </Pressable>
+      {actions.length > 0 && (
+        <View style={styles.actions}>
+          {actions.map(({ label, onPress }) => (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityLabel={`${label}${t.editFor(s.activity.title)}`}
+              onPress={onPress}
+              style={({ pressed }) => [styles.edit, pressed && { opacity: 0.7 }]}
+            >
+              <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+                {label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       )}
     </View>
   );
@@ -389,7 +414,8 @@ const styles = StyleSheet.create({
   head: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.m - 4 },
   live: { flexDirection: 'row' },
   when: { fontFamily: font.extrabold },
-  edit: { minHeight: TOUCH, justifyContent: 'center', alignSelf: 'flex-start' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.l },
+  edit: { minHeight: TOUCH, justifyContent: 'center' },
   booked: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   chip: {
     borderRadius: radius.chip,

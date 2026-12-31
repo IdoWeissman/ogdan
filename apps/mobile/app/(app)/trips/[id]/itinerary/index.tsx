@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton, splitCode } from '../../../../../src/components/AgendaRow';
 import { Segmented } from '../../../../../src/components/Segmented';
-import { CheckIcon, ChevronRightIcon } from '../../../../../src/components/Icons';
+import { AlertIcon, CheckIcon, ChevronRightIcon } from '../../../../../src/components/Icons';
 import { AddPlanButton } from '../../../../../src/components/itinerary/AddPlanButton';
 import {
   BackupsSection,
@@ -82,6 +82,7 @@ import {
   dayRoute,
   departure,
   adviceNotes,
+  dayAwaited,
   legAt,
   directions,
   liveState,
@@ -310,9 +311,10 @@ type Open =
   | { kind: 'add' }
   | null;
 
-const linkedOpen = (id: string, from?: string): Open => ({
+const linkedOpen = (id: string, from?: string, at?: string): Open => ({
   kind: 'plan',
   id,
+  atBackups: at === 'backups',
   fromOverview: from === 'overview',
 });
 
@@ -365,11 +367,14 @@ export default function ItineraryScreen() {
     mine,
     day: linkedDay,
     from,
+    at,
   } = useLocalSearchParams<{
     activity?: string;
     suggest?: string;
     /** 'overview' when a link there opened it. */
     from?: string;
+    /** 'backups' opens the plan at them. */
+    at?: string;
     mine?: string;
     /** Opens on that day: its id. */
     day?: string;
@@ -381,7 +386,7 @@ export default function ItineraryScreen() {
   }
   const linkedPlan = suggest ?? activity;
   const fromLink = (id: string): Open =>
-    suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from);
+    suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from, at);
   const [open, setOpen] = useState<Open>(linkedPlan ? fromLink(linkedPlan) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
   if (linkedPlan !== lastLink) {
@@ -390,12 +395,17 @@ export default function ItineraryScreen() {
     if (linkedPlan) setOpen(fromLink(linkedPlan));
   }
   const navigation = useNavigation<{
-    setParams: (p: { activity?: string; suggest?: string; from?: string }) => void;
+    setParams: (p: { activity?: string; suggest?: string; from?: string; at?: string }) => void;
   }>();
   // it's open now: the same link pressed again is a new one
   useEffect(() => {
     if (linkedPlan)
-      navigation.setParams({ activity: undefined, suggest: undefined, from: undefined });
+      navigation.setParams({
+        activity: undefined,
+        suggest: undefined,
+        from: undefined,
+        at: undefined,
+      });
   }, [navigation, linkedPlan]);
   const [showDone, setShowDone] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -602,6 +612,7 @@ export default function ItineraryScreen() {
       plan={plan}
       issues={issues}
       advice={advice}
+      awaited={!!dayDate && dayAwaited(dayDate, forecast)}
       showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
       onOpen={openDayPlan}
@@ -929,17 +940,24 @@ export default function ItineraryScreen() {
                         <Pressable
                           testID="today-day-plan"
                           accessibilityRole="button"
+                          accessibilityLabel={
+                            problems[0] ? `${t.dayPlan}: ${problems[0].message}` : t.dayPlan
+                          }
                           onPress={openDayPlan}
                           style={({ pressed }) => [styles.toDayPlan, pressed && { opacity: 0.7 }]}
                         >
+                          {problems[0] && <AlertIcon size={16} color={colors.attentionInk} />}
                           <Text
                             variant="ui"
-                            color={colors.accentStrong}
+                            color={problems[0] ? colors.attentionInk : colors.accentStrong}
                             style={{ fontFamily: font.bold }}
                           >
                             {t.dayPlan}
                           </Text>
-                          <ChevronRightIcon size={16} color={colors.accentStrong} />
+                          <ChevronRightIcon
+                            size={16}
+                            color={problems[0] ? colors.attentionInk : colors.accentStrong}
+                          />
                         </Pressable>
                       )}
                     </View>

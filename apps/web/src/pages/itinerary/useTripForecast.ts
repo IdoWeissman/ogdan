@@ -11,7 +11,7 @@ import {
 import { TripForecastDocument } from './queries';
 
 export function useTripForecast(
-  trip: { id: string; startDate: string; endDate: string },
+  trip: { id: string; startDate: string; endDate: string; destination: string },
   { today, time }: Now,
 ): TripForecast {
   const { data, loading, refetch } = useQuery(TripForecastDocument, {

@@ -1,8 +1,15 @@
 import { Fragment } from 'react';
-import { AlertIcon, BulbIcon, CheckIcon, ChevronRightIcon } from '../../components/Icons';
+import {
+  AlertIcon,
+  BulbIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronRightIcon,
+} from '../../components/Icons';
 import { Skeleton } from '../../components/States';
 import { useMessages } from '../../lib/language';
 import { planSummary, planSummaryParts } from './planText';
+import { WeatherIcon } from '../overview/TripScene';
 import { dayCheckNote } from './stopText';
 import type { WeatherAdvice } from '../../lib/weather';
 import type { DayPlan } from './queries';
@@ -19,19 +26,22 @@ export function DayCheck({
   plan,
   loading,
   advice,
+  awaited,
   dayName,
   onOpen,
 }: {
   plan: DayPlan | undefined;
   loading: boolean;
   advice: WeatherAdvice | undefined;
+  /** The forecast isn't in yet: no check mark before it is. */
+  awaited: boolean;
   dayName: string;
   onOpen: () => void;
 }) {
   const it = useMessages().itinerary;
   if (!plan) return loading ? <Skeleton className={`${ROOM} rounded-control`} /> : null;
   if (plan.stops.length === 0) return null;
-  const { bad, message, about, more } = dayCheckNote(plan.stops, plan.issues, advice);
+  const { bad, message, about, more, weather } = dayCheckNote(plan.stops, plan.issues, advice);
   return (
     <button
       type="button"
@@ -50,8 +60,14 @@ export function DayCheck({
     >
       {bad ? (
         <AlertIcon size={16} className="shrink-0" />
+      ) : weather ? (
+        <span className="flex text-accent-strong">
+          <WeatherIcon condition={weather} night={false} size={16} />
+        </span>
       ) : message ? (
         <BulbIcon size={16} className="shrink-0 text-ink-muted" />
+      ) : awaited ? (
+        <CalendarIcon size={16} className="shrink-0 text-accent-strong" />
       ) : (
         <CheckIcon size={16} className="shrink-0 text-accent-strong" />
       )}

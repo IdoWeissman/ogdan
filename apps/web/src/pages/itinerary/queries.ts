@@ -1,5 +1,6 @@
 import { graphql } from '../../gql';
 import type { DayPlansQuery, ItineraryQuery } from '../../gql/graphql';
+import type { WeatherAdvice } from '../../lib/weather';
 
 export const ItineraryDocument = graphql(`
   query Itinerary($id: ID!) {
@@ -393,7 +394,10 @@ export type DayPlan = NonNullable<DayPlansQuery['trip']>['days'][number]['plan']
 export type TravelLeg = NonNullable<DayPlan['backToStay']>;
 export type PlanIssue = DayPlan['issues'][number];
 /** What's said about a plan: an issue the API found, or the forecast's advice. */
-export type PlanNote = Pick<PlanIssue, 'message' | 'activityId' | 'blocking'>;
+export type PlanNote = Pick<PlanIssue, 'message' | 'activityId' | 'blocking'> & {
+  /** What the forecast's advice is about. */
+  weather?: WeatherAdvice['condition'];
+};
 export type Day = NonNullable<ItineraryQuery['trip']>['days'][number];
 export type ItineraryActivity = Day['activities'][number];
 /** What the group can do instead of a plan. The board gives it its plan's day and time. */

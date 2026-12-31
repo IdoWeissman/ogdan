@@ -386,6 +386,8 @@ const en = {
     fitsAround: (time: string) => `fits around ${time}`,
     edit: 'Edit',
     changeTime: 'Change time',
+    /** What to do about the weather, under it. */
+    seeBackups: (n: number) => (n === 1 ? 'See its backup' : `See ${n} backups`),
     editFor: (title: string) => ` ${title}`,
     done: 'Done',
     suggested: 'Suggested order',
@@ -801,6 +803,7 @@ const he: Translation<typeof en> = {
     fitsAround: (time: string) => `מתאים בסביבות ${time}`,
     edit: 'עריכה',
     changeTime: 'שינוי השעה',
+    seeBackups: (n: number) => (n === 1 ? 'לחלופה' : `ל-${n} החלופות`),
     editFor: (title: string) => ` של ${title}`,
     done: 'סיום',
     suggested: 'סדר מוצע',

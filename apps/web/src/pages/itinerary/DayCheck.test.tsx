@@ -33,6 +33,7 @@ describe('DayCheck', () => {
         plan={plan()}
         loading={false}
         advice={undefined}
+        awaited={false}
         dayName="Day 2, Sun, Nov 15"
         onOpen={onOpen}
       />,
@@ -53,6 +54,7 @@ describe('DayCheck', () => {
         plan={set}
         loading={false}
         advice={undefined}
+        awaited={false}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -73,12 +75,13 @@ describe('DayCheck', () => {
     activityId: null,
     blocking: false,
   };
-  const check = (issues: object[], advice?: WeatherAdvice) =>
+  const check = (issues: object[], advice?: WeatherAdvice, awaited = false) =>
     render(
       <DayCheck
         plan={plan(issues as DayPlan['issues'])}
         loading={false}
         advice={advice}
+        awaited={awaited}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -103,7 +106,8 @@ describe('DayCheck', () => {
   });
 
   it('leads with the weather in place of the check, unless something is wrong', () => {
-    const advice = {
+    const advice: WeatherAdvice = {
+      condition: 'STORM',
       day: 'Storms during Castle',
       plan: 'Storms expected at this time',
       planIds: new Set(['Castle']),
@@ -112,8 +116,20 @@ describe('DayCheck', () => {
     expect(screen.getByRole('button').textContent).toBe('Day plan · +1 moreStorms during Castle');
     expect(screen.getByRole('button').className).not.toContain('attention');
     unmount();
-    check([closed], advice);
-    expect(screen.queryByText(/Storms/)).toBeNull();
+    // the problem leads, and the weather is counted
+    check([lunch, closed], advice);
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreMarket: Closes at 13:00',
+    );
+  });
+
+  it('gives no check mark while the forecast is on its way', () => {
+    const { container, unmount } = check([]);
+    const checked = container.querySelector('svg')!.innerHTML;
+    unmount();
+    const waiting = check([], undefined, true).container;
+    expect(waiting.querySelector('svg')!.innerHTML).not.toBe(checked);
+    expect(screen.getByText('from 09:30')).toBeTruthy();
   });
 
   it('shows nothing for a day without plans', () => {
@@ -122,6 +138,7 @@ describe('DayCheck', () => {
         plan={{ ...plan(), stops: [] } as DayPlan}
         loading={false}
         advice={undefined}
+        awaited={false}
         dayName="Day 2"
         onOpen={() => undefined}
       />,

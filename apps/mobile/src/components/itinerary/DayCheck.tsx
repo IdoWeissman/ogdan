@@ -7,6 +7,7 @@ import { colors, font, lineHeight, radius, space, TOUCH } from '../../theme/toke
 import { AlertIcon, BulbIcon, CalendarIcon, CheckIcon, ChevronRightIcon } from '../Icons';
 import { Skeleton } from '../States';
 import { Text } from '../Text';
+import { WeatherIcon } from '../TripScene';
 import type { DayPlan, Issue } from './dayPlan';
 import { EDGE, ICON } from './dayRow';
 
@@ -19,6 +20,7 @@ export function DayCheck({
   plan,
   issues,
   advice,
+  awaited,
   showsWholeDay,
   dayName,
   onOpen,
@@ -28,6 +30,8 @@ export function DayCheck({
   issues: readonly Issue[];
   /** What the forecast says against its plans. */
   advice: WeatherAdvice | null;
+  /** The forecast isn't in yet: no check mark before it is. */
+  awaited: boolean;
   /** My plans hides none of it, so what the day adds up to is what's shown. */
   showsWholeDay: boolean;
   dayName: string;
@@ -37,7 +41,7 @@ export function DayCheck({
   const large = isLargeText(useWindowDimensions().fontScale);
   const room = useThreeLines();
   if (!plan.stops.length) return null;
-  const { bad, message, about, more } = dayCheckNote(plan.stops, issues, advice);
+  const { bad, message, about, more, weather } = dayCheckNote(plan.stops, issues, advice);
   const note = message && [about && `${linePart(about)}:`, message].filter(Boolean).join(' ');
   const ink = bad ? colors.attentionInk : colors.inkSecondary;
   const summary = showsWholeDay ? planSummaryParts(plan) : [];
@@ -55,9 +59,11 @@ export function DayCheck({
     >
       {bad ? (
         <AlertIcon size={ICON} color={colors.attentionInk} />
+      ) : weather ? (
+        <WeatherIcon condition={weather} night={false} size={ICON} color={colors.accentStrong} />
       ) : message ? (
         <BulbIcon size={ICON} color={colors.inkMuted} />
-      ) : !showsWholeDay ? (
+      ) : !showsWholeDay || awaited ? (
         <CalendarIcon size={ICON} color={colors.accentStrong} />
       ) : (
         <CheckIcon size={ICON} color={colors.accentStrong} />

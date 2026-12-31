@@ -58,12 +58,25 @@ try {
     await cell(/^Day 5, /).click();
   }
   // the storm falls on the day's walk: said on its row and on its card
-  await line('Storms during Walk to Boca do Inferno').waitFor();
+  await line('Storms in Lisbon during Walk to Boca do Inferno').waitFor();
   await line('Storms expected at this time').waitFor();
   await page.getByRole('button', { name: /1 activity · from 10:00/ }).filter({ visible: true }).first().click();
   await page.getByRole('dialog').getByText('Lisbon', { exact: true }).waitFor();
   await page.getByRole('dialog').getByText(/^Storms .?09:00–14:00/).waitFor();
+  // and what to do about it
+  await page.getByRole('dialog').getByRole('button', { name: /^See (its|\d+) backups?/ }).waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: /^Move to another day/ }).waitFor();
   await s.shot('03-day-plan');
+
+  // a storm on the day with a clash: the suggested order says which new times are in it
+  answer = (forecast) =>
+    forecast.map((f, i) =>
+      i === 1 ? { ...f, condition: 'STORM', from: '09:00', until: '13:00', atTimes: false } : f,
+    );
+  await open('?plan=' + stored.forecast[1].date.slice(0, 10) + '&arrange=1');
+  const suggested = page.getByRole('region', { name: 'Suggested order' });
+  await suggested.getByText('Storms expected at this time').first().waitFor();
+  await s.shot('03b-suggested-order');
 
   // none for a day it should reach: the day says so, and nothing moves when the answer comes
   answer = (forecast) => forecast.slice(0, 1);

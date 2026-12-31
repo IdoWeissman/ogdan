@@ -44,7 +44,6 @@ import {
   drivesRental,
   getAroundLabel,
   fixedBooking,
-  forecastPlace,
   paceLabel,
   planClaims,
   shownBookings,
@@ -130,6 +129,12 @@ export default function DayPlanScreen() {
     router.push({
       pathname: '/trips/[id]/bookings/[bookingId]',
       params: { id: trip.id, bookingId },
+    });
+  /** They are on Itinerary, in the plan's sheet there. */
+  const openBackups = (planId: string) =>
+    router.dismissTo({
+      pathname: '/trips/[id]/itinerary',
+      params: { id: trip.id, day: dayId, activity: planId, at: 'backups' },
     });
   const isPast = !!date && date < today;
 
@@ -248,6 +253,16 @@ export default function DayPlanScreen() {
               setOpenedId(s.activity.id);
             }}
             onOpenBooking={openBooking}
+            onBackups={(s) => {
+              const count = day?.activities.find((a) => a.id === s.activity.id)?.backups.length;
+              return count || canEdit
+                ? {
+                    label: count ? t.seeBackups(count) : it.backups.add,
+                    onPress: () => openBackups(s.activity.id),
+                  }
+                : undefined;
+            }}
+            onMove={canEdit ? (s) => setOpenedId(s.activity.id) : undefined}
             onChangeTime={
               canEdit ? (s) => setEditing({ id: s.activity.id, time: true }) : undefined
             }
@@ -347,13 +362,7 @@ export default function DayPlanScreen() {
             {canEdit && day && !isPast && <AddPlanButton onPress={() => setAdding(true)} />}
           </View>
         </View>
-        {day && (
-          <DayForecastLine
-            date={day.date}
-            forecast={forecast}
-            place={forecastPlace(trip.destination)}
-          />
-        )}
+        {day && <DayForecastLine date={day.date} forecast={forecast} named />}
         {gone ? (
           <EmptyBlock message={it.app.dayGone} />
         ) : lost ? (
@@ -387,6 +396,7 @@ export default function DayPlanScreen() {
           reason={suggestion.reason}
           plan={suggestion.plan}
           bookings={bookings}
+          advice={date ? weatherAdvice(date, suggestion.plan.stops, forecast) : null}
           group={trip.members.length > 1}
           onClose={clear}
           onArranged={(arranged) => {

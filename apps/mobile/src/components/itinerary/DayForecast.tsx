@@ -44,7 +44,7 @@ export const MobileTripForecastDocument = graphql(`
 `);
 
 export function useTripForecast(
-  trip: { id: string; startDate: string; endDate: string },
+  trip: { id: string; startDate: string; endDate: string; destination: string },
   now: Now,
 ) {
   const skip = !forecastReaches(trip.startDate, trip.endDate, now.today);
@@ -76,12 +76,12 @@ function useRoom(lines: number) {
 export function DayForecastLine({
   date,
   forecast,
-  place,
+  named = false,
 }: {
   date: string;
   forecast: TripForecast;
-  /** Names where the forecast is for. */
-  place?: string;
+  /** Says where the forecast is for. */
+  named?: boolean;
 }) {
   const large = isLargeText(useWindowDimensions().fontScale);
   // large text: the degrees get a line of their own, not a dot left at the end of the first
@@ -105,7 +105,7 @@ export function DayForecastLine({
     <View style={[styles.line, room]}>
       <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} />
       <Text variant="meta" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
-        {place && `${inAppDirection(linePart(place))} · `}
+        {named && `${inAppDirection(linePart(forecast.place))} · `}
         <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
           {when}
         </Text>
