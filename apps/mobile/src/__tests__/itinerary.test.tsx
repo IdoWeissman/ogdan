@@ -980,6 +980,21 @@ describe('Itinerary', () => {
     });
   });
 
+  test("today's heading opens the day plan, whose row is below the plans", async () => {
+    jest.useFakeTimers({ now: new Date('2030-05-01T08:00:00Z'), advanceTimers: true });
+    const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+    try {
+      await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: planned });
+      await fireEvent.press(await screen.findByTestId('today-day-plan'));
+      expect(router.push).toHaveBeenLastCalledWith({
+        pathname: '/trips/[id]/itinerary/day/[dayId]',
+        params: { id: trip.id, dayId: day.id },
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("today's finished plans are folded until asked for", async () => {
     jest.useFakeTimers({ now: new Date('2030-05-01T18:00:00Z'), advanceTimers: true });
     try {
@@ -1250,7 +1265,7 @@ describe('the forecast on each day', () => {
     expect(await screen.findByText(/^Storms .?09:00–14:00/)).toBeTruthy();
     expect(screen.getByText(/10–14°/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: /^Day 3/ }));
-    expect(await screen.findByText(/^Forecast from /)).toBeTruthy();
+    expect(await screen.findByText(/^Forecast available on /)).toBeTruthy();
   });
 
   test('a day says so when none could be had', async () => {

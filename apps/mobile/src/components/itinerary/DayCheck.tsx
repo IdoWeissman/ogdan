@@ -11,7 +11,7 @@ import { EDGE, ICON } from './dayRow';
 
 /**
  * The day's plan in one row (the web's Day check, rules §2 · 03): the first thing that doesn't work,
- * in its own words, over what the day holds. Opens the day plan.
+ * in its own words, over what the day holds. Opens the day plan, and says so.
  */
 export function DayCheck({
   plan,
@@ -42,7 +42,7 @@ export function DayCheck({
   const bad = problems.length > 0;
   // A problem has the row to itself, in two lines: the day plan says all of it.
   const summary = showsWholeDay && !bad ? planSummaryParts(plan) : [];
-  const under = more ? [more, ...summary] : summary;
+  const under = [bad && it.app.dayPlan, more, ...summary].filter((x) => !!x) as string[];
   return (
     <Pressable
       testID="day-check"
@@ -65,6 +65,11 @@ export function DayCheck({
         <CheckIcon size={ICON} color={colors.accentStrong} />
       )}
       <View style={{ flex: 1 }}>
+        {!bad && (
+          <Text variant="meta" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+            {it.app.dayPlan}
+          </Text>
+        )}
         {note && (
           <Text
             variant="meta"
@@ -73,12 +78,6 @@ export function DayCheck({
             style={bad && { fontFamily: font.bold }}
           >
             {inAppDirection(note)}
-          </Text>
-        )}
-        {/* with plans left out, nothing is claimed about the day; it's still the way in */}
-        {!note && !showsWholeDay && (
-          <Text variant="meta" color={colors.inkSecondary}>
-            {it.app.dayPlan}
           </Text>
         )}
         {under.length > 0 && (

@@ -7,7 +7,7 @@ import type { DayPlan } from './queries';
 
 /**
  * The day's plan under the day header (rules §2 · 03 Day check): the first thing that doesn't
- * work, in its own words, over what the day holds. Opens the day plan.
+ * work, in its own words, over what the day holds. Opens the day plan, and says so.
  */
 export function DayCheck({
   plan,
@@ -21,7 +21,7 @@ export function DayCheck({
   onOpen: () => void;
 }) {
   const it = useMessages().itinerary;
-  if (!plan) return loading ? <Skeleton className="h-11 rounded-control" /> : null;
+  if (!plan) return loading ? <Skeleton className="h-13 rounded-control" /> : null;
   if (plan.stops.length === 0) return null;
   const problems = plan.issues.filter((i) => i.blocking);
   // Problems first and named; advice only speaks when nothing is wrong, and quietly.
@@ -55,6 +55,7 @@ export function DayCheck({
         <CheckIcon size={16} className="shrink-0 text-accent-strong" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
+        {!problems.length && <span className="font-bold text-accent-strong">{it.app.dayPlan}</span>}
         {first && (
           <span className={problems.length ? 'font-bold' : 'font-medium'}>
             {about && (
@@ -68,12 +69,14 @@ export function DayCheck({
         )}
         {/* Each part stays whole ("09:30–17:10" never breaks); parts wrap between. */}
         <span className="figures">
-          {planSummaryParts(plan).map((part, i) => (
-            <Fragment key={i}>
-              {i > 0 && ' · '}
-              <span className="whitespace-nowrap">{part}</span>
-            </Fragment>
-          ))}
+          {[...(problems.length ? [it.app.dayPlan] : []), ...planSummaryParts(plan)].map(
+            (part, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ),
+          )}
         </span>
       </span>
       <ChevronRightIcon size={16} className="shrink-0" />

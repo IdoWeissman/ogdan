@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
-import { CheckIcon, PlusIcon } from '../components/Icons';
+import { CheckIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
@@ -1090,7 +1090,22 @@ function MobileDayList({
             </span>
           )}
         </div>
-        {column.day && <DayForecastLine date={column.day.date} forecast={forecast} />}
+        {column.day && (
+          <div className="flex items-center justify-between gap-3">
+            <DayForecastLine date={column.day.date} forecast={forecast} />
+            {/* today its row comes after the cards; 44px that take no room of their own */}
+            {column.isToday && ids.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenPlan(column)}
+                className="-my-3 ms-auto flex min-h-11 shrink-0 items-center gap-1 rounded-control text-meta font-bold text-accent-strong hover:text-accent-hover"
+              >
+                {t.app.dayPlan}
+                <ChevronRightIcon size={16} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {column.isToday ? (
         <>

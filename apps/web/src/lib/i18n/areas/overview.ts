@@ -51,7 +51,7 @@ const en = {
       ends: (day: string) => `The forecast reaches ${day}. Later days fill in as they get closer.`,
       notYet: 'The forecast appears a week before each day.',
       /** Under a day's date. */
-      comes: (day: string) => `Forecast from ${day}`,
+      comes: (day: string) => `Forecast available on ${day}`,
       none: 'No forecast available',
       atTimes: (condition: string) => `${condition} at times`,
       rainAndStorms: 'Rain and storms',
@@ -274,7 +274,7 @@ const he: Translation<typeof en> = {
       range: (low: string, high: string) => `${low} עד ${high}`,
       ends: (day: string) => `התחזית מגיעה עד ${day}. הימים שאחריו יתמלאו כשיתקרבו.`,
       notYet: 'התחזית מופיעה שבוע לפני כל יום.',
-      comes: (day: string) => `תחזית החל מ${day}`,
+      comes: (day: string) => `התחזית תהיה זמינה ב${day}`,
       none: 'אין תחזית זמינה',
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',

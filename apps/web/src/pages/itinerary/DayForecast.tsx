@@ -1,4 +1,5 @@
 import {
+  boardNote,
   dayIcon,
   dayNote,
   dayReached,
@@ -11,7 +12,7 @@ import { WeatherIcon } from '../overview/TripScene';
 
 /**
  * The day's weather under its date (rules §2 · 03 Forecast): "Rain until 13:00 · 12–16°", or why it
- * has none. `board`: the line under the ribbon already says when later days get theirs.
+ * has none. `board`: one day says it for all of them.
  */
 export function DayForecastLine({
   date,
@@ -25,7 +26,7 @@ export function DayForecastLine({
   const f = dayWeather(date, forecast);
   if (!f) {
     const reached = dayReached(date, forecast);
-    const note = board && !reached ? null : dayNote(date, forecast);
+    const note = (board ? boardNote : dayNote)(date, forecast);
     return reached || note ? <p className="min-h-5 text-meta text-ink-muted">{note}</p> : null;
   }
   const { when, degrees } = forecastText(f, forecast.now);

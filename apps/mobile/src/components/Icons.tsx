@@ -298,8 +298,13 @@ export const SnowIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Filled, so the day to look out for stands out by its form. */
 export const StormIcon = (p: IconProps) => (
   <Icon {...p}>
-    <Path d="M7 15a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 6.5a4.3 4.3 0 0 1-.5 8.5M13 11l-3 5h4l-3 5" />
+    <Path
+      d="M7 14a4.4 4.4 0 0 1-.6-8.7A5.4 5.4 0 0 1 17 6.4a3.9 3.9 0 0 1 .1 7.6z"
+      fill={p.color}
+    />
+    <Path d="M13.5 17l-3 2.8h3.6l-2.6 2.7" />
   </Icon>
 );

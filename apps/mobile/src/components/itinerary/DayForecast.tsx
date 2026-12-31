@@ -124,8 +124,8 @@ export function RibbonForecast({ date, forecast }: { date: string; forecast: Tri
 
 /** ". Rain until 13:00, high 16°" for the cell's name. */
 export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {
-  const f = dayWeather(date, forecast);
-  return f ? `. ${forecastLabel(f, forecast.now)}` : '';
+  const label = forecastLabel(date, forecast);
+  return label ? `. ${label}` : '';
 };
 
 const styles = StyleSheet.create({

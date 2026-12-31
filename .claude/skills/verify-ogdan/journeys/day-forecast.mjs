@@ -49,7 +49,14 @@ try {
   await page.waitForTimeout(500);
   await s.shot('02-storm-day');
 
-  // the day plan says it too: a dialog over the day
+  // the day plan says it too: a dialog over the day, a tap from today's heading on phones
+  if (viewport === 'mobile') {
+    await cell(/^Day 3, /).click();
+    await page.getByRole('button', { name: 'Day plan', exact: true }).click();
+    await page.getByRole('dialog').getByText(/^Rain until/).waitFor();
+    await page.keyboard.press('Escape');
+    await cell(/^Day 5, /).click();
+  }
   await page.getByRole('button', { name: /1 activity · from 10:00/ }).filter({ visible: true }).first().click();
   await page.getByRole('dialog').getByText(/^Storms .?09:00–14:00/).waitFor();
   await s.shot('03-day-plan');

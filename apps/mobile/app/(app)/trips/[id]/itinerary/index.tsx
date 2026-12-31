@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton, splitCode } from '../../../../../src/components/AgendaRow';
 import { Segmented } from '../../../../../src/components/Segmented';
-import { CheckIcon } from '../../../../../src/components/Icons';
+import { CheckIcon, ChevronRightIcon } from '../../../../../src/components/Icons';
 import { AddPlanButton } from '../../../../../src/components/itinerary/AddPlanButton';
 import {
   BackupsSection,
@@ -578,18 +578,18 @@ export default function ItineraryScreen() {
   /** Its part of the day doesn't work out: the way on is another time. */
   const noRoomFor = (p: { id: string; partOfDay?: string | null }) =>
     !!p.partOfDay && problems.some((i) => i.activityId === p.id);
+  const openDayPlan = () =>
+    router.push({
+      pathname: '/trips/[id]/itinerary/day/[dayId]',
+      params: { id: trip.id, dayId: dayId ?? '' },
+    });
   const dayCheck = plan ? (
     <DayCheck
       plan={plan}
       issues={issues}
       showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
-      onOpen={() =>
-        router.push({
-          pathname: '/trips/[id]/itinerary/day/[dayId]',
-          params: { id: trip.id, dayId: dayId ?? '' },
-        })
-      }
+      onOpen={openDayPlan}
     />
   ) : (
     fullAgenda.some((a) => a.activity) &&
@@ -900,9 +900,29 @@ export default function ItineraryScreen() {
               <>
                 <View style={styles.panel}>
                   <View style={[styles.panelHead, large && isToday && styles.panelHeadLeads]}>
-                    <Text variant="title" accessibilityRole="header">
-                      {dayLabel}
-                    </Text>
+                    <View style={styles.dayTitle}>
+                      <Text variant="title" accessibilityRole="header">
+                        {dayLabel}
+                      </Text>
+                      {/* today its row comes after the plans */}
+                      {isToday && fullAgenda.some((a) => a.activity) && (
+                        <Pressable
+                          testID="today-day-plan"
+                          accessibilityRole="button"
+                          onPress={openDayPlan}
+                          style={({ pressed }) => [styles.toDayPlan, pressed && { opacity: 0.7 }]}
+                        >
+                          <Text
+                            variant="ui"
+                            color={colors.accentStrong}
+                            style={{ fontFamily: font.bold }}
+                          >
+                            {t.dayPlan}
+                          </Text>
+                          <ChevronRightIcon size={16} color={colors.accentStrong} />
+                        </Pressable>
+                      )}
+                    </View>
                     {day && <DayForecastLine date={day.date} forecast={forecast} />}
                   </View>
                   {!isToday && dayCheck}
@@ -1208,7 +1228,22 @@ const styles = StyleSheet.create({
   },
   panelHead: { paddingHorizontal: space.m, paddingVertical: space.m - 4, gap: 2 },
   hairline: { borderTopWidth: 1, borderTopColor: colors.border },
-  checkLoading: { height: TOUCH, marginHorizontal: space.m, marginBottom: space.s },
+  dayTitle: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.s,
+  },
+  // 44px to touch, without making the heading taller
+  toDayPlan: {
+    minHeight: TOUCH,
+    marginVertical: -12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+  },
+  checkLoading: { height: 56, marginHorizontal: space.m, marginBottom: space.s },
   // the pill drops under Day · Map when large text leaves no room beside it (§1.6)
   viewRow: {
     flexDirection: 'row',

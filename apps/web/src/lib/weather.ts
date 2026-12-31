@@ -60,6 +60,8 @@ export interface TripForecast {
    * room is there before the answer is, and stays when none comes.
    */
   reaches: boolean;
+  /** The first day ("2026-11-16") that should have one and doesn't, once the answer is in. */
+  missing: string | null;
   /** Why the last days, or all of them, have none yet. */
   ends: string | null;
   /** Today's rain, snow or storms ended since it was asked for: time to ask again. */
@@ -82,9 +84,22 @@ export function readForecast(
     now,
     loading,
     reaches: forecastReaches(trip.startDate, trip.endDate, now.today),
+    missing: loading ? null : missing(trip, byDay, now.today),
     ends: ends(trip, now.today),
     outdated: !!until && until <= now.time,
   };
+}
+
+function missing(
+  trip: { startDate: string; endDate: string },
+  byDay: Map<string, DayWeather>,
+  today: string,
+) {
+  const start = dayKey(trip.startDate);
+  const last = [dayKey(trip.endDate), lastReached(today)].sort()[0]!;
+  for (let day = start > today ? start : today; day <= last; day = daysFrom(day, 1))
+    if (!byDay.has(day)) return day;
+  return null;
 }
 
 function ends(trip: { startDate: string; endDate: string }, today: string) {
@@ -105,6 +120,13 @@ export function dayNote(date: string, { byDay, loading, now }: TripForecast) {
   if (day > lastReached(now.today)) return t.comes(formatDay(daysFrom(day, -DAYS_AHEAD)));
   return loading ? null : t.none;
 }
+
+/**
+ * The same on the board, where all the days stand side by side: the first one without speaks for the
+ * rest, and the line under the ribbon for the days further ahead.
+ */
+export const boardNote = (date: string, forecast: TripForecast) =>
+  dayKey(date) === forecast.missing ? dayNote(date, forecast) : null;
 
 /** This day can have a forecast: its line keeps its room. */
 export const dayReached = (date: string, { now }: TripForecast) =>
@@ -160,9 +182,16 @@ export function forecastText(f: DayWeather, now: Now) {
   return { when: when(), degrees: rangeText(f.low, f.high) };
 }
 
-/** A ribbon cell's weather for a screen reader: "Rain until 13:00, high 16°". */
-export const forecastLabel = (f: DayWeather, now: Now) =>
-  messagesFor().overview.weather.day.label(forecastText(f, now).when, degreesText(f.high));
+/**
+ * A ribbon cell's weather for a screen reader: "Rain until 13:00, high 16°", or why it has none. On a
+ * trip that no forecast reaches yet it says nothing.
+ */
+export function forecastLabel(date: string, forecast: TripForecast) {
+  const f = dayWeather(date, forecast);
+  if (!f) return forecast.reaches ? dayNote(date, forecast) : null;
+  const { when } = forecastText(f, forecast.now);
+  return messagesFor().overview.weather.day.label(when, degreesText(f.high));
+}
 
 /**
  * "14° · Rain until 15:00" or "18° · Sunny, rain from 15:00" during the trip, "Sun, Nov 15: 21° ·

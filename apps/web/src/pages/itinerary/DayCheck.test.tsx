@@ -31,6 +31,7 @@ describe('DayCheck', () => {
     const button = screen.getByRole('button', {
       name: 'Day plan for Day 2, Sun, Nov 15: 2 activities · 40 min travel · from 09:30',
     });
+    expect(screen.getByText('Day plan')).toBeTruthy();
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalled();
   });
@@ -69,6 +70,7 @@ describe('DayCheck', () => {
     check([lunch, closed, clash]);
     expect(screen.getByRole('button').textContent).toContain('Closes at 13:00 +1 more');
     expect(screen.queryByText(/lunch/)).toBeNull();
+    expect(screen.getByRole('button').textContent).toContain('Day plan · 2 activities');
     expect(screen.getByRole('button').className).toContain('border-attention');
   });
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n/locale';
 import {
   dayIcon,
+  boardNote,
   dayNote,
   forecastLabel,
   forecastReaches,
@@ -88,6 +89,12 @@ describe('the forecast of a day', () => {
     return `${when} · ${degrees}`.replace(/[\u2066\u2069]/g, '');
   };
 
+  const label = (f: DayWeather) =>
+    forecastLabel(
+      f.date,
+      readForecast([f], { startDate: '2026-11-16', endDate: '2026-11-16' }, before, false),
+    );
+
   it('says what to expect and when, with the low and the high', () => {
     expect(read({})).toBe('Rain 09:00–14:00 · 12–16°');
     expect(read({ from: null })).toBe('Rain until 14:00 · 12–16°');
@@ -119,7 +126,7 @@ describe('the forecast of a day', () => {
     expect(dayIcon(clear, before).night).toBe(false);
     // before dawn the sunny day is still ahead
     expect(read(clear, at('05:00'))).toBe('Sunny · 12–16°');
-    expect(forecastLabel(clear, before)).toBe('Sunny, high 16°');
+    expect(label(clear)).toBe('Sunny, high 16°');
   });
 
   it('names rain beside worse weather, and weather that comes and goes', () => {
@@ -127,7 +134,7 @@ describe('the forecast of a day', () => {
       'Rain and storms 09:00–14:00 · 12–16°',
     );
     expect(read({ from: null, until: null, atTimes: true })).toBe('Rain at times · 12–16°');
-    expect(forecastLabel({ ...wet, condition: 'SNOW', withRain: true }, before)).toBe(
+    expect(label({ ...wet, condition: 'SNOW', withRain: true })).toBe(
       'Rain and snow \u206609:00–14:00\u2069, high 16°',
     );
     setLocale('he');
@@ -202,7 +209,16 @@ describe('readForecast', () => {
     expect(dayNote('2026-11-17', read(false))).toBeNull();
     expect(dayNote('2026-11-18', read(true))).toBeNull();
     expect(dayNote('2026-11-18', read(false))).toBe('No forecast available');
-    expect(dayNote('2026-11-25', read(true))).toBe('Forecast from Wed, Nov 18');
+    expect(dayNote('2026-11-25', read(true))).toBe('Forecast available on Wed, Nov 18');
+    // on the board the first one speaks for the rest
+    expect(boardNote('2026-11-18', read(false))).toBe('No forecast available');
+    expect(boardNote('2026-11-19', read(false))).toBeNull();
+    expect(boardNote('2026-11-25', read(false))).toBeNull();
+    expect(boardNote('2026-11-18', read(true))).toBeNull();
+    // and a screen reader hears it with the day
+    expect(forecastLabel('2026-11-18', read(false))).toBe('No forecast available');
+    const far = readForecast([], trip('2026-11-25', '2026-11-28'), now, false);
+    expect(forecastLabel('2026-11-25', far)).toBeNull();
   });
 
   it("asks again once today's rain is over", () => {

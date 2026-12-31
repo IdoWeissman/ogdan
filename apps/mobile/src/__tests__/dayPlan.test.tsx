@@ -314,7 +314,7 @@ describe('Day plan', () => {
   test("says the day's weather, or when it comes", async () => {
     await show({ mocks });
     // 2030-05-01 is far off
-    expect(await screen.findByText('Forecast from Wed, Apr 24')).toBeTruthy();
+    expect(await screen.findByText('Forecast available on Wed, Apr 24')).toBeTruthy();
   });
 
   test('a travel row opens its own leg in Google Maps, the way it says to go', async () => {

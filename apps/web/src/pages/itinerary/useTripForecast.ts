@@ -1,7 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { useEffect, useRef } from 'react';
 import {
-  dayWeather,
   forecastLabel,
   forecastReaches,
   readForecast,
@@ -35,6 +34,6 @@ export function useTripForecast(
 
 /** " Rain until 13:00, high 16°." at the end of the cell's name. */
 export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {
-  const f = dayWeather(date, forecast);
-  return f ? ` ${forecastLabel(f, forecast.now)}.` : '';
+  const label = forecastLabel(date, forecast);
+  return label ? ` ${label}.` : '';
 };
