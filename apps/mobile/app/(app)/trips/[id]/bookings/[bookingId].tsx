@@ -39,7 +39,7 @@ import {
   dayShift,
   directions,
   duration,
-  fileSize,
+  fileLinkText,
   localDayLong,
   localDayTime,
   localTime,
@@ -51,7 +51,7 @@ import { useMessages } from '../../../../../src/lib/language';
 import { useNow } from '../../../../../src/lib/useNow';
 import { colors, font, radius, space, text, TOUCH } from '../../../../../src/theme/tokens';
 
-const BookingDetailViewDocument = graphql(`
+export const BookingDetailViewDocument = graphql(`
   query BookingDetailView($id: ID!, $bookingId: ID!) {
     trip(id: $id) {
       id
@@ -498,7 +498,7 @@ function Detail({
         <DlRow k={t.source} v={SOURCE_LABEL[b.source]} />
       </View>
 
-      <View style={[styles.card, { gap: space.xs }]}>
+      <View testID="booking-documents" style={[styles.card, { gap: space.xs }]}>
         <Text variant="title" accessibilityRole="header">
           {t.documents}
         </Text>
@@ -511,7 +511,7 @@ function Detail({
             <View key={a.id} style={styles.docRow}>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={m.app.openFile(a.fileName, fileSize(a.sizeBytes))}
+                accessibilityLabel={fileLinkText(a).label}
                 onPress={() => void Linking.openURL(a.url)}
                 style={styles.doc}
               >
@@ -521,7 +521,7 @@ function Detail({
                     {a.fileName}
                   </Text>
                   <Text variant="meta" color={colors.inkMuted}>
-                    {fileSize(a.sizeBytes)} · {m.app.open}
+                    {fileLinkText(a).note}
                   </Text>
                 </View>
               </Pressable>

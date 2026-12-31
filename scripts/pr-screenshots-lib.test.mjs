@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  asksFiles,
   MAIN_APP_SCREENS,
   MAIN_SCREENS,
   appRoute,
@@ -107,6 +108,8 @@ test('names screens and knows the public ones', () => {
   assert.equal(screenName('/'), 'trips');
   assert.equal(screenName('/trips/:trip/expenses?add=1'), 'expenses-add-1');
   assert.equal(screenName('/trips/:trip/bookings/:booking'), 'bookings-detail');
+  assert.ok(asksFiles('/trips/:trip/bookings/:booking?files&heading=Documents'));
+  assert.ok(!asksFiles('/trips/:trip/bookings/:booking'));
   assert.equal(screenName('/settings/ai'), 'settings-ai');
   assert.equal(screenName('/trips/:trip/expenses/:expense'), 'expenses-edit');
   assert.equal(screenName('/trips/:trip/itinerary/place/:place'), 'itinerary-place-details');

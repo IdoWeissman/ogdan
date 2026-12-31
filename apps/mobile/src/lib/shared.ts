@@ -16,6 +16,7 @@ export {
   shownEnd,
   dayHeading,
   fileExt,
+  fileLinkText,
   fileSize,
   groupRowsByDay,
   localDayLong,
