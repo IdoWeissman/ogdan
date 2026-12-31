@@ -26,6 +26,10 @@ import { SuggestBackupsSheet } from '../../../../../src/components/itinerary/Sug
 import { PlanForm } from '../../../../../src/components/itinerary/PlanForm';
 import { dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
 import { alreadyOver, type SavedPlan } from '../../../../../src/lib/alreadyOver';
+import {
+  DayForecastLine,
+  useTripForecast,
+} from '../../../../../src/components/itinerary/DayForecast';
 import { DayCheck, DayCheckFailed } from '../../../../../src/components/itinerary/DayCheck';
 import { DoneFold } from '../../../../../src/components/itinerary/DoneFold';
 import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
@@ -323,6 +327,7 @@ export default function ItineraryScreen() {
     variables: { id: trip.id },
   });
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
+  const { forecast, refetch: refetchForecast } = useTripForecast(trip.id, days, today, nowTime);
   const unplanned = useMemo(() => data?.trip?.unplannedActivities ?? [], [data]);
   const [picked, setPicked] = useState<string>();
   // Opens on today while the trip is on, otherwise the first day.
@@ -513,6 +518,7 @@ export default function ItineraryScreen() {
       dayId ? agendaQuery.refetch() : null,
       dayId ? planQuery.refetch() : null,
       refetchTripDates(),
+      refetchForecast(),
     ]).catch(() => undefined);
     setRefreshing(false);
   };
@@ -868,7 +874,13 @@ export default function ItineraryScreen() {
                 </Pressable>
               )}
             </View>
-            <TripRibbon days={ribbon} selected={dayId} today={today} onPick={setPicked} />
+            <TripRibbon
+              days={ribbon}
+              selected={dayId}
+              today={today}
+              onPick={setPicked}
+              forecast={forecast}
+            />
             {view === 'map' ? (
               agendaQuery.loading && !agendaQuery.data ? (
                 <Skeleton style={{ height: 320, borderRadius: radius.card }} />
@@ -884,13 +896,12 @@ export default function ItineraryScreen() {
             ) : (
               <>
                 <View style={styles.panel}>
-                  <Text
-                    variant="title"
-                    accessibilityRole="header"
-                    style={[styles.panelHead, large && isToday && styles.panelHeadLeads]}
-                  >
-                    {dayLabel}
-                  </Text>
+                  <View style={[styles.panelHead, large && isToday && styles.panelHeadLeads]}>
+                    <Text variant="title" accessibilityRole="header">
+                      {dayLabel}
+                    </Text>
+                    {day && <DayForecastLine date={day.date} forecast={forecast} />}
+                  </View>
                   {!isToday && dayCheck}
                   {!isToday && wayThrough}
                   {!isToday && <DayStrips tripId={trip.id} day={day} />}

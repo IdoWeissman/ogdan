@@ -251,6 +251,11 @@ type Trip {
   it. Null after the trip, earlier than that, and when the forecast can't be had.
   """
   weather: TripWeather
+  """
+  The forecast for each trip day from today to a week ahead, in order. Empty after the trip, more
+  than a week before it, and when the forecast can't be had.
+  """
+  forecast: [DayForecast!]!
   "Net balance per member. Positive = the group owes them. Always sums to zero."
   balances: [Balance!]!
   "Suggested payments that clear every balance."
@@ -1388,6 +1393,24 @@ type TripWeather {
   "What it changes to at `until`."
   next: WeatherCondition
   "That day's sunrise and sunset; the same time twice when the sun doesn't rise, 00:00 to 24:00 when it doesn't set."
+  sunrise: String!
+  sunset: String!
+}
+
+"One day's forecast at a trip's destination (Open-Meteo). Times are \"HH:MM\" at the destination."
+type DayForecast {
+  date: Date!
+  "Degrees Celsius."
+  low: Int!
+  "Degrees Celsius."
+  high: Int!
+  "The worst it gets between 07:00 and 23:00: rain, snow or storms, else the sky it has the longest. Today, only what's still ahead."
+  condition: WeatherCondition!
+  "When rain, snow or storms start; null when they start the day or are on now, when they come and go, and on a dry day."
+  from: String
+  "When they end; null when they last to the end of the day, when they come and go, and on a dry day."
+  until: String
+  "That day's sunrise and sunset, as on TripWeather."
   sunrise: String!
   sunset: String!
 }

@@ -7,6 +7,7 @@ import {
   openMeteo,
   pickPlace,
   toForecast,
+  tripForecast,
   tripWeather,
   type Forecast,
 } from '../src/weather/forecast.js';
@@ -23,6 +24,7 @@ const forecast: Forecast = {
   })),
   days: ['2026-11-14', '2026-11-15', '2026-11-16'].map((date, i) => ({
     date,
+    low: 10 + i,
     high: 20 + i,
     condition: 'CLOUDY',
     sunrise: `07:1${i}`,
@@ -82,6 +84,76 @@ describe('tripWeather', () => {
   });
 });
 
+describe('tripForecast', () => {
+  const days = (now: string, dates = trip) =>
+    tripForecast(forecast, dates, now).map((d) => d.date.toISOString().slice(0, 10));
+  /** Nov 16 with these conditions from `start` on, clear around them. */
+  const on16 = (start: number, conditions: WeatherCondition[], now = '2026-11-15T09:20') => {
+    const hours = forecast.hours.map(({ time }, h) => ({
+      time,
+      condition: conditions[h - start] ?? 'CLEAR',
+    }));
+    const { condition, from, until } = tripForecast({ ...forecast, hours }, trip, now).at(-1)!;
+    return [condition, from, until];
+  };
+  const times = (n: number, c: WeatherCondition) => Array.from({ length: n }, () => c);
+
+  it('has the trip days from today on that the forecast reaches', () => {
+    expect(days('2026-11-14T09:00')).toEqual(['2026-11-15', '2026-11-16']);
+    expect(days('2026-11-16T09:00')).toEqual(['2026-11-16']);
+    expect(days('2026-11-14T09:00', { startDate: '2026-11-10', endDate: '2026-11-14' })).toEqual([
+      '2026-11-14',
+    ]);
+    expect(days('2026-11-14T09:00', { startDate: '2026-11-17', endDate: '2026-11-18' })).toEqual(
+      [],
+    );
+  });
+
+  it('carries the low, the high and the sun, and the day as a whole without its hours', () => {
+    expect(tripForecast(forecast, trip, '2026-11-14T09:00')[0]).toEqual({
+      date: new Date('2026-11-15T00:00:00Z'),
+      low: 11,
+      high: 21,
+      condition: 'CLOUDY',
+      from: null,
+      until: null,
+      sunrise: '07:11',
+      sunset: '17:21',
+    });
+  });
+
+  it('says when the bad weather is', () => {
+    expect(on16(14, times(4, 'RAIN'))).toEqual(['RAIN', '14:00', '18:00']);
+    expect(on16(5, times(8, 'RAIN'))).toEqual(['RAIN', null, '13:00']);
+    expect(on16(15, times(9, 'RAIN'))).toEqual(['RAIN', '15:00', null]);
+    expect(on16(0, times(24, 'SNOW'))).toEqual(['SNOW', null, null]);
+  });
+
+  it('is named by the worst of it, over a single dry hour', () => {
+    expect(on16(9, ['RAIN', 'STORM', 'CLEAR', 'RAIN'])).toEqual(['STORM', '09:00', '13:00']);
+  });
+
+  it('names no time when it comes and goes', () => {
+    expect(on16(9, ['RAIN', 'CLEAR', 'CLEAR', 'RAIN'])).toEqual(['RAIN', null, null]);
+  });
+
+  it("isn't a rainy day for rain at night", () => {
+    expect(on16(1, times(5, 'RAIN'))).toEqual(['CLEAR', null, null]);
+  });
+
+  it('on a dry day is the sky it has the longest', () => {
+    expect(on16(7, times(3, 'FOG'))).toEqual(['CLEAR', null, null]);
+    expect(on16(10, times(9, 'CLOUDY'))).toEqual(['CLOUDY', null, null]);
+  });
+
+  it("today counts only what's still ahead", () => {
+    const morning = times(4, 'RAIN');
+    expect(on16(8, morning, '2026-11-16T09:20')).toEqual(['RAIN', null, '12:00']);
+    expect(on16(8, morning, '2026-11-16T12:05')).toEqual(['CLEAR', null, null]);
+    expect(on16(23, ['RAIN'], '2026-11-16T23:10')).toEqual(['RAIN', null, null]);
+  });
+});
+
 describe('conditionOf', () => {
   it.each([
     [0, 'CLEAR'],
@@ -124,6 +196,7 @@ describe('toForecast', () => {
         time: ['2026-12-29'],
         weather_code: [0],
         temperature_2m_max: [0],
+        temperature_2m_min: [0],
         sunrise: [sunrise],
         sunset: [sunset],
       },
@@ -155,6 +228,7 @@ describe('openMeteo', () => {
       time: ['2026-11-16'],
       weather_code: [3],
       temperature_2m_max: [19.4],
+      temperature_2m_min: [11.6],
       sunrise: ['2026-11-16T07:18'],
       sunset: ['2026-11-16T17:23'],
     },
@@ -174,7 +248,14 @@ describe('openMeteo', () => {
       now: { temperature: 18, condition: 'RAIN' },
       hours: [{ time: '2026-11-16T09:00', condition: 'RAIN' }],
       days: [
-        { date: '2026-11-16', high: 19, condition: 'CLOUDY', sunrise: '07:18', sunset: '17:23' },
+        {
+          date: '2026-11-16',
+          low: 12,
+          high: 19,
+          condition: 'CLOUDY',
+          sunrise: '07:18',
+          sunset: '17:23',
+        },
       ],
     });
     await client.forecast('Lisbon, Portugal', 'Europe/Lisbon');
@@ -205,6 +286,15 @@ describe('demo weather (WEATHER_DRIVER=demo)', () => {
       condition: 'RAIN',
       until: '12:00',
     });
+    expect(
+      tripForecast(found!, trip, '2026-11-16T09:20').map((d) => [d.condition, d.from, d.until]),
+    ).toEqual([
+      ['RAIN', null, '12:00'],
+      ['CLOUDY', null, null],
+      ['STORM', '09:00', '14:00'],
+      ['CLEAR', null, null],
+      ['RAIN', '16:00', null],
+    ]);
   });
 
   it('is refused in production', () => {

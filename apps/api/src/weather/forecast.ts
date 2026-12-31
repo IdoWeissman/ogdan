@@ -13,6 +13,7 @@ export interface Forecast {
   hours: { time: string; condition: WeatherCondition }[];
   days: {
     date: string;
+    low: number;
     high: number;
     condition: WeatherCondition;
     sunrise: string;
@@ -57,6 +58,7 @@ interface ForecastBody {
     time: string[];
     weather_code: number[];
     temperature_2m_max: number[];
+    temperature_2m_min: number[];
     sunrise: string[];
     sunset: string[];
   };
@@ -102,6 +104,7 @@ export function toForecast(body: ForecastBody): Forecast {
     })),
     days: daily.time.map((date, i) => ({
       date,
+      low: Math.round(daily.temperature_2m_min[i]!),
       high: Math.round(daily.temperature_2m_max[i]!),
       condition: conditionOf(daily.weather_code[i]!),
       ...sunTimes(daily.sunrise[i]!, daily.sunset[i]!),
@@ -145,7 +148,7 @@ export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
         forecast_days: String(DAYS_AHEAD + 1),
         current: 'temperature_2m,weather_code',
         hourly: 'weather_code',
-        daily: 'weather_code,temperature_2m_max,sunrise,sunset',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset',
       })) as ForecastBody,
     );
 
@@ -173,26 +176,54 @@ export function openMeteo(fetchImpl: typeof fetch = fetch): WeatherClient {
   };
 }
 
+/** The demo's days after today: each looks different on the itinerary. Hours it's wet, then the sky. */
+const DEMO_DAYS: {
+  low: number;
+  high: number;
+  wet?: [WeatherCondition, number, number];
+  sky: WeatherCondition;
+}[] = [
+  { low: 12, high: 16, sky: 'CLEAR' },
+  { low: 11, high: 17, sky: 'CLOUDY' },
+  { low: 10, high: 14, wet: ['STORM', 9, 14], sky: 'CLOUDY' },
+  { low: 11, high: 19, sky: 'CLEAR' },
+  { low: 12, high: 18, wet: ['RAIN', 16, 24], sky: 'CLEAR' },
+];
+
 /**
- * Rain that stops in three hours, wherever the trip goes (`WEATHER_DRIVER=demo`), so CI's screenshots
- * show the weather line and the rain without calling Open-Meteo.
+ * Rain that stops in three hours, wherever the trip goes (`WEATHER_DRIVER=demo`), then days that differ,
+ * so CI's screenshots show the weather without calling Open-Meteo.
  */
-export function demoWeather(now: () => Date = () => new Date()): WeatherClient {
+export function demoWeather(clock: () => Date = () => new Date()): WeatherClient {
   return {
     async forecast(_destination, timeZone) {
-      const start = now().getTime();
+      const start = clock().getTime();
       const local = (ms: number) => instantToLocal(new Date(ms), timeZone);
       const hour = 60 * 60_000;
+      const today = Date.parse(`${local(start).slice(0, 10)}T00:00:00Z`);
+      const dates = Array.from({ length: DAYS_AHEAD + 1 }, (_, i) =>
+        new Date(today + i * 24 * hour).toISOString().slice(0, 10),
+      );
+      const demoDay = (i: number) => DEMO_DAYS[i % DEMO_DAYS.length]!;
+      const now = Number(local(start).slice(11, 13));
       return {
         now: { temperature: 14, condition: 'RAIN' },
-        hours: Array.from({ length: 24 }, (_, i) => ({
-          time: `${local(start + i * hour).slice(0, 13)}:00`,
-          condition: i < 3 ? 'RAIN' : 'CLEAR',
-        })),
-        days: Array.from({ length: DAYS_AHEAD + 1 }, (_, i) => ({
-          date: local(start + i * 24 * hour).slice(0, 10),
-          high: 16,
-          condition: 'RAIN',
+        hours: dates.flatMap((date, i) =>
+          Array.from({ length: 24 }, (_, h) => {
+            const { sky, wet } = demoDay(i);
+            const [condition, from, until] =
+              i === 0 ? (['RAIN', now, now + 3] as const) : (wet ?? [sky, 0, 24]);
+            return {
+              time: `${date}T${String(h).padStart(2, '0')}:00`,
+              condition: h >= from && h < until ? condition : sky,
+            };
+          }),
+        ),
+        days: dates.map((date, i) => ({
+          date,
+          low: demoDay(i).low,
+          high: demoDay(i).high,
+          condition: i === 0 ? 'RAIN' : (demoDay(i).wet?.[0] ?? demoDay(i).sky),
           sunrise: '07:30',
           sunset: '18:00',
         })),
@@ -224,6 +255,64 @@ function change(forecast: Forecast, nowLocal: string) {
   return { until: later[i]!.time.slice(11, 16), next: later[i]!.condition };
 }
 
+/** Weather that keeps people indoors, the worst first. */
+const WET: readonly WeatherCondition[] = ['STORM', 'SNOW', 'RAIN'];
+/** The hours people are out: rain at 4 in the morning isn't a rainy day. */
+const DAY_FROM = 7;
+const DAY_UNTIL = 23;
+
+const hourOf = (time: string) => Number(time.slice(11, 13));
+
+/**
+ * One day in a few words: the worst it gets while people are out, and when. `from` is null when it
+ * starts the day (or is on now), `until` when it lasts to the end of it; both are null when it comes
+ * and goes, too. Today counts only what's still ahead.
+ */
+function dayForecast(forecast: Forecast, day: Forecast['days'][number], nowLocal: string) {
+  const { date, low, high, sunrise, sunset } = day;
+  const about = { date: new Date(`${date}T00:00:00Z`), low, high, sunrise, sunset };
+  const left = forecast.hours.filter(
+    ({ time }) => time.slice(0, 10) === date && time.slice(0, 13) >= nowLocal.slice(0, 13),
+  );
+  const out = left.filter((h) => hourOf(h.time) >= DAY_FROM && hourOf(h.time) < DAY_UNTIL);
+  const hours = out.length ? out : left;
+  if (!hours.length) return { ...about, condition: day.condition, from: null, until: null };
+
+  const wetAt = hours.flatMap((h, i) => (WET.includes(h.condition) ? [i] : []));
+  if (!wetAt.length) {
+    // the sky it has the longest; the earlier one when two are as long
+    const count = (c: WeatherCondition) => hours.filter((h) => h.condition === c).length;
+    const condition = hours.reduce(
+      (most, h) => (count(h.condition) > count(most) ? h.condition : most),
+      hours[0]!.condition,
+    );
+    return { ...about, condition, from: null, until: null };
+  }
+  const condition = WET.find((c) => hours.some((h) => h.condition === c))!;
+  const [first, last] = [wetAt[0]!, wetAt.at(-1)!];
+  // a single dry hour doesn't end it; a longer break means it comes and goes
+  const steady = wetAt.every((at, i) => i === 0 || at - wetAt[i - 1]! <= 2);
+  return {
+    ...about,
+    condition,
+    from: steady && first > 0 ? hours[first]!.time.slice(11, 16) : null,
+    until: steady && last < hours.length - 1 ? hours[last + 1]!.time.slice(11, 16) : null,
+  };
+}
+
+/** What the itinerary shows: each trip day from today on that the forecast reaches. */
+export function tripForecast(
+  forecast: Forecast,
+  trip: { startDate: string; endDate: string },
+  /** "YYYY-MM-DDTHH:mm" at the destination. */
+  nowLocal: string,
+) {
+  const today = nowLocal.slice(0, 10);
+  return forecast.days
+    .filter(({ date }) => date >= today && date >= trip.startDate && date <= trip.endDate)
+    .map((day) => dayForecast(forecast, day, nowLocal));
+}
+
 /** What the overview shows: the weather now during the trip, the first day's before it. */
 export function tripWeather(
   forecast: Forecast,
@@ -239,7 +328,8 @@ export function tripWeather(
   return {
     date: new Date(`${day.date}T00:00:00Z`),
     temperature: during ? forecast.now.temperature : day.high,
-    condition: during ? forecast.now.condition : day.condition,
+    // the same words as that day on the itinerary
+    condition: during ? forecast.now.condition : dayForecast(forecast, day, nowLocal).condition,
     ...(during ? change(forecast, nowLocal) : { until: null, next: null }),
     sunrise: day.sunrise,
     sunset: day.sunset,

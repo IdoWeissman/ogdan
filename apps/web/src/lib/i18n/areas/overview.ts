@@ -40,6 +40,16 @@ const en = {
       `${degrees} · ${condition}, ${next} from ${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: high ${degrees} · ${condition}`,
+    /** One day's forecast on the itinerary. */
+    day: {
+      until: (condition: string, time: string) => `${condition} until ${time}`,
+      from: (condition: string, time: string) => `${condition} from ${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, high ${high}`,
+      /** Below zero, where a dash would read as another minus. */
+      range: (low: string, high: string) => `${low} to ${high}`,
+      ends: (day: string) => `The forecast reaches ${day}. Later days fill in as they get closer.`,
+    },
   },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
@@ -249,6 +259,14 @@ const he: Translation<typeof en> = {
       `${degrees} · ${condition}, ${next} מ-${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: עד ${degrees} · ${condition}`,
+    day: {
+      until: (condition: string, time: string) => `${condition} עד ${time}`,
+      from: (condition: string, time: string) => `${condition} מ-${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, עד ${high}`,
+      range: (low: string, high: string) => `${low} עד ${high}`,
+      ends: (day: string) => `התחזית מגיעה עד ${day}. הימים שאחריו יתמלאו כשיתקרבו.`,
+    },
   },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',

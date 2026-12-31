@@ -17,10 +17,16 @@ import {
   AddPlanBackupsDocument,
   SuggestPlanBackupsDocument,
 } from '../components/itinerary/SuggestBackupsSheet';
+import { MobileTripForecastDocument } from '../components/itinerary/DayForecast';
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import { keptIdeas } from '../lib/shared';
-import type { ItineraryAgendaQuery, ItineraryDaysQuery, MobilePlanFragment } from '../gql/graphql';
+import type {
+  ItineraryAgendaQuery,
+  ItineraryDaysQuery,
+  MobilePlanFragment,
+  MobileTripForecastQuery,
+} from '../gql/graphql';
 import { SetJoiningDocument } from '../components/itinerary/WhosJoining';
 import { dayPlanMock, planIssue } from './dayPlanMocks';
 import { MobileDayPlanDocument } from '../components/itinerary/dayPlan';
@@ -1163,5 +1169,80 @@ describe('AgendaRow', () => {
     expect(splitCode('ref. FD-1', 'FD-1')).toEqual({ place: null, code: 'ref. FD-1' });
     expect(splitCode('TP 1395 · arrives 00:25 local', 'K7Q2ZP').code).toBeNull();
     expect(splitCode('Sintra', null)).toEqual({ place: 'Sintra', code: null });
+  });
+});
+
+describe('the forecast on each day', () => {
+  const dateIn = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  /** A trip from yesterday to in 8 days: the forecast reaches a part of it. */
+  const tripDays = {
+    ...days,
+    result: {
+      data: {
+        ...days.result.data,
+        trip: {
+          ...days.result.data.trip,
+          days: [-1, 1, 8].map((n, i) => ({
+            ...day,
+            id: `day-${i + 1}`,
+            date: dateIn(n),
+            position: i,
+          })),
+        },
+      } satisfies ItineraryDaysQuery,
+    },
+  };
+  const agendaOf = (dayId: string) => ({
+    ...emptyAgenda,
+    request: { ...emptyAgenda.request, variables: { id: trip.id, dayId } },
+  });
+  const request = { query: MobileTripForecastDocument, variables: { id: trip.id } };
+  const forecast = {
+    request,
+    result: {
+      data: {
+        __typename: 'Query',
+        trip: {
+          __typename: 'Trip',
+          id: trip.id,
+          forecast: [
+            {
+              __typename: 'DayForecast',
+              date: dateIn(1),
+              low: 10,
+              high: 14,
+              condition: 'STORM',
+              from: '09:00',
+              until: '14:00',
+              sunrise: '07:30',
+              sunset: '18:00',
+            },
+          ],
+        },
+      } satisfies MobileTripForecastQuery,
+    },
+  };
+
+  test('is in the trip ribbon and under the day, and says how far it reaches', async () => {
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      mocks: [tripDays, agendaOf('day-1'), agendaOf('day-2'), forecast, tripDatesFit],
+    });
+    expect(await screen.findByText('14°')).toBeTruthy();
+    expect(screen.queryByText(/10–14°/)).toBeNull();
+    expect(screen.getByText(/^The forecast reaches /)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: /^Day 2, .*Storms, high 14°$/ }));
+    expect(await screen.findByText(/^Storms .?09:00–14:00/)).toBeTruthy();
+    expect(screen.getByText(/10–14°/)).toBeTruthy();
+  });
+
+  test("the days do without one that can't be had", async () => {
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      mocks: [tripDays, agendaOf('day-1'), failing(request.query, request.variables), tripDatesFit],
+    });
+    expect(await screen.findByRole('tab', { name: /^Day 2/ })).toBeTruthy();
+    expect(screen.queryByText(/°/)).toBeNull();
+    expect(screen.queryByText(/^The forecast reaches /)).toBeNull();
   });
 });

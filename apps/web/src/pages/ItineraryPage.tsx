@@ -31,6 +31,7 @@ import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayPart
 import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
 import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
+import { DayForecastLine, useTripForecast, type TripForecast } from './itinerary/DayForecast';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
 import { DayRouteLinks } from './itinerary/DayRouteLinks';
 import { PlanningSettings } from './itinerary/PlanningSettings';
@@ -140,6 +141,7 @@ export function ItineraryPage() {
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
   const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
+  const forecast = useTripForecast(trip.id, data?.trip?.days ?? [], today, nowTime);
 
   const { columns, serverItems, byId } = useMemo(() => {
     const tr = data?.trip;
@@ -657,6 +659,7 @@ export function ItineraryPage() {
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
+          forecast={forecast}
         />
       ) : (
         <MobileDayList
@@ -683,6 +686,7 @@ export function ItineraryPage() {
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
+          forecast={forecast}
         />
       )}
 
@@ -927,6 +931,7 @@ interface MobileProps {
   backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
+  forecast: TripForecast;
 }
 
 const SECONDARY_LINK =
@@ -963,6 +968,7 @@ function MobileDayList({
   onOpen,
   backups,
   nowTime,
+  forecast,
 }: MobileProps) {
   const t = useMessages().itinerary;
   const column = columns.find((c) => c.id === selected)!;
@@ -1065,16 +1071,22 @@ function MobileDayList({
         byId={byId}
         active={new Set([selected])}
         mode="select"
+        forecast={forecast}
         onPick={onSelect}
       />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 tabIndex={-1} className="rounded-control text-lg font-extrabold">
-          {column.label} · {column.sublabel}
-          {column.isToday && <span className="sr-only">{t.todaySuffix}</span>}
-        </h2>
-        {(ids.length > 0 || bookings.length > 0) && (
-          <span className="text-meta text-ink-muted">{dayCount(ids.length, bookings.length)}</span>
-        )}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 tabIndex={-1} className="rounded-control text-lg font-extrabold">
+            {column.label} · {column.sublabel}
+            {column.isToday && <span className="sr-only">{t.todaySuffix}</span>}
+          </h2>
+          {(ids.length > 0 || bookings.length > 0) && (
+            <span className="text-meta text-ink-muted">
+              {dayCount(ids.length, bookings.length)}
+            </span>
+          )}
+        </div>
+        {column.day && <DayForecastLine date={column.day.date} forecast={forecast} />}
       </div>
       {column.isToday ? (
         <>

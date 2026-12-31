@@ -397,3 +397,22 @@ export type ItineraryActivity = Day['activities'][number];
 /** What the group can do instead of a plan. The board gives it its plan's day and time. */
 export type Backup = ItineraryActivity['backups'][number];
 export const UNPLANNED = 'unplanned';
+
+/** Asked for on its own, so a slow forecast never holds up the days. */
+export const TripForecastDocument = graphql(`
+  query TripForecast($id: ID!) {
+    trip(id: $id) {
+      id
+      forecast {
+        date
+        low
+        high
+        condition
+        from
+        until
+        sunrise
+        sunset
+      }
+    }
+  }
+`);

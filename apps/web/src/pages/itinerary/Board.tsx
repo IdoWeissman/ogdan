@@ -33,6 +33,7 @@ import { ActivityCard } from './ActivityCard';
 import type { BackupActions } from './Backups';
 import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
+import { DayForecastLine, type TripForecast } from './DayForecast';
 import { DayRouteLinks } from './DayRouteLinks';
 import type { Day, DayPlan, ItineraryActivity, PlanIssue } from './queries';
 import { homeOfNight, routeOfDay } from './routeOfDay';
@@ -80,6 +81,7 @@ interface BoardProps {
   backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
+  forecast: TripForecast;
 }
 
 const findColumn = (items: Items, id: UniqueIdentifier) =>
@@ -133,6 +135,7 @@ export function Board({
   backups,
   onOpen,
   nowTime,
+  forecast,
 }: BoardProps) {
   const t = useMessages().itinerary;
   const drag = t.drag;
@@ -314,6 +317,7 @@ export function Board({
           byId={byId}
           active={inView}
           mode="scroll"
+          forecast={forecast}
           // keyboard and screen-reader users land on the day too
           onPick={goToDay}
         />
@@ -403,6 +407,7 @@ export function Board({
               <DayColumn
                 key={c.id}
                 column={c}
+                forecast={forecast}
                 ids={ids}
                 empty={all.length === 0 && bookings.length === 0}
                 hiddenCount={all.length - shown.length}
@@ -455,6 +460,7 @@ export function Board({
 
 function DayColumn({
   column,
+  forecast,
   ids,
   empty,
   hiddenCount,
@@ -465,6 +471,7 @@ function DayColumn({
   children,
 }: {
   column: Column;
+  forecast: TripForecast;
   ids: string[];
   empty: boolean;
   hiddenCount: number;
@@ -517,6 +524,11 @@ function DayColumn({
             {column.label}
           </h2>
           <span className="text-meta text-ink-muted">{column.sublabel}</span>
+        </div>
+      )}
+      {column.day && (
+        <div className="px-1 empty:hidden">
+          <DayForecastLine date={column.day.date} forecast={forecast} />
         </div>
       )}
       {column.day && <StayStrips day={column.day} />}

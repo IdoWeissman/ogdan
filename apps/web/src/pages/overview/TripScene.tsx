@@ -171,7 +171,15 @@ const ICONS = {
   STORM: StormIcon,
 } satisfies Record<WeatherCondition, typeof SunIcon>;
 
-export function WeatherIcon({ condition, night }: { condition: WeatherCondition; night: boolean }) {
+export function WeatherIcon({
+  condition,
+  night,
+  size = 18,
+}: {
+  condition: WeatherCondition;
+  night: boolean;
+  size?: number;
+}) {
   const Icon = condition === 'CLEAR' && night ? MoonIcon : ICONS[condition];
-  return <Icon size={18} className="shrink-0" />;
+  return <Icon size={size} className="shrink-0" />;
 }

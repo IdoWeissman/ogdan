@@ -226,11 +226,13 @@ export function WeatherIcon({
   condition,
   night,
   color,
+  size = 18,
 }: {
   condition: WeatherCondition;
   night: boolean;
   color: string;
+  size?: number;
 }) {
   const Icon = condition === 'CLEAR' && night ? MoonIcon : ICONS[condition];
-  return <Icon size={18} color={color} />;
+  return <Icon size={size} color={color} />;
 }
