@@ -1,10 +1,11 @@
 import { useQuery } from '@apollo/client/react';
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { graphql } from '../../gql';
 import {
-  awaitsWeather,
-  clearAtNight,
+  dayIcon,
+  dayNote,
+  dayReached,
   dayWeather,
   degreesText,
   forecastLabel,
@@ -15,6 +16,7 @@ import {
   type Now,
   type TripForecast,
 } from '../../lib/shared';
+import { isLargeText } from '../../lib/textScale';
 import { colors, font, space } from '../../theme/tokens';
 import { Text } from '../Text';
 import { WeatherIcon } from '../TripScene';
@@ -42,7 +44,6 @@ export const MobileTripForecastDocument = graphql(`
 
 export function useTripForecast(
   trip: { id: string; startDate: string; endDate: string },
-  days: { date: string }[],
   now: Now,
 ) {
   const skip = !forecastReaches(trip.startDate, trip.endDate, now.today);
@@ -51,7 +52,7 @@ export function useTripForecast(
     skip,
     pollInterval: WEATHER_EVERY_MS,
   });
-  const forecast = readForecast(data?.trip?.forecast ?? [], days, now, loading && !data);
+  const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
   const { outdated } = forecast;
   useEffect(() => {
     if (outdated) refetch().catch(() => undefined);
@@ -60,23 +61,33 @@ export function useTripForecast(
   return { forecast, refetch: async () => void (skip || (await refetch().catch(() => undefined))) };
 }
 
-/** The day's weather under its date, as on the web: "Rain until 13:00 · 12–16°". */
+/** The day's weather under its date, as on the web: "Rain until 13:00 · 12–16°", or why it has none. */
 export function DayForecastLine({ date, forecast }: { date: string; forecast: TripForecast }) {
+  const { fontScale } = useWindowDimensions();
   const f = dayWeather(date, forecast);
-  if (!f) return awaitsWeather(date, forecast) ? <View style={styles.line} /> : null;
+  if (!f) {
+    const note = dayNote(date, forecast);
+    if (!note && !dayReached(date, forecast)) return null;
+    return (
+      <View style={styles.line}>
+        {note && (
+          <Text variant="meta" color={colors.inkMuted} style={{ flexShrink: 1 }}>
+            {note}
+          </Text>
+        )}
+      </View>
+    );
+  }
   const { when, degrees } = forecastText(f, forecast.now);
   return (
     <View style={styles.line}>
-      <WeatherIcon
-        condition={f.condition}
-        night={clearAtNight(f, forecast.now)}
-        color={colors.accentStrong}
-      />
+      <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} />
       <Text variant="meta" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
         <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
           {when}
         </Text>
-        {` · ${degrees}`}
+        {/* large text: a line of its own, not a dot left at the end of the first */}
+        {`${isLargeText(fontScale) ? '\n' : ' · '}${degrees}`}
       </Text>
     </View>
   );
@@ -89,12 +100,7 @@ export function RibbonForecast({ date, forecast }: { date: string; forecast: Tri
     <View style={styles.cell}>
       {f && (
         <>
-          <WeatherIcon
-            condition={f.condition}
-            night={clearAtNight(f, forecast.now)}
-            color={colors.accentStrong}
-            size={16}
-          />
+          <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} size={16} />
           <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.semibold }}>
             {degreesText(f.high)}
           </Text>
@@ -104,7 +110,7 @@ export function RibbonForecast({ date, forecast }: { date: string; forecast: Tri
   );
 }
 
-/** ". Rain, high 16°" for the cell's name. */
+/** ". Rain until 13:00, high 16°" for the cell's name. */
 export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {
   const f = dayWeather(date, forecast);
   return f ? `. ${forecastLabel(f, forecast.now)}` : '';

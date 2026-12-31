@@ -1229,28 +1229,44 @@ describe('the forecast on each day', () => {
     },
   };
 
-  test('is in the trip ribbon and under the day, and says how far it reaches', async () => {
+  test('is in the trip ribbon and under the day, and a later day says when it comes', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,
       context,
-      mocks: [tripDays, agendaOf('day-1'), agendaOf('day-2'), forecast, tripDatesFit],
+      mocks: [
+        tripDays,
+        agendaOf('day-1'),
+        agendaOf('day-2'),
+        agendaOf('day-3'),
+        forecast,
+        tripDatesFit,
+      ],
     });
     expect(await screen.findByText('14°')).toBeTruthy();
     expect(screen.queryByText(/10–14°/)).toBeNull();
-    expect(screen.getByText(/^The forecast reaches /)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('tab', { name: /^Day 2, .*Storms, high 14°$/ }));
+    await fireEvent.press(
+      screen.getByRole('tab', { name: /^Day 2, .*Storms .?09:00–14:00.?, high 14°$/ }),
+    );
     expect(await screen.findByText(/^Storms .?09:00–14:00/)).toBeTruthy();
     expect(screen.getByText(/10–14°/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: /^Day 3/ }));
+    expect(await screen.findByText(/^Forecast from /)).toBeTruthy();
   });
 
-  test("the days do without one that can't be had", async () => {
+  test('a day says so when none could be had', async () => {
     await renderScreen(<ItineraryScreen />, {
       inTrip: true,
       context,
-      mocks: [tripDays, agendaOf('day-1'), failing(request.query, request.variables), tripDatesFit],
+      mocks: [
+        tripDays,
+        agendaOf('day-1'),
+        agendaOf('day-2'),
+        failing(request.query, request.variables),
+        tripDatesFit,
+      ],
     });
-    expect(await screen.findByRole('tab', { name: /^Day 2/ })).toBeTruthy();
+    await fireEvent.press(await screen.findByRole('tab', { name: /^Day 2/ }));
+    expect(await screen.findByText('No forecast available')).toBeTruthy();
     expect(screen.queryByText(/°/)).toBeNull();
-    expect(screen.queryByText(/^The forecast reaches /)).toBeNull();
   });
 });

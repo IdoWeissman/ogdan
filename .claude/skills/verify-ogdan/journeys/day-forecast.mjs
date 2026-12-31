@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The forecast on each itinerary day: the trip ribbon's icons and highs, the line under a day's date,
-// a forecast that ends before the trip does, one that can't be had, and Hebrew. Saves nothing.
+// the day plan, a day without one (nothing moves when the answer comes), and Hebrew. Saves nothing.
 // Needs WEATHER_DRIVER=demo (up.sh sets it). Usage: node …/day-forecast.mjs [mobile|desktop]
 import { openSession } from '../scripts/session.mjs';
 
@@ -19,9 +19,11 @@ try {
   s.note('forecast', stored.forecast);
   /** What the page is told in place of the API's answer. */
   let answer = (forecast) => forecast;
+  let hold = 0;
   await page.route('**/graphql', async (route) => {
     if (!route.request().postData()?.includes('query TripForecast')) return route.continue();
     const res = await route.fetch();
+    await new Promise((done) => setTimeout(done, hold));
     const body = await res.json();
     body.data.trip.forecast = answer(body.data.trip.forecast);
     return route.fulfill({ response: res, json: body });
@@ -34,9 +36,9 @@ try {
   const line = (text) => page.getByText(text).filter({ visible: true }).first();
 
   await open();
-  await cell(/^Day 3, .*today.*Rain, high 16°/).waitFor();
+  await cell(/^Day 3, .*today.*Rain.*, high 16°/).waitFor();
   await cell(/^Day 4, .*Cloudy, high 17°/).waitFor();
-  await cell(/^Day 5, .*Storms, high 14°/).waitFor();
+  await cell(/^Day 5, .*Storms .*09:00–14:00.*, high 14°/).waitFor();
   if (/high/.test(await cell(/^Day 1, /).getAttribute('aria-label')))
     throw new Error('a day gone by has a forecast');
   await line(/^Rain( until \d\d:00)?$/).waitFor();
@@ -47,22 +49,36 @@ try {
   await page.waitForTimeout(500);
   await s.shot('02-storm-day');
 
-  answer = (forecast) => forecast.slice(0, 2);
-  await open();
-  await line(/^The forecast reaches .*\. Later days fill in as they get closer\.$/).waitFor();
-  await s.shot('03-reaches-part-of-the-trip');
+  // the day plan says it too: a dialog over the day
+  await page.getByRole('button', { name: /1 activity · from 10:00/ }).filter({ visible: true }).first().click();
+  await page.getByRole('dialog').getByText(/^Storms .?09:00–14:00/).waitFor();
+  await s.shot('03-day-plan');
 
-  answer = () => [];
-  await open();
-  await page.waitForTimeout(1500);
-  if (await page.getByText('°').filter({ visible: true }).count())
-    throw new Error('weather without a forecast');
+  // none for a day it should reach: the day says so, and nothing moves when the answer comes
+  answer = (forecast) => forecast.slice(0, 1);
+  hold = 2500;
+  await open(viewport === 'mobile' ? '?day=' + stored.forecast[1].date.slice(0, 10) : '');
+  const card = page.getByText('Lookout by the castle').filter({ visible: true }).first();
+  await card.waitFor();
+  /** Without the ribbon's scrollbar, which this browser may draw late and phones lay over it. */
+  const top = async () =>
+    (await card.boundingBox()).y -
+    (await page.evaluate(() => {
+      const track = document.querySelector('[data-ribbon]').closest('[role]:not(button)');
+      return track.offsetHeight - track.clientHeight;
+    }));
+  await page.waitForTimeout(1000);
+  const waiting = await top();
+  await line('No forecast available').waitFor();
+  const settled = await top();
+  s.note('a card before and after the answer', { waiting, settled });
+  if (waiting !== settled) throw new Error(`the plans moved from ${waiting} to ${settled}`);
   await s.shot('04-no-forecast');
+  hold = 0;
 
   answer = (forecast) => [{ ...forecast[0], low: -3, high: 2, condition: 'SNOW' }, ...forecast.slice(1, 3)];
   await open('?lang=he');
   await line(/^שלג/).waitFor();
-  await line(/^התחזית מגיעה עד/).waitFor();
   await s.shot('05-hebrew-below-zero');
   verdict = 'pass';
 } catch (err) {

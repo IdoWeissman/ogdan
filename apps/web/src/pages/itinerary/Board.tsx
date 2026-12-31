@@ -529,7 +529,7 @@ function DayColumn({
       )}
       {column.day && (
         <div className="px-1 empty:hidden">
-          <DayForecastLine date={column.day.date} forecast={forecast} />
+          <DayForecastLine date={column.day.date} forecast={forecast} board />
         </div>
       )}
       {column.day && <StayStrips day={column.day} />}

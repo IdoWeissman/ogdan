@@ -14,6 +14,10 @@ import {
   UndoArrangeMobileDayDocument,
   type DayPlan,
 } from '../../../../../../src/components/itinerary/dayPlan';
+import {
+  DayForecastLine,
+  useTripForecast,
+} from '../../../../../../src/components/itinerary/DayForecast';
 import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
 import { dayTitle, UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
@@ -76,7 +80,8 @@ export default function DayPlanScreen() {
   const agendaQuery = useQuery(ItineraryAgendaDocument, { variables });
   const planQuery = useQuery(MobileDayPlanDocument, { variables });
   const queries = [daysQuery, agendaQuery, planQuery];
-  const refetchAll = () => Promise.all(queries.map((q) => q.refetch()));
+  const { forecast, refetch: refetchForecast } = useTripForecast(trip, { today, time: now });
+  const refetchAll = () => Promise.all([...queries.map((q) => q.refetch()), refetchForecast()]);
   const [refreshing, setRefreshing] = useState(false);
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -338,6 +343,7 @@ export default function DayPlanScreen() {
             {canEdit && day && !isPast && <AddPlanButton onPress={() => setAdding(true)} />}
           </View>
         </View>
+        {day && <DayForecastLine date={day.date} forecast={forecast} />}
         {gone ? (
           <EmptyBlock message={it.app.dayGone} />
         ) : lost ? (

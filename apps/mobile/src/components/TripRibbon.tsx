@@ -49,9 +49,6 @@ export function TripRibbon({
       });
   }, [selected]);
 
-  // A row of its own, with its room kept from the start; none on a trip without any weather.
-  const showsForecast = forecast.loading || forecast.byDay.size > 0;
-
   return (
     <View>
       <ScrollView
@@ -108,16 +105,11 @@ export function TripRibbon({
                     ))
                 )}
               </View>
-              {showsForecast && <RibbonForecast date={d.date} forecast={forecast} />}
+              {forecast.reaches && <RibbonForecast date={d.date} forecast={forecast} />}
             </Pressable>
           );
         })}
       </ScrollView>
-      {forecast.ends && (
-        <Text variant="meta" color={colors.inkSecondary} style={styles.ends}>
-          {forecast.ends}
-        </Text>
-      )}
     </View>
   );
 }
@@ -143,7 +135,6 @@ const styles = StyleSheet.create({
   on: { backgroundColor: colors.surface, boxShadow: '0 1px 2px rgba(16, 25, 27, 0.08)' },
   // days not chosen: a lighter white wash, legible, never "disabled" grey
   off: { backgroundColor: 'rgba(255, 255, 255, 0.55)' },
-  ends: { paddingHorizontal: space.xs, paddingTop: space.s },
   marks: { flexDirection: 'row', gap: 2, height: 6 },
   mark: { width: 12, height: 6, borderRadius: 3 },
   booking: { backgroundColor: colors.sign },

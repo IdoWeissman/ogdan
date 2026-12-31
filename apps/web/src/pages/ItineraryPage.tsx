@@ -143,7 +143,7 @@ export function ItineraryPage() {
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
   const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
-  const forecast = useTripForecast(trip, data?.trip?.days ?? [], { today, time: nowTime });
+  const forecast = useTripForecast(trip, { today, time: nowTime });
 
   const { columns, serverItems, byId } = useMemo(() => {
     const tr = data?.trip;
@@ -496,7 +496,7 @@ export function ItineraryPage() {
       <div className="flex flex-col gap-6" aria-busy="true">
         {header}
         {/* ribbon placeholder, so nothing shifts when the days arrive */}
-        <Skeleton className={`-mb-2 rounded-card ${forecast.loading ? 'h-[89px]' : 'h-[69px]'}`} />
+        <Skeleton className={`-mb-2 rounded-card ${forecast.reaches ? 'h-[89px]' : 'h-[69px]'}`} />
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: isDesktop ? 4 : 1 }, (_, i) => (
             <div
@@ -698,6 +698,7 @@ export function ItineraryPage() {
         <DayPlanDialog
           tripId={trip.id}
           dayId={planFor.id}
+          date={planFor.day?.date}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
           plan={planByDay.get(planFor.id)!}
           activities={planFor.day?.activities ?? []}
@@ -728,6 +729,7 @@ export function ItineraryPage() {
             destination: trip.destination,
           })}
           pace={planSettings.pace}
+          forecast={forecast}
           getAround={planSettings.getAround}
           canEdit={canEdit}
           group={trip.members.length > 1}

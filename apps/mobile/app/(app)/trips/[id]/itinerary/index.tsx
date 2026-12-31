@@ -327,7 +327,7 @@ export default function ItineraryScreen() {
     variables: { id: trip.id },
   });
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
-  const { forecast, refetch: refetchForecast } = useTripForecast(trip, days, {
+  const { forecast, refetch: refetchForecast } = useTripForecast(trip, {
     today,
     time: nowTime,
   });
@@ -839,7 +839,7 @@ export default function ItineraryScreen() {
 
         {loading && !data ? (
           <>
-            <Skeleton style={{ height: forecast.loading ? 90 : 68, borderRadius: radius.card }} />
+            <Skeleton style={{ height: forecast.reaches ? 90 : 68, borderRadius: radius.card }} />
             <Skeleton style={{ height: 240, borderRadius: radius.card }} />
           </>
         ) : !data?.trip ? (

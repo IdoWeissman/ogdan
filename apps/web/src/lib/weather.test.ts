@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n/locale';
 import {
-  clearAtNight,
+  dayIcon,
+  dayNote,
   forecastLabel,
   forecastReaches,
   forecastText,
@@ -114,8 +115,8 @@ describe('the forecast of a day', () => {
   it("isn't sunny after dark today", () => {
     const clear = { ...wet, condition: 'CLEAR' as const, from: null, until: null };
     expect(read(clear, at('21:00'))).toBe('Clear · 12–16°');
-    expect(clearAtNight(clear, at('21:00'))).toBe(true);
-    expect(clearAtNight(clear, before)).toBe(false);
+    expect(dayIcon(clear, at('21:00')).night).toBe(true);
+    expect(dayIcon(clear, before).night).toBe(false);
     // before dawn the sunny day is still ahead
     expect(read(clear, at('05:00'))).toBe('Sunny · 12–16°');
     expect(forecastLabel(clear, before)).toBe('Sunny, high 16°');
@@ -127,10 +128,23 @@ describe('the forecast of a day', () => {
     );
     expect(read({ from: null, until: null, atTimes: true })).toBe('Rain at times · 12–16°');
     expect(forecastLabel({ ...wet, condition: 'SNOW', withRain: true }, before)).toBe(
-      'Rain and snow, high 16°',
+      'Rain and snow \u206609:00–14:00\u2069, high 16°',
     );
     setLocale('he');
     expect(read({ from: null, until: null, atTimes: true })).toBe('גשם לסירוגין · 12–16°');
+  });
+
+  it('draws rain for a part of the day apart from a wet day', () => {
+    const showers = (f: Partial<DayWeather>, now = before) =>
+      dayIcon({ ...wet, ...f }, now).showers;
+    expect(showers({})).toBe(true);
+    expect(showers({ from: null, until: '12:00' }, at('09:20'))).toBe(true);
+    expect(showers({ from: null, until: null, atTimes: true })).toBe(true);
+    expect(showers({ from: null, until: null })).toBe(false);
+    expect(showers({ from: '08:00', until: '20:00' })).toBe(false);
+    expect(showers({ condition: 'STORM' })).toBe(false);
+    // no sun after dark
+    expect(showers({ from: '20:00', until: null }, at('19:00'))).toBe(false);
   });
 
   it('is worth asking for from a week before', () => {
@@ -154,29 +168,44 @@ describe('readForecast', () => {
     sunrise: '07:20',
     sunset: '17:20',
   });
-  const on = (...dates: string[]) => dates.map((d) => ({ date: `${d}T00:00:00.000Z` }));
+  const trip = (startDate: string, endDate: string) => ({ startDate, endDate });
   const now = { today: '2026-11-17', time: '12:30' };
 
-  it('leaves out a day that ended, and says how far it reaches', () => {
+  it('leaves out a day that ended', () => {
     const list = [day('2026-11-16'), day('2026-11-17')];
-    const all = readForecast(list, on('2026-11-16', '2026-11-17'), now, false);
+    const all = readForecast(list, trip('2026-11-16', '2026-11-17'), now, false);
     expect([...all.byDay.keys()]).toEqual(['2026-11-17']);
     expect(all.ends).toBeNull();
-    expect(readForecast(list, on('2026-11-17', '2026-11-18'), now, false).ends).toBe(
-      'The forecast reaches Tue, Nov 17. Later days fill in as they get closer.',
-    );
   });
 
-  it('says when it comes on a trip further ahead, and nothing when it failed', () => {
-    expect(readForecast([], on('2026-11-25'), now, false).ends).toBe(
-      'The forecast appears a week before each day.',
-    );
-    expect(readForecast([], on('2026-11-24', '2026-11-25'), now, false).ends).toBeNull();
+  it('says how far it reaches from the dates alone, so nothing moves when it comes', () => {
+    for (const loading of [true, false]) {
+      const long = readForecast([], trip('2026-11-16', '2026-11-26'), now, loading);
+      expect(long.reaches).toBe(true);
+      expect(long.ends).toBe(
+        'The forecast reaches Tue, Nov 24. Later days fill in as they get closer.',
+      );
+      expect(readForecast([], trip('2026-11-16', '2026-11-24'), now, loading).ends).toBeNull();
+    }
+    const far = readForecast([], trip('2026-11-25', '2026-11-28'), now, false);
+    expect(far.reaches).toBe(false);
+    expect(far.ends).toBe('The forecast appears a week before each day.');
+  });
+
+  it('says why a day has none', () => {
+    const read = (loading: boolean) =>
+      readForecast([day('2026-11-17')], trip('2026-11-16', '2026-11-26'), now, loading);
+    expect(dayNote('2026-11-16', read(false))).toBeNull();
+    expect(dayNote('2026-11-17', read(false))).toBeNull();
+    expect(dayNote('2026-11-18', read(true))).toBeNull();
+    expect(dayNote('2026-11-18', read(false))).toBe('No forecast available');
+    expect(dayNote('2026-11-25', read(true))).toBe('Forecast from Wed, Nov 18');
   });
 
   it("asks again once today's rain is over", () => {
     const outdated = (until: string | null) =>
-      readForecast([day('2026-11-17', until)], on('2026-11-17'), now, false).outdated;
+      readForecast([day('2026-11-17', until)], trip('2026-11-17', '2026-11-17'), now, false)
+        .outdated;
     expect(outdated('12:00')).toBe(true);
     expect(outdated('13:00')).toBe(false);
     expect(outdated(null)).toBe(false);

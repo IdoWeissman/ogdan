@@ -8,10 +8,12 @@ import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
+import type { TripForecast } from '../../lib/weather';
 import type { GetAround, Pace } from '../../gql/graphql';
 import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
 import { ExternalIcon } from '../../components/Icons';
+import { DayForecastLine } from './DayForecast';
 import { IssueNotes } from './IssueNotes';
 import { legEnds } from './legEnds';
 import {
@@ -46,6 +48,8 @@ type Issue = DayPlan['issues'][number];
 interface Props {
   tripId: string;
   dayId: string;
+  date: string | undefined;
+  forecast: TripForecast;
   /** "Day 2 · Tue, Mar 2". */
   dayName: string;
   plan: DayPlan;
@@ -87,6 +91,8 @@ interface Props {
 export function DayPlanDialog({
   tripId,
   dayId,
+  date,
+  forecast,
   dayName,
   plan,
   activities,
@@ -185,12 +191,15 @@ export function DayPlanDialog({
   return (
     <Dialog open onClose={onClose} title={t.title(dayName)} wide>
       <div className="flex flex-col gap-5">
-        <p className="text-meta text-ink-muted">
-          {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
-          {drivesRental(plan, getAround) && t.withCar}
-          {plan.freeFrom && t.freeFrom(plan.freeFrom)}
-          {plan.freeUntil && t.freeUntil(plan.freeUntil)}
-        </p>
+        <div className="flex flex-col gap-1">
+          {date && <DayForecastLine date={date} forecast={forecast} />}
+          <p className="text-meta text-ink-muted">
+            {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
+            {drivesRental(plan, getAround) && t.withCar}
+            {plan.freeFrom && t.freeFrom(plan.freeFrom)}
+            {plan.freeUntil && t.freeUntil(plan.freeUntil)}
+          </p>
+        </div>
 
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
 

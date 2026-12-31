@@ -294,8 +294,9 @@ export { isDemoAccount } from '../../../web/src/lib/demo';
 /** The overview's drawn destination and its weather line, the same as the web's. */
 export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
 export {
-  awaitsWeather,
-  clearAtNight,
+  dayIcon,
+  dayNote,
+  dayReached,
   dayWeather,
   degreesText,
   forecastLabel,

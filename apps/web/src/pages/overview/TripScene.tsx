@@ -13,6 +13,7 @@ import {
   FogIcon,
   MoonIcon,
   RainIcon,
+  ShowersIcon,
   SnowIcon,
   StormIcon,
   SunIcon,
@@ -174,12 +175,15 @@ const ICONS = {
 export function WeatherIcon({
   condition,
   night,
+  showers = false,
   size = 18,
 }: {
   condition: WeatherCondition;
   night: boolean;
+  /** Rain for only a part of the day. */
+  showers?: boolean;
   size?: number;
 }) {
-  const Icon = condition === 'CLEAR' && night ? MoonIcon : ICONS[condition];
+  const Icon = condition === 'CLEAR' && night ? MoonIcon : showers ? ShowersIcon : ICONS[condition];
   return <Icon size={size} className="shrink-0" />;
 }

@@ -74,9 +74,6 @@ export function TripRibbon({ columns, items, byId, active, onPick, mode, forecas
     track.current?.querySelector<HTMLElement>(`[data-ribbon="${id}"]`)?.focus();
   };
 
-  // A row of its own, with its room kept from the start; none on a trip without any weather.
-  const showsForecast = forecast.loading || forecast.byDay.size > 0;
-
   return (
     <>
       <div
@@ -144,13 +141,18 @@ export function TripRibbon({ columns, items, byId, active, onPick, mode, forecas
                       ))
                   )}
                 </span>
-                {showsForecast && c.day && <RibbonForecast date={c.day.date} forecast={forecast} />}
+                {forecast.reaches && c.day && (
+                  <RibbonForecast date={c.day.date} forecast={forecast} />
+                )}
               </button>
             );
           })}
         </div>
       </div>
-      {forecast.ends && <p className="mt-1 px-1 text-meta text-ink-secondary">{forecast.ends}</p>}
+      {/* on phones the chosen day says it itself, so today isn't pushed down for another day */}
+      {mode === 'scroll' && forecast.ends && (
+        <p className="mt-1 px-1 text-meta text-ink-secondary">{forecast.ends}</p>
+      )}
     </>
   );
 }

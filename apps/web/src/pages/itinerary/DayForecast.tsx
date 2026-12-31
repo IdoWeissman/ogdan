@@ -1,6 +1,7 @@
 import {
-  awaitsWeather,
-  clearAtNight,
+  dayIcon,
+  dayNote,
+  dayReached,
   dayWeather,
   degreesText,
   forecastText,
@@ -8,15 +9,30 @@ import {
 } from '../../lib/weather';
 import { WeatherIcon } from '../overview/TripScene';
 
-/** The day's weather under its date (rules §2 · 03 Forecast): "Rain until 13:00 · 12–16°". */
-export function DayForecastLine({ date, forecast }: { date: string; forecast: TripForecast }) {
+/**
+ * The day's weather under its date (rules §2 · 03 Forecast): "Rain until 13:00 · 12–16°", or why it
+ * has none. `board`: the line under the ribbon already says when later days get theirs.
+ */
+export function DayForecastLine({
+  date,
+  forecast,
+  board = false,
+}: {
+  date: string;
+  forecast: TripForecast;
+  board?: boolean;
+}) {
   const f = dayWeather(date, forecast);
-  if (!f) return awaitsWeather(date, forecast) ? <div className="h-5" /> : null;
+  if (!f) {
+    const reached = dayReached(date, forecast);
+    const note = board && !reached ? null : dayNote(date, forecast);
+    return reached || note ? <p className="min-h-5 text-meta text-ink-muted">{note}</p> : null;
+  }
   const { when, degrees } = forecastText(f, forecast.now);
   return (
     <p className="flex min-h-5 items-center gap-1.5 text-meta text-ink-secondary">
       <span className="flex text-accent-strong">
-        <WeatherIcon condition={f.condition} night={clearAtNight(f, forecast.now)} />
+        <WeatherIcon {...dayIcon(f, forecast.now)} />
       </span>
       <span>
         <span className="font-bold figures">{when}</span> ·{' '}
@@ -30,10 +46,13 @@ export function DayForecastLine({ date, forecast }: { date: string; forecast: Tr
 export function RibbonForecast({ date, forecast }: { date: string; forecast: TripForecast }) {
   const f = dayWeather(date, forecast);
   return (
-    <span aria-hidden="true" className="flex h-4 items-center gap-1 text-accent-strong">
+    <span
+      aria-hidden="true"
+      className="flex h-4 min-w-10 items-center gap-0.5 text-accent-strong md:gap-1"
+    >
       {f && (
         <>
-          <WeatherIcon condition={f.condition} night={clearAtNight(f, forecast.now)} size={16} />
+          <WeatherIcon {...dayIcon(f, forecast.now)} size={16} />
           <span className="text-meta leading-none font-semibold text-ink-secondary figures">
             {degreesText(f.high)}
           </span>

@@ -13,7 +13,6 @@ import { TripForecastDocument } from './queries';
 
 export function useTripForecast(
   trip: { id: string; startDate: string; endDate: string },
-  days: { date: string }[],
   now: Now,
 ): TripForecast {
   const { data, loading, refetch } = useQuery(TripForecastDocument, {
@@ -22,7 +21,7 @@ export function useTripForecast(
     fetchPolicy: 'cache-and-network',
     pollInterval: WEATHER_EVERY_MS,
   });
-  const forecast = readForecast(data?.trip?.forecast ?? [], days, now, loading && !data);
+  const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
   const { outdated } = forecast;
   useEffect(() => {
     if (outdated) refetch().catch(() => undefined);
@@ -30,7 +29,7 @@ export function useTripForecast(
   return forecast;
 }
 
-/** " Rain, high 16°." at the end of the cell's name. */
+/** " Rain until 13:00, high 16°." at the end of the cell's name. */
 export const ribbonForecastLabel = (date: string, forecast: TripForecast) => {
   const f = dayWeather(date, forecast);
   return f ? ` ${forecastLabel(f, forecast.now)}.` : '';
