@@ -54,7 +54,11 @@ export interface PlanInfo {
 }
 
 export interface PlacesClient {
-  search(query: string, opts?: { language?: string }): Promise<PlaceSuggestion[]>;
+  /** `near`: where the place is, when that's known; the closest matches come first. */
+  search(
+    query: string,
+    opts?: { language?: string; near?: { lat: number; lng: number } | null },
+  ): Promise<PlaceSuggestion[]>;
   location(googlePlaceId: string): Promise<{ lat: number; lng: number } | null>;
   details(googlePlaceId: string, opts?: { language?: string }): Promise<PlaceDetails | null>;
   photoUrl(photoName: string, maxWidthPx?: number): Promise<string | null>;
@@ -109,13 +113,22 @@ export function googlePlaces(opts: { apiKey: string; fetch?: typeof fetch }): Pl
   };
 
   return {
-    async search(query, { language } = {}) {
+    async search(query, { language, near } = {}) {
       const body = (await call(`${BASE}/places:searchText`, {
         method: 'POST',
         // Pro fields only: no ratings or hours in a list nobody has opened yet.
         fieldMask:
           'places.id,places.displayName,places.shortFormattedAddress,places.location,places.primaryTypeDisplayName',
-        body: JSON.stringify({ textQuery: query, pageSize: 8, languageCode: language ?? 'en' }),
+        body: JSON.stringify({
+          textQuery: query,
+          pageSize: 8,
+          languageCode: language ?? 'en',
+          ...(near && {
+            locationBias: {
+              circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 500 },
+            },
+          }),
+        }),
       })) as { places?: RawPlace[] };
       return (body.places ?? []).flatMap((p) =>
         p.id && p.displayName?.text && p.location?.latitude != null && p.location.longitude != null

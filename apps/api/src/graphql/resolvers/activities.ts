@@ -1,5 +1,6 @@
 import { GraphQLError } from 'graphql';
 import { placeForInput } from './places.js';
+import { MAX_PLACES } from '../../places/readPlaces.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, requireTripRole } from '../errors.js';
 import type { Context } from '../context.js';
@@ -425,6 +426,44 @@ export const activityResolvers: Resolvers = {
       ctx.loaders.itineraryByTrip.clear(tripId);
       await publishTripEvent(tripId, 'ACTIVITY_UPDATED', {
         activityId: planId,
+        actorId: ctx.viewerId,
+      });
+      return added;
+    },
+
+    importPlaces: async (_p, { tripId, places, scheduleNow, dayId }, ctx) => {
+      await requireTripRole(ctx, tripId, 'EDITOR');
+      if (!places.length) throw badInput('Choose at least one place to add.');
+      if (places.length > MAX_PLACES) throw badInput('At most 15 places at once.');
+      if (places.some((p) => !p.title.trim())) throw badInput('Title is required.');
+      const schedule = scheduleNow === true;
+      const onDay = (schedule && dayId) || null;
+      if (onDay) {
+        const day = await ctx.db.day.findUnique({ where: { id: onDay } });
+        if (!day || day.tripId !== tripId) throw badInput('That day is not part of this trip.');
+      }
+      const found = await Promise.all(
+        places.map((p) => (p.googlePlaceId ? placeForInput(ctx, p.googlePlaceId) : null)),
+      );
+      const added = await ctx.db.$transaction(async (tx) => {
+        const first = schedule ? await nextPosition(tx, tripId, onDay) : 0;
+        return tx.activity.createManyAndReturn({
+          data: places.map((p, i) => ({
+            tripId,
+            createdById: ctx.viewerId!,
+            title: p.title.trim(),
+            description: p.description?.trim() || null,
+            location: p.location?.trim() || null,
+            placeId: found[i]?.id ?? null,
+            dayId: onDay,
+            status: schedule ? 'SCHEDULED' : 'PROPOSED',
+            position: schedule ? first + i : 0,
+          })),
+        });
+      });
+      ctx.loaders.itineraryByTrip.clear(tripId);
+      await publishTripEvent(tripId, schedule ? 'ACTIVITY_UPDATED' : 'ACTIVITY_PROPOSED', {
+        activityId: added[0]!.id,
         actorId: ctx.viewerId,
       });
       return added;

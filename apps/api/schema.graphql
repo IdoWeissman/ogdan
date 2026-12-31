@@ -1207,6 +1207,15 @@ type SuggestedBackup {
   durationMinutes: Int
 }
 
+"A place chosen from an import (POST /api/trips/:tripId/places/read), for importPlaces."
+input ImportedPlaceInput {
+  title: String!
+  description: String
+  location: String
+  "Its match on Google Maps, when one was found."
+  googlePlaceId: String
+}
+
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
 input UpdateActivityInput {
   activityId: ID!
@@ -1504,6 +1513,17 @@ type Mutation {
   suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
+  """
+  Editors and owners. Adds places found in something shared (POST /api/trips/:tripId/places/read): all
+  of them or none, at most 15. They become ideas to vote on, or with `scheduleNow` plans on the day
+  given (Unplanned without one), in the order given.
+  """
+  importPlaces(
+    tripId: ID!
+    places: [ImportedPlaceInput!]!
+    scheduleNow: Boolean
+    dayId: ID
+  ): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """

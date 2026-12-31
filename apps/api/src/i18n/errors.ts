@@ -137,6 +137,23 @@ const EXACT: Record<string, string> = {
   'This file is damaged, or isn’t the kind its name says. Attach another copy of it.':
     'הקובץ פגום, או שהוא לא מהסוג שכתוב בשם שלו. כדאי לצרף עותק אחר שלו.',
   'Files can be up to 15 MB.': 'קבצים יכולים להיות עד 15MB.',
+  // Import places.
+  'Paste some text or a link, or add a screenshot.': 'מדביקים טקסט או קישור, או מוסיפים צילום מסך.',
+  'That text is too long. Paste only the part with the places.':
+    'הטקסט ארוך מדי. מדביקים רק את החלק עם המקומות.',
+  'Only screenshots and photos (PNG or JPG) can be read for places.':
+    'אפשר לקרוא מקומות רק מצילומי מסך ומתמונות (PNG או JPG).',
+  'Pictures can be up to 5 MB.': 'תמונות יכולות להיות עד 5MB.',
+  'Too many at once. Try again in a minute.': 'יותר מדי בבת אחת. אפשר לנסות שוב בעוד דקה.',
+  'You’ve reached today’s limit for reading places. Try again tomorrow, or share places from Google Maps.':
+    'הגעת למכסה היומית של קריאת מקומות. אפשר לנסות שוב מחר, או לשתף מקומות מ-Google Maps.',
+  'Ogdan can’t open that link. Paste the words of the post or page, or add a screenshot of it.':
+    'אוגדן לא יכול לפתוח את הקישור הזה. אפשר להדביק את הטקסט של הפוסט או הדף, או להוסיף צילום מסך שלו.',
+  'Only links to places on Google Maps can be read on this server.':
+    'בשרת הזה אפשר לקרוא רק קישורים למקומות ב-Google Maps.',
+  "The AI couldn't read this. Please try again.": 'ה-AI לא הצליח לקרוא את זה. אפשר לנסות שוב.',
+  'Choose at least one place to add.': 'צריך לבחור לפחות מקום אחד.',
+  'At most 15 places at once.': 'אפשר להוסיף עד 15 מקומות בבת אחת.',
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
   'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.':

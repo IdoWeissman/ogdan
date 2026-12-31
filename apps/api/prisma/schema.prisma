@@ -577,6 +577,8 @@ model AssistantUsage {
   questions    Int      @default(0)
   /// Files and texts the AI read for them: bookings and insurance.
   reads        Int      @default(0)
+  /// Texts and screenshots the AI read for places.
+  imports      Int      @default(0)
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
 
@@ -591,6 +593,7 @@ model AiSiteUsage {
   day       DateTime @id @db.Date
   questions Int      @default(0)
   reads     Int      @default(0)
+  imports   Int      @default(0)
 }
 
 /// A suggestion card the user confirmed. Its key makes a repeat (the connection dropped before the

@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "AssistantUsage" ADD COLUMN "imports" INTEGER NOT NULL DEFAULT 0;
+-- AlterTable
+ALTER TABLE "AiSiteUsage" ADD COLUMN "imports" INTEGER NOT NULL DEFAULT 0;
