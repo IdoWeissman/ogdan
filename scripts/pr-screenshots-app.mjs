@@ -101,6 +101,8 @@ async function discover() {
   const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
   // Tomorrow: the seed puts today third.
   const day = found?.days[3]?.id ?? null;
+  // The demo forecast's storm falls on the day after it.
+  const stormDay = found?.days[4]?.id ?? null;
   return {
     trip,
     laterTrip,
@@ -111,6 +113,7 @@ async function discover() {
     backup,
     replaced,
     day,
+    stormDay,
     document,
     reset: resetLink(),
   };
