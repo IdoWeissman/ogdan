@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Env } from '../config.js';
 import type { Locale } from '../i18n/locale.js';
-import { askForJson, type AiConfig } from '../lib/claudeJson.js';
+import { askForJson, mayAsk, type AiConfig } from '../lib/claudeJson.js';
 import { withWeekday } from './agent.js';
 
 export interface SuggestedBackup {
@@ -108,12 +108,16 @@ function usable(answer: unknown, taken: string[]): SuggestedBackup[] {
     .slice(0, SUGGESTIONS);
 }
 
-/** A few backups for a plan, best first. Empty when the AI gave no usable answer. */
+/**
+ * A few backups for a plan, best first. Empty when the AI gave no usable answer, 'limit' when
+ * today's limit is reached.
+ */
 export async function suggestBackups(
   ai: AiConfig,
   question: BackupQuestion,
   locale: Locale,
-): Promise<SuggestedBackup[]> {
+): Promise<SuggestedBackup[] | 'limit'> {
+  if (!(await mayAsk(ai))) return 'limit';
   const { date, sameDay, taken, ...rest } = question;
   const about = JSON.stringify(
     {
@@ -141,10 +145,11 @@ export async function suggestBackups(
 }
 
 /** The AI that suggests, or null when it's off. */
-export function suggestionsAi(env: Env): AiConfig | null {
-  if (env.ASSISTANT_DRIVER === 'demo') return { apiKey: 'demo', model: 'demo', fetch: demoAnswer };
+export function suggestionsAi(env: Env, allow: AiConfig['allow']): AiConfig | null {
+  if (env.ASSISTANT_DRIVER === 'demo')
+    return { apiKey: 'demo', model: 'demo', fetch: demoAnswer, allow };
   return env.ANTHROPIC_API_KEY
-    ? { apiKey: env.ANTHROPIC_API_KEY, model: env.ASSISTANT_MODEL ?? env.ANTHROPIC_MODEL }
+    ? { apiKey: env.ANTHROPIC_API_KEY, model: env.ASSISTANT_MODEL ?? env.ANTHROPIC_MODEL, allow }
     : null;
 }
 

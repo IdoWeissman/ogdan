@@ -1,12 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  suggestBackups,
+  suggestBackups as suggestOrLimit,
   suggestionsAi,
   SUGGESTIONS,
   type BackupQuestion,
 } from '../src/assistant/suggestBackups.js';
 import { loadEnv } from '../src/config.js';
 
+const suggestBackups = async (...args: Parameters<typeof suggestOrLimit>) => {
+  const got = await suggestOrLimit(...args);
+  if (got === 'limit') throw new Error('Nothing here reaches the limit');
+  return got;
+};
 const question: BackupQuestion = {
   destination: 'Lisbon, Portugal',
   date: '2027-06-01',
@@ -39,7 +44,8 @@ const aiSaying = (text: string, stop_reason = 'end_turn') => {
     }),
   );
   return {
-    ai: { apiKey: 'k', model: 'm', fetch: fetch as never },
+    fetch,
+    ai: { apiKey: 'k', allow: async () => true, model: 'm', fetch: fetch as never },
     asked: () => JSON.parse(String(fetch.mock.calls[0]![1]!.body)),
   };
 };
@@ -53,6 +59,13 @@ describe('suggestBackups', () => {
     expect(text).toMatch(/^Write in Hebrew\./);
     for (const said of ['Tuesday 2027-06-01', '14:30', 'RAIN', 'MAAT museum', '19:00 Dinner'])
       expect(text).toContain(said);
+  });
+
+  it('asks nothing once the day’s limit is reached', async () => {
+    const { ai, fetch } = says(idea('A'));
+    const none = { ...ai, allow: async () => false };
+    expect(await suggestOrLimit(none, question, 'en')).toBe('limit');
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sends little of what people typed at length', async () => {
@@ -98,7 +111,7 @@ describe('the prepared answers', () => {
     });
 
   it('come in both languages, and others when asked again', async () => {
-    const ai = suggestionsAi(env({ ASSISTANT_DRIVER: 'demo' }))!;
+    const ai = suggestionsAi(env({ ASSISTANT_DRIVER: 'demo' }), async () => true)!;
     for (const locale of ['en', 'he'] as const) {
       const first = await suggestBackups(ai, question, locale);
       expect(first).toHaveLength(SUGGESTIONS);
@@ -110,7 +123,9 @@ describe('the prepared answers', () => {
   });
 
   it('is off without a key', () => {
-    expect(suggestionsAi(env({}))).toBeNull();
-    expect(suggestionsAi(env({ ANTHROPIC_API_KEY: 'k', ASSISTANT_MODEL: 'm' }))?.model).toBe('m');
+    expect(suggestionsAi(env({}), async () => true)).toBeNull();
+    expect(
+      suggestionsAi(env({ ANTHROPIC_API_KEY: 'k', ASSISTANT_MODEL: 'm' }), async () => true)?.model,
+    ).toBe('m');
   });
 });
