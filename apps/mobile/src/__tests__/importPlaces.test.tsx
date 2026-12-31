@@ -29,11 +29,11 @@ const place = (name: string, more: Partial<FoundPlace> = {}): FoundPlace => ({
   onTrip: false,
   ...more,
 });
-const days = {
+const daysWith = (mapEnabled: boolean) => ({
   request: { query: ImportDaysDocument, variables: { id: 'trip-1' } },
   result: {
     data: {
-      maps: { __typename: 'MapsConfig' as const, placesEnabled: true },
+      maps: { __typename: 'MapsConfig' as const, placesEnabled: true, mapEnabled },
       trip: {
         __typename: 'Trip' as const,
         id: 'trip-1',
@@ -41,7 +41,7 @@ const days = {
       },
     },
   },
-};
+});
 const adds = (places: object[], scheduleNow: boolean) => ({
   request: {
     query: ImportPlacesDocument,
@@ -59,9 +59,12 @@ const lx = {
   location: 'Alcântara',
   googlePlaceId: 'g-LX Factory',
 };
-const open = (params: Record<string, string>, mocks: object[] = []) => {
+const open = (params: Record<string, string>, mocks: object[] = [], mapEnabled = false) => {
   jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'trip-1', ...params });
-  return renderScreen(<ImportPlacesScreen />, { inTrip: true, mocks: [days, ...mocks] as never });
+  return renderScreen(<ImportPlacesScreen />, {
+    inTrip: true,
+    mocks: [daysWith(mapEnabled), ...mocks] as never,
+  });
 };
 
 beforeEach(() => {
@@ -120,6 +123,18 @@ test('a shared Google Maps link is read at once; a shared screenshot waits for a
   await open({ shared: '1' });
   expect(await screen.findByText('shot.png')).toBeTruthy();
   expect(read).not.toHaveBeenCalled();
+});
+
+test('numbers the places as on the map, only where there is a map', async () => {
+  read.mockResolvedValue({ places: [place('LX Factory')], more: false, missed: null });
+  const link = { text: 'https://maps.app.goo.gl/abc' };
+  await open(link, [], true);
+  expect(await screen.findByText('LX Factory')).toBeTruthy();
+  expect((await screen.findAllByText('1')).length).toBeGreaterThan(0);
+  await screen.unmount();
+  await open(link);
+  expect(await screen.findByText('LX Factory')).toBeTruthy();
+  expect(screen.queryByText('1')).toBeNull();
 });
 
 test('says why it could not be read and keeps the text', async () => {

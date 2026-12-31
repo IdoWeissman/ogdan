@@ -40,6 +40,7 @@ export const ImportDaysDocument = graphql(`
   query ImportDays($id: ID!) {
     maps {
       placesEnabled
+      mapEnabled
     }
     trip(id: $id) {
       id
@@ -193,6 +194,9 @@ function ImportPlacesScreen() {
       ),
     [places],
   );
+  // Google's map closes an Android build that has no Maps key, such as the tests' one, so it's
+  // only opened where maps are set up.
+  const showMap = !!data?.maps.mapEnabled && stops.length > 0;
   const toggle = (i: number) => {
     const next = new Set(chosen);
     if (!next.delete(i)) next.add(i);
@@ -262,7 +266,7 @@ function ImportPlacesScreen() {
       {reviewing ? (
         <>
           <ScrollView contentContainerStyle={styles.content}>
-            {stops.length > 0 && (
+            {showMap && (
               <MapCanvas stops={stops} selected={selected} onSelect={setSelected} height={200} />
             )}
             <Text variant="ui" color={colors.inkSecondary}>
@@ -316,7 +320,7 @@ function ImportPlacesScreen() {
                         </Text>
                       )}
                     </View>
-                    {stop && <MapMark stop={stop} active={selected === stop.key} />}
+                    {showMap && stop && <MapMark stop={stop} active={selected === stop.key} />}
                   </Pressable>
                 );
               })}
