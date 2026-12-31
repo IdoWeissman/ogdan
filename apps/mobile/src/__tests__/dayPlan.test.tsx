@@ -365,6 +365,12 @@ describe('Day plan', () => {
       await fireEvent.press(screen.getByLabelText('Move to another day Belém Tower'));
       expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
       await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
+      // once: not again on the way back from the form
+      await fireEvent.press(screen.getByText('Edit'));
+      expect(await screen.findByText('Edit plan')).toBeTruthy();
+      await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
+      expect(await screen.findByText('Added by')).toBeTruthy();
+      expect(screen.queryByRole('radio')).toBeNull();
       await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
       // the suggested times are in the storm too
       await fireEvent.press(screen.getByText('Arrange this day'));

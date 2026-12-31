@@ -13,10 +13,11 @@ import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
-import { backupNotes, type TripForecast } from '../../lib/weather';
+import { backupNotes, dayIcon, dayInShort, dayWeather, type TripForecast } from '../../lib/weather';
+import type { SelectOption } from '../../components/Select';
+import { WeatherIcon } from '../overview/TripScene';
 import { BackupsSection, type BackupActions } from './Backups';
 import type { Column } from './Board';
-import { withForecast } from './DayForecast';
 import { dayTitle, firstDayAhead, moveOptions } from './days';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
@@ -67,6 +68,23 @@ const startHere = (part: HTMLDivElement | null) => {
   part?.scrollIntoView({ block: 'start' });
   part?.querySelector('button')?.focus({ preventScroll: true });
 };
+
+/** Days to move to, each with its forecast, so the dry ones can be told apart. */
+const withForecast = (
+  options: SelectOption[],
+  columns: Column[],
+  forecast: TripForecast,
+): SelectOption[] =>
+  options.map((o) => {
+    const date = columns.find((c) => c.id === o.value)?.day?.date;
+    const f = date && dayWeather(date, forecast);
+    if (!f) return o;
+    return {
+      ...o,
+      detail: dayInShort(f, forecast.now),
+      detailIcon: <WeatherIcon {...dayIcon(f, forecast.now)} size={16} />,
+    };
+  });
 
 /** An opened activity — rules §2 · 03 Activity sheet: everything about it, and what to do with it. */
 export function ActivityDialog({

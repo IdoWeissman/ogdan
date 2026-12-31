@@ -15,7 +15,6 @@ import {
   orderAdvice,
   weatherAdvice,
   type TripForecast,
-  type WeatherAdvice,
 } from '../../lib/weather';
 import type { GetAround, Pace } from '../../gql/graphql';
 import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
@@ -308,8 +307,7 @@ export function DayPlanDialog({
             reason={preview.reason}
             plan={preview.plan}
             bookings={fixed}
-            advice={date ? weatherAdvice(date, preview.plan.stops, forecast) : null}
-            adviceBefore={advice}
+            weather={orderAdvice(date, preview.plan.stops, plan.stops, forecast)}
             group={group}
             applying={applying}
             onApply={() => void apply()}
@@ -535,8 +533,7 @@ function ArrangementPreview({
   reason,
   plan,
   bookings,
-  advice,
-  adviceBefore,
+  weather,
   group,
   applying,
   onApply,
@@ -549,9 +546,7 @@ function ArrangementPreview({
   /** They keep their time, so the new order is read around them. */
   bookings: readonly Omit<ReturnType<typeof fixedBooking>, 'booking'>[];
   /** What the forecast says against the new times. */
-  advice: WeatherAdvice | null;
-  /** … and against the times they have now. */
-  adviceBefore: WeatherAdvice | null;
+  weather: ReturnType<typeof orderAdvice>;
   group: boolean;
   applying: boolean;
   onApply: () => void;
@@ -566,7 +561,6 @@ function ArrangementPreview({
     null,
     before.map((list) => list.length > 0),
   );
-  const weather = orderAdvice(plan.stops, advice, adviceBefore);
   const row = (key: string, when: string, title: string, about: string, notes: PlanNote[] = []) => (
     <li key={key} className="flex items-baseline gap-3 text-sm">
       <span
@@ -618,7 +612,7 @@ function ArrangementPreview({
               s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
               s.activity.title,
               lowerFirst(suggestedAbout(s, i === 0, via[i] ?? null)),
-              weather.of(s.activity.id),
+              weather.of(s),
             )}
           </Fragment>
         ))}

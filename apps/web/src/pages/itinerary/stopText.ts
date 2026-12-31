@@ -138,8 +138,8 @@ export const besidesTravel = <I extends { kind: string }>(issues: readonly I[]):
   issues.filter((i) => i.kind !== 'LONG_TRAVEL');
 
 /**
- * Why the day has no "Arrange this day" for an editor, or null when it has, or has no plans: places
- * only help when two of its plans could move.
+ * Why the day has no "Arrange this day" for an editor, or null when it has, or has one plan at
+ * most, which has no order: places only help when two of its plans could move.
  */
 export function whyNoArrange(stops: readonly Pick<PlannedStop, 'activity'>[]): string | null {
   if (stops.length < 2 || canArrange(stops)) return null;

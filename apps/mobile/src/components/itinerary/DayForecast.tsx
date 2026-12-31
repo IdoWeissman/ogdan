@@ -4,6 +4,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { graphql } from '../../gql';
 import {
   dayIcon,
+  dayInShort,
   dayNote,
   dayReached,
   dayWeather,
@@ -155,10 +156,9 @@ export const withForecast = (
     const date = days.find((d) => d.id === o.value)?.date;
     const f = date && dayWeather(date, forecast);
     if (!f) return o;
-    const { when } = forecastText(f, forecast.now);
     return {
       ...o,
-      detail: `${when} · ${degreesText(f.high)}`,
+      detail: dayInShort(f, forecast.now),
       detailIcon: (
         <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} size={16} />
       ),

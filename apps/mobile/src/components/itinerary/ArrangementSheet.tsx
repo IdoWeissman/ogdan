@@ -9,10 +9,9 @@ import {
   bookedAbout,
   bookingsAmong,
   legEnds,
-  orderAdvice,
+  type orderAdvice,
   partLabel,
   suggestedAbout,
-  type WeatherAdvice,
 } from '../../lib/shared';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, radius, space } from '../../theme/tokens';
@@ -32,8 +31,7 @@ export function ArrangementSheet({
   reason,
   plan,
   bookings,
-  advice,
-  adviceBefore,
+  weather,
   group,
   onClose,
   onArranged,
@@ -44,9 +42,7 @@ export function ArrangementSheet({
   /** They keep their time, so the new order is read around them. */
   bookings: readonly FixedBooking[];
   /** What the forecast says against the new times. */
-  advice: WeatherAdvice | null;
-  /** … and against the times they have now. */
-  adviceBefore: WeatherAdvice | null;
+  weather: ReturnType<typeof orderAdvice>;
   /** More than one person on the trip: the new order is theirs too. */
   group: boolean;
   onClose: () => void;
@@ -70,8 +66,6 @@ export function ArrangementSheet({
     null,
     before.map((list) => list.length > 0),
   );
-
-  const weather = orderAdvice(plan.stops, advice, adviceBefore);
 
   const row = (
     key: string,
@@ -154,7 +148,7 @@ export function ArrangementSheet({
             s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
             s.activity.title,
             suggestedAbout(s, i === 0, via[i] ?? null),
-            weather.of(s.activity.id),
+            weather.of(s),
           )}
         </Fragment>
       ))}

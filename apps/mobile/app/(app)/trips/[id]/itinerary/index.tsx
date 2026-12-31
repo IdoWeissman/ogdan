@@ -300,7 +300,7 @@ const NONE: ReadonlySet<string> = new Set();
 type Open =
   | ((
       | /** `atBackups`: back from adding one, or from the day plan's link to them. */
-        { kind: 'plan'; id: string; atBackups?: boolean }
+        { kind: 'plan'; id: string; atBackups?: boolean; atMove?: boolean }
         /** `time`: opened to change the time. */
       | { kind: 'edit'; id: string; time?: boolean }
       /** A new backup of this plan, one of the group's ideas, or the AI's. */
@@ -316,6 +316,7 @@ const linkedOpen = (id: string, from?: string, at?: string): Open => ({
   kind: 'plan',
   id,
   atBackups: at === 'backups',
+  atMove: at === 'move',
   from: from === 'overview' || from === 'plan' ? from : undefined,
 });
 
@@ -374,7 +375,7 @@ export default function ItineraryScreen() {
     suggest?: string;
     /** 'overview' or 'plan' (the day plan) when a link there opened it. */
     from?: string;
-    /** 'backups' opens the plan at them. */
+    /** 'backups' opens the plan at them, 'move' with the days to move it to. */
     at?: string;
     mine?: string;
     /** Opens on that day: its id. */
@@ -522,16 +523,19 @@ export default function ItineraryScreen() {
     }
   };
   /** Does `to` instead of `from`; Undo switches back. */
-  const switchTo = (from: Plan, to: { id: string; title: string }) =>
-    doSwitch(to.id, () =>
+  const switchTo = (from: Plan, to: { id: string; title: string }) => {
+    const back = open?.kind === 'plan' && open.from === 'plan' ? openedDay?.id : undefined;
+    return doSwitch(to.id, () => {
+      if (back) openDayPlan(back);
       toast(
         it.backups.switched(to.title, isGroup, from.booking && from.title),
         undo(
           () => void doSwitch(from.id, () => toast(it.backups.switched(from.title, isGroup))),
           it.backups.undoSwitch,
         ),
-      ),
-    );
+      );
+    });
+  };
   const focusArrived = (id: string) => (row: ComponentRef<typeof View> | null) => {
     if (!row || arriving.current !== id) return;
     arriving.current = undefined;
@@ -602,14 +606,11 @@ export default function ItineraryScreen() {
   const said = plan && dayCheckNote(plan.stops, problems, null);
   /** Said on today's link too, as its row is below the plans: "Late walk: No time to get there". */
   const problem = said?.bad && [said.about, said.message].filter(Boolean).join(': ');
-  const advice =
-    plan && dayDate
-      ? weatherAdvice(
-          dayDate,
-          plan.stops.filter((s) => !hidden.has(s.activity.id)),
-          forecast,
-        )
-      : null;
+  const adviceOn = (stops: Parameters<typeof weatherAdvice>[1]) =>
+    dayDate ? weatherAdvice(dayDate, stops, forecast) : null;
+  const advice = adviceOn((plan?.stops ?? []).filter((s) => !hidden.has(s.activity.id)));
+  /** On an opened plan, also one that My plans hides. */
+  const openedAdvice = (id: string) => adviceNotes(adviceOn(plan?.stops ?? []), id);
   /** Its part of the day doesn't work out: the way on is another time. */
   const noRoomFor = (p: { id: string; partOfDay?: string | null }) =>
     !!p.partOfDay && problems.some((i) => i.activityId === p.id);
@@ -1077,6 +1078,7 @@ export default function ItineraryScreen() {
           key={opened.id}
           plan={opened}
           startAtChildren={open.atBackups}
+          startAtMove={open.atMove}
           backupOf={backup?.plan}
           onInstead={
             backup && canEdit && !openedDone
@@ -1096,7 +1098,7 @@ export default function ItineraryScreen() {
           issues={[
             ...issues.filter((i) => i.activityId === opened.id),
             // a backup is done at its plan's time
-            ...adviceNotes(advice, openedPlan.id),
+            ...openedAdvice(openedPlan.id),
           ]}
           forecast={forecast}
           onEdit={() => goOn({ kind: 'edit', id: opened.id })}
@@ -1149,7 +1151,7 @@ export default function ItineraryScreen() {
               onSwitch={canEdit && !openedDone ? (b) => void switchTo(openedPlan, b) : undefined}
               switching={switching}
               bookedTitle={openedPlan.booking ? openedPlan.title : undefined}
-              notes={adviceNotes(advice, openedPlan.id)}
+              notes={openedAdvice(openedPlan.id)}
               onAdd={
                 canEdit && !openedDone
                   ? () => goOn({ kind: 'backup', id: openedPlan.id })

@@ -298,7 +298,7 @@ const he: Translation<typeof en> = {
       expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
       expectedAround: (condition: string, time: string) => `צפי ל${condition} בסביבות ${time}`,
       movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
-      backupsToo: (note: string) => `${note}, גם לחלופות`,
+      backupsToo: (note: string) => `${note}, וזה נכון גם לחלופות`,
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',
       rainAndSnow: 'גשם ושלג',

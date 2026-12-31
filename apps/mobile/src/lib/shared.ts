@@ -298,6 +298,7 @@ export {
   adviceNotes,
   backupNotes,
   dayIcon,
+  dayInShort,
   dayNote,
   dayReached,
   daySoon,

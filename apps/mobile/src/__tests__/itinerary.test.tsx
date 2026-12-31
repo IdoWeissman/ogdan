@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react-native';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as ExpoRouter from 'expo-router';
 import { Linking } from 'react-native';
 import { AgendaRow, splitCode } from '../components/AgendaRow';
@@ -752,6 +752,31 @@ describe('Itinerary', () => {
       expect(await screen.findByText(words)).toBeTruthy();
     });
 
+    test('done from the day plan, it leads back to the day plan', async () => {
+      const linkParams = jest.mocked(ExpoRouter.useLocalSearchParams);
+      linkParams.mockReturnValue({
+        id: trip.id,
+        activity: museum.id,
+        at: 'backups',
+        from: 'plan',
+      });
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...withBackup, switchTo('backup-1')],
+      });
+      const [instead] = await screen.findAllByLabelText('Do this instead: Old cinema');
+      linkParams.mockReturnValue({ id: trip.id });
+      const later = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+      await fireEvent.press(instead!);
+      later.mockRestore();
+      await waitFor(() =>
+        expect(ExpoRouter.router.push).toHaveBeenLastCalledWith({
+          pathname: '/trips/[id]/itinerary/day/[dayId]',
+          params: { id: trip.id, dayId: 'day-1' },
+        }),
+      );
+    });
+
     test('an opened backup has its plan’s time, and what it is for', async () => {
       await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: withBackup });
       await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
@@ -1328,6 +1353,10 @@ describe('the forecast on each day', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(2);
   });
 
+  afterEach(() => {
+    jest.mocked(ExpoRouter.useLocalSearchParams).mockReturnValue({ id: trip.id });
+  });
+
   test('closing the backups that the day plan opened leads back to it', async () => {
     const link = { day: 'day-2', activity: museum.id, at: 'backups', from: 'plan' };
     const linkParams = jest.mocked(ExpoRouter.useLocalSearchParams);
@@ -1360,7 +1389,6 @@ describe('the forecast on each day', () => {
       pathname: '/trips/[id]/itinerary/day/[dayId]',
       params: { id: trip.id, dayId: 'day-2' },
     });
-    linkParams.mockReturnValue({ id: trip.id });
   });
 
   test('a day says so when none could be had', async () => {

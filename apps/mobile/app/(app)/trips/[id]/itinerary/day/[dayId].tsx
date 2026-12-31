@@ -39,6 +39,7 @@ import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
   adviceNotes,
   daySoon,
+  orderAdvice,
   asksWho,
   besidesTravel,
   canArrange,
@@ -93,7 +94,12 @@ export default function DayPlanScreen() {
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [atMove, setAtMove] = useState(false);
   /** `time`: opened to change the time. */
-  const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
+  const [editing, startEditing] = useState<{ id: string; time: boolean } | null>(null);
+  const setEditing = (next: typeof editing) => {
+    // back from the form the plan's sheet is as usual
+    setAtMove(false);
+    startEditing(next);
+  };
 
   const days = daysQuery.data?.trip?.days ?? [];
   const day = days.find((d) => d.id === dayId);
@@ -252,7 +258,6 @@ export default function DayPlanScreen() {
             onOpen={(s) => {
               // a form can outlive its plan, when somebody else takes it off
               setEditing(null);
-              setAtMove(false);
               setOpenedId(s.activity.id);
             }}
             onOpenBooking={openBooking}
@@ -406,8 +411,7 @@ export default function DayPlanScreen() {
           reason={suggestion.reason}
           plan={suggestion.plan}
           bookings={bookings}
-          advice={date ? weatherAdvice(date, suggestion.plan.stops, forecast) : null}
-          adviceBefore={advice}
+          weather={orderAdvice(date, suggestion.plan.stops, plan?.stops ?? [], forecast)}
           group={trip.members.length > 1}
           onClose={clear}
           onArranged={(arranged) => {

@@ -128,18 +128,29 @@ export function ItineraryPage() {
   // plan (`?plan=2026-12-22`) can be linked to, but adds no step to go back through.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: OpenKey, value: string) =>
+  /** Where the day plan or a link (`?activity=…&at=move`) opened a sheet, until something else opens. */
+  const [startAt, setStartAt] = useState(() =>
+    (['backups', 'move'] as const).find((at) => at === params.get('at')),
+  );
+  const show = (key: OpenKey, value: string, at?: typeof startAt) => {
+    setStartAt(at);
     setParams(
       (p) => {
         p.set(key, value);
+        p.delete('at');
         return p;
       },
       { state: since(sinceOverview && sinceOverview + 1) },
     );
+  };
   const hide = (key: OpenKey) =>
-    setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
-  /** Where the day plan opened an activity's sheet. */
-  const [startAt, setStartAt] = useState<'backups' | 'move'>();
+    setParam(
+      (p) => {
+        p.delete(key);
+        p.delete('at');
+      },
+      key === 'activity' ? 0 : sinceOverview,
+    );
   const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
   const hidePlan = () =>
     setParam((p) => {
@@ -766,10 +777,7 @@ export function ItineraryPage() {
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
           states={statesOf(planFor)}
-          onOpen={(id, at) => {
-            setStartAt(at);
-            show('activity', id);
-          }}
+          onOpen={(id, at) => show('activity', id, at)}
           onAddBackup={(id) => show('backup', id)}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
@@ -781,7 +789,7 @@ export function ItineraryPage() {
       {opened && openedIn && (
         <ActivityDialog
           activity={opened}
-          startAt={planFor && startAt}
+          startAt={startAt}
           column={openedIn}
           columns={columns}
           forecast={forecast}

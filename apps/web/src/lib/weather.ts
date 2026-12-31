@@ -200,6 +200,10 @@ export function forecastText(f: DayWeather, now: Now) {
   return { when: when(), degrees: rangeText(f.low, f.high) };
 }
 
+/** For a list of days: "Rain until 13:00 · 16°". */
+export const dayInShort = (f: DayWeather, now: Now) =>
+  `${forecastText(f, now).when} · ${degreesText(f.high)}`;
+
 const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 const max = (a: string, b: string) => (a > b ? a : b);
 const min = (a: string, b: string) => (a < b ? a : b);
@@ -253,6 +257,7 @@ export function weatherAdvice(
   };
   const said = (stop: TimedStop) => {
     const atThisTime = f.atTimes ? when : t.expected(condition);
+    const around = f.atTimes ? when : t.expectedAround(condition, stop.start);
     if (!stop.activity.partOfDay) return meets(stop) ? atThisTime : null;
     const part = PART_OF_DAY[stop.activity.partOfDay];
     // its start is only where it fits, so that passing doesn't mean it began
@@ -262,11 +267,7 @@ export function weatherAdvice(
       return atThisTime;
     // some of it stays dry, but not where it fits
     const fits = stop.start >= part.sort && stop.start < part.until;
-    return fits && meets(stop)
-      ? f.atTimes
-        ? when
-        : t.expectedAround(condition, stop.start)
-      : null;
+    return fits && meets(stop) ? around : null;
   };
   const plans = new Map<string, string>();
   const hit = stops.filter((stop) => {
@@ -300,25 +301,30 @@ const weatherNote = (
 ) => ({ message, activityId, blocking: false, weather: condition });
 
 /**
- * The advice on a suggested order: on each plan, saying which ones the new times put in the weather;
- * once over the order when it says the same about all of them.
+ * The advice on a suggested order of the stops a day has now: on each plan, saying which ones the new
+ * times put in the weather; once over the order when all that's still ahead was in it anyway.
  */
 export function orderAdvice(
-  stops: readonly { activity: { id: string } }[],
-  advice: WeatherAdvice | null,
-  before: WeatherAdvice | null,
+  date: string | undefined,
+  suggested: readonly TimedStop[],
+  current: readonly TimedStop[],
+  forecast: TripForecast,
 ) {
-  const said = new Set(stops.map(({ activity: { id } }) => noteOf(id)));
-  function noteOf(id: string) {
-    if (!advice?.plans.has(id)) return null;
-    return before?.plans.has(id) ? advice.plans.get(id)! : advice.movesInto;
-  }
-  const all = !!advice && stops.length > 1 && said.size === 1 && !said.has(advice.movesInto);
+  const { now } = forecast;
+  const advice = date ? weatherAdvice(date, suggested, forecast) : null;
+  if (!date || !advice) return { all: [], of: () => [] };
+  // one that has begun was in it too, though nobody says so any more
+  const before = weatherAdvice(date, current, { ...forecast, now: { ...now, time: '00:00' } });
+  const wasIn = ({ activity }: TimedStop) => !!before?.plans.has(activity.id);
+  const ahead = suggested.filter((s) => dayKey(date) !== now.today || s.start > now.time);
+  const once = ahead.length > 1 && ahead.every((s) => advice.plans.has(s.activity.id) && wasIn(s));
   return {
-    all: all && !said.has(null) ? [weatherNote(advice, advice.day)] : [],
-    of(id: string) {
-      const message = noteOf(id);
-      return advice && message && !all ? [weatherNote(advice, message, id)] : [];
+    all: once ? [weatherNote(advice, advice.day)] : [],
+    of(stop: TimedStop) {
+      const { id } = stop.activity;
+      const message = advice.plans.get(id);
+      if (!message || once) return [];
+      return [weatherNote(advice, wasIn(stop) ? message : advice.movesInto, id)];
     },
   };
 }

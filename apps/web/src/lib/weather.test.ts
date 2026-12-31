@@ -361,9 +361,24 @@ describe('readForecast', () => {
     });
 
     it('says which plans a new order puts in the weather, and once what is true of all', () => {
-      const messages = (stops: (typeof walk)[], before: (typeof walk)[]) => {
-        const told = orderAdvice(stops, advise(storm, stops), advise(storm, before));
-        return [told.all, ...stops.map((s) => told.of(s.activity.id))].map((n) => n[0]?.message);
+      const messages = (
+        stops: (typeof walk)[],
+        before: (typeof walk)[],
+        date = '2026-11-18',
+        time = '12:30',
+      ) => {
+        const told = orderAdvice(
+          date,
+          stops,
+          before,
+          readForecast(
+            [{ ...day(date), ...storm }],
+            trip('2026-11-16', '2026-11-26'),
+            { today: now.today, time },
+            false,
+          ),
+        );
+        return [told.all, ...stops.map((s) => told.of(s))].map((n) => n[0]?.message);
       };
       const moved = stop('Lunch', '11:00', '12:00');
       expect(messages([walk, moved], [walk, lunch])).toEqual([
@@ -382,6 +397,15 @@ describe('readForecast', () => {
         undefined,
       ]);
       expect(messages([lunch], [lunch])).toEqual([undefined, undefined]);
+      // today, one that began in the storm neither moves into it nor keeps the rest from being one
+      const later = stop('Pier', '11:30', '12:00');
+      const today = ['2026-11-17', '10:30'] as const;
+      expect(messages([walk, moved, later], [walk, moved, later], ...today)[0]).toBe(
+        'Storms in Lisbon during 2 activities',
+      );
+      expect(messages([stop('Sea walk', '11:00', '11:30')], [walk], ...today)[1]).toBe(
+        'Storms expected at this time',
+      );
     });
 
     it('tells its backups, which share its time', () => {

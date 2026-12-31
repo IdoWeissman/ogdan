@@ -114,9 +114,9 @@ export function Select<T extends string>({
   };
   const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current) return;
+    if (!startOpen || arrived.current) return;
     arrived.current = true;
-    goToOpenAt(startOpen);
+    goToOpenAt(true);
   });
   const item = (o: SelectOption<T>) => (
     <RadixSelect.Item
