@@ -1,4 +1,5 @@
 import type { ImportedPlaceInput } from '../gql/graphql';
+import { isolated } from './format';
 import { getLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
 
@@ -25,6 +26,8 @@ export interface PlacesFound {
   places: FoundPlace[];
   /** The source names more than these. */
   more: boolean;
+  /** Why some of the source wasn't read. */
+  missed: 'limit' | 'link' | 'off' | 'unanswered' | null;
 }
 
 /** The API's limits (apps/api/src/places). */
@@ -33,10 +36,12 @@ export const MAX_PLACES_TEXT = 20_000;
 
 export const placesReadPath = (tripId: string) => `/api/trips/${tripId}/places/read`;
 
-const LINK = /https?:\/\/\S+/gi;
+/** As the API finds them (apps/api/src/places/mapsLinks.ts). */
+const LINK = /https?:\/\/[^\s<>"'“”]+/gi;
 const MAPS_LINK =
   /^https?:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|maps\.google\.[a-z.]+\/|(www\.)?google\.[a-z.]+\/maps(\/|\?|$))/i;
-const POST_LINK = /^https?:\/\/([a-z\d-]+\.)*(tiktok|instagram|youtube|pinterest|reddit)\.com\//i;
+const POST_LINK =
+  /^https?:\/\/([a-z\d-]+\.)*(tiktok\.com|instagram\.com|youtube\.com|youtu\.be|pinterest\.com|pin\.it|reddit\.com)\//i;
 
 /** Nothing but Google Maps links: reading them asks no AI, so it needs no press first. */
 export function onlyMapsLinks(text: string): boolean {
@@ -46,18 +51,27 @@ export function onlyMapsLinks(text: string): boolean {
   );
 }
 
-/** Text shared to Ogdan is about places rather than a booking, as far as its links tell. */
+/**
+ * Text shared to Ogdan is about places rather than a booking, as far as its links tell. A long one
+ * with a Google Maps link is more likely a confirmation with directions.
+ */
 export const looksLikePlaces = (text: string) =>
-  (text.match(LINK) ?? []).some((l) => MAPS_LINK.test(l) || POST_LINK.test(l));
+  (text.match(LINK) ?? []).some(
+    (l) => POST_LINK.test(l) || (MAPS_LINK.test(l) && text.length <= 300),
+  );
 
 /** Where it is, in the source's words, or else as Google writes its address. */
 export const placeArea = (p: FoundPlace) =>
   [p.area, p.city].filter(Boolean).join(', ') || p.match?.address || null;
 
-/** What's shown of its match when Google knows it by another name. */
+/** Google's name for it, to put in a sentence, when that's another one. */
 export function otherName(p: FoundPlace): string | null {
-  const plain = (s: string) => s.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  return p.match && plain(p.match.name) !== plain(p.name) ? p.match.name : null;
+  const plain = (s: string) =>
+    s
+      .normalize('NFKD')
+      .toLocaleLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, '');
+  return p.match && plain(p.match.name) !== plain(p.name) ? isolated(p.match.name) : null;
 }
 
 export const toImported = (p: FoundPlace): ImportedPlaceInput => ({
@@ -74,14 +88,20 @@ export function pictureProblem(file: { type: string; size?: number | null }): st
   return (file.size ?? 0) > MAX_PICTURE_BYTES ? t.tooLarge : null;
 }
 
+/** Fields for a read. Without a press, `linksOnly` keeps the AI out of it. */
+export const readFields = (text: string, pressed: boolean): Record<string, string> => ({
+  text,
+  ...(!pressed && { linksOnly: '1' }),
+});
+
 /** Finds the places in a text, a picture or both. Throws what to tell the person. */
 export async function readPlaces(
   tripId: string,
-  { text, picture }: { text: string; picture: File | null },
+  { text, picture, pressed }: { text: string; picture: File | null; pressed: boolean },
 ): Promise<PlacesFound> {
   const t = messagesFor();
   const body = new FormData();
-  body.append('text', text);
+  for (const [name, value] of Object.entries(readFields(text, pressed))) body.append(name, value);
   if (picture) body.append('file', picture);
   let res: Response;
   try {
@@ -96,5 +116,5 @@ export async function readPlaces(
   }
   const json = (await res.json().catch(() => ({}))) as Partial<PlacesFound> & { error?: string };
   if (!res.ok || !json.places) throw new Error(json.error ?? t.importPlaces.readFailed);
-  return { places: json.places, more: !!json.more };
+  return { places: json.places, more: !!json.more, missed: json.missed ?? null };
 }

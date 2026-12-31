@@ -42,7 +42,9 @@ export default function ShareScreen() {
   const shared = useMemo(() => fromShareIntent(shareIntent), [shareIntent]);
   // Import places reads text and one picture; a PDF, an email or several files are bookings.
   const [first] = shared.files;
-  const either = first ? shared.files.length === 1 && /^image\//.test(first.mimeType) : !!shared.text;
+  const either = first
+    ? shared.files.length === 1 && /^image\//.test(first.mimeType)
+    : !!shared.text;
   const [picked, setPicked] = useState<'booking' | 'places' | null>(null);
   const kind = !either
     ? 'booking'
@@ -72,7 +74,8 @@ export default function ShareScreen() {
     resetShareIntent();
     router.replace({
       pathname: kind === 'places' ? '/trips/[id]/itinerary/import' : '/trips/[id]/bookings/add',
-      params: { id: tripId, shared: '1' },
+      // a new value each time, so a second share never meets the first one's screen
+      params: { id: tripId, shared: String(Date.now()) },
     });
   };
 

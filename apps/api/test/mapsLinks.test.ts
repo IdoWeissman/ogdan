@@ -32,6 +32,7 @@ describe('Google Maps links', () => {
     expect(placeInLink(PLACE)).toEqual({
       query: 'Pastéis de Belém',
       near: { lat: 38.69751, lng: -9.20323 },
+      id: null,
     });
     expect(placeInLink('https://maps.google.com/?q=LX+Factory,+Lisboa&ftid=0x1')).toEqual({
       query: 'LX Factory, Lisboa',

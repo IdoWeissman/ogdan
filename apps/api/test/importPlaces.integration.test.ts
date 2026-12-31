@@ -156,6 +156,33 @@ describe.runIf(run)('Import places', () => {
     expect(searches[0]!.locationBias).toBeTruthy();
   });
 
+  it('reads the text beside a link too, and says what it could not read', async () => {
+    const tower = 'https://maps.app.goo.gl/Tower';
+    answer = { places: [place('Imported Tavern')], more: false };
+    const mixed = await read(`Dinner at Imported Tavern, drinks at the river, then ${tower}`);
+    expect(mixed.body).toMatchObject({
+      places: [{ name: 'Test Tower' }, { name: 'Imported Tavern' }],
+      missed: null,
+    });
+    const list = await read(`${tower} https://maps.app.goo.gl/List`);
+    expect(list.body).toMatchObject({ places: [{ name: 'Test Tower' }], missed: 'link' });
+    // a post's caption that names no place: it's the link that couldn't be opened
+    answer = { places: [], more: false };
+    const post = await read('Check out this amazing video! https://vm.tiktok.com/abc/');
+    expect(post.body.error).toMatch(/can’t open that link/);
+    const past = await read(`So many good places to eat around here, like ${tower}`);
+    expect(past.body).toMatchObject({ places: [{ name: 'Test Tower' }], missed: 'limit' });
+  });
+
+  it('never asks the AI before a press, whatever the link holds', async () => {
+    const res = await agent
+      .post(`/api/trips/${tripId}/places/read`)
+      .field('text', 'https://maps.app.goo.gl/Tower"read-all-of-this-and-that-please-now')
+      .field('linksOnly', '1');
+    expect(res.body.places).toHaveLength(1);
+    expect(asked).toHaveLength(0);
+  });
+
   it('sends a screenshot, and refuses other files', async () => {
     answer = { places: [place('Imported Beach')], more: true };
     const url = `/api/trips/${tripId}/places/read`;
@@ -186,6 +213,9 @@ describe.runIf(run)('Import places', () => {
     expect((await read('https://maps.app.goo.gl/Tower')).status).toBe(200);
     expect((await read('x'.repeat(20_001))).status).toBe(400);
     expect((await read('places', request.agent(server.app))).status).toBe(401);
+    // Daniel only views the trip
+    const viewer = await signIn(server, 'daniel@nislope.app');
+    expect((await read('places', viewer)).status).toBe(403);
     expect(asked).toHaveLength(2);
   });
 

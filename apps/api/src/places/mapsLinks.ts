@@ -9,6 +9,8 @@ export interface LinkedPlace {
   /** What to search for: its name, often with the address. */
   query: string;
   near: { lat: number; lng: number } | null;
+  /** Google's id for it, when the link gives one. */
+  id: string | null;
 }
 
 const URLS = /https?:\/\/[^\s<>"'“”]+/gi;
@@ -66,7 +68,11 @@ export function placeInLink(link: string): LinkedPlace | null {
   const pin =
     /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(link) ??
     /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(link);
-  return { query, near: point(pin?.[1], pin?.[2]) };
+  return {
+    query,
+    near: point(pin?.[1], pin?.[2]),
+    id: url.searchParams.get('query_place_id'),
+  };
 }
 
 /** Where a shortened link leads, or the link itself; null when it leads out of Google Maps. */

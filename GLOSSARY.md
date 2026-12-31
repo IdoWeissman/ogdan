@@ -54,6 +54,10 @@ _Avoid_: Out of range
 A booking whose booking day is more than 2 days from the trip's dates. It is listed apart from the itinerary, and the date-change suggestion ignores it.
 _Avoid_: Orphan booking
 
+**Imported place**:
+A place found in something a person pasted, shared or photographed (a chat's answer, a post, a screenshot, a Google Maps link). It's only a suggestion until the person chooses it; then it becomes an idea or a plan like any other. One read finds at most 15.
+_Avoid_: Scraped place, saved place, pin
+
 ## Private documents
 
 **Private document**:
@@ -122,10 +126,6 @@ _Avoid_: Inbox, pending, unconfirmed
 **Auto-confirm**:
 A per-phone setting that files each captured payment as soon as it arrives, as shared or personal by the same suggestion the confirmation would show. Payments it can't be sure of (an unclear currency, a likely duplicate, overlapping trips) wait in To review instead.
 _Avoid_: Auto-add, automatic mode
-
-**Imported place**:
-A place found in something a person pasted, shared or photographed (a chat's answer, a post, a screenshot, a Google Maps link). It's only a suggestion until the person chooses it; then it becomes an idea or a plan like any other. One read finds at most 15.
-_Avoid_: Scraped place, saved place, pin
 
 **Category**:
 What an expense was for, one per expense: one of the usual five on every trip (Food, Stay, Transport, Activities, Other) or a trip category. Each has an icon and a colour.

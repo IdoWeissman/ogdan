@@ -297,6 +297,7 @@ export {
   pictureProblem,
   placeArea,
   placesReadPath,
+  readFields,
   toImported,
   type FoundPlace,
   type PlacesFound,

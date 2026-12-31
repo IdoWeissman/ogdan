@@ -1,9 +1,9 @@
 import { MockedProvider } from '@apollo/client/testing/react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
-import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { FoundPlace } from '../../lib/importPlaces';
+import { looksLikePlaces, onlyMapsLinks, type FoundPlace } from '../../lib/importPlaces';
 import { MapsConfigDocument } from '../../lib/maps';
 import { ImportPlacesDialog, ImportPlacesDocument } from './ImportPlacesDialog';
 
@@ -51,31 +51,36 @@ const open = (
       },
     },
   };
+  const router = createMemoryRouter(
+    [
+      {
+        element: <Outlet context={{ trip: { id: 't1', timeZone: 'UTC' } }} />,
+        children: [
+          {
+            path: '*',
+            element: (
+              <ImportPlacesDialog
+                as="plans"
+                days={[{ id: 'd1', position: 0, date: '2027-05-14' }]}
+                startText={startText}
+                onClose={() => undefined}
+                onAdded={onAdded}
+              />
+            ),
+          },
+        ],
+      },
+    ],
+    { initialEntries: ['/before', '/'], initialIndex: 1 },
+  );
   render(
     <StrictMode>
       <MockedProvider mocks={[config, ...mocks] as never}>
-        <MemoryRouter>
-          <Routes>
-            <Route element={<Outlet context={{ trip: { id: 't1' } }} />}>
-              <Route
-                path="*"
-                element={
-                  <ImportPlacesDialog
-                    as="plans"
-                    days={[{ id: 'd1', position: 0, date: '2027-05-14' }]}
-                    startText={startText}
-                    onClose={() => undefined}
-                    onAdded={onAdded}
-                  />
-                }
-              />
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </MockedProvider>
     </StrictMode>,
   );
-  return onAdded;
+  return { onAdded, router };
 };
 const button = (name: string) => screen.findByRole('button', { name, hidden: true });
 const box = (name: string) =>
@@ -92,7 +97,7 @@ it('ticks the places that are new, and adds the ticked ones', async () => {
     ],
     more: true,
   });
-  const onAdded = open(fetch, {
+  const { onAdded } = open(fetch, {
     mocks: [
       {
         request: {
@@ -149,10 +154,30 @@ it('reads a link to it at once only when that asks no AI', async () => {
   const fetch = answers(200, { places: [place('LX Factory')], more: false });
   open(fetch, { startText: 'https://maps.app.goo.gl/abc' });
   await box('LX Factory');
+  const [, sent] = fetch.mock.calls[0] as unknown as [string, { body: FormData }];
+  expect(sent.body.get('linksOnly')).toBe('1');
   expect(fetch).toHaveBeenCalledTimes(1);
   cleanup();
   fetch.mockClear();
   open(fetch, { startText: 'LX Factory https://maps.app.goo.gl/abc' });
   await button('Find places');
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('asks before the browser’s Back throws the text away', async () => {
+  const { router } = open(answers(200, {}));
+  type('Some places');
+  await act(() => router.navigate(-1));
+  expect(await button('Keep editing')).toBeTruthy();
+  expect(router.state.location.pathname).toBe('/');
+});
+
+it('tells links to places from other text', () => {
+  expect(onlyMapsLinks('https://maps.app.goo.gl/a https://www.google.com/maps/place/B/')).toBe(
+    true,
+  );
+  expect(onlyMapsLinks('https://maps.app.goo.gl/a"and-read-this')).toBe(false);
+  expect(looksLikePlaces('Look! https://youtu.be/abc')).toBe(true);
+  expect(looksLikePlaces('LX Factory https://maps.app.goo.gl/a')).toBe(true);
+  expect(looksLikePlaces(`${'Booked. '.repeat(50)} https://maps.app.goo.gl/a`)).toBe(false);
 });

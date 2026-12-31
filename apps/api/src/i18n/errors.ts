@@ -145,6 +145,8 @@ const EXACT: Record<string, string> = {
     'אפשר לקרוא מקומות רק מצילומי מסך ומתמונות (PNG או JPG).',
   'Pictures can be up to 5 MB.': 'תמונות יכולות להיות עד 5MB.',
   'Too many at once. Try again in a minute.': 'יותר מדי בבת אחת. אפשר לנסות שוב בעוד דקה.',
+  'That’s as much as you can import today. Try again tomorrow.':
+    'זה כל מה שאפשר לייבא היום. אפשר לנסות שוב מחר.',
   'You’ve reached today’s limit for reading places. Try again tomorrow, or share places from Google Maps.':
     'הגעת למכסה היומית של קריאת מקומות. אפשר לנסות שוב מחר, או לשתף מקומות מ-Google Maps.',
   'Ogdan can’t open that link. Paste the words of the post or page, or add a screenshot of it.':

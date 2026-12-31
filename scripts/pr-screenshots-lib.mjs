@@ -22,11 +22,6 @@ const PUBLIC =
   /^\/(sign-in|sign-up|forgot-password|reset-password|join|privacy|delete-account|no-such-page)(\/|\?|$)/;
 
 /**
- * A changed page file (under apps/web/src/pages/) → the screens it shows; every matching line
- * counts. Dialogs and sections that open from the URL (`?add`, `?calendar`, `?stats=open`) are
- * screens too.
- */
-/**
  * Google Maps links to three demo places. Links alone are read without the AI, so Import places
  * opens on what it found.
  */
@@ -35,6 +30,12 @@ const MAPS_LINKS = encodeURIComponent(
     .map((name) => `https://www.google.com/maps/place/${name}/`)
     .join('\n'),
 );
+
+/**
+ * A changed page file (under apps/web/src/pages/) → the screens it shows; every matching line
+ * counts. Dialogs and sections that open from the URL (`?add`, `?calendar`, `?stats=open`) are
+ * screens too.
+ */
 const PAGE_SCREENS = [
   [/^(TripsPage|CreateTripDialog)\.tsx$|^trips\//, ['/']],
   [/^(OverviewPage\.tsx|overview\/)/, ['/trips/:trip/overview']],

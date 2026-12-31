@@ -5,8 +5,9 @@ import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { TextAreaField, SelectField, TextField } from '../components/Fields';
 import { PlaceSearchField, type PlaceMatch } from '../components/PlaceSearchField';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
+import { RemoveActivityDocument } from './itinerary/queries';
 import { useMaps } from '../lib/maps';
 import { CheckIcon, ChevronUpIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
@@ -108,8 +109,17 @@ export function ProposalsPage() {
   const { proposals: t, importPlaces: importText } = useMessages();
   const toast = useToast();
   const client = useApolloClient();
-  const { unplanned } = useMessages().itinerary;
-  const navigate = useNavigate();
+  const { itinerary } = useMessages();
+  const [remove] = useMutation(RemoveActivityDocument);
+  /** Undo of plans added by importing places. */
+  const takeBack = async (ids: string[]) => {
+    try {
+      for (const activityId of ids) await remove({ variables: { activityId } });
+      await client.refetchQueries({ include: 'active' });
+    } catch (err) {
+      toast(messageFromError(err, itinerary.sheet.removeFailed), 'error');
+    }
+  };
   // in the address, so Back closes it
   const [params, setParams] = useSearchParams();
   const importing = canEdit ? params.get('import') : null;
@@ -348,11 +358,8 @@ export function ProposalsPage() {
               setStatus('PROPOSED');
               toast(importText.addedIdeas(ids.length));
             } else
-              toast(importText.addedPlans(ids.length, day ?? unplanned), {
-                action: {
-                  label: importText.view,
-                  onAction: () => void navigate(`/trips/${trip.id}/itinerary`),
-                },
+              toast(importText.addedPlans(ids.length, day ?? itinerary.unplanned), {
+                action: { label: itinerary.sheet.undo, onAction: () => void takeBack(ids) },
               });
           }}
         />

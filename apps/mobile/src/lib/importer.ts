@@ -14,6 +14,7 @@ import {
   documentReadPath,
   MAX_UPLOAD_BYTES,
   placesReadPath,
+  readFields,
   type DocumentReading,
   type PlacesFound,
   type UploadResult,
@@ -161,10 +162,10 @@ export function readDocumentFile(
 /** Finds the places in a text, a picture or both (the web's readPlaces). Nothing is stored. */
 export function readPlacesIn(
   tripId: string,
-  { text, picture }: { text: string; picture: PickedFile | null },
+  { text, picture, pressed }: { text: string; picture: PickedFile | null; pressed: boolean },
 ): Promise<PlacesFound> {
   const body = new FormData();
-  body.append('text', text);
+  for (const [name, value] of Object.entries(readFields(text, pressed))) body.append(name, value);
   if (picture) appendFile(body, picture);
   return sendForm<PlacesFound>(placesReadPath(tripId), body, 'Read places');
 }

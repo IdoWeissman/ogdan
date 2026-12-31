@@ -1,5 +1,6 @@
 import { useMutation } from '@apollo/client/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useBlocker } from 'react-router';
 import { Button } from '../../components/Button';
 import { CancelButton, Dialog } from '../../components/Dialog';
 import { SelectField, TextAreaField } from '../../components/Fields';
@@ -8,7 +9,7 @@ import { Segmented } from '../../components/Segmented';
 import { Skeleton } from '../../components/States';
 import { graphql } from '../../gql';
 import { messageFromError } from '../../lib/errors';
-import { formatDay } from '../../lib/format';
+import { formatDay, todayIn } from '../../lib/format';
 import {
   MAX_PLACES_TEXT,
   onlyMapsLinks,
@@ -41,7 +42,7 @@ type As = 'ideas' | 'plans';
 export interface Imported {
   ids: string[];
   as: As;
-  /** Its name, "Day 2 · Sun, Nov 15"; null for plans without a day. */
+  /** "Day 2 · Sun, Nov 15"; null for plans without a day. */
   day: string | null;
 }
 
@@ -97,12 +98,12 @@ export function ImportPlacesDialog({
     setPicture(file);
   };
 
-  const find = async () => {
-    if (found) return setReviewing(true);
+  const find = async (pressed = true) => {
+    if (found && found.missed !== 'unanswered') return setReviewing(true);
     setReading(true);
     setFailed(null);
     try {
-      const answer = await readPlaces(trip.id, { text, picture });
+      const answer = await readPlaces(trip.id, { text, picture, pressed });
       if (!answer.places.length) return setFailed(t.none);
       setFound(answer);
       setChosen(new Set(answer.places.flatMap((p, i) => (p.onTrip ? [] : i))));
@@ -119,9 +120,22 @@ export function ImportPlacesDialog({
   useEffect(() => {
     if (started.current || !onlyMapsLinks(startText)) return;
     started.current = true;
-    void find();
+    void find(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The browser's Back asks like Esc does. `closing`: the dialog itself goes back.
+  const closing = useRef(false);
+  const dirty = !!picture || reviewing || text.trim() !== startText.trim();
+  const back = useBlocker(
+    ({ historyAction }) => (dirty || saving) && !closing.current && historyAction === 'POP',
+  );
+
+  // Find places is gone once they're found: focus goes to them.
+  const review = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reviewing) review.current?.focus();
+  }, [reviewing]);
 
   const places = useMemo(() => found?.places ?? [], [found]);
   const stops = useMemo(
@@ -152,7 +166,11 @@ export function ImportPlacesDialog({
     setChosen(next);
     setPicked(String(i));
   };
-  const dayName = (d: (typeof days)[number]) => t.dayLabel(d.position + 1, formatDay(d.date));
+  const today = todayIn(trip.timeZone);
+  const dayName = (d: (typeof days)[number]) =>
+    d.date.slice(0, 10) === today
+      ? m.itinerary.form.today(formatDay(d.date))
+      : m.itinerary.app.dayLabel(d.position + 1, formatDay(d.date));
 
   const add = async () => {
     setFailed(null);
@@ -166,6 +184,7 @@ export function ImportPlacesDialog({
           dayId: day?.id ?? null,
         },
       });
+      closing.current = true;
       onAdded({
         ids: (data?.importPlaces ?? []).map((a) => a.id),
         as,
@@ -228,14 +247,28 @@ export function ImportPlacesDialog({
       open
       wide
       title={reviewing ? t.foundTitle(places.length) : t.title}
-      onClose={() => !saving && onClose()}
-      dirty={!!picture || reviewing || text.trim() !== startText.trim()}
+      onClose={() => {
+        if (saving) return;
+        closing.current = true;
+        onClose();
+      }}
+      dirty={dirty}
+      leaving={back.state === 'blocked' && !saving ? back : null}
       saving={saving}
       footer={footer}
     >
       {reviewing ? (
-        <div className="flex flex-col gap-4">
+        <div
+          ref={review}
+          tabIndex={-1}
+          role="group"
+          aria-label={t.foundTitle(places.length)}
+          className="flex flex-col gap-4 outline-none"
+        >
           <p className="text-sm text-ink-secondary">{t.choose}</p>
+          {found?.missed && (
+            <p className="text-sm font-semibold text-attention-ink">{t.missed[found.missed]}</p>
+          )}
           {showMap && maps.browserKey && (
             <GoogleMap
               stops={stops}
@@ -326,7 +359,7 @@ export function ImportPlacesDialog({
                 value={dayId}
                 onValueChange={setDayId}
                 options={[
-                  { value: NO_DAY, label: t.noDay },
+                  { value: NO_DAY, label: m.itinerary.form.noDay },
                   ...days.map((d) => ({ value: d.id, label: dayName(d) })),
                 ]}
               />

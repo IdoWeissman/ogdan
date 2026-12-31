@@ -71,7 +71,17 @@ export const ImportPlacesDocument = graphql(`
  * `?shared=1` takes what another app shared, `?text=` starts with a text, `?as=ideas` comes from
  * Proposals and goes back there.
  */
-export default function ImportPlacesScreen() {
+export default function ImportPlacesRoute() {
+  // Opened again for something else while it's still there, it starts over.
+  const { shared, text, as } = useLocalSearchParams<{
+    shared?: string;
+    text?: string;
+    as?: string;
+  }>();
+  return <ImportPlacesScreen key={[shared, text, as].join('|')} />;
+}
+
+function ImportPlacesScreen() {
   const { trip } = useTrip();
   const { importPlaces: t, common, itinerary } = useMessages();
   const params = useLocalSearchParams<{ shared?: string; text?: string; as?: string }>();
@@ -99,7 +109,11 @@ export default function ImportPlacesScreen() {
   const [done, setDone] = useState(false);
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
   const dirty = !!text.trim() || !!picture;
-  const letGo = usePreventRemove(dirty && !done, ({ repeat }) => setLeave({ go: repeat }));
+  // The phone's Back goes one step back, like the one at the top.
+  const letGo = usePreventRemove(dirty && !done, ({ repeat }) => {
+    if (reviewing) setReviewing(false);
+    else setLeave({ go: repeat });
+  });
 
   const goTo = (screen: 'itinerary' | 'proposals') => {
     router.dismissTo({ pathname: '/trips/[id]/itinerary', params: { id: trip.id } });
@@ -127,14 +141,14 @@ export default function ImportPlacesScreen() {
     }
   };
 
-  const find = async () => {
-    if (found) return setReviewing(true);
+  const find = async (pressed = true) => {
+    if (found && found.missed !== 'unanswered') return setReviewing(true);
     const problem = picture && pictureProblem({ type: picture.mimeType, size: picture.size });
     if (problem) return setFailed(problem);
     setReading(true);
     setFailed(null);
     try {
-      const answer = await readPlacesIn(trip.id, { text, picture });
+      const answer = await readPlacesIn(trip.id, { text, picture, pressed });
       if (!answer.places.length) return setFailed(t.none);
       setFound(answer);
       setChosen(new Set(answer.places.flatMap((p, i) => (p.onTrip ? [] : i))));
@@ -151,7 +165,7 @@ export default function ImportPlacesScreen() {
   useEffect(() => {
     if (started.current || start.picture || !onlyMapsLinks(start.text)) return;
     started.current = true;
-    void find();
+    void find(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -254,6 +268,11 @@ export default function ImportPlacesScreen() {
             <Text variant="ui" color={colors.inkSecondary}>
               {t.choose}
             </Text>
+            {found?.missed && (
+              <Text variant="ui" color={colors.attentionInk} style={styles.semibold}>
+                {t.missed[found.missed]}
+              </Text>
+            )}
             <View accessibilityLabel={t.places} style={{ gap: space.s }}>
               {places.map((p, i) => {
                 const on = chosen.has(i);
@@ -449,6 +468,7 @@ export default function ImportPlacesScreen() {
 
 const styles = StyleSheet.create({
   bold: { fontFamily: font.bold },
+  semibold: { fontFamily: font.semibold },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

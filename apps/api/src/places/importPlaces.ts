@@ -18,14 +18,16 @@ export interface FoundPlace extends ReadPlace {
 }
 
 export type ImportResult =
-  | { places: FoundPlace[]; more: boolean }
-  /** Why there's nothing: the day's limit, only links Ogdan can't open, the AI is off or gave no answer. */
-  | { failed: 'limit' | 'link' | 'off' | 'unanswered' };
+  /** `more`: it names more places than these. `missed`: why some of it wasn't read. */
+  { places: FoundPlace[]; more: boolean; missed: Missed | null } | { failed: Missed };
+
+/** The day's limit, a link Ogdan can't open, or an AI that is off or gave no answer. */
+export type Missed = 'limit' | 'link' | 'off' | 'unanswered';
 
 /** A link's search result this far from its pin (degrees, about 2 km) is another place. */
 const FAR = 0.02;
-/** With links, this many letters for each are its name and address, not a text to read. */
-const WORDS_PER_LINK = 200;
+/** Beside a link, this many words that aren't its place's name or address are "Check out…", no text to read. */
+const WORDS_PER_LINK = 3;
 
 /** As two people would write one name: "Café A Brasileira" and "cafe a brasileira". */
 const plain = (name: string) =>
@@ -37,6 +39,13 @@ const plain = (name: string) =>
     .trim();
 
 const letters = (text: string) => (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
+
+/** One place found twice. Two branches of a chain share a name, but not Google's id. */
+const same = (a: ReadPlaceMatch, b: ReadPlaceMatch) =>
+  a.match && b.match
+    ? a.match.googlePlaceId === b.match.googlePlaceId
+    : plain(a.name) === plain(b.name);
+type ReadPlaceMatch = Pick<FoundPlace, 'name' | 'match'>;
 
 async function search(
   places: PlacesClient,
@@ -58,12 +67,14 @@ async function placeOfLink(
 ): Promise<Omit<FoundPlace, 'onTrip'> | null> {
   const linked = await readMapsLink(link, opts.fetch);
   if (!linked) return null;
-  const { near } = linked;
+  const { near, id } = linked;
   const found = await search(places, linked.query, { language: opts.language, near });
   const match =
+    found.find((p) => p.googlePlaceId === id) ??
     (near
       ? found.find((p) => Math.abs(p.lat - near.lat) < FAR && Math.abs(p.lng - near.lng) < FAR)
-      : found[0]) ?? null;
+      : found[0]) ??
+    null;
   return {
     name: match?.name ?? linked.query.slice(0, 120),
     area: null,
@@ -94,7 +105,8 @@ async function onTrip(db: Db, tripId: string) {
 }
 
 export async function importPlaces(
-  source: { text: string; image: AiFile | null },
+  /** `linksOnly`: nobody pressed anything yet, so the AI isn't asked whatever the text says. */
+  source: { text: string; image: AiFile | null; linksOnly?: boolean },
   trip: { id: string; destination: string },
   deps: {
     db: Db;
@@ -111,22 +123,30 @@ export async function importPlaces(
     (p) => p !== null,
   );
 
-  const words = letters(withoutLinks(source.text));
   // "Pastéis de Belém https://maps.app.goo.gl/…": the link has said it all
-  const linksSayAll =
-    linked.length > 0 && linked.length === maps.length && words <= maps.length * WORDS_PER_LINK;
-  const toRead = !!source.image || (words > 2 && !linksSayAll);
+  const text = withoutLinks(source.text);
+  const said = new Set(
+    linked.flatMap((p) => plain(`${p.name} ${p.match?.name} ${p.match?.address}`).split(' ')),
+  );
+  const besides = plain(text)
+    .split(' ')
+    .filter((word) => word && !said.has(word));
+  const linksSayAll = linked.length > 0 && besides.length <= linked.length * WORDS_PER_LINK;
+  const toRead = !source.linksOnly && (!!source.image || (letters(text) > 2 && !linksSayAll));
+  const unopened = places ? links.length > linked.length : links.length > 0;
   if (!toRead && linked.length === 0) return { failed: 'link' };
 
   let read: ReadPlace[] = [];
   let more = links.filter(isMapsLink).length > MAX_PLACES;
+  let missed: Missed | null = unopened && !more ? 'link' : null;
   if (toRead) {
     const failed = !ai ? 'off' : !(await mayAsk(ai)) ? 'limit' : null;
     const answer = failed ? null : await readPlaces(ai!, source, trip.destination);
     // what the links said still counts
-    if (!answer && linked.length === 0) return { failed: failed ?? 'unanswered' };
+    if (!answer) missed = failed ?? 'unanswered';
     read = answer?.places ?? [];
-    more ||= !answer || answer.more;
+    more ||= !!answer?.more;
+    if (missed && linked.length + read.length === 0) return { failed: missed };
   }
 
   const looked = await Promise.all(
@@ -147,13 +167,9 @@ export async function importPlaces(
   );
   more ||= read.length > MAX_PLACES - linked.length;
 
-  const seen = new Set<string>();
-  const found = [...linked, ...looked].filter((p) => {
-    const keys = [plain(p.name), p.match?.googlePlaceId].filter((k) => k !== undefined);
-    if (keys.some((k) => seen.has(k))) return false;
-    keys.forEach((k) => seen.add(k));
-    return true;
-  });
+  const found = [...linked, ...looked].filter(
+    (p, i, all) => !all.slice(0, i).some((before) => same(before, p)),
+  );
   // Google has just said where they are; keeping that saves asking it again for each one added.
   if (places)
     await Promise.all(
@@ -162,5 +178,5 @@ export async function importPlaces(
       ),
     );
   const has = await onTrip(db, trip.id);
-  return { places: found.map((p) => ({ ...p, onTrip: has(p) })), more };
+  return { places: found.map((p) => ({ ...p, onTrip: has(p) })), more, missed };
 }

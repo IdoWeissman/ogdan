@@ -72,6 +72,7 @@ test('finds the places in a pasted text and adds the ticked ones as plans', asyn
   read.mockResolvedValue({
     places: [place('LX Factory'), place('Belém Tower', { onTrip: true })],
     more: false,
+    missed: 'link',
   });
   await open({}, [adds([lx], true)]);
   await fireEvent.changeText(
@@ -80,6 +81,7 @@ test('finds the places in a pasted text and adds the ticked ones as plans', asyn
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
   expect(await screen.findByText('2 places found')).toBeTruthy();
+  expect(screen.getByText(/^Some links couldn’t be opened/)).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: /Belém Tower/, checked: false })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Add 1 place' }));
   expect(await screen.findByText('1 place added: Unplanned.')).toBeTruthy();
@@ -91,7 +93,7 @@ test('finds the places in a pasted text and adds the ticked ones as plans', asyn
 });
 
 test('from Proposals they become ideas, and it goes back there', async () => {
-  read.mockResolvedValue({ places: [place('LX Factory')], more: false });
+  read.mockResolvedValue({ places: [place('LX Factory')], more: false, missed: null });
   await open({ as: 'ideas', text: 'LX Factory' }, [adds([lx], false)]);
   await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Add 1 place' }));
@@ -103,10 +105,11 @@ test('from Proposals they become ideas, and it goes back there', async () => {
 });
 
 test('a shared Google Maps link is read at once; a shared screenshot waits for a press', async () => {
-  read.mockResolvedValue({ places: [place('LX Factory')], more: false });
+  read.mockResolvedValue({ places: [place('LX Factory')], more: false, missed: null });
   putSharedImport({ files: [], text: 'https://maps.app.goo.gl/abc' });
   await open({ shared: '1' });
   expect(await screen.findByText('1 place found')).toBeTruthy();
+  expect(read).toHaveBeenCalledWith('trip-1', expect.objectContaining({ pressed: false }));
   await screen.unmount();
 
   read.mockClear();

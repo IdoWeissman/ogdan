@@ -33,8 +33,10 @@ const share = (shareIntent: object) => {
   return renderScreen(<ShareScreen />, { mocks: [trips] as never });
 };
 const lisbon = () => screen.findByRole('button', { name: /^Lisbon/ });
-const opened = (pathname: string) =>
-  expect(router.replace).toHaveBeenCalledWith({ pathname, params: { id: 'trip-1', shared: '1' } });
+const opened = (pathname: string) => {
+  const to = jest.mocked(router.replace).mock.lastCall?.[0];
+  expect(to).toMatchObject({ pathname, params: { id: 'trip-1' } });
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -44,6 +46,11 @@ test('a Google Maps link opens Import places', async () => {
   await share({ text: 'LX Factory https://maps.app.goo.gl/abc', files: null });
   await fireEvent.press(await lisbon());
   opened('/trips/[id]/itinerary/import');
+});
+
+test('a confirmation with a directions link is still a booking', async () => {
+  await share({ text: `${'Your room is booked. '.repeat(20)} https://maps.app.goo.gl/abc` });
+  expect(screen.getByRole('radio', { name: 'A booking', checked: true })).toBeTruthy();
 });
 
 test('a screenshot is a booking unless you say it is places', async () => {
