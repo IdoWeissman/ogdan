@@ -70,12 +70,11 @@ export default function ShareScreen() {
     else router.replace('/');
   };
   const choose = (tripId: string) => {
-    putSharedImport(shared);
+    const key = putSharedImport(shared);
     resetShareIntent();
     router.replace({
       pathname: kind === 'places' ? '/trips/[id]/itinerary/import' : '/trips/[id]/bookings/add',
-      // a new value each time, so a second share never meets the first one's screen
-      params: { id: tripId, shared: String(Date.now()) },
+      params: { id: tripId, shared: key },
     });
   };
 

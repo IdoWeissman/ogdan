@@ -397,3 +397,16 @@ export type ItineraryActivity = Day['activities'][number];
 /** What the group can do instead of a plan. The board gives it its plan's day and time. */
 export type Backup = ItineraryActivity['backups'][number];
 export const UNPLANNED = 'unplanned';
+
+export const ImportPlacesDocument = graphql(`
+  mutation ImportPlaces(
+    $tripId: ID!
+    $places: [ImportedPlaceInput!]!
+    $scheduleNow: Boolean
+    $dayId: ID
+  ) {
+    importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
+      id
+    }
+  }
+`);

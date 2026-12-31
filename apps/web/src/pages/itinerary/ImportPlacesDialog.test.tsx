@@ -5,7 +5,8 @@ import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { looksLikePlaces, onlyMapsLinks, type FoundPlace } from '../../lib/importPlaces';
 import { MapsConfigDocument } from '../../lib/maps';
-import { ImportPlacesDialog, ImportPlacesDocument } from './ImportPlacesDialog';
+import { ImportPlacesDialog } from './ImportPlacesDialog';
+import { ImportPlacesDocument } from './queries';
 
 afterEach(() => {
   cleanup();

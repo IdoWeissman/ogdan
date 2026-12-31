@@ -7,7 +7,6 @@ import { SelectField, TextAreaField } from '../../components/Fields';
 import { CloseIcon, UploadIcon } from '../../components/Icons';
 import { Segmented } from '../../components/Segmented';
 import { Skeleton } from '../../components/States';
-import { graphql } from '../../gql';
 import { messageFromError } from '../../lib/errors';
 import { formatDay, todayIn } from '../../lib/format';
 import {
@@ -23,20 +22,8 @@ import {
 import { useMessages } from '../../lib/language';
 import { useMaps } from '../../lib/maps';
 import { useTrip } from '../../lib/trip';
+import { ImportPlacesDocument } from './queries';
 import { GoogleMap, type Stop } from './TripMap';
-
-export const ImportPlacesDocument = graphql(`
-  mutation ImportPlaces(
-    $tripId: ID!
-    $places: [ImportedPlaceInput!]!
-    $scheduleNow: Boolean
-    $dayId: ID
-  ) {
-    importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
-      id
-    }
-  }
-`);
 
 type As = 'ideas' | 'plans';
 export interface Imported {
@@ -134,7 +121,7 @@ export function ImportPlacesDialog({
   // Find places is gone once they're found: focus goes to them.
   const review = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (reviewing) review.current?.focus();
+    if (reviewing) review.current?.focus({ preventScroll: true });
   }, [reviewing]);
 
   const places = useMemo(() => found?.places ?? [], [found]);
@@ -317,8 +304,16 @@ export function ImportPlacesDialog({
                         id={`${key}-about`}
                         className="flex flex-col gap-0.5 text-meta text-ink-secondary"
                       >
-                        {area && <bdi dir="auto">{area}</bdi>}
-                        {p.note && <bdi dir="auto">{p.note}</bdi>}
+                        {area && (
+                          <span>
+                            <bdi dir="auto">{area}</bdi>
+                          </span>
+                        )}
+                        {p.note && (
+                          <span>
+                            <bdi dir="auto">{p.note}</bdi>
+                          </span>
+                        )}
                         {google && <span>{t.onMaps(google)}</span>}
                         {maps.placesEnabled && !p.match && <span>{t.notOnMaps}</span>}
                         {p.onTrip && <span className="font-semibold text-ink">{t.onTrip}</span>}

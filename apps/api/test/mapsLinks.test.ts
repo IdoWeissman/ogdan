@@ -37,6 +37,7 @@ describe('Google Maps links', () => {
     expect(placeInLink('https://maps.google.com/?q=LX+Factory,+Lisboa&ftid=0x1')).toEqual({
       query: 'LX Factory, Lisboa',
       near: null,
+      id: null,
     });
     expect(
       placeInLink('https://www.google.com/maps/search/?api=1&query=Time+Out&query_place_id=C1')

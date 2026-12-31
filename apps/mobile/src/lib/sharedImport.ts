@@ -11,9 +11,12 @@ export interface SharedImport {
  * a trip is chosen, and Add booking takes it (once) when it opens. Kept in memory only.
  */
 let pending: SharedImport | null = null;
+let count = 0;
 
-export function putSharedImport(item: SharedImport): void {
+/** Returns a new value each time, for the `shared` parameter: a second share opens a fresh screen. */
+export function putSharedImport(item: SharedImport): string {
   pending = item;
+  return String(++count);
 }
 
 export function takeSharedImport(): SharedImport | null {
