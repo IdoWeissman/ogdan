@@ -12,16 +12,18 @@ import { WeatherIcon } from '../overview/TripScene';
 
 /**
  * The day's weather under its date (rules §2 · 03 Forecast): "Rain until 13:00 · 12–16°", or why it
- * has none. `board`: one day says it for all of them.
+ * has none. `board`: in short, with the other days beside it. `place`: names where the forecast is for.
  */
 export function DayForecastLine({
   date,
   forecast,
   board = false,
+  place,
 }: {
   date: string;
   forecast: TripForecast;
   board?: boolean;
+  place?: string;
 }) {
   const f = dayWeather(date, forecast);
   if (!f) {
@@ -36,6 +38,11 @@ export function DayForecastLine({
         <WeatherIcon {...dayIcon(f, forecast.now)} />
       </span>
       <span>
+        {place && (
+          <>
+            <bdi>{place}</bdi> ·{' '}
+          </>
+        )}
         <span className="font-bold figures">{when}</span> ·{' '}
         <span className="figures">{degrees}</span>
       </span>

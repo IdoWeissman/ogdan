@@ -3,34 +3,35 @@ import { AlertIcon, BulbIcon, CheckIcon, ChevronRightIcon } from '../../componen
 import { Skeleton } from '../../components/States';
 import { useMessages } from '../../lib/language';
 import { planSummary, planSummaryParts } from './planText';
+import { dayCheckNote } from './stopText';
+import type { WeatherAdvice } from '../../lib/weather';
 import type { DayPlan } from './queries';
 
+/** "Day plan" over two lines, whatever they say: nothing below moves when the plans or the forecast come. */
+const ROOM = 'min-h-[calc(3lh+var(--spacing)*3+2px)] text-meta';
+
 /**
- * The day's plan under the day header (rules §2 · 03 Day check): the first thing that doesn't
- * work, in its own words, over what the day holds. Opens the day plan, and says so.
+ * The day's plan under the day header (rules §2 · 03 Day check): its name, over the first thing that
+ * doesn't work in its own words, else advice (the weather's first), else what the day holds. Opens
+ * the day plan, which says all of it.
  */
 export function DayCheck({
   plan,
   loading,
+  advice,
   dayName,
   onOpen,
 }: {
   plan: DayPlan | undefined;
   loading: boolean;
+  advice: WeatherAdvice | undefined;
   dayName: string;
   onOpen: () => void;
 }) {
   const it = useMessages().itinerary;
-  if (!plan) return loading ? <Skeleton className="h-13 rounded-control" /> : null;
+  if (!plan) return loading ? <Skeleton className={`${ROOM} rounded-control`} /> : null;
   if (plan.stops.length === 0) return null;
-  const problems = plan.issues.filter((i) => i.blocking);
-  // Problems first and named; advice only speaks when nothing is wrong, and quietly.
-  const shown = problems.length ? problems : plan.issues;
-  const first = shown[0]?.message;
-  // "No room left for it" says which plan it is about.
-  const about = plan.stops.find((s) => s.activity.id === shown[0]?.activityId)?.activity.title;
-  const more = shown.length > 1 ? it.moreIssues(shown.length - 1) : '';
-  const summary = planSummary(plan);
+  const { bad, message, about, more } = dayCheckNote(plan.stops, plan.issues, advice);
   return (
     <button
       type="button"
@@ -38,45 +39,47 @@ export function DayCheck({
       onPointerDown={(e) => e.stopPropagation()}
       aria-label={it.plan.dayCheck(
         dayName,
-        [about && `${about}:`, first, more].filter(Boolean).join(' '),
-        summary,
+        [about && `${about}:`, message, more].filter(Boolean).join(' '),
+        planSummary(plan),
       )}
-      className={`flex min-h-11 w-full items-center gap-2 rounded-control border px-3 py-1.5 text-start text-meta ${
-        problems.length
+      className={`flex w-full items-center gap-2 rounded-control border px-3 py-1.5 text-start ${ROOM} ${
+        bad
           ? 'border-attention bg-tint-orange text-attention-ink hover:bg-attention/60'
           : 'border-border bg-surface text-ink-secondary hover:border-border-input'
       }`}
     >
-      {problems.length ? (
+      {bad ? (
         <AlertIcon size={16} className="shrink-0" />
-      ) : first ? (
+      ) : message ? (
         <BulbIcon size={16} className="shrink-0 text-ink-muted" />
       ) : (
         <CheckIcon size={16} className="shrink-0 text-accent-strong" />
       )}
       <span className="flex min-w-0 flex-1 flex-col">
-        {!problems.length && <span className="font-bold text-accent-strong">{it.app.dayPlan}</span>}
-        {first && (
-          <span className={problems.length ? 'font-bold' : 'font-medium'}>
+        <span className={bad ? '' : 'text-accent-strong'}>
+          <span className="font-bold">{it.app.dayPlan}</span>
+          {more && <span className="font-medium"> · {more}</span>}
+        </span>
+        {message ? (
+          <span className={`line-clamp-2 ${bad ? 'font-bold' : 'font-medium'}`}>
             {about && (
               <>
                 <bdi className="wrap-anywhere">{about}</bdi>:{' '}
               </>
             )}
-            {first}
-            {more && <span className="font-medium whitespace-nowrap"> {more}</span>}
+            {message}
+          </span>
+        ) : (
+          // Each part stays whole ("09:30–17:10" never breaks); parts wrap between.
+          <span className="figures">
+            {planSummaryParts(plan).map((part, i) => (
+              <Fragment key={i}>
+                {i > 0 && ' · '}
+                <span className="whitespace-nowrap">{part}</span>
+              </Fragment>
+            ))}
           </span>
         )}
-        {/* Each part stays whole ("09:30–17:10" never breaks); parts wrap between. */}
-        <span className="figures">
-          {problems.length > 0 && <span className="font-bold">{it.app.dayPlan} · </span>}
-          {planSummaryParts(plan).map((part, i) => (
-            <Fragment key={i}>
-              {i > 0 && ' · '}
-              <span className="whitespace-nowrap">{part}</span>
-            </Fragment>
-          ))}
-        </span>
       </span>
       <ChevronRightIcon size={16} className="shrink-0" />
     </button>

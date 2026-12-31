@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { WeatherAdvice } from '../../lib/weather';
 import { DayCheck } from './DayCheck';
 import type { DayPlan } from './queries';
 
@@ -27,7 +28,15 @@ const plan = (issues: DayPlan['issues'] = []) =>
 describe('DayCheck', () => {
   it('sums up a fine day and opens the plan', () => {
     const onOpen = vi.fn();
-    render(<DayCheck plan={plan()} loading={false} dayName="Day 2, Sun, Nov 15" onOpen={onOpen} />);
+    render(
+      <DayCheck
+        plan={plan()}
+        loading={false}
+        advice={undefined}
+        dayName="Day 2, Sun, Nov 15"
+        onOpen={onOpen}
+      />,
+    );
     const button = screen.getByRole('button', {
       name: 'Day plan for Day 2, Sun, Nov 15: 2 activities · 40 min travel · from 09:30',
     });
@@ -39,7 +48,15 @@ describe('DayCheck', () => {
   it('gives the end time only when the last length is set', () => {
     const set = plan();
     set.stops[1]!.durationEstimated = false;
-    render(<DayCheck plan={set} loading={false} dayName="Day 2" onOpen={() => undefined} />);
+    render(
+      <DayCheck
+        plan={set}
+        loading={false}
+        advice={undefined}
+        dayName="Day 2"
+        onOpen={() => undefined}
+      />,
+    );
     expect(screen.getByText('09:30–13:15')).toBeTruthy();
   });
 
@@ -56,11 +73,12 @@ describe('DayCheck', () => {
     activityId: null,
     blocking: false,
   };
-  const check = (issues: object[]) =>
+  const check = (issues: object[], advice?: WeatherAdvice) =>
     render(
       <DayCheck
         plan={plan(issues as DayPlan['issues'])}
         loading={false}
+        advice={advice}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -68,9 +86,13 @@ describe('DayCheck', () => {
 
   it('names the first problem and counts the other problems, not the advice', () => {
     check([lunch, closed, clash]);
-    expect(screen.getByRole('button').textContent).toContain('Closes at 13:00 +1 more');
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreMarket: Closes at 13:00',
+    );
     expect(screen.queryByText(/lunch/)).toBeNull();
-    expect(screen.getByRole('button').textContent).toContain('Day plan · 2 activities');
+    expect(
+      screen.getByRole('button', { name: /Closes at 13:00 \+1 more\. 2 activities/ }),
+    ).toBeTruthy();
     expect(screen.getByRole('button').className).toContain('border-attention');
   });
 
@@ -80,11 +102,26 @@ describe('DayCheck', () => {
     expect(screen.getByRole('button').className).not.toContain('attention');
   });
 
+  it('leads with the weather in place of the check, unless something is wrong', () => {
+    const advice = {
+      day: 'Storms during Castle',
+      plan: 'Storms expected at this time',
+      planIds: new Set(['Castle']),
+    };
+    const { unmount } = check([lunch], advice);
+    expect(screen.getByRole('button').textContent).toBe('Day plan · +1 moreStorms during Castle');
+    expect(screen.getByRole('button').className).not.toContain('attention');
+    unmount();
+    check([closed], advice);
+    expect(screen.queryByText(/Storms/)).toBeNull();
+  });
+
   it('shows nothing for a day without plans', () => {
     const { container } = render(
       <DayCheck
         plan={{ ...plan(), stops: [] } as DayPlan}
         loading={false}
+        advice={undefined}
         dayName="Day 2"
         onOpen={() => undefined}
       />,

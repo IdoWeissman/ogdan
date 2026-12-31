@@ -18,7 +18,7 @@ import type { Column } from './Board';
 import { dayOptions, dayTitle, firstDayAhead } from './days';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
-import type { ItineraryActivity, PlanIssue } from './queries';
+import type { ItineraryActivity, PlanNote } from './queries';
 import { useAnswer } from './useAnswer';
 import { AnswerButtons, WhosJoining } from './WhosJoining';
 
@@ -26,7 +26,7 @@ interface Props {
   activity: ItineraryActivity;
   column: Column;
   columns: Column[];
-  issues?: PlanIssue[];
+  issues?: PlanNote[];
   canEdit: boolean;
   /** A booked plan moves with its booking, and a finished one stays where it happened. */
   movable: boolean;

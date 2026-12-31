@@ -272,7 +272,7 @@ const en = {
     /** The span when the last stop has no set length: only the start is known. */
     from: (time: string) => `from ${time}`,
     dayCheck: (day: string, notes: string, summary: string) =>
-      `Day plan for ${day}: ${notes ? `${notes} ` : ''}${summary}`,
+      `Day plan for ${day}: ${notes ? `${notes}. ` : ''}${summary}`,
   },
   settings: {
     button: (full: string, canEdit: boolean) =>
@@ -357,6 +357,9 @@ const en = {
     forEveryone: 'This changes the day for everyone on the trip.',
     was: (time: string) => `was ${time}`,
     needsPlaces: 'Add places to the plans to see travel times and arrange the day.',
+    /** Why there is no Arrange this day. */
+    cantArrange:
+      'Arranging this day needs two plans with a place that aren’t booked or set for a part of the day.',
     title: (day: string) => `Day plan · ${day}`,
     freeFrom: (time: string) => ` · free from ${time}`,
     freeUntil: (time: string) => ` · free until ${time}`,
@@ -702,7 +705,7 @@ const he: Translation<typeof en> = {
     travel: (duration: string) => `${duration} בדרכים`,
     from: (time: string) => `מ-${time}`,
     dayCheck: (day: string, notes: string, summary: string) =>
-      `תוכנית היום ל${day}: ${notes ? `${notes} ` : ''}${summary}`,
+      `תוכנית היום ל${day}: ${notes ? `${notes}. ` : ''}${summary}`,
   },
   settings: {
     button: (full: string, canEdit: boolean) =>
@@ -771,6 +774,7 @@ const he: Translation<typeof en> = {
     forEveryone: 'זה משנה את היום לכל מי שבטיול.',
     was: (time: string) => `קודם ${time}`,
     needsPlaces: 'כדי לראות זמני נסיעה ולסדר את היום, מוסיפים מקומות לתוכניות.',
+    cantArrange: 'כדי לסדר את היום צריך שתי תוכניות עם מקום, שלא הוזמנו ולא נקבעו לחלק של היום.',
     title: (day: string) => `תוכנית היום · ${day}`,
     freeFrom: (time: string) => ` · פנוי מ-${time}`,
     freeUntil: (time: string) => ` · פנוי עד ${time}`,

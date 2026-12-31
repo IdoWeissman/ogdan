@@ -441,7 +441,9 @@ describe('Itinerary', () => {
     expect(await screen.findByText('Closed on Wednesday')).toBeTruthy();
     expect(screen.queryByText('A long day')).toBeNull();
     await fireEvent.press(
-      screen.getByLabelText('Day plan for Day 1 · Wed, May 1: Tile museum: Closed on Wednesday '),
+      screen.getByLabelText(
+        'Day plan for Day 1 · Wed, May 1: Tile museum: Closed on Wednesday. 1 activity · 11:00–12:30',
+      ),
     );
     expect(router.push).toHaveBeenLastCalledWith({
       pathname: '/trips/[id]/itinerary/day/[dayId]',
@@ -1266,6 +1268,24 @@ describe('the forecast on each day', () => {
     expect(screen.getByText(/10–14°/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: /^Day 3/ }));
     expect(await screen.findByText(/^Forecast available on /)).toBeTruthy();
+  });
+
+  test('a storm over a plan takes the place of the check', async () => {
+    const plan = dayPlanMock([museumStop]);
+    await renderScreen(<ItineraryScreen />, {
+      inTrip: true,
+      context,
+      mocks: [
+        tripDays,
+        agendaOf('day-1'),
+        agendaOf('day-2'),
+        { ...plan, request: { ...plan.request, variables: { id: trip.id, dayId: 'day-2' } } },
+        forecast,
+        tripDatesFit,
+      ],
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: /^Day 2/ }));
+    expect(await screen.findByText('Storms during Tile museum')).toBeTruthy();
   });
 
   test('a day says so when none could be had', async () => {

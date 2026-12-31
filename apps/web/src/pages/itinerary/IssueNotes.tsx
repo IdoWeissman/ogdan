@@ -1,11 +1,11 @@
 import { AlertIcon, BulbIcon } from '../../components/Icons';
-import type { PlanIssue } from './queries';
+import type { PlanNote } from './queries';
 
 /**
  * What the day plan noticed. A problem (closed, no time to get there) wears the attention colour;
  * advice (a full day, no lunch) is quiet, so it never reads as an error (rules §2 · 03).
  */
-export function IssueNotes({ issues, size = 'md' }: { issues?: PlanIssue[]; size?: 'sm' | 'md' }) {
+export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?: 'sm' | 'md' }) {
   if (!issues?.length) return null;
   return (
     <ul className="flex flex-col gap-1.5">

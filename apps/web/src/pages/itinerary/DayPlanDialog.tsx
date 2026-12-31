@@ -8,7 +8,7 @@ import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { partLabel } from '../../lib/partOfDay';
 import { legRoute, type DayRoute, type RoutePlace } from '../../lib/dayRoute';
-import type { TripForecast } from '../../lib/weather';
+import { adviceNotes, weatherAdvice, type TripForecast } from '../../lib/weather';
 import type { GetAround, Pace } from '../../gql/graphql';
 import { canArrange, getAroundLabel, paceLabel, timeRange } from './planText';
 import { DayRouteLinks } from './DayRouteLinks';
@@ -32,6 +32,7 @@ import {
   suggestedAbout,
   undoOrder,
   wayText,
+  whyNoArrange,
 } from './stopText';
 import type { DayBookingEntry } from './timeline';
 import {
@@ -39,6 +40,7 @@ import {
   DayArrangementDocument,
   UndoArrangeDayDocument,
   type DayPlan,
+  type PlanNote,
   type TravelLeg,
 } from './queries';
 
@@ -50,6 +52,8 @@ interface Props {
   dayId: string;
   date: string | undefined;
   forecast: TripForecast;
+  /** Where the forecast is for. */
+  place: string;
   /** "Day 2 · Tue, Mar 2". */
   dayName: string;
   plan: DayPlan;
@@ -93,6 +97,7 @@ export function DayPlanDialog({
   dayId,
   date,
   forecast,
+  place,
   dayName,
   plan,
   activities,
@@ -124,13 +129,16 @@ export function DayPlanDialog({
   const [previewing, setPreviewing] = useState(false);
   const preview = previewing ? arrangement.data?.trip?.day?.arrangement : undefined;
   const dayIssues = plan.issues.filter((i) => !i.activityId);
-  const arrangeable = canArrange(plan.stops);
+  const editable = canEdit && !!date && date.slice(0, 10) >= forecast.now.today;
+  const arrangeable = editable && canArrange(plan.stops);
+  const noArrange = editable ? whyNoArrange(plan.stops) : null;
+  const advice = date ? weatherAdvice(date, plan.stops, forecast) : null;
 
   const suggest = () => {
     setPreviewing(true);
     void loadArrangement({ variables: { tripId, dayId } });
   };
-  const asked = useRef(!suggestAtOnce || !canEdit || !arrangeable);
+  const asked = useRef(!suggestAtOnce || !arrangeable);
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
@@ -192,7 +200,7 @@ export function DayPlanDialog({
     <Dialog open onClose={onClose} title={t.title(dayName)} wide>
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
-          {date && <DayForecastLine date={date} forecast={forecast} />}
+          {date && <DayForecastLine date={date} forecast={forecast} place={place} />}
           <p className="text-meta text-ink-muted">
             {msgs.itinerary.plan.pace(paceLabel(pace))} · {getAroundLabel(getAround)}
             {drivesRental(plan, getAround) && t.withCar}
@@ -202,6 +210,43 @@ export function DayPlanDialog({
         </div>
 
         {dayIssues.length > 0 && <IssueList issues={dayIssues} />}
+
+        {!preview && arrangeable && (
+          <div className="flex flex-col gap-1.5">
+            <Button
+              ref={arrangeRef}
+              disabled={arrangement.loading}
+              aria-describedby="arrange-why"
+              onClick={suggest}
+              className="self-start"
+            >
+              {arrangement.loading ? t.working : t.arrange}
+            </Button>
+            <p id="arrange-why" className="text-meta text-ink-muted">
+              {t.arrangeWhy}
+            </p>
+          </div>
+        )}
+        {noArrange && <p className="text-meta text-ink-muted">{noArrange}</p>}
+        {previewing && arrangement.error && (
+          <p role="alert" className="text-sm text-attention-ink">
+            {messageFromError(arrangement.error, t.betterFailed)}
+          </p>
+        )}
+
+        {preview && (
+          <ArrangementPreview
+            ref={previewRef}
+            better={preview.better}
+            reason={preview.reason}
+            plan={preview.plan}
+            bookings={fixed}
+            group={group}
+            applying={applying}
+            onApply={() => void apply()}
+            onDismiss={() => setPreviewing(false)}
+          />
+        )}
 
         {/* a suggested order isn't the day yet, so it has no way through it */}
         {lastNight && !preview?.better && (
@@ -218,19 +263,6 @@ export function DayPlanDialog({
             </div>
           )}
 
-        {preview && (
-          <ArrangementPreview
-            ref={previewRef}
-            better={preview.better}
-            reason={preview.reason}
-            plan={preview.plan}
-            bookings={fixed}
-            group={group}
-            applying={applying}
-            onApply={() => void apply()}
-            onDismiss={() => setPreviewing(false)}
-          />
-        )}
         {/* "nothing to re-order" is a note above the day, never instead of it */}
         {!preview?.better && (
           <ol aria-label={t.inTimeOrder(dayName)} className="flex flex-col gap-0">
@@ -244,7 +276,10 @@ export function DayPlanDialog({
                   via={ends.via[i] ?? null}
                   // a time that has passed is no advice
                   ahead={!doneIds.has(s.activity.id) && (!now || s.start >= now)}
-                  issues={besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id)}
+                  issues={[
+                    ...besidesTravel(plan.issues).filter((x) => x.activityId === s.activity.id),
+                    ...adviceNotes(advice, s.activity.id),
+                  ]}
                   canEdit={canEdit}
                   onEdit={() => onEdit(s.activity.id)}
                 />
@@ -263,29 +298,6 @@ export function DayPlanDialog({
               />
             )}
           </ol>
-        )}
-
-        {previewing && arrangement.error && (
-          <p role="alert" className="text-sm text-attention-ink">
-            {messageFromError(arrangement.error, t.betterFailed)}
-          </p>
-        )}
-
-        {canEdit && !preview && arrangeable && (
-          <div className="flex flex-col gap-1.5">
-            <Button
-              ref={arrangeRef}
-              disabled={arrangement.loading}
-              aria-describedby="arrange-why"
-              onClick={suggest}
-              className="self-start"
-            >
-              {arrangement.loading ? t.working : t.arrange}
-            </Button>
-            <p id="arrange-why" className="text-meta text-ink-muted">
-              {t.arrangeWhy}
-            </p>
-          </div>
         )}
 
         {(hasTravel || hasTypical) && (
@@ -369,7 +381,7 @@ function StopRow({
   /** The stop its travel is measured from, when a booking stands between. */
   via: string | null;
   ahead: boolean;
-  issues: Issue[];
+  issues: PlanNote[];
   canEdit: boolean;
   onEdit: () => void;
 }) {

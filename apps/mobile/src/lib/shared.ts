@@ -213,9 +213,9 @@ export {
   bookedAbout,
   bookedLine,
   bookingsAmong,
+  dayCheckNote,
   drivesRental,
   fixedBooking,
-  needsPlaces,
   planClaims,
   stopFits,
   stopLength,
@@ -223,6 +223,7 @@ export {
   suggestedAbout,
   undoOrder,
   wayText,
+  whyNoArrange,
   type SavedTimes,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
@@ -294,17 +295,21 @@ export { isDemoAccount } from '../../../web/src/lib/demo';
 /** The overview's drawn destination and its weather line, the same as the web's. */
 export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
 export {
+  adviceNotes,
   dayIcon,
   dayNote,
   dayReached,
   dayWeather,
   degreesText,
   forecastLabel,
+  forecastPlace,
   forecastReaches,
   forecastText,
   readForecast,
   WEATHER_EVERY_MS,
+  weatherAdvice,
   weatherText,
   type Now,
   type TripForecast,
+  type WeatherAdvice,
 } from '../../../web/src/lib/weather';

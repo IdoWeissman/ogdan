@@ -20,9 +20,9 @@ import { colors, font, radius, space, TOUCH } from '../../theme/tokens';
 import { ChevronRightIcon, ExternalIcon } from '../Icons';
 import { LivePill } from '../LivePill';
 import { Text } from '../Text';
-import type { DayPlan, Issue, TravelLeg } from './dayPlan';
+import type { DayPlan, TravelLeg } from './dayPlan';
 import { DoneFold } from './DoneFold';
-import { IssueNotes } from './IssueNotes';
+import { IssueNotes, type PlanIssue } from './IssueNotes';
 import { useOpenMaps } from './useOpenMaps';
 
 type Stop = DayPlan['stops'][number];
@@ -57,7 +57,7 @@ export function DayStops({
   onChangeTime,
 }: {
   plan: DayPlan;
-  issues: readonly Issue[];
+  issues: readonly PlanIssue[];
   bookings: readonly FixedBooking[];
   /** Where the group wakes up: where the first travel row starts. */
   stayPlace: RoutePlace | null;
@@ -239,7 +239,7 @@ function StopCard({
 }: {
   stop: Stop;
   ahead: boolean;
-  issues: readonly Issue[];
+  issues: readonly PlanIssue[];
   onOpen: () => void;
   onChangeTime?: () => void;
 } & Standing) {

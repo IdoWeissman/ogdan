@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setLocale } from './i18n/locale';
 import {
-  dayIcon,
+  adviceNotes,
   boardNote,
+  dayIcon,
   dayNote,
   forecastLabel,
   forecastReaches,
   forecastText,
   readForecast,
+  weatherAdvice,
+  forecastPlace,
   weatherText,
   type DayWeather,
   type Weather,
@@ -210,15 +213,118 @@ describe('readForecast', () => {
     expect(dayNote('2026-11-18', read(true))).toBeNull();
     expect(dayNote('2026-11-18', read(false))).toBe('No forecast available');
     expect(dayNote('2026-11-25', read(true))).toBe('Forecast available on Wed, Nov 18');
-    // on the board the first one speaks for the rest
-    expect(boardNote('2026-11-18', read(false))).toBe('No forecast available');
-    expect(boardNote('2026-11-19', read(false))).toBeNull();
+    // on the board each of them, in short
+    expect(boardNote('2026-11-17', read(false))).toBeNull();
+    expect(boardNote('2026-11-18', read(false))).toBe('No forecast');
+    expect(boardNote('2026-11-19', read(false))).toBe('No forecast');
     expect(boardNote('2026-11-25', read(false))).toBeNull();
     expect(boardNote('2026-11-18', read(true))).toBeNull();
     // and a screen reader hears it with the day
     expect(forecastLabel('2026-11-18', read(false))).toBe('No forecast available');
     const far = readForecast([], trip('2026-11-25', '2026-11-28'), now, false);
     expect(forecastLabel('2026-11-25', far)).toBeNull();
+  });
+
+  describe('advice on the plans', () => {
+    const stop = (id: string, start: string, end: string, booking?: object) => ({
+      activity: { id, title: id, booking },
+      start,
+      end,
+    });
+    const walk = stop('Sea walk', '10:00', '11:00');
+    const lunch = stop('Lunch', '13:00', '14:30');
+    const bar = stop('Bar', '22:00', '01:00');
+    const advise = (
+      w: Partial<DayWeather>,
+      stops: Parameters<typeof weatherAdvice>[1] = [walk, lunch, bar],
+      date = '2026-11-18',
+      time = '12:30',
+    ) =>
+      weatherAdvice(
+        date,
+        stops,
+        readForecast(
+          [{ ...day(date), ...w }],
+          trip('2026-11-16', '2026-11-26'),
+          { today: now.today, time },
+          false,
+        ),
+      );
+    const storm = { condition: 'STORM', from: '09:00', until: '12:00' } as const;
+    afterEach(() => setLocale('en'));
+
+    it('names the one plan, counts more, and says it on each', () => {
+      const one = advise(storm);
+      expect(one?.day).toBe('Storms during Sea walk');
+      expect(adviceNotes(one, 'Sea walk')).toEqual([
+        { message: 'Storms expected at this time', activityId: 'Sea walk', blocking: false },
+      ]);
+      expect(adviceNotes(one, 'Lunch')).toEqual([]);
+      expect(adviceNotes(null, 'Lunch')).toEqual([]);
+      expect(advise({ ...storm, until: '14:00', withRain: true })?.day).toBe(
+        'Rain and storms during 2 activities',
+      );
+      setLocale('he');
+      expect(advise(storm)?.day).toBe('סופות בזמן \u2068Sea walk\u2069');
+      expect(advise(storm)?.plan).toBe('צפי לסופות בשעה הזאת');
+    });
+
+    it('names the place the API looks up', () => {
+      expect(forecastPlace('Lisbon, Portugal')).toBe('Lisbon');
+      expect(forecastPlace('Lisbon & Porto')).toBe('Lisbon');
+    });
+
+    it('touches a plan only when their hours meet', () => {
+      expect(advise({ ...storm, from: '11:00', until: '13:00' })).toBeNull();
+      expect(advise({ ...storm, from: '22:00', until: null })?.day).toBe('Storms during Bar');
+      // no length at all
+      expect(advise(storm, [stop('Pin', '09:00', '09:00')])?.day).toBe('Storms during Pin');
+      expect(advise(storm, [stop('Pin', '12:00', '12:00')])).toBeNull();
+    });
+
+    it('leaves a plan for a part of the day alone while some of it stays dry', () => {
+      const market = {
+        ...stop('Market', '14:00', '15:00'),
+        activity: { id: 'm', title: 'Market', partOfDay: 'AFTERNOON' as const },
+      };
+      expect(advise({ ...storm, until: '17:00' }, [market])).toBeNull();
+      expect(advise({ ...storm, from: '14:00', until: '18:00' }, [market])).toBeNull();
+      expect(advise({ ...storm, until: '18:00' }, [market])?.day).toBe('Storms during Market');
+      // today, of what's left of it
+      const now = '13:00';
+      expect(
+        advise({ ...storm, from: '13:00', until: '18:00' }, [market], '2026-11-17', now),
+      ).not.toBeNull();
+      expect(advise({ ...storm, until: null }, [market])?.day).toBe('Storms during Market');
+    });
+
+    it('says nothing about bookings, plans that began, or weather that is no trouble', () => {
+      expect(advise(storm, [{ ...walk, activity: { ...walk.activity, booking: {} } }])).toBeNull();
+      expect(advise(storm, [walk], '2026-11-17', '10:00')).toBeNull();
+      expect(advise({ ...storm, from: null }, [walk], '2026-11-17', '09:30')).not.toBeNull();
+      expect(advise({ ...storm, condition: 'FOG' })).toBeNull();
+      expect(
+        weatherAdvice(
+          '2026-11-19',
+          [walk],
+          readForecast([], trip('2026-11-16', '2026-11-26'), now, false),
+        ),
+      ).toBeNull();
+    });
+
+    it('takes rain only when it has hours, storms and snow always', () => {
+      expect(advise({ from: '09:00' })?.planIds.size).toBe(3);
+      expect(advise({})).toBeNull();
+      expect(advise({ from: '09:00', atTimes: true })).toBeNull();
+      expect(advise({ condition: 'SNOW' })?.day).toBe('Snow during 3 activities');
+      const passing = advise({ condition: 'STORM', atTimes: true }, [walk]);
+      expect([passing?.day, passing?.plan]).toEqual([
+        'Storms at times during Sea walk',
+        'Storms at times',
+      ]);
+      // nobody checked the hours before 07:00
+      expect(advise({ ...storm, from: null }, [stop('Sunrise', '05:30', '06:30')])).toBeNull();
+    });
   });
 
   it("asks again once today's rain is over", () => {

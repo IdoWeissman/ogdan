@@ -1,5 +1,5 @@
 import { useQuery } from '@apollo/client/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   forecastLabel,
   forecastReaches,
@@ -12,23 +12,27 @@ import { TripForecastDocument } from './queries';
 
 export function useTripForecast(
   trip: { id: string; startDate: string; endDate: string },
-  now: Now,
+  { today, time }: Now,
 ): TripForecast {
   const { data, loading, refetch } = useQuery(TripForecastDocument, {
     variables: { id: trip.id },
-    skip: !forecastReaches(trip.startDate, trip.endDate, now.today),
+    skip: !forecastReaches(trip.startDate, trip.endDate, today),
     fetchPolicy: 'cache-and-network',
     pollInterval: WEATHER_EVERY_MS,
   });
-  const forecast = readForecast(data?.trip?.forecast ?? [], trip, now, loading && !data);
+  // kept between renders: the board's notes are worked out from it.
+  const forecast = useMemo(
+    () => readForecast(data?.trip?.forecast ?? [], trip, { today, time }, loading && !data),
+    [data, trip, today, time, loading],
+  );
   const { outdated } = forecast;
-  const askedOn = useRef(now.today);
+  const askedOn = useRef(today);
   useEffect(() => {
     // after midnight it reaches a day further
-    if (!outdated && askedOn.current === now.today) return;
-    askedOn.current = now.today;
+    if (!outdated && askedOn.current === today) return;
+    askedOn.current = today;
     refetch().catch(() => undefined);
-  }, [outdated, now.today, refetch]);
+  }, [outdated, today, refetch]);
   return forecast;
 }
 

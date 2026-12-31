@@ -37,17 +37,20 @@ import { formatDay, nowHHMM, todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
+  adviceNotes,
   asksWho,
   besidesTravel,
   canArrange,
   drivesRental,
   getAroundLabel,
   fixedBooking,
-  needsPlaces,
+  forecastPlace,
   paceLabel,
   planClaims,
   shownBookings,
   undoOrder,
+  weatherAdvice,
+  whyNoArrange,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { useNow } from '../../../../../../src/lib/useNow';
@@ -148,6 +151,8 @@ export default function DayPlanScreen() {
 
   const { working, suggestion, failed, suggest, clear } = useArrangement(variables, planQuery.data);
   const arrangeable = canEdit && !isPast && !!plan && canArrange(plan.stops);
+  const noArrange = canEdit && !isPast && plan ? whyNoArrange(plan.stops) : null;
+  const advice = plan && date ? weatherAdvice(date, plan.stops, forecast) : null;
   const asked = useRef(false);
   useEffect(() => {
     if (arrange !== '1' || !arrangeable || asked.current) return;
@@ -169,8 +174,6 @@ export default function DayPlanScreen() {
     const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}${drivesRental(p, how.getAround) ? t.withCar : ''}`;
     const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.freeUntil(p.freeUntil) : ''}`;
     const { hasTravel, hasTypical } = planClaims(p);
-    // The way out of a problem comes with it, over the stops.
-    const problem = issues.some((i) => i.blocking);
     const arrangeDay = arrangeable && (
       <View style={{ gap: space.s }}>
         <Button
@@ -216,14 +219,22 @@ export default function DayPlanScreen() {
           </View>
         )}
 
-        {problem && arrangeDay}
+        {arrangeDay}
+        {noArrange && (
+          <Text variant="meta" color={colors.inkMuted}>
+            {noArrange}
+          </Text>
+        )}
 
         {p.stops.length + bookings.length === 0 ? (
           <EmptyBlock message={it.app.nothingForDay} />
         ) : (
           <DayStops
             plan={p}
-            issues={besidesTravel(issues)}
+            issues={[
+              ...besidesTravel(issues),
+              ...p.stops.flatMap((s) => adviceNotes(advice, s.activity.id)),
+            ]}
             bookings={bookings}
             stayPlace={day?.stay?.booking.place ?? null}
             home={(day?.nextStay ?? day?.stay)?.booking ?? null}
@@ -241,13 +252,6 @@ export default function DayPlanScreen() {
               canEdit ? (s) => setEditing({ id: s.activity.id, time: true }) : undefined
             }
           />
-        )}
-
-        {!problem && arrangeDay}
-        {canEdit && !isPast && needsPlaces(p.stops) && (
-          <Text variant="meta" color={colors.inkMuted}>
-            {t.needsPlaces}
-          </Text>
         )}
 
         {(hasTravel || hasTypical) && (
@@ -343,7 +347,13 @@ export default function DayPlanScreen() {
             {canEdit && day && !isPast && <AddPlanButton onPress={() => setAdding(true)} />}
           </View>
         </View>
-        {day && <DayForecastLine date={day.date} forecast={forecast} />}
+        {day && (
+          <DayForecastLine
+            date={day.date}
+            forecast={forecast}
+            place={forecastPlace(trip.destination)}
+          />
+        )}
         {gone ? (
           <EmptyBlock message={it.app.dayGone} />
         ) : lost ? (
@@ -402,7 +412,7 @@ export default function DayPlanScreen() {
           over={isPast}
           removing={actions.removing}
           failed={actions.removeFailed}
-          issues={done(opened.id) ? [] : openedIssues}
+          issues={[...(done(opened.id) ? [] : openedIssues), ...adviceNotes(advice, opened.id)]}
           onEdit={() => setEditing({ id: opened.id, time: false })}
           onChangeTime={
             canEdit && !opened.booking && noRoom(opened)

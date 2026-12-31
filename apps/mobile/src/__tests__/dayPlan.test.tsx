@@ -15,12 +15,14 @@ import {
   UpdateMobilePlanningDocument,
   type DayPlan,
 } from '../components/itinerary/dayPlan';
+import { MobileTripForecastDocument } from '../components/itinerary/DayForecast';
 import { RemovePlanDocument } from '../components/itinerary/usePlanActions';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import type {
   ItineraryAgendaQuery,
   ItineraryDaysQuery,
   MobileArrangementQuery,
+  MobileTripForecastQuery,
 } from '../gql/graphql';
 import { dayPlan, dayPlanMock, planIssue } from './dayPlanMocks';
 import { failing, pending, renderScreen, trip, tripContext } from './render';
@@ -315,6 +317,55 @@ describe('Day plan', () => {
     await show({ mocks });
     // 2030-05-01 is far off
     expect(await screen.findByText('Forecast available on Wed, Apr 24')).toBeTruthy();
+  });
+
+  test('says the weather for the place, and on the plans it falls on', async () => {
+    jest.useFakeTimers({ now: new Date('2030-04-30T10:00:00Z'), advanceTimers: true });
+    try {
+      const forecast = {
+        request: { query: MobileTripForecastDocument, variables: { id: trip.id } },
+        result: {
+          data: {
+            __typename: 'Query',
+            trip: {
+              __typename: 'Trip',
+              id: trip.id,
+              forecast: [
+                {
+                  __typename: 'DayForecast',
+                  date: '2030-05-01',
+                  low: 10,
+                  high: 14,
+                  condition: 'STORM',
+                  from: '09:00',
+                  until: '14:00',
+                  atTimes: false,
+                  withRain: false,
+                  sunrise: '07:30',
+                  sunset: '18:00',
+                },
+              ],
+            },
+          } satisfies MobileTripForecastQuery,
+        },
+        maxUsageCount: ALWAYS,
+      };
+      await show({ mocks: [...mocks, forecast] });
+      expect(await screen.findByText(/^Lisbon · Storms .?09:00–14:00/)).toBeTruthy();
+      // the tower and the lookout, not the walk at 15:00
+      expect(screen.getAllByText('Storms expected at this time')).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a day with too few plans to move says why it has no Arrange this day', async () => {
+    const booked = stop('d', 'Show', '18:00', '19:30', castle, {
+      booking: { __typename: 'Booking', id: 'b-9' },
+    });
+    await show({ mocks: [days, agenda, dayPlanMock([stops[0]!, booked]), placesOff] });
+    expect(await screen.findByText(/^Arranging this day needs two plans/)).toBeTruthy();
+    expect(screen.queryByText('Arrange this day')).toBeNull();
   });
 
   test('a travel row opens its own leg in Google Maps, the way it says to go', async () => {

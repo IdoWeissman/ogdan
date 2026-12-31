@@ -30,7 +30,11 @@ import {
   DayForecastLine,
   useTripForecast,
 } from '../../../../../src/components/itinerary/DayForecast';
-import { DayCheck, DayCheckFailed } from '../../../../../src/components/itinerary/DayCheck';
+import {
+  DayCheck,
+  DayCheckFailed,
+  DayCheckLoading,
+} from '../../../../../src/components/itinerary/DayCheck';
 import { DoneFold } from '../../../../../src/components/itinerary/DoneFold';
 import { MobileDayPlanDocument } from '../../../../../src/components/itinerary/dayPlan';
 import { PlanSheet } from '../../../../../src/components/itinerary/PlanSheet';
@@ -77,6 +81,7 @@ import {
   dayFlight,
   dayRoute,
   departure,
+  adviceNotes,
   legAt,
   directions,
   liveState,
@@ -86,6 +91,7 @@ import {
   routeAfter,
   stillToGo,
   wayHome,
+  weatherAdvice,
   whenText,
   type Ride,
   type RoutePoint,
@@ -575,6 +581,14 @@ export default function ItineraryScreen() {
               : hiddenCount === 0,
         );
   const problems = issues.filter((i) => i.blocking);
+  const advice =
+    plan && dayDate
+      ? weatherAdvice(
+          dayDate,
+          plan.stops.filter((s) => !hidden.has(s.activity.id)),
+          forecast,
+        )
+      : null;
   /** Its part of the day doesn't work out: the way on is another time. */
   const noRoomFor = (p: { id: string; partOfDay?: string | null }) =>
     !!p.partOfDay && problems.some((i) => i.activityId === p.id);
@@ -587,6 +601,7 @@ export default function ItineraryScreen() {
     <DayCheck
       plan={plan}
       issues={issues}
+      advice={advice}
       showsWholeDay={hiddenCount === 0}
       dayName={dayLabel}
       onOpen={openDayPlan}
@@ -594,7 +609,7 @@ export default function ItineraryScreen() {
   ) : (
     fullAgenda.some((a) => a.activity) &&
     (planQuery.loading ? (
-      <Skeleton style={styles.checkLoading} />
+      <DayCheckLoading />
     ) : (
       planQuery.error && <DayCheckFailed onRetry={() => void planQuery.refetch()} />
     ))
@@ -748,7 +763,12 @@ export default function ItineraryScreen() {
         note={plan?.description}
         joining={plan && joiningOf(plan)}
         out={!!plan && outIds.has(plan.id)}
-        issues={plan && problems.filter((p) => p.activityId === plan.id)}
+        issues={
+          plan && [
+            ...problems.filter((p) => p.activityId === plan.id),
+            ...adviceNotes(advice, plan.id),
+          ]
+        }
         onOpen={
           plan
             ? () => setOpen({ kind: 'plan', id: plan.id })
@@ -1046,7 +1066,10 @@ export default function ItineraryScreen() {
           over={openedPast}
           removing={removing}
           failed={removeFailed}
-          issues={issues.filter((i) => i.activityId === opened.id)}
+          issues={[
+            ...issues.filter((i) => i.activityId === opened.id),
+            ...adviceNotes(advice, opened.id),
+          ]}
           onEdit={() => goOn({ kind: 'edit', id: opened.id })}
           onChangeTime={
             canEdit && !backup && !opened.booking && noRoomFor(opened)
@@ -1243,7 +1266,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
   },
-  checkLoading: { height: 56, marginHorizontal: space.m, marginBottom: space.s },
   // the pill drops under Day · Map when large text leaves no room beside it (§1.6)
   viewRow: {
     flexDirection: 'row',

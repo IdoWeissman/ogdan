@@ -1,6 +1,8 @@
 import type { TripForecastQuery, TripWeatherQuery } from '../gql/graphql';
 import { formatDay } from './format';
+import { getLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
+import { PART_OF_DAY, type PartOfDay } from './partOfDay';
 import { lightAt, type Light } from './scenes';
 
 type TripWeather = NonNullable<NonNullable<TripWeatherQuery['trip']>['weather']>;
@@ -60,8 +62,6 @@ export interface TripForecast {
    * room is there before the answer is, and stays when none comes.
    */
   reaches: boolean;
-  /** The first day ("2026-11-16") that should have one and doesn't, once the answer is in. */
-  firstMissing: string | null;
   /** Why the last days, or all of them, have none yet. */
   ends: string | null;
   /** Today's rain, snow or storms ended since it was asked for: time to ask again. */
@@ -84,22 +84,9 @@ export function readForecast(
     now,
     loading,
     reaches: forecastReaches(trip.startDate, trip.endDate, now.today),
-    firstMissing: loading ? null : firstMissing(trip, byDay, now.today),
     ends: ends(trip, now.today),
     outdated: !!until && until <= now.time,
   };
-}
-
-function firstMissing(
-  trip: { startDate: string; endDate: string },
-  byDay: Map<string, DayWeather>,
-  today: string,
-) {
-  const start = dayKey(trip.startDate);
-  const last = [dayKey(trip.endDate), lastReached(today)].sort()[0]!;
-  for (let day = start > today ? start : today; day <= last; day = daysFrom(day, 1))
-    if (!byDay.has(day)) return day;
-  return null;
 }
 
 function ends(trip: { startDate: string; endDate: string }, today: string) {
@@ -122,11 +109,13 @@ export function dayNote(date: string, { byDay, loading, now }: TripForecast) {
 }
 
 /**
- * The same on the board, where all the days stand side by side: the first one without speaks for the
- * rest, and the line under the ribbon for the days further ahead.
+ * The same on the board, where the days stand side by side: in short, and the line under the ribbon
+ * speaks for the days further ahead.
  */
 export const boardNote = (date: string, forecast: TripForecast) =>
-  dayKey(date) === forecast.firstMissing ? dayNote(date, forecast) : null;
+  dayReached(date, forecast) && dayNote(date, forecast)
+    ? messagesFor().overview.weather.day.noneShort
+    : null;
 
 /** This day can have a forecast: its line keeps its room. */
 export const dayReached = (date: string, { now }: TripForecast) =>
@@ -181,6 +170,79 @@ export function forecastText(f: DayWeather, now: Now) {
   };
   return { when: when(), degrees: rangeText(f.low, f.high) };
 }
+
+const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+const max = (a: string, b: string) => (a > b ? a : b);
+const min = (a: string, b: string) => (a < b ? a : b);
+
+/** A name of its own direction inside a Hebrew line. */
+const isolated = (name: string) => (getLocale() === 'he' ? `\u2068${name}\u2069` : name);
+
+/** Rain, snow or storms over some of a day's plans. */
+export interface WeatherAdvice {
+  /** For the day: "Storms during Walk to Boca do Inferno", "Storms during 3 activities". */
+  day: string;
+  /** For each of those plans: "Storms expected at this time". */
+  plan: string;
+  planIds: ReadonlySet<string>;
+}
+
+interface TimedStop {
+  activity: { id: string; title: string; booking?: unknown; partOfDay?: PartOfDay | null };
+  start: string;
+  end: string;
+}
+
+/**
+ * What the forecast says against a day's plans, or null. It is advice, never a problem: Ogdan doesn't
+ * know what is indoors. Plans that have begun and bookings, whose time is fixed, are left alone, and
+ * so is rain without hours: it says the same about every plan, and moving one wouldn't help. One for
+ * a part of the day can wait until it's over, unless it lasts for all of that part.
+ */
+export function weatherAdvice(
+  date: string,
+  stops: readonly TimedStop[],
+  forecast: TripForecast,
+): WeatherAdvice | null {
+  const f = dayWeather(date, forecast);
+  const { now } = forecast;
+  if (!f || !['RAIN', 'STORM', 'SNOW'].includes(f.condition)) return null;
+  if (f.condition === 'RAIN' && (f.atTimes || (!f.from && !f.until))) return null;
+  const [from, until] = [f.from ?? hhmm(DAY_HOURS[0]), f.until ?? hhmm(DAY_HOURS[1])];
+  const isToday = dayKey(date) === now.today;
+  const hit = stops.filter(({ activity, start, end }) => {
+    if (activity.booking || (isToday && start <= now.time)) return false;
+    if (activity.partOfDay) {
+      const part = PART_OF_DAY[activity.partOfDay];
+      const left = isToday && now.time > part.from ? now.time : part.from;
+      return from <= max(left, hhmm(DAY_HOURS[0])) && until >= min(part.until, hhmm(DAY_HOURS[1]));
+    }
+    // past midnight, or no length at all
+    const over = end < start ? '24:00' : end;
+    return start < until && (over > from || start >= from);
+  });
+  if (!hit.length) return null;
+  const t = messagesFor().overview.weather.day;
+  const condition = conditionText(f, now);
+  const when = f.atTimes ? t.atTimes(condition) : condition;
+  const what =
+    hit.length === 1
+      ? isolated(hit[0]!.activity.title)
+      : messagesFor().itinerary.activities(hit.length);
+  return {
+    day: t.during(when, what),
+    plan: f.atTimes ? when : t.expected(condition),
+    planIds: new Set(hit.map((s) => s.activity.id)),
+  };
+}
+
+/** The advice as a note on one of the plans it is about, beside what the day plan noticed. */
+export const adviceNotes = (advice: WeatherAdvice | null, activityId: string) =>
+  advice?.planIds.has(activityId) ? [{ message: advice.plan, activityId, blocking: false }] : [];
+
+/** "Lisbon" of "Lisbon, Portugal" or "Lisbon & Porto": the one place apps/api/src/weather looks up. */
+export const forecastPlace = (destination: string) =>
+  destination.split(/,|&|\+|\/|\band\b/i)[0]!.trim();
 
 /**
  * A ribbon cell's weather for a screen reader: "Rain until 13:00, high 16°", or why it has none. On a

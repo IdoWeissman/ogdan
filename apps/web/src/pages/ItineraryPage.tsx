@@ -20,7 +20,13 @@ import { asksWho } from '../lib/joining';
 import { keepMine, keptMine } from '../lib/myPlans';
 import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
-import type { TripForecast } from '../lib/weather';
+import {
+  adviceNotes,
+  forecastPlace,
+  weatherAdvice,
+  type TripForecast,
+  type WeatherAdvice,
+} from '../lib/weather';
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import { useIsDesktop } from '../lib/useMediaQuery';
 import { ActivityCard } from './itinerary/ActivityCard';
@@ -50,7 +56,7 @@ import {
   type Backup,
   type DayPlan,
   type ItineraryActivity,
-  type PlanIssue,
+  type PlanNote,
 } from './itinerary/queries';
 import { routeAfter } from '../lib/dayRoute';
 import { homeOfNight, routeOfDay } from './itinerary/routeOfDay';
@@ -246,9 +252,10 @@ export function ItineraryPage() {
       hidden,
     );
 
-  const { planByDay, issuesById } = useMemo(() => {
+  const { planByDay, adviceByDay, issuesById } = useMemo(() => {
+    const adviceByDay = new Map<string, WeatherAdvice>();
     const planByDay = new Map<string, DayPlan>();
-    const issuesById = new Map<string, PlanIssue[]>();
+    const issuesById = new Map<string, PlanNote[]>();
     const past = new Set(columns.filter((c) => c.isPast).map((c) => c.id));
     for (const d of plans.data?.trip?.days ?? []) {
       const plan = {
@@ -258,12 +265,19 @@ export function ItineraryPage() {
           : d.plan.issues.filter((i) => !i.activityId || !doneIds.has(i.activityId)),
       };
       planByDay.set(d.id, plan);
-      for (const i of plan.issues)
+      const date = columns.find((c) => c.id === d.id)?.day?.date;
+      const advice = date ? weatherAdvice(date, plan.stops, forecast) : null;
+      if (advice) adviceByDay.set(d.id, advice);
+      const notes: PlanNote[] = [
+        ...plan.issues,
+        ...plan.stops.flatMap((s) => adviceNotes(advice, s.activity.id)),
+      ];
+      for (const i of notes)
         if (i.activityId)
           issuesById.set(i.activityId, [...(issuesById.get(i.activityId) ?? []), i]);
     }
-    return { planByDay, issuesById };
-  }, [plans.data, doneIds, columns]);
+    return { planByDay, adviceByDay, issuesById };
+  }, [plans.data, doneIds, columns, forecast]);
   const planSettings = plans.data?.trip;
   // The change is already saved when these run: a failed refresh must not read as a failed save.
   const refreshAll = () => Promise.allSettled([refetch(), plans.refetch()]);
@@ -653,6 +667,7 @@ export function ItineraryPage() {
           onMove={(id, col, pos) => void moveTo(id, col, pos)}
           onAdd={addOn}
           plans={planByDay}
+          advice={adviceByDay}
           plansLoading={plans.loading}
           getAround={data?.trip?.getAround}
           destination={trip.destination}
@@ -680,6 +695,7 @@ export function ItineraryPage() {
           canEdit={canEdit}
           onAdd={addOn}
           plans={planByDay}
+          advice={adviceByDay}
           plansLoading={plans.loading}
           getAround={data?.trip?.getAround}
           destination={trip.destination}
@@ -700,6 +716,7 @@ export function ItineraryPage() {
           dayId={planFor.id}
           date={planFor.day?.date}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
+          place={forecastPlace(trip.destination)}
           plan={planByDay.get(planFor.id)!}
           activities={planFor.day?.activities ?? []}
           bookings={planFor.day ? shownBookings(planFor.day) : []}
@@ -926,10 +943,11 @@ interface MobileProps {
   canEdit: boolean;
   onAdd: (column: Column) => void;
   plans: Map<string, DayPlan>;
+  advice: Map<string, WeatherAdvice>;
   plansLoading: boolean;
   getAround?: string;
   destination: string;
-  issuesById: Map<string, PlanIssue[]>;
+  issuesById: Map<string, PlanNote[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
   backups: BackupActions;
@@ -964,6 +982,7 @@ function MobileDayList({
   canEdit,
   onAdd,
   plans,
+  advice,
   plansLoading,
   getAround,
   destination,
@@ -1046,10 +1065,11 @@ function MobileDayList({
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
-      {hiddenCount === 0 && (
+      {all.length > 0 && hiddenCount === 0 && (
         <DayCheck
           plan={plans.get(column.id)}
           loading={plansLoading}
+          advice={advice.get(column.id)}
           dayName={`${column.label}, ${column.sublabel}`}
           onOpen={() => onOpenPlan(column)}
         />

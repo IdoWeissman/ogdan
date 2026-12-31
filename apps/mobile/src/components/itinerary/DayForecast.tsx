@@ -16,6 +16,7 @@ import {
   type Now,
   type TripForecast,
 } from '../../lib/shared';
+import { inAppDirection, linePart } from '../../lib/format';
 import { isLargeText, scaledWidth } from '../../lib/textScale';
 import { colors, font, lineHeight, space } from '../../theme/tokens';
 import { Text } from '../Text';
@@ -72,7 +73,16 @@ function useRoom(lines: number) {
 }
 
 /** The day's weather under its date, as on the web: "Rain until 13:00 · 12–16°", or why it has none. */
-export function DayForecastLine({ date, forecast }: { date: string; forecast: TripForecast }) {
+export function DayForecastLine({
+  date,
+  forecast,
+  place,
+}: {
+  date: string;
+  forecast: TripForecast;
+  /** Names where the forecast is for. */
+  place?: string;
+}) {
   const large = isLargeText(useWindowDimensions().fontScale);
   // large text: the degrees get a line of their own, not a dot left at the end of the first
   const room = useRoom(large ? 2 : 1);
@@ -95,6 +105,7 @@ export function DayForecastLine({ date, forecast }: { date: string; forecast: Tr
     <View style={[styles.line, room]}>
       <WeatherIcon {...dayIcon(f, forecast.now)} color={colors.accentStrong} />
       <Text variant="meta" color={colors.inkSecondary} style={{ flexShrink: 1 }}>
+        {place && `${inAppDirection(linePart(place))} · `}
         <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
           {when}
         </Text>

@@ -57,7 +57,11 @@ try {
     await page.keyboard.press('Escape');
     await cell(/^Day 5, /).click();
   }
+  // the storm falls on the day's walk: said on its row and on its card
+  await line('Storms during Walk to Boca do Inferno').waitFor();
+  await line('Storms expected at this time').waitFor();
   await page.getByRole('button', { name: /1 activity · from 10:00/ }).filter({ visible: true }).first().click();
+  await page.getByRole('dialog').getByText('Lisbon', { exact: true }).waitFor();
   await page.getByRole('dialog').getByText(/^Storms .?09:00–14:00/).waitFor();
   await s.shot('03-day-plan');
 
@@ -76,7 +80,7 @@ try {
     }));
   await page.waitForTimeout(1000);
   const waiting = await top();
-  await line('No forecast available').waitFor();
+  await line(viewport === 'mobile' ? 'No forecast available' : 'No forecast').waitFor();
   const settled = await top();
   s.note('a card before and after the answer', { waiting, settled });
   if (waiting !== settled) throw new Error(`the plans moved from ${waiting} to ${settled}`);
