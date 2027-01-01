@@ -1561,11 +1561,7 @@ type Mutation {
   ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
   when they're used up).
   """
-  suggestBackups(
-    planId: ID!
-    besides: [String!]
-    wishes: BackupWishes
-  ): [SuggestedBackup!]!
+  suggestBackups(planId: ID!, besides: [String!], wishes: BackupWishes): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
