@@ -190,6 +190,14 @@ const DEMO: ({
   durationMinutes: number;
 } & Record<Locale, [title: string, why: string]>)[] = [
   {
+    kinds: ['SHOPPING', 'CULTURE', 'RELAX'],
+    place: 'Livraria Bertrand',
+    location: 'Chiado',
+    durationMinutes: 45,
+    en: ['Livraria Bertrand', 'One of the oldest bookshops there is, and indoors.'],
+    he: ['Livraria Bertrand', 'אחת מחנויות הספרים הוותיקות בעולם, במקום מקורה.'],
+  },
+  {
     kinds: ['SHOWS'],
     place: '',
     location: 'Chiado',
@@ -204,14 +212,6 @@ const DEMO: ({
     durationMinutes: 45,
     en: ['Ginjinha tasting', 'A short stop that fits before dinner.'],
     he: ['טעימות ג׳ינג׳יניה', 'עצירה קצרה שמתאימה לפני ארוחת הערב.'],
-  },
-  {
-    kinds: ['SHOPPING', 'CULTURE', 'RELAX'],
-    place: 'Livraria Bertrand',
-    location: 'Chiado',
-    durationMinutes: 45,
-    en: ['Livraria Bertrand', 'One of the oldest bookshops there is, and indoors.'],
-    he: ['Livraria Bertrand', 'אחת מחנויות הספרים הוותיקות בעולם, במקום מקורה.'],
   },
   {
     kinds: ['ACTIVE', 'CULTURE', 'KIDS'],
