@@ -1,14 +1,18 @@
 <en-US>
-• New: Ask, your trip assistant. Get answers about bookings, plans and money, and add what it suggests in one tap.
-• Directions for the day: open the day's stops as one route in Google Maps.
-• Importing a booking reads dates, times and prices more accurately.
-• Bookings without a time say "Time not set" instead of 00:00.
-• Equipment hire and other bookings have their own Other filter.
+• Ask, your trip assistant: answers about bookings, plans and money.
+• Weather on each day, with a note on plans a storm falls on.
+• Day plan: travel times between stops, a better order, and directions in Google Maps.
+• Keep backups for a plan, and swap when things change.
+• Private documents, like insurance or a passport: only you see them unless you share.
+• See your destination drawn on Overview.
+• Booking import is more accurate.
 </en-US>
 <iw-IL>
-• חדש: עוזר הטיול. שואלים על הזמנות, תוכניות וכסף, ומוסיפים את מה שהוא מציע בהקשה אחת.
-• הוראות הגעה לכל היום: כל העצירות של היום במסלול אחד ב-Google Maps.
-• ייבוא הזמנות קורא תאריכים, שעות ומחירים בצורה מדויקת יותר.
-• בהזמנה בלי שעה כתוב "לא נקבעה שעה" במקום 00:00.
-• להשכרת ציוד ולהזמנות אחרות יש עכשיו סינון משלהן: "אחר".
+• עוזר הטיול: תשובות על הזמנות, תוכניות וכסף.
+• מזג האוויר בכל יום, עם הערה על תוכניות שסופה נופלת עליהן.
+• תוכנית היום: זמני נסיעה בין עצירות, סדר טוב יותר והוראות הגעה ב-Google Maps.
+• שומרים חלופות לתוכנית ומחליפים כשמשהו משתנה.
+• מסמכים פרטיים, כמו ביטוח או דרכון: רק אתם רואים אותם, אלא אם תשתפו.
+• ציור של היעד במסך הסקירה.
+• ייבוא הזמנות מדויק יותר.
 </iw-IL>
