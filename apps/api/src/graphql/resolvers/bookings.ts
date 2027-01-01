@@ -1,3 +1,4 @@
+import { takeAi } from '../../assistant/usage.js';
 import { randomBytes } from 'node:crypto';
 import { aiConfig, parseText, tripContext } from '../../bookings/parse/index.js';
 import {
@@ -153,8 +154,11 @@ export const bookingResolvers: Resolvers = {
         startsAt: Date;
       } | null = null;
       let bestKey = Infinity;
+      const itinerary = await ctx.loaders.itineraryByTrip.load(t.id);
       for (const b of await ctx.loaders.bookingsByTrip.load(t.id)) {
         for (const p of timedParts(b)) {
+          // the group does something else then
+          if (itinerary?.isReplaced(b.id, p.segment?.id)) continue;
           // With no time it comes after that day's timed things, and stops being next once its day starts.
           const key = p.at.getTime() + (p.timed ? 0 : LAST_MINUTE);
           if (p.at.getTime() > now && key < bestKey) {
@@ -448,7 +452,11 @@ export const bookingResolvers: Resolvers = {
       if (text.length > 200_000)
         throw badInput('That text is too long — paste just the confirmation email.');
       const trip = await ctx.db.trip.findUniqueOrThrow({ where: { id: tripId } });
-      const drafts = await parseText(text, { ai: aiConfig(ctx.env), trip: tripContext(trip) });
+      const allow = () => takeAi(ctx.db, ctx.env, ctx.viewerId!, 'reads');
+      const drafts = await parseText(text, {
+        ai: aiConfig(ctx.env, allow),
+        trip: tripContext(trip),
+      });
       return drafts.map((d) => ({
         ...d,
         source: 'TEXT' as const,

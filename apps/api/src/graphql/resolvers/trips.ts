@@ -1,12 +1,39 @@
+import { assistantEnabled } from '../../assistant/usage.js';
 import { filesToDelete } from '../../documents/service.js';
 import { deleteStored } from '../../storage.js';
+import type { Trip } from '../../generated/prisma/client.js';
+import type { Context } from '../context.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, forbidden, requireTripRole, requireViewer } from '../errors.js';
-import { isValidZone } from '../../lib/time.js';
+import { dateKey, daysBetween, instantToLocal, isValidZone } from '../../lib/time.js';
+import { DAYS_AHEAD, tripForecast, tripWeather, type Forecast } from '../../weather/forecast.js';
 import { publishTripEvent } from '../pubsub.js';
 import { searchPlaces } from '../../places/search.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What `read` makes of the forecast at the trip's destination; `none` once the trip is over, more
+ * than a week before it, and when the forecast can't be had.
+ */
+async function withForecast<T>(
+  ctx: Context,
+  trip: Pick<Trip, 'destination' | 'timeZone' | 'startDate' | 'endDate'>,
+  none: T,
+  read: (forecast: Forecast, dates: { startDate: string; endDate: string }, now: string) => T,
+): Promise<T> {
+  const now = instantToLocal(new Date(), trip.timeZone);
+  const [startDate, endDate] = [dateKey(trip.startDate), dateKey(trip.endDate)];
+  const today = now.slice(0, 10);
+  if (today > endDate || daysBetween(today, startDate) > DAYS_AHEAD) return none;
+  try {
+    const forecast = await ctx.weather.forecast(trip.destination, trip.timeZone);
+    return forecast ? read(forecast, { startDate, endDate }, now) : none;
+  } catch (err) {
+    console.warn('Weather lookup failed:', err instanceof Error ? err.message : err);
+    return none;
+  }
+}
 
 export const tripResolvers: Resolvers = {
   Query: {
@@ -138,6 +165,9 @@ export const tripResolvers: Resolvers = {
       ctx.db.tripMember.findMany({ where: { tripId: trip.id }, orderBy: { joinedAt: 'asc' } }),
     days: (trip, _a, ctx) =>
       ctx.db.day.findMany({ where: { tripId: trip.id }, orderBy: { position: 'asc' } }),
+    assistantEnabled: (_t, _a, ctx) => assistantEnabled(ctx.env),
+    weather: (trip, _a, ctx) => withForecast(ctx, trip, null, tripWeather),
+    forecast: (trip, _a, ctx) => withForecast(ctx, trip, [], tripForecast),
     // Removed plans are kept only for Undo, never listed.
     proposals: (trip, { status }, ctx) =>
       status === 'REMOVED'

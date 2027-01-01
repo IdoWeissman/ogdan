@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { PickerOption } from '../lib/pickers';
 import { colors, radius, space, TOUCH } from '../theme/tokens';
 import { ChevronDownIcon } from './Icons';
-import { OptionSheet } from './Sheet';
+import { OptionSheet, useSheetShown } from './Sheet';
 import { Text } from './Text';
 import { useMessages } from '../lib/language';
 
@@ -39,10 +39,16 @@ export function PickerField({
   openAt?: string;
   /** Shown while nothing is chosen. */
   placeholder?: string;
-  /** Its sheet is open from the start: the choice is what the form was opened for. */
+  /** Its sheet opens by itself, once what it is in is on screen: the choice is what the form was opened for. */
   startOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(startOpen);
+  const sheetShown = useSheetShown();
+  const [open, setOpen] = useState(false);
+  const [started, setStarted] = useState(false);
+  if (startOpen && sheetShown && !started) {
+    setStarted(true);
+    setOpen(true);
+  }
   const sh = useMessages().shell;
   const chosen = options.find((o) => o.value === value);
   const shown = chosen?.label ?? (value || (placeholder ?? sh.notSet));

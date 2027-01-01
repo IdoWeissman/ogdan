@@ -61,7 +61,9 @@ describe('My budget', () => {
     jest.mocked(router.dismissTo).mockClear();
     await fireEvent.changeText(screen.getByTestId('budget-amount'), '450');
     await fireEvent.press(screen.getByText('Save budget'));
-    expect(await screen.findByText("Couldn't save the budget. Please try again.")).toBeTruthy();
+    expect(
+      await screen.findByText("Couldn't reach Ogdan. Check your connection and try again."),
+    ).toBeTruthy();
     expect(screen.getByDisplayValue('450')).toBeTruthy();
     expect(router.dismissTo).not.toHaveBeenCalled();
   });

@@ -74,6 +74,15 @@ const EXACT: Record<string, string> = {
   'At least 5 minutes.': 'לפחות 5 דקות.',
   'At most 16 hours.': 'עד 16 שעות.',
   'Only plans on the itinerary can be changed.': 'אפשר לשנות רק תוכניות שנמצאות במסלול.',
+  'Only plans on the itinerary can have backups.':
+    'רק לתוכניות שנמצאות במסלול יכולות להיות חלופות.',
+  'A stay can’t have backups.': 'ללינה לא יכולות להיות חלופות.',
+  'A plan can have at most 5 backups.': 'לתוכנית יכולות להיות עד 5 חלופות.',
+  'Choose at least one backup to add.': 'צריך לבחור לפחות חלופה אחת.',
+  'A backup has the day and time of its plan.': 'היום והשעה של חלופה הם אלה של התוכנית שלה.',
+  'Only open ideas can become backups.': 'רק הצעות פתוחות יכולות להפוך לחלופות.',
+  'That backup is no longer on the itinerary.': 'החלופה הזו כבר לא במסלול.',
+  'That plan just changed. Please try again.': 'התוכנית הזו השתנתה הרגע. אפשר לנסות שוב.',
   'Only plans on the itinerary can be joined.': 'אפשר להצטרף רק לתוכניות שנמצאות במסלול.',
   'That plan can no longer be brought back.': 'אי אפשר להחזיר את התוכנית הזו יותר.',
   'Links must be a web address, like https://example.com.':
@@ -130,6 +139,10 @@ const EXACT: Record<string, string> = {
   'Files can be up to 15 MB.': 'קבצים יכולים להיות עד 15MB.',
   'The assistant is not set up on this server.': 'העוזר לא מוגדר בשרת הזה.',
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
+  'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.':
+    'ה-AI קרא היום את כל הקבצים שאפשר. אפשר למלא ידנית או לנסות שוב מחר.',
+  'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.':
+    'השאלות לעוזר להיום נגמרו. אפשר לנסות שוב מחר, או להוסיף חלופה ידנית.',
   'You’ve reached today’s assistant limit.': 'השאלות לעוזר להיום נגמרו.',
   "We can't tell if this was added. Check the trip before you add it again.":
     'לא ברור אם זה נוסף. כדאי לבדוק בטיול לפני שמוסיפים שוב.',
@@ -138,6 +151,8 @@ const EXACT: Record<string, string> = {
     '(התשובה נקטעה. אפשר לבקש להמשיך, או לצמצם את השאלה.)',
   'Unknown action.': 'פעולה לא מוכרת.',
   'Invalid details.': 'הפרטים לא תקינים.',
+  "The AI couldn't come up with anything. Please try again.":
+    'ה-AI לא הצליח להציע כלום. אפשר לנסות שוב.',
   'Reading the trip…': 'קורא את הטיול…',
   'Searching the trip…': 'מחפש בטיול…',
   'Looking at the trip…': 'מסתכל על הטיול…',

@@ -16,6 +16,10 @@ _Avoid_: Day plan (that is the planner's suggested route for a day)
 One thing on an itinerary day: a booking leg, a check-in, a check-out, a car pick-up, a car return or a planned activity. A booking that a planned activity stands for is one entry, not two.
 _Avoid_: Item, row, stop
 
+**Backup**:
+An activity to do in place of a scheduled one, at the same time, if that can't happen. It has no day or time of its own and counts nowhere until someone chooses "Do this instead"; then the two trade places. The one it replaced keeps its old time out of sight, to have it back if it's switched to again. A booking it stood for isn't cancelled, but leaves the day: the activity done instead says it's still booked.
+_Avoid_: alternative, plan B
+
 **Part of the day**:
 Morning (until 12:00), afternoon (until 18:00) or evening: a planned activity's rough time, in place of an exact one. It sits among the timed entries. While its part is on it is neither now nor next; it says until when. A plan with neither can be any time.
 _Avoid_: Time slot, period, time of day

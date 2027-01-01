@@ -108,7 +108,7 @@ export async function fillFromPolicy(page) {
   await form.getByText(/^Filled in:/).waitFor();
 }
 
-/** First trip id and one booking id, so paths can use :trip and :booking. */
+/** The demo data's ids, so paths can use :trip, :laterTrip, :booking and the rest. */
 export async function discover(page) {
   return page.evaluate(async () => {
     const q = (query, variables) =>
@@ -118,12 +118,14 @@ export async function discover(page) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ query, variables }),
       }).then((r) => r.json());
-    const trips = (await q('{ trips { id } }')).data?.trips ?? [];
+    const trips = (await q('{ trips { id name } }')).data?.trips ?? [];
     const trip = trips[0]?.id ?? null;
+    // The seed's later trip, for what Lisbon can't show.
+    const laterTrip = trips.find((t) => t.name === 'Tel Aviv weekend')?.id ?? null;
     const found = trip
       ? (
           await q(
-            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
+            'query($id: ID!) { trip(id: $id) { bookings { id } expenses { id isSettlement } days { id activities { id link description booking { id } replacedBooking { id } backups { id } } } privateDocuments { id isMine } } }',
             {
               id: trip,
             },
@@ -132,14 +134,35 @@ export async function discover(page) {
       : null;
     const booking = found?.bookings[0]?.id ?? null;
     const expense = found?.expenses.find((e) => !e.isSettlement)?.id ?? null;
-    // An activity with notes and a link, so its sheet shows both.
+    // An activity with notes and a link, and backups when one has those too, so its sheet shows them.
     const planned = found?.days.flatMap((d) => d.activities) ?? [];
-    const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+    const full = planned.filter((a) => a.link && a.description);
+    const activity = (full.find((a) => a.backups.length) ?? full[0] ?? planned[0])?.id ?? null;
+    // A booked activity's backup, which also says what a switch does to the booking.
+    const backed = planned.filter((a) => a.backups.length);
+    const backup = (backed.find((a) => a.booking) ?? backed[0])?.backups[0]?.id ?? null;
+    // One done instead of something booked, which leads to that booking.
+    const replaced = planned.find((a) => a.replacedBooking)?.id ?? null;
     // A private document of the demo account's own, so its Edit shows.
     const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
+    const today = found?.days[2]?.id ?? null;
     // Tomorrow: the seed puts today third.
     const day = found?.days[3]?.id ?? null;
-    return { trip, booking, expense, activity, day, document };
+    // The demo forecast's storm falls on the day after it.
+    const stormDay = found?.days[4]?.id ?? null;
+    return {
+      trip,
+      laterTrip,
+      booking,
+      expense,
+      activity,
+      backup,
+      replaced,
+      day,
+      stormDay,
+      today,
+      document,
+    };
   });
 }
 

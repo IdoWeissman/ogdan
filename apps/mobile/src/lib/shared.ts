@@ -56,6 +56,22 @@ export {
   type LegState,
 } from '../../../web/src/pages/bookings/formState';
 
+export { costText } from '../../../web/src/lib/planCost';
+export {
+  backupsById,
+  fromSuggestion,
+  hourOf,
+  ideasKey,
+  keptIdeas,
+  lookUpUrl,
+  MAX_BACKUPS,
+  planAt,
+  slotOf,
+  takesBackups,
+  type Idea,
+  type NewPlanTime,
+} from '../../../web/src/lib/backups';
+
 /** Pins at the same spot fan out on a small circle, as on the web map. */
 export { spread } from '../../../web/src/pages/itinerary/mapPins';
 
@@ -148,7 +164,9 @@ export {
 
 /** Morning, Afternoon or Evening in place of a time, the same as the web's. */
 export {
+  hourPassed,
   PART_OF_DAY,
+  partLabel,
   partOptions,
   partUntil,
   timeListOpensAt,
@@ -167,15 +185,50 @@ export {
   bookingStop,
   dayFlight,
   dayRoute,
+  legRoute,
   MAX_STOPS,
   planStop,
   routeAfter,
   stillToGo,
   wayHome,
   type Ride,
+  type RoutePlace,
   type RoutePoint,
 } from '../../../web/src/lib/dayRoute';
 export { dayRouteText } from '../../../web/src/lib/dayRouteText';
+
+/** The day plan's words and rules, the same as the web's. */
+export {
+  canArrange,
+  getAroundLabel,
+  getAroundOptions,
+  legText,
+  paceLabel,
+  paces,
+  planSummary,
+  planSummaryParts,
+  timeRange,
+} from '../../../web/src/pages/itinerary/planText';
+export {
+  besidesTravel,
+  bookedAbout,
+  bookedLine,
+  bookingsAmong,
+  dayCheckNote,
+  drivesRental,
+  fixedBooking,
+  planClaims,
+  stopFits,
+  stopLength,
+  stopWhen,
+  suggestedAbout,
+  undoOrder,
+  wayText,
+  whyNoArrange,
+  type SavedTimes,
+} from '../../../web/src/pages/itinerary/stopText';
+export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
+export { legEnds } from '../../../web/src/pages/itinerary/legEnds';
 
 /** Private documents: their types and fields, the form and how they are worded, the same as the web's. */
 export {
@@ -239,3 +292,31 @@ export {
 
 /** The account anyone can try Ogdan with. */
 export { isDemoAccount } from '../../../web/src/lib/demo';
+
+/** The overview's drawn destination and its weather line, the same as the web's. */
+export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
+export {
+  adviceNotes,
+  backupNotes,
+  dayIcon,
+  dayNote,
+  dayOption,
+  dayReached,
+  daySoon,
+  dayUnknown,
+  dayWeather,
+  degreesText,
+  forecastLabel,
+  forecastReaches,
+  forecastText,
+  LATE_MS,
+  orderAdvice,
+  rainyDay,
+  readForecast,
+  WEATHER_EVERY_MS,
+  weatherAdvice,
+  weatherText,
+  type Now,
+  type TripForecast,
+  type WeatherAdvice,
+} from '../../../web/src/lib/weather';

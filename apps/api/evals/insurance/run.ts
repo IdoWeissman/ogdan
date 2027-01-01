@@ -29,7 +29,9 @@ const fail = (message: string): never => {
 };
 const useAi = has('--ai');
 if (useAi && !has('--private')) fail('--ai reads files: use it with --private.');
-const ai = useAi ? (aiConfig(loadEnv()) ?? fail('--ai needs ANTHROPIC_API_KEY.')) : null;
+const ai = useAi
+  ? (aiConfig(loadEnv(), async () => true) ?? fail('--ai needs ANTHROPIC_API_KEY.'))
+  : null;
 
 type Case = Omit<InsuranceCase, 'rows'> & { read: () => Promise<InsuranceDetails | null> };
 
@@ -47,7 +49,9 @@ function privateCases(): Case[] {
     read: async () => {
       const buf = readFileSync(`${dir}${file}`);
       const kind = sniff(buf)?.kind ?? fail(`${file}: not a PDF, email, PNG or JPG.`);
-      return readPolicy(buf, kind, { ai, ask: useAi, trip: c.trip ?? null });
+      const result = await readPolicy(buf, kind, { ai, ask: useAi, trip: c.trip ?? null });
+      // no daily limit here
+      return result === 'limit' ? null : result;
     },
   }));
 }

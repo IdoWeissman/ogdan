@@ -15,11 +15,19 @@ import { BellIcon } from '../../../../src/components/Icons';
 import { InsuranceRow } from '../../../../src/components/InsuranceRow';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../../../../src/components/States';
 import { Text } from '../../../../src/components/Text';
+import { TripScene, WeatherIcon } from '../../../../src/components/TripScene';
 import { OutsideTripBookings, useRefetchTripDates } from '../../../../src/components/TripDates';
 import { graphql } from '../../../../src/gql';
 import type { DayAgendaQuery, TripOverviewQuery } from '../../../../src/gql/graphql';
 import { PrivateDocumentListDocument } from '../../../../src/lib/documentQueries';
-import { formatMoney, nowHHMM, todayIn, toNumber } from '../../../../src/lib/format';
+import {
+  formatMoney,
+  inAppDirection,
+  linePart,
+  nowHHMM,
+  todayIn,
+  toNumber,
+} from '../../../../src/lib/format';
 import { useMessages } from '../../../../src/lib/language';
 import { intlLocale } from '../../../../../web/src/lib/i18n/locale';
 import type { Messages } from '../../../../../web/src/lib/i18n/messages';
@@ -37,18 +45,25 @@ import {
   duration,
   duringPart,
   inDays,
+  BLOCK,
+  lightAt,
   localDate,
   leaveBy,
   localDay,
   localTime,
   reminderWhen,
+  SCENE_HEIGHT,
+  sceneFor,
   splitReminders,
+  TEXT,
   untilTime,
+  WEATHER_EVERY_MS,
+  weatherText,
   whenText,
   type PartOfDay,
   type AgendaState,
 } from '../../../../src/lib/shared';
-import { isLargeText } from '../../../../src/lib/textScale';
+import { isLargeText, scaledWidth } from '../../../../src/lib/textScale';
 import { useTrip } from '../../../../src/lib/trip';
 import { useNow } from '../../../../src/lib/useNow';
 import { colors, font, radius, space, TOUCH } from '../../../../src/theme/tokens';
@@ -120,6 +135,24 @@ export const TripOverviewDocument = graphql(`
   }
 `);
 
+/** Asked for on its own, so a slow forecast never holds up the screen. */
+export const TripWeatherDocument = graphql(`
+  query TripWeather($id: ID!) {
+    trip(id: $id) {
+      id
+      weather {
+        date
+        temperature
+        condition
+        until
+        next
+        sunrise
+        sunset
+      }
+    }
+  }
+`);
+
 export const DayAgendaDocument = graphql(`
   query DayAgenda($id: ID!, $dayId: ID!) {
     trip(id: $id) {
@@ -144,6 +177,10 @@ export const DayAgendaDocument = graphql(`
           id
           viewerJoining
           durationMinutes
+          backups {
+            id
+            title
+          }
           partOfDay
           location
           place {
@@ -183,6 +220,8 @@ const monthDay = (d: Date) =>
   new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
     d,
   );
+/** Height of one line of the forecast at normal text size, its icon included. */
+const WEATHER_LINE = 20;
 const LEAVE_BEFORE_MS = 150 * 60_000;
 
 function greeting(timeZone: string, nowMs: number, o: Messages['overview']) {
@@ -209,6 +248,7 @@ export default function OverviewScreen() {
   const { data, loading, error, refetch } = useQuery(TripOverviewDocument, {
     variables: { id: trip.id },
   });
+  const { width, fontScale } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
 
   const days = useMemo(() => data?.trip?.days ?? [], [data]);
@@ -235,10 +275,22 @@ export default function OverviewScreen() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${monthDay(utcDay(today))} · ${trip.destination}`
+      ? `${hello}\u00a0· ${linePart(monthDay(utcDay(today)))}\u00a0· ${linePart(trip.destination)}`
       : phase === 'before'
-        ? o.starts(inDays(today, startDate), tripDays, trip.destination)
-        : o.ended(tripDays, trip.destination);
+        ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
+        : o.ended(tripDays, linePart(trip.destination));
+
+  // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
+  const weatherQuery = useQuery(TripWeatherDocument, {
+    variables: { id: trip.id },
+    skip: phase === 'ended',
+    pollInterval: WEATHER_EVERY_MS,
+  });
+  const weather = weatherQuery.data?.trip?.weather ?? null;
+  const time = nowHHMM(trip.timeZone, new Date(nowMs));
+  // Before the trip the picture is of the day you arrive, which is what the forecast is about.
+  const light = phase === 'before' ? 'day' : lightAt(time, weather);
+  const onSky = light === 'night' ? colors.surface : colors.ink;
 
   const refetchTripDates = useRefetchTripDates();
   const client = useApolloClient();
@@ -248,20 +300,49 @@ export default function OverviewScreen() {
       refetch(),
       day ? agendaQuery.refetch() : null,
       refetchTripDates(),
+      // the scene does without; its failure is not the screen's
+      phase === 'ended' ? null : weatherQuery.refetch().catch(() => undefined),
       // InsuranceRow's: sharing a document sends no live update.
       phase !== 'ended' && client.refetchQueries({ include: [PrivateDocumentListDocument] }),
     ]).catch(() => undefined);
     setRefreshing(false);
   };
 
+  // The forecast's room is there before it is, so the screen below doesn't move. On a narrow phone
+  // or with large text it can take two lines.
+  const weatherRoom = scaledWidth(WEATHER_LINE, fontScale) * (width / fontScale < 375 ? 2 : 1);
+
   const header = (
-    <View style={{ gap: space.xs }}>
-      <Text variant="headline" accessibilityRole="header" numberOfLines={1}>
+    <View style={styles.hero}>
+      <TripScene
+        scene={sceneFor(trip.destination, trip.timeZone)}
+        light={light}
+        condition={weather?.condition ?? null}
+      />
+      <Text
+        variant="headline"
+        accessibilityRole="header"
+        numberOfLines={2}
+        color={onSky}
+        style={styles.heroTitle}
+      >
         {title}
       </Text>
-      <Text variant="ui" color={colors.inkMuted}>
+      <Text variant="ui" color={onSky} style={styles.heroStatus}>
         {status}
       </Text>
+      {phase !== 'ended' && (
+        <View style={{ minHeight: weatherRoom }}>
+          {weather && (
+            <View style={styles.weather}>
+              <WeatherIcon condition={weather.condition} night={light === 'night'} color={onSky} />
+              <Text variant="ui" color={onSky} style={{ flexShrink: 1, fontFamily: font.bold }}>
+                {weatherText(weather, today, time, light)}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
     </View>
   );
 
@@ -331,6 +412,7 @@ export default function OverviewScreen() {
         <BookingBoard
           upNext={boardBooking}
           label={later ? o.nextBooking(localDay(upNextDay) ?? '') : o.upNext}
+          plan={later ? null : nextToday?.activity}
           later={later}
           nowMs={nowMs}
           during={later ? null : during}
@@ -367,7 +449,7 @@ export default function OverviewScreen() {
           <View style={styles.strip} accessible>
             <BellIcon size={18} color={colors.signalInk} />
             <Text variant="ui" style={{ flex: 1, fontFamily: font.bold }}>
-              {strip.title} · {reminderWhen(strip, trip.timeZone, nowMs)}.
+              {inAppDirection(`${strip.title} · ${reminderWhen(strip, trip.timeZone, nowMs)}.`)}
             </Text>
           </View>
         )}
@@ -501,7 +583,9 @@ function PlanBoard({
           {activity ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}`)}
+              onPress={() =>
+                router.navigate(`/trips/${trip.id}/itinerary?activity=${activity.id}&from=overview`)
+              }
               style={styles.boardTitle}
             >
               {name}
@@ -514,14 +598,17 @@ function PlanBoard({
               {subtitle}
             </Text>
           ) : null}
-          {way && (
+          {(way || !!activity?.backups.length) && (
             <View style={styles.boardLink}>
-              <SignLink
-                label={o.directions}
-                name={`${o.directions}, ${title}`}
-                hint={o.app.opensMaps}
-                onPress={() => void Linking.openURL(way)}
-              />
+              {way && (
+                <SignLink
+                  label={o.directions}
+                  name={`${o.directions}, ${title}`}
+                  hint={o.app.opensMaps}
+                  onPress={() => void Linking.openURL(way)}
+                />
+              )}
+              {activity && <SignBackups plan={activity} title={title} />}
             </View>
           )}
         </View>
@@ -534,6 +621,7 @@ function PlanBoard({
 function BookingBoard({
   upNext,
   label,
+  plan,
   later,
   nowMs,
   reminder,
@@ -541,6 +629,8 @@ function BookingBoard({
 }: {
   upNext: UpNext;
   label: string;
+  /** The plan it stands for, when it has one. */
+  plan?: During['plans'][number]['activity'];
   later: boolean;
   nowMs: number;
   reminder?: { title: string; when: string } | undefined;
@@ -615,7 +705,7 @@ function BookingBoard({
             ) : null}
             {reminder && (
               <Text variant="ui" color={colors.surface}>
-                {reminder.title} · {reminder.when}
+                {inAppDirection(`${reminder.title} · ${reminder.when}`)}
               </Text>
             )}
           </View>
@@ -658,6 +748,7 @@ function BookingBoard({
             onPress={() => void Linking.openURL(route.url)}
           />
         )}
+        {plan && <SignBackups plan={plan} title={b.title} />}
         {b.bookingUrl && (
           <SignLink
             label={o.manage}
@@ -707,26 +798,35 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
         const way =
           p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
         return (
-          <View key={p.activity?.id} style={styles.duringRow}>
+          <View
+            key={p.activity?.id}
+            style={p.activity?.backups.length ? undefined : styles.duringRow}
+          >
             <Pressable
               accessibilityRole="button"
               onPress={() =>
-                router.navigate(`/trips/${trip.id}/itinerary?activity=${p.activity?.id}`)
+                router.navigate(
+                  `/trips/${trip.id}/itinerary?activity=${p.activity?.id}&from=overview`,
+                )
               }
-              style={styles.duringTitle}
+              style={p.activity?.backups.length ? styles.boardTitle : styles.duringTitle}
             >
               <Text variant="strong" color={colors.surface}>
                 {p.title}
               </Text>
             </Pressable>
-            {way && (
-              <SignLink
-                label={o.directions}
-                name={`${o.directions}, ${p.title}`}
-                hint={o.app.opensMaps}
-                onPress={() => void Linking.openURL(way)}
-              />
-            )}
+            {/* a backup's name needs the room, so the links go under the title */}
+            <View style={styles.duringLinks}>
+              {way && (
+                <SignLink
+                  label={o.directions}
+                  name={`${o.directions}, ${p.title}`}
+                  hint={o.app.opensMaps}
+                  onPress={() => void Linking.openURL(way)}
+                />
+              )}
+              {p.activity && <SignBackups plan={p.activity} title={p.title} />}
+            </View>
           </View>
         );
       })}
@@ -745,6 +845,30 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
   );
 }
 
+/** What else could be done then. Opens the backup, or the plan when there are more. */
+function SignBackups({
+  plan,
+  title,
+}: {
+  plan: NonNullable<During['plans'][number]['activity']>;
+  title: string;
+}) {
+  const t = useMessages().itinerary.backups;
+  const { id } = useTrip().trip;
+  const n = plan.backups.length;
+  if (n === 0) return null;
+  const only = n === 1 ? plan.backups[0]! : null;
+  return (
+    <SignLink
+      label={only ? t.named(only.title) : t.count(n)}
+      name={only ? undefined : `${t.count(n)}${t.forTitle(title)}`}
+      onPress={() =>
+        router.navigate(`/trips/${id}/itinerary?activity=${only?.id ?? plan.id}&from=overview`)
+      }
+    />
+  );
+}
+
 function SignLink({
   label,
   name = label,
@@ -753,7 +877,7 @@ function SignLink({
 }: {
   label: string;
   name?: string;
-  hint: string;
+  hint?: string;
   onPress: () => void;
 }) {
   return (
@@ -762,7 +886,7 @@ function SignLink({
       accessibilityLabel={name}
       accessibilityHint={hint}
       onPress={onPress}
-      style={{ minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: space.s }}
+      style={styles.signLink}
     >
       <Text variant="ui" color={colors.surface} style={{ fontFamily: font.bold }}>
         {label}
@@ -991,6 +1115,28 @@ function WaitingRow({
 }
 
 const styles = StyleSheet.create({
+  // The scene runs from edge to edge under the header; the first panel overlaps its bottom.
+  hero: {
+    minHeight: 250,
+    marginTop: -space.l,
+    marginHorizontal: -space.m,
+    marginBottom: -(space.l + 22),
+    paddingTop: space.l,
+    paddingHorizontal: space.m,
+    // room for the drawing under text of any size
+    paddingBottom: SCENE_HEIGHT - TEXT.y + space.xs,
+    gap: space.xs,
+  },
+  // the end of the line is the moon's, as white as the text at night
+  heroTitle: { paddingEnd: 36 },
+  // clear of the landmark
+  heroStatus: { marginEnd: BLOCK - TEXT.right - space.m },
+  weather: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    marginEnd: BLOCK - TEXT.right - space.m,
+  },
   content: { padding: space.m, paddingTop: space.l, paddingBottom: space.xl, gap: space.l },
   strip: {
     flexDirection: 'row',
@@ -1021,8 +1167,21 @@ const styles = StyleSheet.create({
   },
   duringRow: { flexDirection: 'row', alignItems: 'center', gap: space.s },
   // its text lines up with the title above it
-  boardLink: { alignSelf: 'flex-start', marginStart: -space.s, marginBottom: -space.s },
+  boardLink: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    marginStart: -space.s,
+    marginBottom: -space.s,
+  },
+  duringLinks: { flexDirection: 'row', flexWrap: 'wrap', marginStart: -space.s },
   boardTitle: { minHeight: TOUCH, justifyContent: 'center' },
+  signLink: {
+    maxWidth: '100%',
+    minHeight: TOUCH,
+    justifyContent: 'center',
+    paddingHorizontal: space.s,
+  },
   duringTitle: { flex: 1, minHeight: TOUCH, justifyContent: 'center' },
   pad: { paddingHorizontal: space.m + 4, paddingVertical: space.m + 4, gap: space.s },
   boardRow: { flexDirection: 'row', alignItems: 'center', gap: space.m + 4 },
@@ -1043,6 +1202,7 @@ const styles = StyleSheet.create({
   },
   boardFoot: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: space.s,
     paddingHorizontal: space.s,

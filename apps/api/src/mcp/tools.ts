@@ -185,7 +185,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
     {
       title: 'Itinerary',
       description:
-        'The day-by-day plan: bookings, check-ins/outs and scheduled activities in time order, with who said they are joining each activity or not. Pass a date for one day, or omit it for the whole trip. The whole trip also lists bookings that have no day on it: `nearMiss` (at most 2 days outside the trip dates, so the dates are probably wrong; `datesToFit` covers them) and `outsideTheTrip` (further away).',
+        "The day-by-day plan: bookings, check-ins/outs and scheduled activities in time order, with who said they are joining each activity or not. An activity's `backups` are not planned: they are what the group can do instead, at the same time, if it can't happen. Pass a date for one day, or omit it for the whole trip. The whole trip also lists bookings that have no day on it: `nearMiss` (at most 2 days outside the trip dates, so the dates are probably wrong; `datesToFit` covers them) and `outsideTheTrip` (further away).",
       inputSchema: {
         tripId,
         date: z
@@ -204,7 +204,7 @@ export function defineTools(gql: RunGraphQL, viewerId: string): OgdanTool[] {
         const { trip: t } = await gql<{ trip: { agenda: unknown[] } }>(
           `query($id: ID!, $day: ID!) { trip(id: $id) { agenda(dayId: $day) {
             kind time title subtitle booking { id type }
-            activity { id joining { name } notJoining { name } }
+            activity { id joining { name } notJoining { name } backups { id title location } }
           } } }`,
           { id: tripId, day: day.id },
         );

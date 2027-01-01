@@ -16,6 +16,8 @@ enum ActivityStatus {
   DECLINED
   "Taken off the itinerary. Never listed; restoreActivity brings it back within a day."
   REMOVED
+  "Kept beside a plan in case that one can't happen (Activity.backups). Not on the itinerary itself."
+  BACKUP
 }
 
 enum BookingType {
@@ -242,6 +244,18 @@ type Trip {
   own, or no rate is published for it.
   """
   homeRate: HomeRate
+  "The AI is on: Ask answers, and suggestBackups suggests."
+  assistantEnabled: Boolean!
+  """
+  The weather at the destination: now during the trip, the first day's forecast in the week before
+  it. Null after the trip, earlier than that, and when the forecast can't be had.
+  """
+  weather: TripWeather
+  """
+  The forecast for each trip day from today to a week ahead, in order. Empty after the trip, more
+  than a week before it, and when the forecast can't be had.
+  """
+  forecast: [DayForecast!]!
   "Net balance per member. Positive = the group owes them. Always sums to zero."
   balances: [Balance!]!
   "Suggested payments that clear every balance."
@@ -1001,13 +1015,26 @@ type Activity {
   viewerJoining: Boolean
   """
   The booking this scheduled plan stands for (same day, same time or no time, and the booking's
-  name or place in the plan), so apps show the event once. Null when none matches.
+  name or place in the plan), so apps show the event once. Null when none matches. A backup has one
+  when the group switched away from it: the booking is still there (replacedBooking of its plan).
   """
   booking: Booking
+  """
+  What was booked for that hour, when the group switched from it to this plan. It isn't cancelled, but
+  it's no longer on the day (bookingEntries, agenda, the day plan) or up next.
+  """
+  replacedBooking: Booking
   "The real place it happens at, when one was picked."
   place: Place
   "How long it takes, in minutes, when the group set it."
   durationMinutes: Int
+  """
+  What the group can do instead, at the same time, when this plan can't happen: at most 5, in order.
+  A backup takes this plan's day and time when it's switched to, so it has none that count until then.
+  """
+  backups: [Activity!]!
+  "The AI suggested it and nobody has edited it since: it may not exist, or be closed then."
+  suggestedByAi: Boolean!
 }
 
 "Who a valid reset link is for — shown on the reset screen."
@@ -1163,6 +1190,26 @@ input ProposeActivityInput {
   durationMinutes: Int
   "A web page for it: http or https."
   link: String
+  "Add it as a backup of this plan, in place of a day and a time (editors and owners)."
+  backupFor: ID
+}
+
+"A new backup, for addSuggestedBackups."
+input BackupInput {
+  title: String!
+  description: String
+  location: String
+  durationMinutes: Int
+}
+
+"An activity the AI suggests as a backup of a plan. Not saved, and nobody checked that it's open."
+type SuggestedBackup {
+  title: String!
+  "Why it fits, in one sentence."
+  why: String!
+  location: String
+  "About how long it takes."
+  durationMinutes: Int
 }
 
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
@@ -1181,6 +1228,14 @@ input UpdateActivityInput {
   costPerPerson: String
   "A real place (from placeSuggestions); null removes it."
   googlePlaceId: String
+}
+
+input StopTimeInput {
+  activityId: ID!
+  "The start from before (HH:mm); null = any time."
+  startTime: String
+  "The start arrangeDay gave it. With another one by now, somebody changed it, and it keeps theirs."
+  arrangedTime: String
 }
 
 input MoveActivityInput {
@@ -1317,6 +1372,53 @@ type Query {
   exchangeRate(tripId: ID!, currency: String!, date: Date): ExchangeRate
 }
 
+enum WeatherCondition {
+  CLEAR
+  CLOUDY
+  FOG
+  RAIN
+  SNOW
+  STORM
+}
+
+"The weather at a trip's destination (Open-Meteo). Times are \"HH:MM\" at the destination."
+type TripWeather {
+  "The day this is about: today during the trip, its first day before it."
+  date: Date!
+  "Degrees Celsius: now, or the day's high for a forecast."
+  temperature: Int!
+  condition: WeatherCondition!
+  "When it changes later today; null when it doesn't, and for a forecast."
+  until: String
+  "What it changes to at `until`."
+  next: WeatherCondition
+  "That day's sunrise and sunset; the same time twice when the sun doesn't rise, 00:00 to 24:00 when it doesn't set."
+  sunrise: String!
+  sunset: String!
+}
+
+"One day's forecast at a trip's destination (Open-Meteo). Times are \"HH:MM\" at the destination."
+type DayForecast {
+  date: Date!
+  "Degrees Celsius."
+  low: Int!
+  "Degrees Celsius."
+  high: Int!
+  "The worst it gets between 07:00 and 23:00: rain, snow or storms, else the sky it has the longest. Today, only what's still ahead."
+  condition: WeatherCondition!
+  "When rain, snow or storms start; null when they start the day or are on now, when they come and go (atTimes), and on a dry day."
+  from: String
+  "When they end; null when they last to the end of the day, when they come and go (atTimes), and on a dry day."
+  until: String
+  "They come and go, with dry hours between."
+  atTimes: Boolean!
+  "With SNOW or STORM: there is plain rain in those hours too."
+  withRain: Boolean!
+  "That day's sunrise and sunset, as on TripWeather."
+  sunrise: String!
+  sunset: String!
+}
+
 "A rate from a trip's currency into the viewer's home currency."
 type HomeRate {
   "The viewer's home currency (ISO 4217)."
@@ -1413,6 +1515,22 @@ type Mutation {
   removeActivity(activityId: ID!): Boolean!
   "Editors and owners. Undoes removeActivity: the plan returns to its day (or Unplanned, if the day is gone)."
   restoreActivity(activityId: ID!): Activity!
+  """
+  Editors and owners. Does this backup instead: it takes its plan's day and time, for everyone, and
+  that plan becomes a backup in its place. Switching back is the same call with the other one.
+  """
+  switchToBackup(activityId: ID!): Activity!
+  "Editors and owners. Keeps an open idea as a backup of a plan; planId null sends a backup to the ideas."
+  setBackupFor(activityId: ID!, planId: ID): Activity!
+  """
+  Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
+  its day, time and area. `besides` are titles already suggested, for others. Saves nothing: the chosen
+  ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
+  when they're used up).
+  """
+  suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
+  "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
+  addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """
@@ -1496,6 +1614,11 @@ type Mutation {
   setActivityTiming(activityId: ID!, startTime: String, durationMinutes: Int): Activity!
   "Editors and owners. Applies the day's arrangement (order and times); no change if it isn't better."
   arrangeDay(dayId: ID!): Day!
+  """
+  Editors and owners. Undoes arrangeDay: the day's plans in the order given, each with its start from
+  before. A plan given another time since keeps it, and plans no longer on the day are skipped.
+  """
+  undoArrangeDay(dayId: ID!, stops: [StopTimeInput!]!): Day!
   "Editors and owners. Attaches a real place to an activity, or removes it (null)."
   setActivityPlace(activityId: ID!, googlePlaceId: String): Activity!
   "Creates a personal access token for an AI assistant. Signed-in browser sessions only."

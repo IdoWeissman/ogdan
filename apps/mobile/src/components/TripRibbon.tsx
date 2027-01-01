@@ -2,7 +2,9 @@ import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatDayShort } from '../lib/format';
 import { useMessages } from '../lib/language';
+import type { TripForecast } from '../lib/shared';
 import { colors, font, radius, space } from '../theme/tokens';
+import { RibbonForecast, ribbonForecastLabel } from './itinerary/DayForecast';
 import { Text } from './Text';
 
 const MAX_MARKS = 6;
@@ -25,11 +27,13 @@ export function TripRibbon({
   selected,
   today,
   onPick,
+  forecast,
 }: {
   days: RibbonDay[];
   selected: string | undefined;
   today: string;
   onPick: (dayId: string) => void;
+  forecast: TripForecast;
 }) {
   const o = useMessages().overview;
   const track = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -46,64 +50,67 @@ export function TripRibbon({
   }, [selected]);
 
   return (
-    <ScrollView
-      ref={track}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      onLayout={(e) => (width.current = e.nativeEvent.layout.width)}
-      contentContainerStyle={styles.track}
-      accessibilityRole="tablist"
-      accessibilityLabel={o.app.tripDays}
-    >
-      {days.map((d) => {
-        const on = d.id === selected;
-        const isToday = d.date.slice(0, 10) === today;
-        const plans = d.marks.filter((m) => m === 'plan').length;
-        const bookings = d.marks.length - plans;
-        return (
-          <Pressable
-            key={d.id}
-            onLayout={(e) => offsets.current.set(d.id, e.nativeEvent.layout)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={o.app.ribbonDay(
-              d.position + 1,
-              formatDayShort(d.date),
-              isToday,
-              bookings,
-              plans,
-            )}
-            onPress={() => onPick(d.id)}
-            style={[styles.cell, on ? styles.on : styles.off]}
-          >
-            <Text
-              variant="label"
-              color={isToday ? colors.accentStrong : colors.inkMuted}
-              style={{ letterSpacing: 0, fontFamily: isToday ? font.bold : font.semibold }}
+    <View>
+      <ScrollView
+        ref={track}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onLayout={(e) => (width.current = e.nativeEvent.layout.width)}
+        contentContainerStyle={styles.track}
+        accessibilityRole="tablist"
+        accessibilityLabel={o.app.tripDays}
+      >
+        {days.map((d) => {
+          const on = d.id === selected;
+          const isToday = d.date.slice(0, 10) === today;
+          const plans = d.marks.filter((m) => m === 'plan').length;
+          const bookings = d.marks.length - plans;
+          return (
+            <Pressable
+              key={d.id}
+              onLayout={(e) => offsets.current.set(d.id, e.nativeEvent.layout)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${o.app.ribbonDay(
+                d.position + 1,
+                formatDayShort(d.date),
+                isToday,
+                bookings,
+                plans,
+              )}${ribbonForecastLabel(d.date, forecast)}`}
+              onPress={() => onPick(d.id)}
+              style={[styles.cell, on ? styles.on : styles.off]}
             >
-              {isToday ? o.today : o.app.dayShort(d.position + 1)}
-            </Text>
-            <Text variant="ui" style={{ fontFamily: font.bold }}>
-              {formatDayShort(d.date)}
-            </Text>
-            <View style={styles.marks}>
-              {d.marks.length === 0 ? (
-                <View style={[styles.mark, { backgroundColor: colors.borderInput }]} />
-              ) : (
-                d.marks
-                  .slice(0, MAX_MARKS)
-                  .map((m, i) => (
-                    <View
-                      key={i}
-                      style={[styles.mark, m === 'booking' ? styles.booking : styles.plan]}
-                    />
-                  ))
-              )}
-            </View>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+              <Text
+                variant="label"
+                color={isToday ? colors.accentStrong : colors.inkMuted}
+                style={{ letterSpacing: 0, fontFamily: isToday ? font.bold : font.semibold }}
+              >
+                {isToday ? o.today : o.app.dayShort(d.position + 1)}
+              </Text>
+              <Text variant="ui" style={{ fontFamily: font.bold }}>
+                {formatDayShort(d.date)}
+              </Text>
+              <View style={styles.marks}>
+                {d.marks.length === 0 ? (
+                  <View style={[styles.mark, { backgroundColor: colors.borderInput }]} />
+                ) : (
+                  d.marks
+                    .slice(0, MAX_MARKS)
+                    .map((m, i) => (
+                      <View
+                        key={i}
+                        style={[styles.mark, m === 'booking' ? styles.booking : styles.plan]}
+                      />
+                    ))
+                )}
+              </View>
+              {forecast.reaches && <RibbonForecast date={d.date} forecast={forecast} />}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
   );
 }
 

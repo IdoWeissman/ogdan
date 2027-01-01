@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -26,6 +28,7 @@ import Svg, { Path } from 'react-native-svg';
 import { colors, motion, radius, space, TOUCH } from '../theme/tokens';
 import { Button } from './Button';
 import { Text } from './Text';
+import { SheetToast } from './Toast';
 import { useMessages } from '../lib/language';
 import { useSlow } from '../lib/slow';
 
@@ -70,6 +73,14 @@ function useRise(screenHeight: number) {
   };
   return { onLayout, style: { transform: [{ translateY: y }] } };
 }
+
+const SheetShown = createContext(true);
+
+/**
+ * Whether the sheet around it is on screen. One that opens in the same moment as the sheet it belongs
+ * to would open behind it on Android, so it waits for this.
+ */
+export const useSheetShown = () => useContext(SheetShown);
 
 /** Whether the keyboard is up. It covers the phone's navigation bar, so nothing needs to clear that. */
 export function useKeyboardUp() {
@@ -123,12 +134,20 @@ export function Sheet({
   const { height } = useWindowDimensions();
   const t = useMessages();
   const [asking, setAsking] = useState(false);
+  const [shown, setShown] = useState(false);
   const rise = useRise(height);
   const bottomInset = useKeyboardUp() ? 0 : insets.bottom;
   const hasFooter = !!footer || (asking && dirty);
   const close = () => (dirty ? setAsking(true) : onClose());
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onShow={() => setShown(true)}
+      onRequestClose={close}
+      statusBarTranslucent
+    >
       <KeyboardAvoidingView
         // The sheet keeps to the space above the keyboard and under the status bar.
         style={[styles.backdrop, { paddingTop: insets.top }]}
@@ -181,8 +200,9 @@ export function Sheet({
             contentContainerStyle={flush ? styles.flush : styles.body}
             keyboardShouldPersistTaps="handled"
           >
-            {children}
+            <SheetShown value={shown}>{children}</SheetShown>
           </ScrollView>
+          <SheetToast />
           {asking && dirty ? (
             <View style={[styles.footer, { gap: space.s }]} accessibilityLiveRegion="assertive">
               <Text variant="strong">{t.common.discardAsk}</Text>
@@ -228,7 +248,14 @@ export function OptionSheet<T extends string>({
   value: T | null;
   /** Opens the list around this option instead of the chosen one (nothing is chosen for you). */
   openAt?: T;
-  options: { value: T; label: string; detail?: string; icon?: ReactNode; pinned?: boolean }[];
+  options: {
+    value: T;
+    label: string;
+    detail?: string;
+    detailIcon?: ReactNode;
+    icon?: ReactNode;
+    pinned?: boolean;
+  }[];
   onPick: (value: T) => void;
   onClose: () => void;
   /** Under the choices: something other than choosing one ("New category…"). */
@@ -267,9 +294,12 @@ export function OptionSheet<T extends string>({
             {o.label}
           </Text>
           {o.detail ? (
-            <Text variant="meta" color={colors.inkMuted}>
-              {o.detail}
-            </Text>
+            <View style={styles.detail}>
+              {o.detailIcon}
+              <Text variant="meta" color={colors.inkMuted} style={{ flexShrink: 1 }}>
+                {o.detail}
+              </Text>
+            </View>
           ) : null}
         </View>
         {on && (
@@ -342,6 +372,7 @@ const styles = StyleSheet.create({
   close: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
   body: { padding: space.m, gap: space.m },
   flush: { paddingVertical: space.s },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   // Laid out like the flush list it stays above.
   pinned: { paddingVertical: space.s, borderBottomWidth: 1, borderBottomColor: colors.border },
   footer: {

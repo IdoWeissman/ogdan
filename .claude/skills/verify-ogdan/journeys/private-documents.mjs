@@ -121,7 +121,7 @@ try {
   );
   await form.getByRole('button', { name: 'Use one from another trip' }).click();
   await reuse.getByRole('button', { name: /International driving permit/ }).click();
-  await form.getByText(/^Copied from Porto weekend/).waitFor();
+  await form.getByText(/^Copied from Tel Aviv weekend/).waitFor();
   check('the details are copied', await form.getByLabel('Name', { exact: true }).inputValue(), 'International driving permit');
   check('and only the owner sees them', await form.getByRole('radio', { name: 'Only me' }).isChecked(), true);
   await s.shot('02-reused');

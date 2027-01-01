@@ -84,6 +84,11 @@ services:
         value: '20'
       - key: ASSISTANT_SITE_DAILY_QUESTIONS
         value: '300'
+      # Bookings and insurance files the AI reads: per user and for the whole site, per day.
+      - key: AI_DAILY_READS
+        value: '30'
+      - key: AI_SITE_DAILY_READS
+        value: '100'
       # Resets the demo account's sample trip on every start, so the public demo stays tidy.
       - key: SEED_DEMO
         value: 'true'

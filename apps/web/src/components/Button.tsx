@@ -5,11 +5,11 @@ type Variant = 'primary' | 'vote' | 'secondary' | 'ghost' | 'destructive' | 'dan
 /** Primary keeps readable text when disabled (accent-deep on accent-tint-border, ~9:1) instead of fading. */
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-sign text-white hover:bg-sign-raised disabled:bg-accent-tint-border disabled:text-accent-deep',
+    'bg-sign text-white hover:bg-sign-raised aria-busy:bg-accent-tint-border aria-busy:text-accent-deep disabled:bg-accent-tint-border disabled:text-accent-deep',
   /** Proposals' primary wears the section hue (Vote violet). */
   vote: 'bg-vote text-white hover:bg-vote/90 disabled:bg-vote-tint disabled:text-vote',
   secondary:
-    'border-[1.5px] border-border bg-surface text-ink hover:border-border-input hover:bg-bg disabled:text-ink-muted disabled:hover:bg-surface',
+    'border-[1.5px] border-border bg-surface text-ink hover:border-border-input hover:bg-bg aria-busy:text-ink-muted disabled:text-ink-muted disabled:hover:bg-surface',
   ghost: 'bg-transparent text-ink-secondary hover:bg-surface-muted disabled:text-ink-muted',
   destructive: 'bg-transparent text-negative-ink hover:bg-attention disabled:opacity-60',
   /** The solid button that confirms a deletion (rules §1.5). */

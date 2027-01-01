@@ -2,7 +2,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useQuery, useSubscription } from '@apollo/client/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
-import { formatDateRange } from '../lib/format';
+import { formatDateRange, placeAndDates } from '../lib/format';
 import {
   buildMemberIndex,
   TripEventsDocument,
@@ -214,7 +214,7 @@ export function TripLayout() {
             {trip.name}
           </span>
           <span className="text-[13px] text-sign-ink-soft">
-            {trip.destination} · {formatDateRange(trip.startDate, trip.endDate)}
+            {placeAndDates(trip.destination, trip.startDate, trip.endDate)}
           </span>
         </div>
         <nav aria-label={sh.tripSections} className="flex flex-col gap-1">
@@ -274,7 +274,7 @@ export function TripLayout() {
         </div>
       </aside>
 
-      <div className="min-w-0">
+      <div className="min-w-0 overflow-x-clip">
         {/* Phones and tablets: the sign header — one row at every width; the name truncates. */}
         <header className="flex items-center gap-3 bg-sign px-4 py-2.5 text-white sm:px-8 lg:hidden">
           <Logo onSign compact />

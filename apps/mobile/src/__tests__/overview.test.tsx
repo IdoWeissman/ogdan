@@ -1,11 +1,19 @@
-import { describe, expect, test } from '@jest/globals';
-import { screen } from '@testing-library/react-native';
+import { describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Dimensions } from 'react-native';
 import OverviewScreen, {
   DayAgendaDocument,
   TripOverviewDocument,
+  TripWeatherDocument,
 } from '../../app/(app)/trips/[id]/overview';
 import { PrivateDocumentListDocument } from '../lib/documentQueries';
-import type { DayAgendaQuery, PrivateDocumentListQuery, TripOverviewQuery } from '../gql/graphql';
+import type {
+  DayAgendaQuery,
+  PrivateDocumentListQuery,
+  TripOverviewQuery,
+  TripWeatherQuery,
+} from '../gql/graphql';
 import { failing, renderScreen, trip, tripContext, tripDatesFit, pending } from './render';
 
 const day = { __typename: 'Day' as const, id: 'day-1', date: '2030-05-01', position: 0 };
@@ -37,6 +45,29 @@ const overviewWith = (budget: OverviewBudget, myBudget: OverviewBudget = null) =
 });
 const overview = overviewWith(null);
 
+const weather = {
+  request: { query: TripWeatherDocument, variables: { id: trip.id } },
+  result: {
+    data: {
+      __typename: 'Query',
+      trip: {
+        __typename: 'Trip',
+        id: trip.id,
+        weather: {
+          __typename: 'TripWeather',
+          date: '2030-05-01T00:00:00.000Z',
+          temperature: 21,
+          condition: 'RAIN',
+          until: null,
+          next: null,
+          sunrise: '06:40',
+          sunset: '20:30',
+        },
+      },
+    } satisfies TripWeatherQuery,
+  },
+};
+
 const emptyAgenda = {
   request: { query: DayAgendaDocument, variables: { id: trip.id, dayId: day.id } },
   result: {
@@ -51,7 +82,7 @@ describe('Overview', () => {
   test('loading: skeletons and no error', async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
-      mocks: [pending(overview), emptyAgenda, tripDatesFit],
+      mocks: [pending(overview), emptyAgenda, weather, tripDatesFit],
     });
     expect(screen.getAllByTestId('skeleton', { includeHiddenElements: true }).length).toBe(3);
     expect(screen.queryByText('Try again')).toBeNull();
@@ -60,9 +91,108 @@ describe('Overview', () => {
   test('empty day: says nothing is planned yet', async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
-      mocks: [overview, emptyAgenda, tripDatesFit],
+      mocks: [overview, emptyAgenda, weather, tripDatesFit],
     });
     expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+  });
+
+  test("what's next says it has backups, and opens the one there is", async () => {
+    // on the trip's first day, in the morning
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2030-05-01T09:00:00Z'));
+    const agenda = (backups: { __typename: 'Activity'; id: string; title: string }[]) => ({
+      ...emptyAgenda,
+      result: {
+        data: {
+          __typename: 'Query' as const,
+          trip: {
+            __typename: 'Trip' as const,
+            id: trip.id,
+            agenda: [
+              {
+                __typename: 'AgendaItem' as const,
+                kind: 'ACTIVITY' as const,
+                time: '15:00',
+                title: 'Riverside walk',
+                subtitle: null,
+                booking: null,
+                activity: {
+                  __typename: 'Activity' as const,
+                  id: 'walk',
+                  viewerJoining: null,
+                  durationMinutes: null,
+                  backups,
+                  partOfDay: null,
+                  location: null,
+                  place: null,
+                  booking: null,
+                },
+              },
+            ],
+          },
+        } satisfies DayAgendaQuery,
+      },
+    });
+    const museum = { __typename: 'Activity' as const, id: 'museum', title: 'MAAT museum' };
+    const open = jest.mocked(router.navigate);
+    try {
+      const shown = await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, agenda([museum]), weather, tripDatesFit],
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: MAAT museum'));
+      expect(open).toHaveBeenLastCalledWith(
+        `/trips/${trip.id}/itinerary?activity=museum&from=overview`,
+      );
+      await shown.unmount();
+      await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, agenda([museum, { ...museum, id: 'b' }]), weather, tripDatesFit],
+      });
+      await fireEvent.press(await screen.findByLabelText('2 backups: Riverside walk'));
+      expect(open).toHaveBeenLastCalledWith(
+        `/trips/${trip.id}/itinerary?activity=walk&from=overview`,
+      );
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  test('scene: the forecast sits under the headline', async () => {
+    await renderScreen(<OverviewScreen />, {
+      inTrip: true,
+      mocks: [overview, emptyAgenda, weather, tripDatesFit],
+    });
+    expect(await screen.findByText('Wed, May 1: high 21° · Rain')).toBeTruthy();
+    expect(screen.getByTestId('trip-scene', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('scene: without a forecast the drawing stays and the line is gone', async () => {
+    await renderScreen(<OverviewScreen />, {
+      inTrip: true,
+      mocks: [overview, emptyAgenda, failing(TripWeatherDocument, { id: trip.id }), tripDatesFit],
+    });
+    expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+    expect(screen.queryByText(/°/)).toBeNull();
+    expect(screen.getByTestId('trip-scene', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  test('scene: a narrow phone shows the whole picture, smaller', async () => {
+    const window = { width: 312, height: 640, scale: 2, fontScale: 1 };
+    const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue(window);
+    try {
+      await renderScreen(<OverviewScreen />, {
+        inTrip: true,
+        mocks: [overview, emptyAgenda, failing(TripWeatherDocument, { id: trip.id }), tripDatesFit],
+      });
+      expect(await screen.findByText('Nothing planned for this day yet.')).toBeTruthy();
+      const scene = screen.getByTestId('trip-scene', { includeHiddenElements: true });
+      const widths = scene
+        .queryAll((node) => node.type === 'RNSVGSvgView' || node.type === 'RNSVGSvgViewAndroid')
+        .map((svg) => Number(svg.props.bbWidth));
+      expect(new Set(widths)).toEqual(new Set([312]));
+    } finally {
+      dimensions.mockRestore();
+    }
   });
 
   test('insurance: who to call, during the trip only', async () => {
@@ -98,7 +228,7 @@ describe('Overview', () => {
         } satisfies PrivateDocumentListQuery,
       },
     };
-    const mocks = [overview, emptyAgenda, tripDatesFit, documents];
+    const mocks = [overview, emptyAgenda, weather, tripDatesFit, documents];
     const shown = await renderScreen(<OverviewScreen />, {
       inTrip: true,
       context: { ...tripContext, trip: { ...trip, startDate: '2020-05-01' } },
@@ -172,6 +302,7 @@ describe('Overview', () => {
       mocks: [
         overview,
         emptyAgenda,
+        weather,
         tripDatesFit,
         {
           request: { query: PrivateDocumentListDocument, variables: { id: trip.id } },
@@ -194,6 +325,7 @@ describe('Overview', () => {
           leftToday: '27.80',
         }),
         emptyAgenda,
+        weather,
         tripDatesFit,
       ],
     });
@@ -210,7 +342,7 @@ describe('Overview', () => {
     };
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
-      mocks: [overviewWith(null, mine), emptyAgenda, tripDatesFit],
+      mocks: [overviewWith(null, mine), emptyAgenda, weather, tripDatesFit],
     });
     expect(await screen.findByText('Your budget')).toBeTruthy();
     expect(screen.getByText('€16.20 left today')).toBeTruthy();
@@ -229,7 +361,7 @@ describe('Overview', () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
       context: { ...tripContext, trip: ended },
-      mocks: [overviewWith(null, mine), emptyAgenda, tripDatesFit],
+      mocks: [overviewWith(null, mine), emptyAgenda, weather, tripDatesFit],
     });
     expect(await screen.findByText('That was 5 days in Lisbon')).toBeTruthy();
     expect(screen.queryByText('Your budget')).toBeNull();
@@ -238,7 +370,7 @@ describe('Overview', () => {
   test('error: says what failed and offers to try again', async () => {
     await renderScreen(<OverviewScreen />, {
       inTrip: true,
-      mocks: [failing(TripOverviewDocument, { id: trip.id }), tripDatesFit],
+      mocks: [failing(TripOverviewDocument, { id: trip.id }), weather, tripDatesFit],
     });
     expect(await screen.findByText("We couldn't load the trip overview.")).toBeTruthy();
     expect(screen.getByText('Try again')).toBeTruthy();

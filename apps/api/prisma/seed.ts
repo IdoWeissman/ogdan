@@ -56,10 +56,11 @@ async function main() {
   );
   if (!ido || !maya || !noa || !daniel) throw new Error('Seed users missing');
 
-  // Reset only the demo account's own sample trip (never other visitors' trips).
+  // Reset only the demo account's own sample trips (never other visitors' trips). Porto was the
+  // later one until Tel Aviv took its place.
   await db.trip.deleteMany({
     where: {
-      name: { in: ['Lisbon with the crew', 'Porto weekend'] },
+      name: { in: ['Lisbon with the crew', 'Tel Aviv weekend', 'Porto weekend'] },
       members: { some: { userId: ido.id, role: 'OWNER' } },
     },
   });
@@ -121,6 +122,16 @@ async function main() {
     description?: string;
     link?: string;
     proposed?: boolean;
+    /** What the group can do instead, at the same time. */
+    backups?: {
+      by: { id: string };
+      title: string;
+      location: string;
+      cost?: string;
+      description?: string;
+      /** The AI suggested it, and nobody has edited it. */
+      ai?: boolean;
+    }[];
   };
   const activities: Seed[] = [
     {
@@ -165,6 +176,8 @@ async function main() {
       title: 'Presents at Ribeira market',
       location: 'Cais do Sodré',
       part: 'AFTERNOON',
+      // in case the stalls are shut
+      backups: [{ by: maya, title: 'Shops at LX Factory', location: 'Alcântara' }],
     },
     // The evening's is never folded under "done earlier", whenever the screenshots are taken.
     {
@@ -173,8 +186,35 @@ async function main() {
       title: 'Petiscos before the show',
       location: 'Bairro Alto',
       part: 'EVENING',
+      backups: [
+        {
+          by: noa,
+          title: 'Dinner at Time Out Market',
+          location: 'Cais do Sodré',
+          cost: '25.00',
+          description: 'Indoors, and no reservation needed.',
+          ai: true,
+        },
+      ],
     },
-    { day: 2, by: ido, title: 'Fado night', location: 'Bairro Alto', time: '20:00', cost: '30.00' },
+    {
+      day: 2,
+      by: ido,
+      title: 'Fado night',
+      location: 'Bairro Alto',
+      time: '20:00',
+      cost: '30.00',
+      // it has tickets: the backup says switching doesn't cancel them
+      backups: [
+        {
+          by: daniel,
+          title: 'Jazz at a wine bar',
+          location: 'Príncipe Real',
+          description: 'Live music indoors, at the same hour.',
+          ai: true,
+        },
+      ],
+    },
     {
       day: 3,
       by: daniel,
@@ -184,8 +224,33 @@ async function main() {
       cost: '12.00',
       description: 'Pastries first, the queue is shorter before noon. Bring the student cards.',
       link: 'https://pasteisdebelem.pt/en/',
+      backups: [{ by: ido, title: 'National Tile Museum', location: 'Xabregas', cost: '10.00' }],
     },
-    { day: 3, by: noa, title: 'Riverside walk to the tower', location: 'Belém', part: 'AFTERNOON' },
+    {
+      day: 3,
+      by: noa,
+      title: 'Riverside walk to the tower',
+      location: 'Belém',
+      part: 'AFTERNOON',
+      // In case it rains.
+      backups: [
+        { by: maya, title: 'MAAT museum', location: 'Belém', cost: '11.00' },
+        { by: ido, title: 'Oceanário aquarium', location: 'Parque das Nações', cost: '25.00' },
+      ],
+    },
+    // The group switched to this from what's booked then, so it says the boards are still booked.
+    {
+      day: 4,
+      by: noa,
+      title: 'Walk to Boca do Inferno',
+      location: 'Cascais',
+      time: '10:00',
+      description: 'The sea is too rough for surfing.',
+      backups: [{ by: noa, title: 'Surfboard hire', location: 'Carcavelos beach' }],
+    },
+    // Across town from the stop after it: the day plan has something to warn about, and Arrange
+    // this day a better order to suggest.
+    { day: 3, by: maya, title: 'Lookout by the castle', location: 'Castelo', time: '09:30' },
     {
       day: 1,
       by: maya,
@@ -242,6 +307,19 @@ async function main() {
           costPerPerson: a.cost ?? null,
           status: a.proposed ? 'PROPOSED' : 'SCHEDULED',
           position: a.proposed ? 0 : pos,
+          backups: {
+            create: a.backups?.map((b, position) => ({
+              tripId: trip.id,
+              createdById: b.by.id,
+              title: b.title,
+              location: b.location,
+              costPerPerson: b.cost ?? null,
+              description: b.description ?? null,
+              suggestedByAi: b.ai ?? false,
+              status: 'BACKUP' as const,
+              position,
+            })),
+          },
         },
       }),
     );
@@ -633,11 +711,12 @@ async function main() {
   });
 
   // On a later trip of Ido's own, so Add document on Lisbon offers "Use one from another trip".
-  const porto = await db.trip.create({
+  // Its Overview shows another city's scene than Lisbon's.
+  const telAviv = await db.trip.create({
     data: {
-      name: 'Porto weekend',
-      destination: 'Porto, Portugal',
-      timeZone: 'Europe/Lisbon',
+      name: 'Tel Aviv weekend',
+      destination: 'Tel Aviv, Israel',
+      timeZone: 'Asia/Jerusalem',
       startDate: new Date(start.getTime() + 90 * DAY),
       endDate: new Date(start.getTime() + 92 * DAY),
       members: { create: { userId: ido.id, role: 'OWNER' } },
@@ -650,7 +729,7 @@ async function main() {
     },
   });
   await addDocument({
-    tripId: porto.id,
+    tripId: telAviv.id,
     ownerId: ido.id,
     type: 'OTHER',
     title: 'International driving permit',
@@ -659,7 +738,7 @@ async function main() {
     validUntil: new Date(start.getTime() + 300 * DAY),
   });
   await addDocument({
-    tripId: porto.id,
+    tripId: telAviv.id,
     ownerId: ido.id,
     type: 'PASSPORT',
     title: 'Second passport',
@@ -696,7 +775,8 @@ async function main() {
     const activityPlaces: [string, string][] = [
       ['Tram 28 + Castelo de São Jorge', 'demo_castelo_sao_jorge'],
       ['Pastéis de Belém + Jerónimos', 'demo_jeronimos'],
-      // two places on one day, so its day plan has a way from one to the other
+      // three places on one day, so its day plan has ways from one to the next
+      ['Lookout by the castle', 'demo_castelo_sao_jorge'],
       ['Riverside walk to the tower', 'demo_torre_de_belem'],
     ];
     for (const [title, id] of activityPlaces) {

@@ -74,16 +74,20 @@ export interface ParseOptions {
 }
 
 /** The AI settings from the environment, or null when AI reading is off. */
-export function aiConfig(env: {
-  ANTHROPIC_API_KEY?: string;
-  ANTHROPIC_MODEL: string;
-  ANTHROPIC_ESCALATION_MODEL?: string;
-}): AiConfig | null {
+export function aiConfig(
+  env: {
+    ANTHROPIC_API_KEY?: string;
+    ANTHROPIC_MODEL: string;
+    ANTHROPIC_ESCALATION_MODEL?: string;
+  },
+  allow: AiConfig['allow'],
+): AiConfig | null {
   return env.ANTHROPIC_API_KEY
     ? {
         apiKey: env.ANTHROPIC_API_KEY,
         model: env.ANTHROPIC_MODEL,
         escalationModel: env.ANTHROPIC_ESCALATION_MODEL ?? null,
+        allow,
       }
     : null;
 }

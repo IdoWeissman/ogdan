@@ -72,6 +72,7 @@ test('picks the screens a change shows', () => {
     '/trips/:trip/itinerary?add',
   ]);
   assert.equal(screenName('/trips/:trip/itinerary?activity=:activity'), 'itinerary-activity');
+  assert.equal(screenName('/trips/:trip/itinerary?activity=:backup'), 'itinerary-activity-backup');
   assert.deepEqual(webScreens(['apps/web/src/pages/bookings/CalendarDialog.tsx'], ''), [
     '/trips/:trip/bookings',
     '/trips/:trip/bookings?calendar',
@@ -185,6 +186,14 @@ test('maps app files to their screens', () => {
     appRoute('apps/mobile/app/(app)/trips/[id]/itinerary/place/[placeId].tsx'),
     '/trips/:trip/itinerary/place/:place',
   );
+  assert.deepEqual(appScreens(['apps/mobile/app/(app)/trips/[id]/itinerary/day/[dayId].tsx'], ''), [
+    '/trips/:trip/itinerary/day/:day',
+    '/trips/:trip/itinerary/day/:day?arrange=1',
+  ]);
+  assert.equal(
+    screenName('/trips/:trip/itinerary/day/:day?arrange=1'),
+    'itinerary-day-plan-arrange-1',
+  );
   assert.equal(
     appRoute('apps/mobile/app/(app)/trips/[id]/itinerary/index.tsx'),
     '/trips/:trip/itinerary',
@@ -254,6 +263,18 @@ test('fills the demo ids into a route, or gives null when one is missing', () =>
   );
   assert.equal(screenName('/trips/:trip/itinerary?day=:day'), 'itinerary-day');
   assert.equal(
+    fillRoute('/trips/:trip/itinerary/day/:stormDay', { trip: 't1', stormDay: 'd5' }),
+    '/trips/t1/itinerary/day/d5',
+  );
+  assert.equal(screenName('/trips/:trip/itinerary?day=:stormDay'), 'itinerary-day-storm');
+  assert.equal(screenName('/trips/:trip/itinerary/day/:stormDay'), 'itinerary-day-plan-storm');
+  assert.equal(
+    fillRoute('/trips/:trip/itinerary?plan=:today', { trip: 't1', today: 'd3' }),
+    '/trips/t1/itinerary?plan=d3',
+  );
+  assert.equal(screenName('/trips/:trip/itinerary?plan=:today'), 'itinerary-plan-today');
+  assert.equal(screenName('/trips/:trip/itinerary/day/:today'), 'itinerary-day-plan-today');
+  assert.equal(
     fillRoute('/trips/:trip/bookings/document/:document', { trip: 't1', document: 'd1' }),
     '/trips/t1/bookings/document/d1',
   );
@@ -263,6 +284,11 @@ test('fills the demo ids into a route, or gives null when one is missing', () =>
   );
   assert.equal(screenName('/trips/:trip/bookings/document/:document'), 'bookings-document-details');
   assert.equal(screenName('/trips/:trip/bookings?document=:document'), 'bookings-document');
+  assert.equal(
+    fillRoute('/trips/:laterTrip/overview', { trip: 't1', laterTrip: 't2' }),
+    '/trips/t2/overview',
+  );
+  assert.equal(screenName('/trips/:laterTrip/overview'), 'later-trip-overview');
   assert.equal(fillRoute('/settings/ai', {}), '/settings/ai');
   assert.equal(fillRoute('/reset-password/:reset', { reset: 'tok' }), '/reset-password/tok');
   assert.equal(fillRoute('/reset-password/:reset', {}), null);

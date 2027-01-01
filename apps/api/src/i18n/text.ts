@@ -1,5 +1,8 @@
 import { prefixed, type Locale } from './locale.js';
 
+/** "about 12 min walk" at the start of a sentence. */
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * Words the API writes itself: reminders, day-plan notes and emails. The web and app catalogs
  * (apps/web/src/lib/i18n) use the same voice; keep the two in step.
@@ -37,14 +40,17 @@ const en = {
       `${estimated ? 'about ' : ''}${duration} ${mode}`,
     startsBefore: (prev: string, time: string) => `Starts before ${prev} ends (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
-      `${leg} from ${prev}, but only ${gap} between them`,
+      `${capital(leg)} from ${prev}, but only ${gap} between them`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `Only ${gap} after ${booking} to get here (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
-      `${leg}${prev ? ` from ${prev}` : ' from where you stay'}`,
+      `${capital(leg)}${prev ? ` from ${prev}` : ' from where you stay'}`,
     closed: (why: string, from: string, until: string) => `${why} (planned ${from}–${until})`,
     beforeFree: (reason: string) => `Before you're free: ${reason}`,
     tooLate: (reason: string) => `Too late: ${reason}`,
+    /** The time first: where room is short, the end of the title is what's cut. */
     clashes: (title: string, from: string, until: string) =>
-      `Clashes with ${title} (${from}–${until})`,
+      `Clashes at ${from}–\u2060${until} with ${title}`,
     noRoom: {
       MORNING: 'No room left for it in the morning',
       AFTERNOON: 'No room left for it in the afternoon',
@@ -137,12 +143,15 @@ const he: Text<typeof en> = {
       `מתחיל לפני ${prefixed('ש', prev)} נגמר (${time})`,
     tight: (leg: string, prev: string, gap: string) =>
       `${leg} ${prefixed('מ', prev)}, אבל יש ביניהם רק ${gap}`,
+    tightAfter: (leg: string, booking: string, gap: string) =>
+      `רק ${gap} אחרי ${booking} כדי להגיע לכאן (${leg})`,
     longTravel: (leg: string, prev: string | null) =>
       `${leg}${prev ? ` ${prefixed('מ', prev)}` : ' ממקום הלינה'}`,
     closed: (why: string, from: string, until: string) => `${why} (מתוכנן ${from}–${until})`,
     beforeFree: (reason: string) => `לפני שמתפנים: ${reason}`,
     tooLate: (reason: string) => `מאוחר מדי: ${reason}`,
-    clashes: (title: string, from: string, until: string) => `מתנגש עם ${title} (${from}–${until})`,
+    clashes: (title: string, from: string, until: string) =>
+      `מתנגש ב-\u2066${from}–\u2060${until}\u2069 עם \u2068${title}\u2069`,
     noRoom: {
       MORNING: 'לא נשאר לזה זמן בבוקר',
       AFTERNOON: 'לא נשאר לזה זמן אחר הצהריים',

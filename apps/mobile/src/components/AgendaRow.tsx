@@ -1,3 +1,4 @@
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { BookingType } from '../gql/graphql';
 import {
@@ -14,11 +15,14 @@ import { colors, font, radius, space, TOUCH } from '../theme/tokens';
 import { ChevronRightIcon, ExternalIcon, PinIcon } from './Icons';
 import { Faces } from './itinerary/Faces';
 import { IssueNotes, type PlanIssue } from './itinerary/IssueNotes';
+import { LivePill } from './LivePill';
 import { Skeleton } from './States';
 import { Text } from './Text';
 
 /** The times' column: wide enough for "Afternoon" at the size of a title. */
 const TIME_COLUMN = 76;
+/** How wide a row is in a panel on a screen this wide. */
+export const rowWidth = (screen: number) => screen - 4 * space.m - 2;
 
 export interface AgendaRowItem {
   time?: string | null;
@@ -44,6 +48,9 @@ export function AgendaRow({
   out = false,
   leads = false,
   end,
+  beside,
+  mainRef,
+  stillBooked,
   onOpen,
   onOpenPlace,
   onDirections,
@@ -63,6 +70,12 @@ export function AgendaRow({
   leads?: boolean;
   /** When it ends (`endsAt`), said on the one line for what's on without the viewer. */
   end?: string | null;
+  /** Puts a plan's backups beside what the row says; the time stays, above them. */
+  beside?: (row: ReactNode) => ReactNode;
+  /** The part that opens it, where a screen reader's focus can be sent. */
+  mainRef?: Ref<ComponentRef<typeof View>>;
+  /** What was booked for the hour, on what's done instead of it. */
+  stillBooked?: { label: string; onPress: () => void };
   onOpen?: () => void;
   onOpenPlace?: () => void;
   onDirections?: () => void;
@@ -93,7 +106,10 @@ export function AgendaRow({
       variant={item.time || !when ? 'timetable' : 'strong'}
       color={done ? colors.inkMuted : state === 'next' ? colors.accentStrong : colors.ink}
       numberOfLines={item.time || !when ? 1 : 2}
-      style={[!item.time && styles.part, !large && { width: scaledWidth(TIME_COLUMN, fontScale) }]}
+      style={[
+        !item.time && styles.part,
+        !large && !beside && { width: scaledWidth(TIME_COLUMN, fontScale) },
+      ]}
     >
       {when ?? '—'}
     </Text>
@@ -129,9 +145,10 @@ export function AgendaRow({
         {onOpen && <ChevronRightIcon size={18} color={colors.inkMuted} />}
       </Main>
     );
-  return (
-    <View style={[styles.block, !first && styles.hairline, here && styles.nowRow]}>
+  const row = (
+    <>
       <Main
+        ref={mainRef}
         accessible
         {...(onOpen
           ? {
@@ -149,9 +166,9 @@ export function AgendaRow({
           : { accessibilityLabel: out ? `${label}. ${j.youreOut}` : label })}
         style={styles.main}
       >
-        {!large && time}
+        {!large && !beside && time}
         <View style={{ flex: 1, gap: 4 }}>
-          {large && time}
+          {large && !beside && time}
           {large && title}
           <View style={styles.chips}>
             <View
@@ -170,15 +187,7 @@ export function AgendaRow({
               </Text>
             </View>
             {(state === 'now' || state === 'next') && (
-              <View style={[styles.pill, outlined ? styles.pillNext : styles.pillNow]}>
-                <Text
-                  variant="label"
-                  color={outlined ? colors.accentStrong : colors.sign}
-                  style={{ letterSpacing: 0 }}
-                >
-                  {state === 'now' ? o.now : o.next}
-                </Text>
-              </View>
+              <LivePill state={state} outlined={outlined} />
             )}
             {state === 'during' && item.activity?.partOfDay && (
               <View style={[styles.pill, styles.pillOut]}>
@@ -237,18 +246,19 @@ export function AgendaRow({
           ) : null}
           {issues && <IssueNotes issues={issues} />}
         </View>
-        {onOpen && (
+        {/* beside its backups it would point at the next one */}
+        {onOpen && !beside && (
           <View style={styles.chevron}>
             <ChevronRightIcon size={18} color={colors.inkMuted} />
           </View>
         )}
       </Main>
-      {(onOpenPlace || onDirections) && (
+      {(onOpenPlace || onDirections || stillBooked) && (
         // lined up under the title, past the time
         <View
           style={[
             styles.links,
-            !large && { marginStart: scaledWidth(TIME_COLUMN, fontScale) + space.m },
+            !large && !beside && { marginStart: scaledWidth(TIME_COLUMN, fontScale) + space.m },
           ]}
         >
           {onOpenPlace && (
@@ -277,7 +287,34 @@ export function AgendaRow({
               <ExternalIcon size={14} color={colors.accentStrong} />
             </Pressable>
           )}
+          {stillBooked && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={stillBooked.onPress}
+              style={({ pressed }) => [styles.link, pressed && { opacity: 0.7 }]}
+            >
+              <Text
+                variant="ui"
+                color={colors.accentStrong}
+                style={{ fontFamily: font.bold, flexShrink: 1 }}
+              >
+                {stillBooked.label}
+              </Text>
+            </Pressable>
+          )}
         </View>
+      )}
+    </>
+  );
+  return (
+    <View style={[styles.block, !first && styles.hairline, here && styles.nowRow]}>
+      {beside ? (
+        <View style={styles.beside}>
+          {time}
+          {beside(row)}
+        </View>
+      ) : (
+        row
       )}
     </View>
   );
@@ -338,6 +375,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.s,
   },
   main: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'flex-start', gap: space.m },
+  beside: { gap: 4 },
   hairline: { borderTopWidth: 1, borderTopColor: colors.border },
   nowRow: { backgroundColor: colors.signalTint },
   part: { letterSpacing: 0 },
@@ -352,6 +390,4 @@ const styles = StyleSheet.create({
   pill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   pillOut: { backgroundColor: colors.surfaceMuted },
   pillAsk: { backgroundColor: colors.accentTint },
-  pillNow: { backgroundColor: colors.signal },
-  pillNext: { borderWidth: 1, borderColor: colors.accentStrong },
 });

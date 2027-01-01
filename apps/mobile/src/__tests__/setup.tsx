@@ -1,5 +1,7 @@
 import { jest } from '@jest/globals';
+import type * as React from 'react';
 import type * as ReactNative from 'react-native';
+import { sheetsHeld as mockSheetsHeld } from './sheets';
 /**
  * Shared mocks for the screen tests: navigation and the signed-in session are stubbed so a screen
  * can render on its own, with its data coming from the mocked GraphQL responses in each test.
@@ -20,6 +22,8 @@ jest.mock('expo-router', () => ({
   useGlobalSearchParams: jest.fn(() => ({})),
   usePathname: jest.fn(() => '/trips/trip-1/overview'),
   useFocusEffect: jest.fn(),
+  useNavigation: jest.fn(() => ({ setParams: jest.fn() })),
+  useIsFocused: () => true,
   usePreventRemove: jest.fn(() => jest.fn()),
   Link: ({ children }: { children: unknown }) => children,
 }));
@@ -27,6 +31,24 @@ jest.mock('expo-router', () => ({
 jest.mock('../lib/auth', () => {
   const auth = { status: 'signedIn', signIn: jest.fn(), signOut: jest.fn() };
   return { useAuth: () => auth };
+});
+
+// A sheet says when it is on screen, as on a phone (React Native's own mock never does), unless a
+// test holds it back to say so itself.
+jest.mock('react-native/Libraries/Modal/Modal', () => {
+  const { useEffect } = jest.requireActual<typeof React>('react');
+  const { View } = jest.requireActual<typeof ReactNative>('react-native');
+  return {
+    __esModule: true,
+    default: function Modal(props: ReactNative.ModalProps) {
+      const { visible, onShow } = props;
+      useEffect(() => {
+        if (visible !== false && !mockSheetsHeld.current) onShow?.({} as never);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it appears
+      }, [visible]);
+      return visible === false ? null : <View {...(props as object)} />;
+    },
+  };
 });
 
 // The phone's SQLite file: screens get an in-memory store (renderScreen's captureStore).

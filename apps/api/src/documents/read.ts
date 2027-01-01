@@ -14,9 +14,10 @@ import {
 import { pdfRows } from '../bookings/parse/layout.js';
 import { readMail } from '../bookings/parse/msg.js';
 import { singleFile, uploadError } from '../bookings/upload.js';
+import { takeAi } from '../assistant/usage.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
-import type { AiConfig, AiFile } from '../lib/claudeJson.js';
+import { fitsAi, mayAsk, type AiConfig, type AiFile } from '../lib/claudeJson.js';
 import type { Storage } from '../storage.js';
 import { getPrivateFile } from './sealed.js';
 import { DAMAGED_FILE } from './upload.js';
@@ -30,6 +31,9 @@ import {
   type TripDates,
 } from './insurance.js';
 import { askInsurance, type AiSource } from './insuranceAi.js';
+
+const READS_LIMIT =
+  'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.';
 
 /** Pages looked at: the details are on the first ones, the rest is terms. */
 const PAGES = 10;
@@ -54,7 +58,7 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
     return {
       rows,
       ai:
-        buf.length > MAX_AI_PDF
+        buf.length > MAX_AI_PDF || !(await fitsAi([buf]))
           ? null
           : {
               files: [{ mediaType: 'application/pdf', data: buf }],
@@ -91,15 +95,18 @@ async function contentsOf(buf: Buffer, kind: SourceKind): Promise<Contents> {
   });
   const sent = files.slice(0, 5);
   const pdfs = sent.filter((f) => f.mediaType === 'application/pdf');
+  const fits = await fitsAi(pdfs.map((f) => f.data));
   const attached = await Promise.all(pdfs.map((f) => pdfContents(f.data)));
   const rows = [...attached.flatMap((p) => p.rows), ...rowsOfText(body)];
   return {
     rows,
-    ai: {
-      files: sent,
-      body,
-      text: [body, ...attached.map((p) => p.text), ...rows.map((r) => r.join(' '))].join('\n'),
-    },
+    ai: fits
+      ? {
+          files: sent,
+          body,
+          text: [body, ...attached.map((p) => p.text), ...rows.map((r) => r.join(' '))].join('\n'),
+        }
+      : null,
   };
 }
 
@@ -110,16 +117,20 @@ export interface ReadResult extends InsuranceDetails {
   tooLargeForAi: boolean;
 }
 
-/** Reads a policy with rules, or with `ask` by the AI too. Null when the AI gave no answer. */
+/**
+ * Reads a policy with rules, or with `ask` by the AI too. Null when the AI gave no answer, 'limit'
+ * when today's limit is reached.
+ */
 export async function readPolicy(
   buf: Buffer,
   kind: SourceKind,
   { ai, ask, trip }: { ai: AiConfig | null; ask: boolean; trip: TripDates | null },
-): Promise<ReadResult | null> {
+): Promise<ReadResult | 'limit' | null> {
   const contents = await contentsOf(buf, kind);
   const rules = readInsurance(contents.rows, trip);
   const can = { canAskAi: !!ai && !!contents.ai, tooLargeForAi: !!ai && !contents.ai };
   if (!ask || !ai || !contents.ai) return { ...rules, ...can };
+  if (!(await mayAsk(ai))) return 'limit';
   const answer = await askInsurance(ai, contents.ai, trip);
   if (!answer) return null;
   // The rules fill what the AI left out, but it had seen the same words and didn't take them.
@@ -133,11 +144,12 @@ export async function readPolicy(
 }
 
 /** CI's screenshots have no key: a prepared answer shows what happens after agreeing. */
-const demoAi: AiConfig = {
+export const demoAi: Omit<AiConfig, 'allow'> = {
   apiKey: 'demo',
   model: 'demo',
   fetch: async () =>
     Response.json({
+      input_tokens: 0, // the answer to how long a PDF is
       id: 'demo',
       type: 'message',
       role: 'assistant',
@@ -170,11 +182,12 @@ export function documentReadRouter(
   fetchOverride?: typeof fetch,
 ) {
   const router = Router();
-  const configured = aiConfig(env);
-  const ai =
-    env.ASSISTANT_DRIVER === 'demo'
-      ? demoAi
-      : configured && { ...configured, ...(fetchOverride ? { fetch: fetchOverride } : {}) };
+  const aiFor = (userId: string): AiConfig | null => {
+    const allow = () => takeAi(db, env, userId, 'reads');
+    if (env.ASSISTANT_DRIVER === 'demo') return { ...demoAi, allow };
+    const ai = aiConfig(env, allow);
+    return ai && { ...ai, ...(fetchOverride && { fetch: fetchOverride }) };
+  };
 
   // Reading costs more than storing, and the AI costs money.
   const limit = rateLimit({
@@ -225,10 +238,14 @@ export function documentReadRouter(
     }
     const { startDate, endDate } = tripContext(member.trip);
     const result = await readPolicy(buf, detected.kind, {
-      ai,
+      ai: aiFor(userId),
       ask: fields.ai === 'yes',
       trip: { startDate, endDate },
     });
+    if (result === 'limit') {
+      res.status(429).json({ error: READS_LIMIT });
+      return;
+    }
     if (!result) {
       res.status(502).json({ error: "The AI couldn't read this file. Please try again." });
       return;

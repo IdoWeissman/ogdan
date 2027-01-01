@@ -12,6 +12,7 @@ import { dialogOpened } from './dialogStack';
 import { Button } from './Button';
 import { CloseIcon } from './Icons';
 import { PortalContainerContext } from './PortalContainer';
+import { DialogToasts } from './Toast';
 import { useMessages } from '../lib/language';
 import { ignoreSecondTap } from '../lib/secondTap';
 
@@ -194,6 +195,7 @@ function OpenDialog({
             </header>
             {/* relative: hidden screen-reader text is positioned, and would stretch the dialog instead */}
             <div className="relative min-h-24 flex-1 overflow-y-auto p-5">{children}</div>
+            <DialogToasts dialog={container} />
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
               <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>

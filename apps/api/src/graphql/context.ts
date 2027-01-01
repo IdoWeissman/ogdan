@@ -12,6 +12,7 @@ import { placesFromEnv } from '../places/service.js';
 import { routesFromEnv } from '../planning/service.js';
 import type { GoogleRoutes } from '../planning/travel.js';
 import { frankfurterRates, type RatesClient } from '../lib/fx.js';
+import { openMeteo, type WeatherClient } from '../weather/forecast.js';
 import { localeFromHeader, type Locale } from '../i18n/locale.js';
 
 export interface Context {
@@ -36,6 +37,8 @@ export interface Context {
   routes: GoogleRoutes | null;
   /** Exchange rates for expenses in another currency than the trip's. */
   rates: RatesClient;
+  /** The forecast at a trip's destination. */
+  weather: WeatherClient;
   /** The language people-facing text goes out in (errors, reminders, day-plan notes). */
   locale: Locale;
   /** Present for HTTP operations; absent over WebSocket. */
@@ -46,8 +49,9 @@ export interface Context {
 /** For contexts built without one (AI assistant / MCP runs never send reset emails). */
 const fallbackLimiter = createResetLimiter();
 const fallbackPasswordLimiter = createPasswordLimiter();
-/** One rate cache per process for contexts built without one. */
+/** One rate cache and one weather cache per process for contexts built without one. */
 const defaultRates = frankfurterRates();
+const defaultWeather = openMeteo();
 
 export function buildContext(
   base: {
@@ -63,6 +67,7 @@ export function buildContext(
     places?: PlacesClient | null;
     routes?: GoogleRoutes | null;
     rates?: RatesClient;
+    weather?: WeatherClient;
     locale?: Locale;
   },
   http?: { req: Request; res: Response },
@@ -76,6 +81,7 @@ export function buildContext(
     places: placesFromEnv(base.env),
     routes: routesFromEnv(base.env),
     rates: defaultRates,
+    weather: defaultWeather,
     locale: localeFromHeader(http?.req.headers['accept-language']),
     ...base,
     ...http,

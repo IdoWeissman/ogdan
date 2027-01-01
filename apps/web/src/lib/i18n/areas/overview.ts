@@ -9,8 +9,73 @@ const en = {
   evening: 'Good evening',
   hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}` : greeting),
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · Day ${n} of ${of}`,
-  starts: (when: string, days: number, place: string) => `Starts ${when} · ${days} days · ${place}`,
-  ended: (days: number, place: string) => `Trip ended · ${days} days · ${place}`,
+  starts: (when: string, days: number, place: string) =>
+    `Starts ${when} · ${days} days\u00a0· ${place}`,
+  ended: (days: number, place: string) => `Trip ended · ${days} days\u00a0· ${place}`,
+  /** The line under the header: "14° · Rain until 15:00". */
+  weather: {
+    condition: {
+      CLEAR: 'Sunny',
+      CLOUDY: 'Cloudy',
+      FOG: 'Foggy',
+      RAIN: 'Rain',
+      SNOW: 'Snow',
+      STORM: 'Storms',
+    },
+    clearNight: 'Clear',
+    /** What comes next, inside a sentence. */
+    later: {
+      CLEAR: 'sunny',
+      CLOUDY: 'cloudy',
+      FOG: 'fog',
+      RAIN: 'rain',
+      SNOW: 'snow',
+      STORM: 'storms',
+    },
+    clearNightLater: 'clear',
+    now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
+    until: (degrees: string, condition: string, time: string) =>
+      `${degrees} · ${condition} until ${time}`,
+    then: (degrees: string, condition: string, next: string, time: string) =>
+      `${degrees} · ${condition}, ${next} from ${time}`,
+    forecast: (day: string, degrees: string, condition: string) =>
+      `${day}: high ${degrees} · ${condition}`,
+    /** One day's forecast on the itinerary. */
+    day: {
+      until: (condition: string, time: string) => `${condition} until ${time}`,
+      from: (condition: string, time: string) => `${condition} from ${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, high ${high}`,
+      /** Below zero, where a dash would read as another minus. */
+      range: (low: string, high: string) => `${low} to ${high}`,
+      ends: (day: string) => `The forecast reaches ${day}. Later days fill in as they get closer.`,
+      notYet: 'The forecast appears a week before each day.',
+      /** Under a day's date. */
+      comes: (day: string) => `Forecast available on ${day}`,
+      none: 'No forecast available',
+      checking: 'Checking the forecast…',
+      noneShort: 'No forecast',
+      /**
+       * Advice on a day's plans, by a title or "3 activities", which may be somewhere else than the
+       * forecast; then a plan's own words.
+       */
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} in ${place} during ${plans}`,
+      expected: (condition: string) => `${condition} expected at this time`,
+      /** For a plan with only a part of the day, where the day plan fits it in. */
+      expectedAround: (condition: string, time: string) => `${condition} expected around ${time}`,
+      /** A new time in the suggested order, on a plan that was out of it. */
+      movesInto: (condition: string) => `Moves into the ${condition.toLowerCase()}`,
+      /** Over a suggested order that does that; `plans` is one's title or "2 activities". */
+      movesPlans: (condition: string, plans: string) =>
+        `Moves ${plans} into the ${condition.toLowerCase()}`,
+      /** After what a plan says, over its backups. */
+      backupsToo: (note: string) => `${note}, for backups too`,
+      atTimes: (condition: string) => `${condition} at times`,
+      rainAndStorms: 'Rain and storms',
+      rainAndSnow: 'Rain and snow',
+    },
+  },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
   loadingToday: 'Loading today…',
@@ -187,12 +252,63 @@ const he: Translation<typeof en> = {
   morning: 'בוקר טוב',
   afternoon: 'צהריים טובים',
   evening: 'ערב טוב',
-  hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}` : greeting),
+  hello: (greeting: string, name: string) => (name ? `${greeting}, ${name}\u200f` : greeting),
   dayOf: (weekday: string, n: number, of: number) => `${weekday} · יום ${n} מתוך ${of}`,
   starts: (when: string, days: number, place: string) =>
-    `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
+    `מתחיל ${when} · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })}\u00a0· ${place}`,
   ended: (days: number, place: string) =>
-    `הטיול הסתיים · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })} · ${place}`,
+    `הטיול הסתיים · ${plural('he', days, { one: 'יום אחד', two: 'יומיים', other: `${days} ימים` })}\u00a0· ${place}`,
+  weather: {
+    condition: {
+      CLEAR: 'שמשי',
+      CLOUDY: 'מעונן',
+      FOG: 'ערפל',
+      RAIN: 'גשם',
+      SNOW: 'שלג',
+      STORM: 'סופות',
+    },
+    clearNight: 'בהיר',
+    later: {
+      CLEAR: 'שמשי',
+      CLOUDY: 'מעונן',
+      FOG: 'ערפל',
+      RAIN: 'גשם',
+      SNOW: 'שלג',
+      STORM: 'סופות',
+    },
+    clearNightLater: 'בהיר',
+    now: (degrees: string, condition: string) => `${degrees} · ${condition}`,
+    until: (degrees: string, condition: string, time: string) =>
+      `${degrees} · ${condition} עד ${time}`,
+    then: (degrees: string, condition: string, next: string, time: string) =>
+      `${degrees} · ${condition}, ${next} מ-${time}`,
+    forecast: (day: string, degrees: string, condition: string) =>
+      `${day}: עד ${degrees} · ${condition}`,
+    day: {
+      until: (condition: string, time: string) => `${condition} עד ${time}`,
+      from: (condition: string, time: string) => `${condition} מ-${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, מקסימום ${high}`,
+      range: (low: string, high: string) => `${low} עד ${high}`,
+      ends: (day: string) => `התחזית מגיעה עד ${day}. הימים שאחריו יתמלאו כשיתקרבו.`,
+      notYet: 'התחזית מופיעה שבוע לפני כל יום.',
+      comes: (day: string) => `התחזית תהיה זמינה ב${day}`,
+      none: 'אין תחזית זמינה',
+      checking: 'בודקים את התחזית…',
+      noneShort: 'אין תחזית',
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} ${/^[א-ת]/.test(place) ? `ב${place}` : `ב-\u2068${place}\u2069`} בזמן ${plans}`,
+      expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
+      expectedAround: (condition: string, time: string) => `צפי ל${condition} בסביבות ${time}`,
+      movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
+      movesPlans: (condition: string, plans: string) =>
+        `הסדר הזה מעביר לשעות של ${condition}: ${plans}`,
+      backupsToo: (note: string) => `${note}, וזה נכון גם לחלופות`,
+      atTimes: (condition: string) => `${condition} לסירוגין`,
+      rainAndStorms: 'גשם וסופות',
+      rainAndSnow: 'גשם ושלג',
+    },
+  },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',
   loadingToday: 'טוענים את היום…',

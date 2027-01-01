@@ -45,6 +45,7 @@ You review changes to Ogdan, a pnpm monorepo: `apps/api` (Express 5, Apollo Serv
 - No secrets, tokens or `.env` content in code, logs or fixtures.
 - No real personal data in test fixtures, comments or examples — names, emails, booking/ticket numbers, addresses, private links. Fixtures must be invented.
 - User input is validated (zod) and never rendered as HTML.
+- Anything that asks a paid AI follows `docs/ai-limits.md`; a rule it breaks is a Blocker.
 
 **Repo hygiene**
 

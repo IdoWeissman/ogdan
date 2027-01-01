@@ -8,7 +8,7 @@
  * Which screens: each changed Expo Router screen (apps/mobile/app/…), the main screens for a change
  * to shared app UI (components, theme), and any route in an `App screens: /route` line in the PR
  * description. The flow signs in with the demo account and opens each screen by its link
- * (ogdan://trips/<id>/expenses/add); `:trip`, `:booking` and `:place` become the demo trip, a
+ * (ogdan://trips/<id>/expenses/add); `:trip`, `:laterTrip`, `:booking` and `:place` become the demo trip, the later trip, a
  * booking and a place it uses, looked up from the API (API_URL, default http://localhost:4000). Screenshots are named for the
  * screen (`expenses-add.png`), the same names the web ones get, so both land in one table row.
  * A route with `?lang=he` is taken with the app switched to Hebrew (`members-lang-he.png`).
@@ -70,10 +70,12 @@ async function discover() {
   const token = createMobileSession.token;
   const { trips } = await q('{ trips { id name } }', {}, token);
   const trip = (trips.find((t) => t.name === 'Lisbon with the crew') ?? trips[0])?.id ?? null;
+  // The seed's later trip, for what Lisbon can't show.
+  const laterTrip = trips.find((t) => t.name === 'Tel Aviv weekend')?.id ?? null;
   const found = trip
     ? (
         await q(
-          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description } } privateDocuments { id isMine } } }',
+          'query($id: ID!) { trip(id: $id) { bookings { id place { id details { openingHours } } } expenses { id isSettlement } days { id activities { id link description booking { id } replacedBooking { id } backups { id } } } privateDocuments { id isMine } } }',
           { id: trip },
           token,
         )
@@ -86,14 +88,37 @@ async function discover() {
   const placed = found?.bookings.filter((b) => b.place) ?? [];
   const place =
     (placed.find((b) => b.place.details?.openingHours.length) ?? placed[0])?.place.id ?? null;
-  // An activity with notes and a link, so its sheet shows both.
+  // An activity with notes and a link, and backups when one has those too, so its sheet shows them.
   const planned = found?.days.flatMap((d) => d.activities) ?? [];
-  const activity = (planned.find((a) => a.link && a.description) ?? planned[0])?.id ?? null;
+  const full = planned.filter((a) => a.link && a.description);
+  const activity = (full.find((a) => a.backups.length) ?? full[0] ?? planned[0])?.id ?? null;
+  // A booked activity's backup, which also says what a switch does to the booking.
+  const backed = planned.filter((a) => a.backups.length);
+  const backup = (backed.find((a) => a.booking) ?? backed[0])?.backups[0]?.id ?? null;
+  // One done instead of something booked, which leads to that booking.
+  const replaced = planned.find((a) => a.replacedBooking)?.id ?? null;
   // A private document of the demo account's own, so its Edit shows.
   const document = found?.privateDocuments.find((d) => d.isMine)?.id ?? null;
+  const today = found?.days[2]?.id ?? null;
   // Tomorrow: the seed puts today third.
   const day = found?.days[3]?.id ?? null;
-  return { trip, booking, expense, place, activity, day, document, reset: resetLink() };
+  // The demo forecast's storm falls on the day after it.
+  const stormDay = found?.days[4]?.id ?? null;
+  return {
+    trip,
+    laterTrip,
+    booking,
+    expense,
+    place,
+    activity,
+    backup,
+    replaced,
+    day,
+    stormDay,
+    today,
+    document,
+    reset: resetLink(),
+  };
 }
 
 /**

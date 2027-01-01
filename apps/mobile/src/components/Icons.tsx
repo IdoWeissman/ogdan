@@ -199,6 +199,14 @@ export const ChevronRightIcon = (p: IconProps) => (
     <Path d="M9 6l6 6-6 6" />
   </Icon>
 );
+/** How days are planned (pace and getting around). */
+export const SlidersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <Circle cx="16" cy="7" r="2" />
+    <Circle cx="10" cy="17" r="2" />
+  </Icon>
+);
 export const SearchIcon = (p: IconProps) => (
   <Icon {...p}>
     <Circle cx="11" cy="11" r="7" />
@@ -244,5 +252,59 @@ export const LockIcon = (p: IconProps) => (
 export const PhoneIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" />
+  </Icon>
+);
+
+export const SunIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Circle cx="12" cy="12" r="4" />
+    <Path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Icon>
+);
+
+export const MoonIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
+  </Icon>
+);
+
+export const CloudIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.5a4.3 4.3 0 0 1-.5 8.5z" />
+  </Icon>
+);
+
+export const FogIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M4 8h13M7 12h13M4 16h11M18 16h2" />
+  </Icon>
+);
+
+export const RainIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M7 15a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 6.5a4.3 4.3 0 0 1-.5 8.5M8 18l-1 3M12.5 18l-1 3M17 18l-1 3" />
+  </Icon>
+);
+
+/** Rain for a part of the day. */
+export const ShowersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M6.5 17a4.3 4.3 0 0 1-.5-8.6A5.2 5.2 0 0 1 15.8 10a3.6 3.6 0 0 1-.4 7M8.5 19.5l-.8 2.5M13.5 19.5l-.8 2.5M14.6 5.2a3.6 3.6 0 0 1 4.8 4.6M16 1.5v.5M21 4l.4-.4M22.5 9H23" />
+  </Icon>
+);
+export const SnowIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" />
+  </Icon>
+);
+
+/** Filled, so the day to look out for stands out by its form. */
+export const StormIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path
+      d="M7 14a4.4 4.4 0 0 1-.6-8.7A5.4 5.4 0 0 1 17 6.4a3.9 3.9 0 0 1 .1 7.6z"
+      fill={p.color}
+    />
+    <Path d="M13.5 17l-3 2.8h3.6l-2.6 2.7" />
   </Icon>
 );

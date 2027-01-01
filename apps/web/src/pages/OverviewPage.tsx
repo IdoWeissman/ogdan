@@ -39,7 +39,7 @@ import {
 } from '../lib/bookings';
 import { activityDirections } from '../lib/activityForm';
 import { budgetLine, myBudgetLine } from '../lib/budget';
-import { formatMoney, nowHHMM, todayIn, toNumber } from '../lib/format';
+import { formatMoney, inAppDirection, linePart, nowHHMM, todayIn, toNumber } from '../lib/format';
 import { intlLocale } from '../lib/i18n/locale';
 import { messagesFor, type Messages } from '../lib/i18n/messages';
 import { asksWho } from '../lib/joining';
@@ -48,7 +48,10 @@ import { partUntil, whenText } from '../lib/partOfDay';
 import { useTrip } from '../lib/trip';
 import { loadSnapshot, saveSnapshot } from '../lib/overviewSnapshot';
 import { useNow } from '../lib/useNow';
-import { TripOverviewDocument } from './overview/queries';
+import { lightAt, sceneFor } from '../lib/scenes';
+import { WEATHER_EVERY_MS, weatherText } from '../lib/weather';
+import { TripOverviewDocument, TripWeatherDocument } from './overview/queries';
+import { TripScene, WeatherIcon } from './overview/TripScene';
 import { InsuranceRow } from './overview/InsuranceRow';
 import { SetupChecklist } from './overview/SetupChecklist';
 
@@ -75,6 +78,10 @@ const DayAgendaDocument = graphql(`
           id
           viewerJoining
           durationMinutes
+          backups {
+            id
+            title
+          }
           partOfDay
           location
           place {
@@ -186,30 +193,70 @@ export function OverviewPage() {
       : hello;
   const status =
     phase === 'during'
-      ? `${hello} · ${monthDay(utcDay(today))} · ${trip.destination}`
+      ? `${hello}\u00a0· ${linePart(monthDay(utcDay(today)))}\u00a0· ${linePart(trip.destination)}`
       : phase === 'before'
-        ? o.starts(inDays(today, startDate), tripDays, trip.destination)
-        : o.ended(tripDays, trip.destination);
+        ? o.starts(inDays(today, startDate), tripDays, linePart(trip.destination))
+        : o.ended(tripDays, linePart(trip.destination));
+
+  // Without a forecast (none yet, the service is down, the trip is over) the scene's sky is plain.
+  const { data: weatherData } = useQuery(TripWeatherDocument, {
+    variables: { id: trip.id },
+    skip: phase === 'ended',
+    fetchPolicy: 'cache-and-network',
+    pollInterval: WEATHER_EVERY_MS,
+  });
+  const weather = weatherData?.trip?.weather ?? null;
+  const time = nowHHMM(trip.timeZone, new Date(nowMs));
+  // Before the trip the picture is of the day you arrive, which is what the forecast is about.
+  const light = phase === 'before' ? 'day' : lightAt(time, weather);
+  const dark = light === 'night';
 
   // On phones the first screen belongs to the day: the day as the headline, one row of the two
   // actions people take mid-trip. Add to calendar lives with the reminders. Add booking steps
   // aside when the board already offers it (no departures yet) and once the trip is over.
   const header = (showAddBooking: boolean) => (
-    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="truncate text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
+    <div
+      className={`scene-hero relative flex min-h-44 flex-col justify-between gap-x-4 gap-y-3 @min-[952px]:flex-row @min-[952px]:items-end ${
+        dark ? 'on-scene-dark text-white' : 'on-scene text-ink'
+      }`}
+    >
+      <TripScene
+        scene={sceneFor(trip.destination, trip.timeZone)}
+        light={light}
+        condition={weather?.condition ?? null}
+      />
+      <div
+        className={`scene-text flex min-w-0 flex-col gap-1 self-stretch @min-[952px]:min-h-[173px] @min-[952px]:pb-[74px] ${canEdit ? 'min-h-[195px] pb-[88px]' : 'min-h-[183px] pb-[76px]'}`}
+      >
+        {/* the end of the line is the moon's, as white as the text at night */}
+        <h1 className="line-clamp-2 pe-9 text-headline-sm font-extrabold tracking-[-0.02em] md:text-headline">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted md:text-body">
+        <p className="text-sm md:text-body">
           <bdi>{status}</bdi>
         </p>
+        {/* Its room is there before the forecast is, so the page below doesn't move. On narrow
+            phones it can take two lines. */}
+        {phase !== 'ended' && (
+          <div className="min-h-[1lh] text-sm font-bold max-[374px]:min-h-[2lh] md:text-body">
+            {weather && (
+              <p className="flex items-center gap-1.5">
+                <WeatherIcon condition={weather.condition} night={dark} />
+                <bdi>{weatherText(weather, today, time, light)}</bdi>
+              </p>
+            )}
+          </div>
+        )}
       </div>
       {canEdit && (
-        <div className="flex w-full gap-3 sm:w-auto">
+        <div className="flex shrink-0 gap-3">
           <Link
             to="../expenses?add"
             relative="path"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none"
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-control border-[1.5px] bg-sign px-5 text-body font-bold text-white no-underline hover:bg-sign-raised hover:text-white sm:flex-none ${
+              // the sign's teal is the night sky's too
+              dark ? 'border-white/40' : 'border-sign hover:border-sign-raised'
+            }`}
           >
             <PlusIcon />
             {o.addExpense}
@@ -231,7 +278,7 @@ export function OverviewPage() {
 
   if (loading && !view) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true">
+      <div className="@container isolate flex flex-col gap-6" aria-busy="true">
         {header(phase !== 'ended')}
         <p className="sr-only" role="status">
           {o.loadingToday}
@@ -258,7 +305,7 @@ export function OverviewPage() {
   // first load shows the copy saved on this device.
   if (!view?.trip) {
     return (
-      <div className="flex flex-col gap-6">
+      <div className="@container isolate flex flex-col gap-6">
         {header(phase !== 'ended')}
         <ErrorState message={o.loadFailed} onRetry={() => refetch()} />
       </div>
@@ -306,7 +353,7 @@ export function OverviewPage() {
     : '';
   const board: BoardContent = nextToday
     ? nextToday.booking && upNext && nextToday.booking.id === upNext.booking.id
-      ? { kind: 'booking', upNext, label: o.upNext, later: false }
+      ? { kind: 'booking', upNext, label: o.upNext, plan: nextToday.activity, later: false }
       : {
           kind: 'plan',
           item: nextToday,
@@ -402,7 +449,7 @@ export function OverviewPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container isolate flex flex-col gap-6">
       {header(!ended && !boardOffersBooking)}
       {offline && (
         <div
@@ -440,7 +487,9 @@ export function OverviewPage() {
               <BellIcon size={18} className="mt-0.5 shrink-0 text-signal-ink" />
               <span className="text-sm" dir="auto">
                 <strong>
-                  {stripReminder.title} · {reminderWhen(stripReminder, trip.timeZone, nowMs)}.
+                  {inAppDirection(
+                    `${stripReminder.title} · ${reminderWhen(stripReminder, trip.timeZone, nowMs)}.`,
+                  )}
                 </strong>{' '}
                 {stripReminder.body}
               </span>
@@ -606,6 +655,8 @@ type BoardContent =
       kind: 'booking';
       upNext: NonNullable<Overview['upNext']>;
       label: string;
+      /** The plan it stands for, when it has one. */
+      plan?: AgendaItem['activity'];
       /** On another day than today: a compact board without the sand time. */
       later: boolean;
     }
@@ -721,6 +772,7 @@ function DepartureBoard({
     <BookingBoard
       upNext={board.upNext}
       label={board.label}
+      plan={board.plan}
       later={board.later}
       nowMs={nowMs}
       reminder={reminder}
@@ -736,7 +788,7 @@ function ReminderLine({ reminder }: { reminder: BoardReminder }) {
   return (
     <span className="flex items-center gap-1.5 text-sm font-bold text-white" dir="auto">
       <BellIcon size={16} className="shrink-0 text-sign-ink-soft" />
-      {reminder.title} · {reminder.when}
+      {inAppDirection(`${reminder.title} · ${reminder.when}`)}
     </span>
   );
 }
@@ -778,6 +830,29 @@ function SignDirections({ to, title }: { to: string; title: string }) {
   );
 }
 
+/** Itinerary comes back here when what a link opened is closed. */
+const FROM_HERE = { sinceOverview: 1 };
+
+/** On the sign: what else could be done then. Opens the backup, or the plan when there are more. */
+function SignBackups({ plan }: { plan: NonNullable<AgendaItem['activity']> & { title: string } }) {
+  const t = useMessages().itinerary.backups;
+  const n = plan.backups.length;
+  if (n === 0) return null;
+  return (
+    <Link
+      to={`../itinerary?activity=${n === 1 ? plan.backups[0]!.id : plan.id}`}
+      state={FROM_HERE}
+      relative="path"
+      className="flex min-h-11 min-w-0 items-center text-sm font-bold text-white hover:text-white hover:underline"
+    >
+      <span className="min-w-0 wrap-anywhere">
+        {n === 1 ? t.named(plan.backups[0]!.title) : t.count(n)}
+        {n > 1 && <span className="sr-only">{t.forTitle(plan.title)}</span>}
+      </span>
+    </Link>
+  );
+}
+
 /** On the board: plans for the part of the day that's on. Nobody said when, so any time until it ends. */
 function DuringPlans({ during, label }: { during: During; label?: string }) {
   const { trip } = useTrip();
@@ -790,9 +865,13 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
           const way =
             p.activity && activityDirections(p.activity, trip.destination, todayIn(trip.timeZone));
           return (
-            <li key={p.activity?.id} className="flex items-center justify-between gap-4">
+            <li
+              key={p.activity?.id}
+              className="flex flex-wrap items-center justify-between gap-x-4"
+            >
               <Link
                 to={`../itinerary?activity=${p.activity?.id}`}
+                state={FROM_HERE}
                 relative="path"
                 className="flex min-h-11 min-w-0 items-center text-base font-bold text-white hover:text-white hover:underline"
               >
@@ -800,7 +879,10 @@ function DuringPlans({ during, label }: { during: During; label?: string }) {
                   {p.title}
                 </span>
               </Link>
-              {way && <SignDirections to={way} title={p.title} />}
+              <span className="flex min-w-0 flex-wrap gap-x-5">
+                {way && <SignDirections to={way} title={p.title} />}
+                {p.activity && <SignBackups plan={{ ...p.activity, title: p.title }} />}
+              </span>
             </li>
           );
         })}
@@ -868,6 +950,7 @@ function PlanBoard({
             {a.activity ? (
               <Link
                 to={`../itinerary?activity=${a.activity.id}`}
+                state={FROM_HERE}
                 relative="path"
                 className="text-white hover:text-white hover:underline max-md:-my-2.5 max-md:block max-md:py-2.5"
               >
@@ -883,9 +966,10 @@ function PlanBoard({
             </span>
           )}
           {reminder && <ReminderLine reminder={reminder} />}
-          {way && (
-            <span className="-mb-2 flex">
-              <SignDirections to={way} title={a.title} />
+          {(way || a.activity?.backups.length) && (
+            <span className="-mb-2 flex flex-wrap gap-x-5">
+              {way && <SignDirections to={way} title={a.title} />}
+              {a.activity && <SignBackups plan={{ ...a.activity, title: a.title }} />}
             </span>
           )}
         </span>
@@ -907,6 +991,7 @@ function PlanBoard({
 function BookingBoard({
   upNext,
   label,
+  plan,
   later,
   nowMs,
   reminder,
@@ -914,6 +999,7 @@ function BookingBoard({
 }: {
   upNext: NonNullable<Overview['upNext']>;
   label: string;
+  plan?: AgendaItem['activity'];
   later: boolean;
   nowMs: number;
   reminder?: BoardReminder;
@@ -1068,6 +1154,7 @@ function BookingBoard({
             <span className="sr-only">{o.newTab}</span>
           </a>
         )}
+        {plan && <SignBackups plan={{ ...plan, title: b.title }} />}
         {b.bookingUrl && (
           <a
             href={b.bookingUrl}

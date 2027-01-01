@@ -1,5 +1,23 @@
 import { graphql } from '../../gql';
 
+/** Asked for on its own, so a slow forecast never holds up the page. */
+export const TripWeatherDocument = graphql(`
+  query TripWeather($id: ID!) {
+    trip(id: $id) {
+      id
+      weather {
+        date
+        temperature
+        condition
+        until
+        next
+        sunrise
+        sunset
+      }
+    }
+  }
+`);
+
 /** Everything the Overview shows for a trip, but the day's agenda. */
 export const TripOverviewDocument = graphql(`
   query TripOverview($id: ID!) {

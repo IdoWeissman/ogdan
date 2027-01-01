@@ -94,6 +94,10 @@ export function Segmented<T extends string>({
     onChange(options[next]!.value);
     track.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
   };
+  // a choice that can't be changed isn't lifted, so it doesn't look like something to press
+  const chosen = disabled
+    ? 'border border-border-input bg-surface-column'
+    : 'bg-surface shadow-segment';
   return (
     <div
       ref={track}
@@ -106,7 +110,7 @@ export function Segmented<T extends string>({
         <div
           data-testid="segmented-highlight"
           aria-hidden="true"
-          className="absolute left-0 -z-10 rounded-control bg-surface shadow-segment motion-safe:transition-[transform,width,top] motion-safe:duration-(--duration-slide) motion-safe:ease-slide"
+          className={`absolute left-0 -z-10 rounded-control ${chosen} motion-safe:transition-[transform,width,top] motion-safe:duration-(--duration-slide) motion-safe:ease-slide`}
           style={{
             width: `${box.width}px`,
             transform: `translateX(${box.left}px)`,
@@ -130,7 +134,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             className={`min-h-11 flex-1 rounded-control px-3.5 text-sm max-[359px]:px-1.5 whitespace-nowrap disabled:cursor-not-allowed ${
               selected
-                ? `font-semibold text-ink ${box ? '' : 'bg-surface shadow-segment'}`
+                ? `font-semibold text-ink ${box ? '' : chosen}`
                 : `font-medium ${disabled ? 'text-ink-muted' : 'text-ink-secondary'}`
             }`}
           >

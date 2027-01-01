@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { WeatherAdvice } from '../../lib/weather';
 import { DayCheck } from './DayCheck';
 import type { DayPlan } from './queries';
 
@@ -27,10 +28,21 @@ const plan = (issues: DayPlan['issues'] = []) =>
 describe('DayCheck', () => {
   it('sums up a fine day and opens the plan', () => {
     const onOpen = vi.fn();
-    render(<DayCheck plan={plan()} loading={false} dayName="Day 2, Sun, Nov 15" onOpen={onOpen} />);
+    render(
+      <DayCheck
+        rain={null}
+        plan={plan()}
+        loading={false}
+        advice={undefined}
+        unknown={false}
+        dayName="Day 2, Sun, Nov 15"
+        onOpen={onOpen}
+      />,
+    );
     const button = screen.getByRole('button', {
       name: 'Day plan for Day 2, Sun, Nov 15: 2 activities · 40 min travel · from 09:30',
     });
+    expect(screen.getByText('Day plan')).toBeTruthy();
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalled();
   });
@@ -38,7 +50,17 @@ describe('DayCheck', () => {
   it('gives the end time only when the last length is set', () => {
     const set = plan();
     set.stops[1]!.durationEstimated = false;
-    render(<DayCheck plan={set} loading={false} dayName="Day 2" onOpen={() => undefined} />);
+    render(
+      <DayCheck
+        rain={null}
+        plan={set}
+        loading={false}
+        advice={undefined}
+        unknown={false}
+        dayName="Day 2"
+        onOpen={() => undefined}
+      />,
+    );
     expect(screen.getByText('09:30–13:15')).toBeTruthy();
   });
 
@@ -55,11 +77,14 @@ describe('DayCheck', () => {
     activityId: null,
     blocking: false,
   };
-  const check = (issues: object[]) =>
+  const check = (issues: object[], advice?: WeatherAdvice, unknown = false) =>
     render(
       <DayCheck
+        rain={null}
         plan={plan(issues as DayPlan['issues'])}
         loading={false}
+        advice={advice}
+        unknown={unknown}
         dayName="Day 2"
         onOpen={() => undefined}
       />,
@@ -67,8 +92,13 @@ describe('DayCheck', () => {
 
   it('names the first problem and counts the other problems, not the advice', () => {
     check([lunch, closed, clash]);
-    expect(screen.getByRole('button').textContent).toContain('Closes at 13:00 +1 more');
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreMarket: Closes at 13:00',
+    );
     expect(screen.queryByText(/lunch/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Closes at 13:00 \+1 more\. 2 activities/ }),
+    ).toBeTruthy();
     expect(screen.getByRole('button').className).toContain('border-attention');
   });
 
@@ -78,11 +108,62 @@ describe('DayCheck', () => {
     expect(screen.getByRole('button').className).not.toContain('attention');
   });
 
+  it('leads with the weather in place of the check, unless something is wrong', () => {
+    const advice: WeatherAdvice = {
+      condition: 'STORM',
+      day: 'Storms in Lisbon during Castle',
+      plans: new Map([['Castle', 'Storms expected at this time']]),
+      movesInto: 'Moves into the storms',
+      movesPlans: () => '',
+    };
+    const { unmount } = check([lunch], advice);
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreStorms in Lisbon during Castle',
+    );
+    expect(screen.getByRole('button').className).not.toContain('attention');
+    unmount();
+    // the problem leads, and the weather is counted
+    check([lunch, closed], advice);
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day plan · +1 moreMarket: Closes at 13:00',
+    );
+  });
+
+  it('says a day of rain in place of the check', () => {
+    render(
+      <DayCheck
+        rain="Rain at times"
+        plan={plan()}
+        loading={false}
+        advice={undefined}
+        unknown={false}
+        dayName="Day 2"
+        onOpen={() => undefined}
+      />,
+    );
+    expect(screen.getByRole('button').textContent).toBe(
+      'Day planRain at times · 2 activities · 40 min travel · from 09:30',
+    );
+    expect(screen.getByRole('button', { name: /: Rain at times\. 2 activities/ })).toBeTruthy();
+  });
+
+  it('gives no check mark while the forecast is on its way', () => {
+    const { container, unmount } = check([]);
+    const checked = container.querySelector('svg')!.innerHTML;
+    unmount();
+    const waiting = check([], undefined, true).container;
+    expect(waiting.querySelector('svg')!.innerHTML).not.toBe(checked);
+    expect(screen.getByText('from 09:30')).toBeTruthy();
+  });
+
   it('shows nothing for a day without plans', () => {
     const { container } = render(
       <DayCheck
+        rain={null}
         plan={{ ...plan(), stops: [] } as DayPlan}
         loading={false}
+        advice={undefined}
+        unknown={false}
         dayName="Day 2"
         onOpen={() => undefined}
       />,

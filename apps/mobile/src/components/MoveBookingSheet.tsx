@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../gql';
 import { messageFromError } from '../lib/errors';
-import { formatDateRange } from '../lib/format';
+import { formatDateRange, placeAndDates } from '../lib/format';
 import { sortMoveTargets } from '../lib/moveTargets';
 import { colors, font, radius, space } from '../theme/tokens';
 import { Button } from './Button';
@@ -144,7 +144,7 @@ export function MoveBookingSheet({
                       {t.name}
                     </Text>
                     <Text variant="meta" color={colors.inkMuted} numberOfLines={1}>
-                      {t.destination} · {formatDateRange(t.startDate, t.endDate)}
+                      {placeAndDates(t.destination, t.startDate, t.endDate)}
                     </Text>
                   </View>
                   {containsBooking && (

@@ -30,7 +30,6 @@ describe('shownBookings', () => {
         entry('hotel2', 'CHECK_IN'),
       ],
     };
-    // @ts-expect-error: only the fields shownBookings reads
     expect(shownBookings(day).map((e) => e.booking.id)).toEqual(['show']);
   });
 

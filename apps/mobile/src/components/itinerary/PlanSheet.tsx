@@ -1,9 +1,18 @@
-import type { ReactNode } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import type { MobilePlanFragment } from '../../gql/graphql';
-import { formatMoney, toNumber } from '../../lib/format';
+import type { MobilePlanFragment, MobilePlanFieldsFragment } from '../../gql/graphql';
 import { useMessages } from '../../lib/language';
-import { activityDirections, asksWho, linkText, whenText } from '../../lib/shared';
+import {
+  activityDirections,
+  asksWho,
+  costText,
+  hourPassed,
+  linkText,
+  lookUpUrl,
+  whenText,
+  type TripForecast,
+} from '../../lib/shared';
 import { useTrip } from '../../lib/trip';
 import { colors, font, space, TOUCH } from '../../theme/tokens';
 import { Button } from '../Button';
@@ -11,13 +20,22 @@ import { ExternalIcon } from '../Icons';
 import { PickerField } from '../PickerField';
 import { Sheet } from '../Sheet';
 import { Text } from '../Text';
-import { IssueNotes, type PlanIssue } from './IssueNotes';
-import { dayOptions, firstDayAhead, UNPLANNED, type PlanDay } from './planDays';
+import { withForecast } from './DayForecast';
+import { IssueNotes, WaysOut, type PlanIssue, type WayOut } from './IssueNotes';
+import { moveOptions, UNPLANNED, type PlanDay } from './planDays';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
 export function PlanSheet({
   plan: p,
+  backupOf,
+  onInstead,
+  switching,
+  children,
+  startAtChildren = false,
+  startAtMove = false,
+  backupsWay,
+  forecast,
   days,
   today,
   dayId,
@@ -34,9 +52,26 @@ export function PlanSheet({
   onRemove,
   onOpenPlace,
   onOpenBooking,
+  stillBooked,
   onClose,
 }: {
-  plan: MobilePlanFragment;
+  /** A plan, or a backup at its plan's time. */
+  plan: MobilePlanFieldsFragment;
+  /** This one is a backup of that plan. */
+  backupOf?: MobilePlanFragment;
+  /** Does it instead of its plan, for everyone. */
+  onInstead?: () => void;
+  switching?: boolean;
+  /** The plan's own backups. */
+  children?: ReactNode;
+  /** Opens there: back from adding a backup. */
+  startAtChildren?: boolean;
+  /** Opens with the days to move to. */
+  startAtMove?: boolean;
+  /** Under the weather's note: to its backups, which are further down here without an `onPress`. */
+  backupsWay?: { label: string; onPress?: () => void };
+  /** What the days to move to say. */
+  forecast: TripForecast;
   days: PlanDay[];
   today: string;
   dayId: string;
@@ -58,6 +93,8 @@ export function PlanSheet({
   onRemove: () => void;
   onOpenPlace?: () => void;
   onOpenBooking?: () => void;
+  /** What was booked for the hour, when this is done instead. */
+  stillBooked?: { label: string; onPress: () => void };
   onClose: () => void;
 }) {
   const msgs = useMessages();
@@ -70,9 +107,28 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
-  const group = asksWho(p, trip.members.length);
+  /** Once: what loads later moves nobody who has scrolled on. */
+  const arrived = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const childrenAt = useRef(0);
+  /** Counts the times Move to another day was pressed under the weather's note. */
+  const [moves, setMoves] = useState(0);
+  const passed = hourPassed(p, forecast.now.time);
+  const inWeather = !backupOf && issues.some((i) => i.weather);
+  const toBackups = () => scroll.current?.scrollTo({ y: childrenAt.current, animated: false });
+  const ways: WayOut[] = [
+    ...(inWeather && backupsWay
+      ? [{ label: backupsWay.label, onPress: backupsWay.onPress ?? toBackups }]
+      : []),
+    ...(inWeather && movable
+      ? [{ label: it.moveToAnother, onPress: () => setMoves((n) => n + 1) }]
+      : []),
+  ];
+  const group = !backupOf && asksWho(p, trip.members.length);
   const asks = group && !over;
   const answer = useAnswer(p);
+  /** Something else leads: managing it comes after the details. */
+  const manageBelow = asks || !!onInstead;
   const manage = canEdit && (
     <View style={{ flexDirection: 'row', gap: space.s }}>
       <Button
@@ -83,7 +139,7 @@ export function PlanSheet({
         style={{ flex: 1 }}
       />
       <Button
-        variant={asks ? 'secondary' : 'primary'}
+        variant={manageBelow ? 'secondary' : 'primary'}
         label={t.edit}
         onPress={onEdit}
         style={{ flex: 1 }}
@@ -93,11 +149,47 @@ export function PlanSheet({
   return (
     <Sheet
       title={p.title}
+      scrollRef={scroll}
       onClose={onClose}
       // the common answer sits within thumb's reach; managing the plan comes after it
-      footer={asks ? <AnswerButtons plan={p} answer={answer} /> : manage}
+      footer={
+        asks ? (
+          <AnswerButtons plan={p} answer={answer} />
+        ) : onInstead ? (
+          <Button
+            label={switching ? it.backups.switching : it.backups.instead}
+            busy={switching}
+            onPress={onInstead}
+          />
+        ) : (
+          manage
+        )
+      }
     >
-      <IssueNotes issues={issues} />
+      {issues.length > 0 && (
+        <View>
+          <IssueNotes issues={issues} />
+          <WaysOut ways={ways} title={p.title} />
+        </View>
+      )}
+      {backupOf && (
+        <Text color={colors.inkSecondary}>
+          {it.backups.inCaseOf(backupOf.title)}
+          {onInstead && trip.members.length > 1 ? ` ${it.backups.forEveryone}` : ''}
+          {onInstead && backupOf.booking ? ` ${it.backups.bookingStays(backupOf.title)}` : ''}
+        </Text>
+      )}
+      {p.suggestedByAi && (
+        <View>
+          <Text color={colors.inkSecondary}>{it.backups.aiCheck}</Text>
+          <LinkText
+            external
+            label={it.backups.lookUp}
+            a11y={`${it.backups.lookUp}${it.backups.forTitle(p.title)}`}
+            onPress={() => void Linking.openURL(lookUpUrl(p, trip.destination))}
+          />
+        </View>
+      )}
       {onChangeTime && (
         <Button variant="secondary" label={it.dayPlan.changeTime} onPress={onChangeTime} />
       )}
@@ -132,11 +224,7 @@ export function PlanSheet({
       )}
       {p.costPerPerson ? (
         <Row label={t.cost}>
-          <Text variant="strong">
-            {toNumber(p.costPerPerson) === 0
-              ? it.free
-              : it.perPerson(formatMoney(toNumber(p.costPerPerson), trip.currency))}
-          </Text>
+          <Text variant="strong">{costText(p.costPerPerson, trip.currency, it)}</Text>
         </Row>
       ) : null}
       {p.description ? (
@@ -155,23 +243,53 @@ export function PlanSheet({
       ) : null}
       {onOpenBooking && (
         <Row label={t.booking}>
-          <LinkText label={t.openBooking} onPress={onOpenBooking} />
+          <LinkText
+            label={
+              backupOf
+                ? [it.booked, p.booking?.confirmationCode].filter(Boolean).join(' · ')
+                : t.openBooking
+            }
+            onPress={onOpenBooking}
+          />
+        </Row>
+      )}
+      {stillBooked && (
+        <Row label={t.booking}>
+          <LinkText lines={3} label={stillBooked.label} onPress={stillBooked.onPress} />
         </Row>
       )}
       <Row label={t.addedBy}>
         <Text variant="strong">{p.createdBy.name}</Text>
       </Row>
+      {children ? (
+        <View
+          onLayout={(e) => {
+            const { y } = e.nativeEvent.layout;
+            childrenAt.current = y;
+            if (!startAtChildren || arrived.current) return;
+            arrived.current = true;
+            scroll.current?.scrollTo({ y, animated: false });
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
       {movable && (
         <PickerField
+          key={moves}
           label={it.moveToAnother}
           value=""
           placeholder={it.moveToPlaceholder}
-          options={dayOptions(days, today).filter((o) => o.value !== (dayId || UNPLANNED))}
-          openAt={firstDayAhead(days, today, dayId)}
+          options={withForecast(
+            moveOptions(days, today, dayId || UNPLANNED, passed),
+            days,
+            forecast,
+          )}
+          startOpen={startAtMove || moves > 0}
           onChange={onMove}
         />
       )}
-      {asks && manage}
+      {manageBelow && manage}
       {failed ? (
         <Text variant="meta" color={colors.negativeInk} accessibilityRole="alert">
           {failed}
@@ -196,11 +314,14 @@ function LinkText({
   label,
   a11y,
   external = false,
+  lines = 1,
   onPress,
 }: {
   label: string;
   a11y?: string;
   external?: boolean;
+  /** Words wrap; an address is cut. */
+  lines?: number;
   onPress: () => void;
 }) {
   return (
@@ -213,7 +334,7 @@ function LinkText({
       <Text
         variant="ui"
         color={colors.accentStrong}
-        numberOfLines={1}
+        numberOfLines={lines}
         style={{ fontFamily: font.bold, flexShrink: 1 }}
       >
         {label}

@@ -52,6 +52,10 @@ const PAGE_SCREENS = [
       '/trips/:trip/itinerary?add',
     ],
   ],
+  [
+    /^itinerary\/DayPlanDialog\.tsx$/,
+    ['/trips/:trip/itinerary?plan=:day', '/trips/:trip/itinerary?plan=:day&arrange=1'],
+  ],
   [/^expenses\/AddExpenseDialog\.tsx$/, ['/trips/:trip/expenses?add']],
   [/^expenses\/Categories\.tsx$/, ['/trips/:trip/expenses?categories']],
   // Spending stats open from the link, so the screenshot shows them expanded (Group and Mine).
@@ -143,6 +147,7 @@ export function appRoute(file) {
     '[bookingId]': ':booking',
     '[expenseId]': ':expense',
     '[placeId]': ':place',
+    '[dayId]': ':day',
     '[documentId]': ':document',
   };
   if (parts[0] === 'reset-password') params['[token]'] = ':reset';
@@ -161,6 +166,11 @@ const APP_LINK_SCREENS = [
   [
     /^apps\/mobile\/(app\/\(app\)\/trips\/\[id\]\/expenses\/index|src\/components\/expenses\/SpendingStats)\.tsx$/,
     ['/trips/:trip/expenses', '/trips/:trip/expenses?stats=open', MINE_STATS],
+  ],
+  // The day plan, and the order it suggests.
+  [
+    /^apps\/mobile\/app\/\(app\)\/trips\/\[id\]\/itinerary\/day\/\[dayId\]\.tsx$/,
+    ['/trips/:trip/itinerary/day/:day?arrange=1'],
   ],
   [/^apps\/mobile\/src\/components\/expenses\/MineList\.tsx$/, [MINE_STATS]],
 ];
@@ -185,24 +195,30 @@ export function appScreens(files, body) {
 }
 
 /**
- * A route with the demo data's ids filled in (`:trip`, `:booking`, `:expense`, `:place`,
- * `:document`, `:activity`, `:day`, tomorrow on the demo trip, and `:reset`, a reset link token), or null when the
- * demo data has nothing for one of them.
+ * A route with the demo data's ids filled in (`:trip`, `:laterTrip` (the demo account's trip to
+ * Tel Aviv), `:booking`, `:expense`, `:place`, `:document`, `:activity`, `:backup` (a
+ * backup of an activity), `:replaced` (an activity done instead of a booked one), `:day` (tomorrow on the
+ * demo trip), `:stormDay` (the day after it, with a storm in the demo forecast), `:today` and `:reset` (a reset link token)), or null when the demo data has nothing for one.
  */
 export function fillRoute(route, ids) {
   const keys = {
     ':trip': 'trip',
+    ':laterTrip': 'laterTrip',
     ':booking': 'booking',
     ':expense': 'expense',
     ':place': 'place',
     ':document': 'document',
     ':activity': 'activity',
+    ':backup': 'backup',
+    ':replaced': 'replaced',
     ':day': 'day',
+    ':stormDay': 'stormDay',
+    ':today': 'today',
     ':reset': 'reset',
   };
   let missing = false;
   const path = route.replace(
-    /:(trip|booking|expense|place|document|activity|day|reset)\b/g,
+    /:(trip|laterTrip|booking|expense|place|document|activity|backup|replaced|day|stormDay|today|reset)\b/g,
     (m) => {
       const id = ids[keys[m]];
       if (!id) missing = true;
@@ -223,10 +239,16 @@ export function screenName(route) {
     route
       .replace(/=:(trip|booking|expense|document|activity|day)\b/g, '')
       .replace(/^\/trips\/:trip\/?/, '')
+      .replace(/^\/trips\/:laterTrip\b/, 'later-trip')
       .replace(/\/:reset\b/g, '')
       .replace(/:booking/g, 'detail')
       .replace(/:expense/g, 'edit')
       .replace(/\/place\/:place/g, '/place-details')
+      .replace(/=:stormDay\b/g, '-storm')
+      .replace(/=:today\b/g, '-today')
+      .replace(/\/day\/:stormDay/g, '/day-plan-storm')
+      .replace(/\/day\/:today/g, '/day-plan-today')
+      .replace(/\/day\/:day/g, '/day-plan')
       .replace(/:document/g, 'details')
       .replace(/[^a-z0-9]+/gi, '-')
       .replace(/^-+|-+$/g, '')

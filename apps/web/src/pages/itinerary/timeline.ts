@@ -10,14 +10,20 @@ export type DayBookingEntry = Day['bookingEntries'][number];
  * Not a stay's check-in or check-out (the stay strip says those), and not a booking a scheduled
  * plan already stands for (the plan's card shows it).
  */
-export function shownBookings(day: Pick<Day, 'bookingEntries'>): DayBookingEntry[] {
+export function shownBookings<E extends { kind: string; plan?: unknown }>(day: {
+  bookingEntries: readonly E[];
+}): E[] {
   return day.bookingEntries.filter(
     (e) => (e.kind === 'BOOKING' || e.kind === 'PICK_UP' || e.kind === 'DROP_OFF') && !e.plan,
   );
 }
 
 /** A stable key for a booking entry: a round trip's two legs, or a stay's two ends, differ. */
-export function entryKey(e: Pick<DayBookingEntry, 'kind' | 'booking' | 'segment'>): string {
+export function entryKey(e: {
+  kind: string;
+  booking: { id: string };
+  segment?: { id: string } | null;
+}): string {
   return `${e.booking.id}:${e.segment?.id ?? e.kind}`;
 }
 

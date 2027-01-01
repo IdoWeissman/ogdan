@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { PlainLayout } from '../components/PlainLayout';
 
-export const PRIVACY_UPDATED = 'December 28, 2026';
+export const PRIVACY_UPDATED = 'December 30, 2026';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -96,11 +96,24 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong className="text-ink">Trip assistant and AI connections:</strong> questions you
-            ask and the trip details needed to answer them are sent to Anthropic and Voyage AI.
+            ask and the trip details needed to answer them are sent to Anthropic and Voyage AI. When
+            you ask for suggested backups, Anthropic gets that activity with its notes, the
+            trip&apos;s destination, how many people are on it, the forecast, where you stay that
+            night, the times and places of that day&apos;s other plans, and the names of what is
+            already on the trip.
           </li>
           <li>
             <strong className="text-ink">Places and maps:</strong> place searches and maps use
             Google Maps Platform.
+          </li>
+          <li>
+            <strong className="text-ink">Weather:</strong> our server sends a trip&apos;s
+            destination, and nothing about you, to Open-Meteo to find the forecast there. Weather
+            data by{' '}
+            <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+              Open-Meteo.com
+            </a>{' '}
+            (CC BY 4.0).
           </li>
         </ul>
         <p>Each provider handles that data under its own privacy terms.</p>
