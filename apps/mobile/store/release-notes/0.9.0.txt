@@ -1,0 +1,18 @@
+<en-US>
+• Ask, your trip assistant: answers about bookings, plans and money.
+• Weather on each day, with a note on plans a storm falls on.
+• Day plan: travel times between stops, a better order, and directions in Google Maps.
+• Keep backups for a plan, and swap when things change.
+• Private documents, like insurance or a passport: only you see them unless you share.
+• See your destination drawn on Overview.
+• Booking import is more accurate.
+</en-US>
+<iw-IL>
+• עוזר הטיול: תשובות על הזמנות, תוכניות וכסף.
+• מזג האוויר בכל יום, עם הערה על תוכניות שסופה נופלת עליהן.
+• תוכנית היום: זמני נסיעה בין עצירות, סדר טוב יותר והוראות הגעה ב-Google Maps.
+• שומרים חלופות לתוכנית ומחליפים כשמשהו משתנה.
+• מסמכים פרטיים, כמו ביטוח או דרכון: רק אתם רואים אותם, אלא אם תשתפו.
+• ציור של היעד במסך הסקירה.
+• ייבוא הזמנות מדויק יותר.
+</iw-IL>
