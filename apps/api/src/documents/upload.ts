@@ -56,8 +56,8 @@ export function documentUploadRouter(env: Env, db: Db, storage: Storage) {
       return;
     }
 
-    const fileName = uploadedName(req.file);
     const mimeType = detected.mime;
+    const fileName = uploadedName(req.file, mimeType);
     const sizeBytes = req.file.size;
     const storageKey = `private-documents/${documentId}/${randomUUID()}`;
     await putPrivateFile(vault, storage, storageKey, req.file.buffer);

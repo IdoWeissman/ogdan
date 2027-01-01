@@ -25,7 +25,7 @@ import {
   directions,
   dayShift,
   duration,
-  fileSize,
+  fileLinkText,
   localDayLong,
   localDayTime,
   localTime,
@@ -446,7 +446,7 @@ function BookingDetail({ booking: b, reminders, canEdit, back }: DetailProps) {
                   className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-ink no-underline"
                 >
                   <span className="truncate text-sm font-semibold">{a.fileName}</span>
-                  <span className="text-xs text-ink-muted">{fileSize(a.sizeBytes)} · open</span>
+                  <span className="text-xs text-ink-muted">{fileLinkText(a).note}</span>
                 </a>
                 {canEdit && (
                   <button

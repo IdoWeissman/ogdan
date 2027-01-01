@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog';
 import { AlertIcon, CopyIcon, PhoneIcon, PlusIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import { useToast } from '../../components/Toast';
-import { fileSize } from '../../lib/bookings';
+import { fileLinkText } from '../../lib/bookings';
 import {
   answered,
   audienceDetails,
@@ -455,9 +455,7 @@ function Details({
                   <span className="text-sm font-semibold wrap-anywhere">
                     <bdi>{f.fileName}</bdi>
                   </span>
-                  <span className="text-xs text-ink-muted">
-                    {fileSize(f.sizeBytes)} · {msgs.bookings.app.open}
-                  </span>
+                  <span className="text-xs text-ink-muted">{fileLinkText(f).note}</span>
                 </span>
               </a>
             ))}

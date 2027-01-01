@@ -118,6 +118,9 @@ export function screensFromBody(body, label = 'Screens') {
   return out;
 }
 
+/** `?files`: the booking is shown with two demo files on it (demo-booking-files.mjs). */
+export const asksFiles = (route) => /[?&]files\b/.test(route);
+
 /** The web screens to take for a change: its pages, or the main screens for a shared change. */
 export function webScreens(files, body) {
   const screens = new Set();

@@ -16,8 +16,6 @@ const MSG_MARKERS = ['__properties_version1.0', '__substg1.0_001A'].map((s) =>
   Buffer.from(s, 'utf16le'),
 );
 
-export const MSG_MIME = 'application/vnd.ms-outlook';
-
 /** True when the bytes are an Outlook message saved as `.msg`. */
 export function isMsg(buf: Buffer): boolean {
   return buf.subarray(0, 8).equals(OLE_MAGIC) && MSG_MARKERS.every((m) => buf.includes(m));

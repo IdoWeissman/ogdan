@@ -19,6 +19,7 @@ import {
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Entry } from '../../itinerary/index.js';
 import { instantToLocal, localTime, wallClock } from '../../lib/time.js';
+import { safeFileName } from '../../fileNames.js';
 import { deleteStored } from '../../storage.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
@@ -275,6 +276,8 @@ export const bookingResolvers: Resolvers = {
   },
 
   Attachment: {
+    // Names saved before they were made safe on upload are cleaned here.
+    fileName: (a) => safeFileName(a.fileName, a.mimeType),
     url: (a, _x, ctx) => ctx.storage.signedUrl(a.storageKey, a.fileName, a.mimeType),
     uploadedBy: async (a, _x, ctx) => {
       const u = await ctx.loaders.userById.load(a.uploadedById);

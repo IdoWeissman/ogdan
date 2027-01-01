@@ -2,7 +2,7 @@ import type { BookingSource, BookingType } from '../gql/graphql';
 import type { RoutePoint } from './dayRoute';
 import { getLocale, intlLocale } from './i18n/locale';
 import { messagesFor } from './i18n/messages';
-import { formatMoney } from './format';
+import { formatMoney, isolated } from './format';
 import { PART_OF_DAY, partEnd, type PartOfDay, type PlanTime } from './partOfDay';
 
 const bt = () => messagesFor().bookingText;
@@ -293,6 +293,18 @@ export function fileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** What a browser shows itself; the API sends the rest (emails) as a download (`fileNames.ts`). */
+const OPENS = new Set(['application/pdf', 'image/png', 'image/jpeg']);
+
+/** What a stored file's link says it does: "19 KB · open", or "download" for an email. */
+export function fileLinkText(file: { fileName: string; mimeType: string; sizeBytes: number }) {
+  const t = messagesFor().bookings.app;
+  const size = fileSize(file.sizeBytes);
+  return OPENS.has(file.mimeType)
+    ? { label: t.openFile(file.fileName, size), note: `${isolated(size)} · ${t.open}` }
+    : { label: t.downloadFile(file.fileName, size), note: `${isolated(size)} · ${t.download}` };
 }
 
 // --- uploads (REST: multipart isn't a good fit for GraphQL) ---
