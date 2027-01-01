@@ -9,6 +9,7 @@ import {
   bookedAbout,
   bookingsAmong,
   legEnds,
+  type orderAdvice,
   partLabel,
   suggestedAbout,
 } from '../../lib/shared';
@@ -19,6 +20,7 @@ import { Sheet } from '../Sheet';
 import { Text } from '../Text';
 import { ArrangeMobileDayDocument, type DayPlan } from './dayPlan';
 import type { FixedBooking } from './DayStops';
+import { IssueNotes, type PlanIssue } from './IssueNotes';
 
 /**
  * The order Arrange this day suggests (rules §2 · 03): why, each stop with its new time and the way
@@ -29,6 +31,7 @@ export function ArrangementSheet({
   reason,
   plan,
   bookings,
+  weather,
   group,
   onClose,
   onArranged,
@@ -38,6 +41,8 @@ export function ArrangementSheet({
   plan: DayPlan;
   /** They keep their time, so the new order is read around them. */
   bookings: readonly FixedBooking[];
+  /** What the forecast says against the new times. */
+  weather: ReturnType<typeof orderAdvice>;
   /** More than one person on the trip: the new order is theirs too. */
   group: boolean;
   onClose: () => void;
@@ -62,7 +67,13 @@ export function ArrangementSheet({
     before.map((list) => list.length > 0),
   );
 
-  const row = (key: string, when: string, title: string, about: string) => (
+  const row = (
+    key: string,
+    when: string,
+    title: string,
+    about: string,
+    notes: readonly PlanIssue[] = [],
+  ) => (
     <View key={key} accessible style={!large && styles.stop}>
       <Text
         variant="strong"
@@ -80,6 +91,7 @@ export function ArrangementSheet({
             {about}
           </Text>
         )}
+        <IssueNotes issues={notes} />
       </View>
     </View>
   );
@@ -127,6 +139,7 @@ export function ArrangementSheet({
           {reason}
         </Text>
       </View>
+      <IssueNotes issues={weather.all} />
       {plan.stops.map((s, i) => (
         <Fragment key={s.activity.id}>
           {bookingRows(before[i]!)}
@@ -135,6 +148,7 @@ export function ArrangementSheet({
             s.activity.partOfDay ? partLabel(s.activity.partOfDay) : s.start,
             s.activity.title,
             suggestedAbout(s, i === 0, via[i] ?? null),
+            weather.of(s),
           )}
         </Fragment>
       ))}

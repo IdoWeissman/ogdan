@@ -9,7 +9,7 @@ One file per user-facing feature: how a person reaches it, how to drive it with 
 | Expenses: add, edit, delete, budget, home currency, filters | [expenses.md](expenses.md) | `journeys/add-expense.mjs` |
 | Expenses: Spending stats (Group and Mine tabs, by category, by day and average per day; remembered open/closed, `?stats=open` / `?stats=day`, a bar filters the list) | [spending-stats.md](spending-stats.md) | `journeys/spending-stats.mjs` |
 | Bookings: list, add, import a confirmation | [bookings.md](bookings.md) | `journeys/import-booking.mjs` |
-| Itinerary: add, open, edit, move and remove an activity, with Undo; day check and day plan | [itinerary.md](itinerary.md) | `journeys/edit-activity.mjs` |
+| Itinerary: add, open, edit, move and remove an activity, with Undo; day check and day plan; the forecast on each day | [itinerary.md](itinerary.md) | `journeys/edit-activity.mjs`, `journeys/day-forecast.mjs` |
 | Settings: name and currency | [settings.md](settings.md) | `journeys/settings-currency.mjs` |
 | Members: Remove confirmation (says the member's personal expenses on the trip will be deleted; settles Daniel first, cancels, cleans up) | (this row) | `journeys/remove-member.mjs` |
 | Segmented controls: the highlight slides (200ms ease-out), instant under reduced motion; keyboard unchanged (Proposals status tabs) | (this row) | `journeys/segmented-slide.mjs` |

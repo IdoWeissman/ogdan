@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
-import { CheckIcon, PlusIcon } from '../components/Icons';
+import { AlertIcon, CheckIcon, ChevronRightIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
 import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
@@ -20,6 +20,14 @@ import { asksWho } from '../lib/joining';
 import { keepMine, keptMine } from '../lib/myPlans';
 import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
+import {
+  adviceNotes,
+  dayUnknown,
+  rainyDay,
+  weatherAdvice,
+  type TripForecast,
+  type WeatherAdvice,
+} from '../lib/weather';
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import { useIsDesktop } from '../lib/useMediaQuery';
 import { ActivityCard } from './itinerary/ActivityCard';
@@ -31,6 +39,8 @@ import { AwayLine, DoneFold, HiddenLine, NothingElse } from './itinerary/DayPart
 import { BookingCard, CarStrip, StayStrips } from './itinerary/DayBookings';
 import { dayTitle } from './itinerary/days';
 import { DayCheck } from './itinerary/DayCheck';
+import { DayForecastLine } from './itinerary/DayForecast';
+import { useTripForecast } from './itinerary/useTripForecast';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
 import { DayRouteLinks } from './itinerary/DayRouteLinks';
 import { PlanningSettings } from './itinerary/PlanningSettings';
@@ -47,10 +57,11 @@ import {
   type Backup,
   type DayPlan,
   type ItineraryActivity,
-  type PlanIssue,
+  type PlanNote,
 } from './itinerary/queries';
 import { routeAfter } from '../lib/dayRoute';
 import { homeOfNight, routeOfDay } from './itinerary/routeOfDay';
+import { dayCheckNote } from './itinerary/stopText';
 import {
   dayTimeline,
   doneActivityIds,
@@ -118,16 +129,29 @@ export function ItineraryPage() {
   // plan (`?plan=2026-12-22`) can be linked to, but adds no step to go back through.
   const openId = params.get('activity');
   const editId = canEdit ? params.get('edit') : null;
-  const show = (key: OpenKey, value: string) =>
+  /** Where the day plan or a link (`?activity=…&at=move`) opened a sheet, until something else opens. */
+  const [startAt, setStartAt] = useState(() =>
+    (['backups', 'move'] as const).find((at) => at === params.get('at')),
+  );
+  const show = (key: OpenKey, value: string, at?: typeof startAt) => {
+    setStartAt(at);
     setParams(
       (p) => {
         p.set(key, value);
+        p.delete('at');
         return p;
       },
       { state: since(sinceOverview && sinceOverview + 1) },
     );
+  };
   const hide = (key: OpenKey) =>
-    setParam((p) => p.delete(key), key === 'activity' ? 0 : sinceOverview);
+    setParam(
+      (p) => {
+        p.delete(key);
+        p.delete('at');
+      },
+      key === 'activity' ? 0 : sinceOverview,
+    );
   const openDayPlan = (column: Column) => setParam((p) => p.set('plan', dayKey(column)));
   const hidePlan = () =>
     setParam((p) => {
@@ -140,6 +164,7 @@ export function ItineraryPage() {
   const nowMs = useNow();
   const today = todayIn(trip.timeZone, new Date(nowMs));
   const nowTime = nowHHMM(trip.timeZone, new Date(nowMs));
+  const forecast = useTripForecast(trip, { today, time: nowTime });
 
   const { columns, serverItems, byId } = useMemo(() => {
     const tr = data?.trip;
@@ -225,7 +250,7 @@ export function ItineraryPage() {
   }, [columns, items, byId, nowTime]);
 
   /** A day's rows with their states, as the board and the phone's day show them. */
-  const rowsOf = (col: Column) =>
+  const rowsOf = (col: Column, leftOut: ReadonlySet<string> = hidden) =>
     dayRows(
       withEnds(
         dayTimeline(
@@ -239,12 +264,24 @@ export function ItineraryPage() {
       col,
       nowTime,
       outIds,
-      hidden,
+      leftOut,
+    );
+  /** Where today's plans and bookings stand, for the day plan: it shows the whole group's day. */
+  const statesOf = (col: Column) =>
+    new Map(
+      col.isToday
+        ? rowsOf(col, NONE).map(({ entry: e, state }) => [
+            e.kind === 'booking' ? entryKey(e.entry) : e.id,
+            // what's on without the viewer isn't their Now
+            e.kind === 'activity' && outIds.has(e.id) && state !== 'done' ? 'ahead' : state,
+          ])
+        : [],
     );
 
-  const { planByDay, issuesById } = useMemo(() => {
+  const { planByDay, adviceByDay, issuesById } = useMemo(() => {
+    const adviceByDay = new Map<string, WeatherAdvice>();
     const planByDay = new Map<string, DayPlan>();
-    const issuesById = new Map<string, PlanIssue[]>();
+    const issuesById = new Map<string, PlanNote[]>();
     const past = new Set(columns.filter((c) => c.isPast).map((c) => c.id));
     for (const d of plans.data?.trip?.days ?? []) {
       const plan = {
@@ -254,12 +291,19 @@ export function ItineraryPage() {
           : d.plan.issues.filter((i) => !i.activityId || !doneIds.has(i.activityId)),
       };
       planByDay.set(d.id, plan);
-      for (const i of plan.issues)
+      const date = columns.find((c) => c.id === d.id)?.day?.date;
+      const advice = date ? weatherAdvice(date, plan.stops, forecast) : null;
+      if (advice) adviceByDay.set(d.id, advice);
+      const notes: PlanNote[] = [
+        ...plan.issues,
+        ...plan.stops.flatMap((s) => adviceNotes(advice, s.activity.id)),
+      ];
+      for (const i of notes)
         if (i.activityId)
           issuesById.set(i.activityId, [...(issuesById.get(i.activityId) ?? []), i]);
     }
-    return { planByDay, issuesById };
-  }, [plans.data, doneIds, columns]);
+    return { planByDay, adviceByDay, issuesById };
+  }, [plans.data, doneIds, columns, forecast]);
   const planSettings = plans.data?.trip;
   // The change is already saved when these run: a failed refresh must not read as a failed save.
   const refreshAll = () => Promise.allSettled([refetch(), plans.refetch()]);
@@ -492,7 +536,7 @@ export function ItineraryPage() {
       <div className="flex flex-col gap-6" aria-busy="true">
         {header}
         {/* ribbon placeholder, so nothing shifts when the days arrive */}
-        <Skeleton className="-mb-2 h-[69px] rounded-card" />
+        <Skeleton className={`-mb-2 rounded-card ${forecast.reaches ? 'h-[89px]' : 'h-[69px]'}`} />
         <div className="flex gap-4 overflow-hidden">
           {Array.from({ length: isDesktop ? 4 : 1 }, (_, i) => (
             <div
@@ -649,6 +693,7 @@ export function ItineraryPage() {
           onMove={(id, col, pos) => void moveTo(id, col, pos)}
           onAdd={addOn}
           plans={planByDay}
+          advice={adviceByDay}
           plansLoading={plans.loading}
           getAround={data?.trip?.getAround}
           destination={trip.destination}
@@ -657,6 +702,7 @@ export function ItineraryPage() {
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
+          forecast={forecast}
         />
       ) : (
         <MobileDayList
@@ -675,6 +721,7 @@ export function ItineraryPage() {
           canEdit={canEdit}
           onAdd={addOn}
           plans={planByDay}
+          advice={adviceByDay}
           plansLoading={plans.loading}
           getAround={data?.trip?.getAround}
           destination={trip.destination}
@@ -683,6 +730,7 @@ export function ItineraryPage() {
           onOpen={(id) => show('activity', id)}
           backups={backupActions}
           nowTime={nowTime}
+          forecast={forecast}
         />
       )}
 
@@ -692,6 +740,7 @@ export function ItineraryPage() {
         <DayPlanDialog
           tripId={trip.id}
           dayId={planFor.id}
+          date={planFor.day?.date}
           dayName={`${planFor.label} · ${planFor.sublabel}`}
           plan={planByDay.get(planFor.id)!}
           activities={planFor.day?.activities ?? []}
@@ -722,11 +771,15 @@ export function ItineraryPage() {
             destination: trip.destination,
           })}
           pace={planSettings.pace}
+          forecast={forecast}
           getAround={planSettings.getAround}
           canEdit={canEdit}
           group={trip.members.length > 1}
           now={planFor.isToday ? nowTime : null}
           doneIds={doneIds}
+          states={statesOf(planFor)}
+          onOpen={(id, at) => show('activity', id, at)}
+          onAddBackup={(id) => show('backup', id)}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
           onClose={hidePlan}
@@ -737,9 +790,16 @@ export function ItineraryPage() {
       {opened && openedIn && (
         <ActivityDialog
           activity={opened}
+          startAt={startAt}
           column={openedIn}
           columns={columns}
-          issues={issuesById.get(opened.id)}
+          forecast={forecast}
+          // a backup is done at its plan's time, so the weather is the same
+          issues={
+            openedBackup
+              ? issuesById.get(openedBackup.plan.id)?.filter((i) => i.weather)
+              : issuesById.get(opened.id)
+          }
           canEdit={canEdit}
           movable={canEdit && !openedBackup && !opened.booking && !doneIds.has(opened.id)}
           backupOf={openedBackup?.plan}
@@ -775,7 +835,8 @@ export function ItineraryPage() {
             setRemoveFailed(null);
             if (sinceOverview) return void navigate(-sinceOverview);
             closeActivity();
-            if (hidden.has(opened.id))
+            // over the day plan, which shows it all the same
+            if (hidden.has(opened.id) && !planFor)
               closeLeftOut.current = toast(t.joining.leftOut(opened.title), {
                 action: { label: t.joining.show, onAction: showHidden },
               });
@@ -918,15 +979,17 @@ interface MobileProps {
   canEdit: boolean;
   onAdd: (column: Column) => void;
   plans: Map<string, DayPlan>;
+  advice: Map<string, WeatherAdvice>;
   plansLoading: boolean;
   getAround?: string;
   destination: string;
-  issuesById: Map<string, PlanIssue[]>;
+  issuesById: Map<string, PlanNote[]>;
   onOpenPlan: (column: Column) => void;
   onOpen: (activityId: string) => void;
   backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
+  forecast: TripForecast;
 }
 
 const SECONDARY_LINK =
@@ -955,6 +1018,7 @@ function MobileDayList({
   canEdit,
   onAdd,
   plans,
+  advice,
   plansLoading,
   getAround,
   destination,
@@ -963,6 +1027,7 @@ function MobileDayList({
   onOpen,
   backups,
   nowTime,
+  forecast,
 }: MobileProps) {
   const t = useMessages().itinerary;
   const column = columns.find((c) => c.id === selected)!;
@@ -1033,13 +1098,26 @@ function MobileDayList({
       )}
     </div>
   );
+  /** Said on today's link too: its row is below the cards. */
+  const dayPlan = plans.get(column.id);
+  const said =
+    dayPlan &&
+    dayCheckNote(
+      dayPlan.stops,
+      dayPlan.issues.filter((i) => !i.activityId || !hidden.has(i.activityId)),
+      null,
+    );
+  const problem = said?.bad && [said.about, said.message].filter(Boolean).join(': ');
   const about: ReactNode = column.day && (
     <>
       {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
-      {hiddenCount === 0 && (
+      {all.length > 0 && hiddenCount === 0 && (
         <DayCheck
           plan={plans.get(column.id)}
           loading={plansLoading}
+          advice={advice.get(column.id)}
+          rain={rainyDay(column.day.date, dayPlan?.stops ?? [], forecast)}
+          unknown={dayUnknown(column.day.date, forecast)}
           dayName={`${column.label}, ${column.sublabel}`}
           onOpen={() => onOpenPlan(column)}
         />
@@ -1065,15 +1143,45 @@ function MobileDayList({
         byId={byId}
         active={new Set([selected])}
         mode="select"
+        forecast={forecast}
         onPick={onSelect}
       />
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 tabIndex={-1} className="rounded-control text-lg font-extrabold">
-          {column.label} · {column.sublabel}
-          {column.isToday && <span className="sr-only">{t.todaySuffix}</span>}
-        </h2>
-        {(ids.length > 0 || bookings.length > 0) && (
-          <span className="text-meta text-ink-muted">{dayCount(ids.length, bookings.length)}</span>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 tabIndex={-1} className="rounded-control text-lg font-extrabold">
+            {column.label} · {column.sublabel}
+            {column.isToday && <span className="sr-only">{t.todaySuffix}</span>}
+          </h2>
+          {(ids.length > 0 || bookings.length > 0) && (
+            <span className="text-meta text-ink-muted">
+              {dayCount(ids.length, bookings.length)}
+            </span>
+          )}
+        </div>
+        {column.day && (
+          <div
+            className={`flex items-center justify-between gap-2 ${
+              // beside the link it may take two lines on the narrowest phones
+              column.isToday ? 'max-[359px]:min-h-10' : ''
+            }`}
+          >
+            <DayForecastLine date={column.day.date} forecast={forecast} />
+            {/* today its row comes after the cards, or is left out by My plans; 44px that take no room */}
+            {column.isToday && !!plans.get(column.id)?.stops.length && (
+              <button
+                type="button"
+                onClick={() => onOpenPlan(column)}
+                className={`-my-3 ms-auto flex min-h-11 shrink-0 items-center gap-1 rounded-control text-meta font-bold ${
+                  problem ? 'text-attention-ink' : 'text-accent-strong hover:text-accent-hover'
+                }`}
+              >
+                {problem && <AlertIcon size={16} />}
+                {t.app.dayPlan}
+                {problem && <span className="sr-only">: {problem}</span>}
+                <ChevronRightIcon size={16} />
+              </button>
+            )}
+          </div>
         )}
       </div>
       {column.isToday ? (

@@ -17,7 +17,7 @@ import { BackupTrack, type BackupActions } from './Backups';
 import { DirectionsLink } from './DirectionsLink';
 import { IssueNotes } from './IssueNotes';
 import { StatePill } from './StatePill';
-import type { ItineraryActivity, PlanIssue } from './queries';
+import type { ItineraryActivity, PlanNote } from './queries';
 
 interface ActivityCardProps extends HTMLAttributes<HTMLElement> {
   activity: ItineraryActivity;
@@ -27,7 +27,7 @@ interface ActivityCardProps extends HTMLAttributes<HTMLElement> {
   control?: ReactNode;
   lifted?: boolean;
   /** What the day plan noticed about this stop ("Closed on Mondays …"). */
-  issues?: PlanIssue[];
+  issues?: PlanNote[];
   /** Already over (the timeline decides: entryStates). */
   done?: boolean;
   /** Opens the activity: details, Edit, Remove. */

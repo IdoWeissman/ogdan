@@ -40,6 +40,41 @@ const en = {
       `${degrees} · ${condition}, ${next} from ${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: high ${degrees} · ${condition}`,
+    /** One day's forecast on the itinerary. */
+    day: {
+      until: (condition: string, time: string) => `${condition} until ${time}`,
+      from: (condition: string, time: string) => `${condition} from ${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, high ${high}`,
+      /** Below zero, where a dash would read as another minus. */
+      range: (low: string, high: string) => `${low} to ${high}`,
+      ends: (day: string) => `The forecast reaches ${day}. Later days fill in as they get closer.`,
+      notYet: 'The forecast appears a week before each day.',
+      /** Under a day's date. */
+      comes: (day: string) => `Forecast available on ${day}`,
+      none: 'No forecast available',
+      checking: 'Checking the forecast…',
+      noneShort: 'No forecast',
+      /**
+       * Advice on a day's plans, by a title or "3 activities", which may be somewhere else than the
+       * forecast; then a plan's own words.
+       */
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} in ${place} during ${plans}`,
+      expected: (condition: string) => `${condition} expected at this time`,
+      /** For a plan with only a part of the day, where the day plan fits it in. */
+      expectedAround: (condition: string, time: string) => `${condition} expected around ${time}`,
+      /** A new time in the suggested order, on a plan that was out of it. */
+      movesInto: (condition: string) => `Moves into the ${condition.toLowerCase()}`,
+      /** Over a suggested order that does that; `plans` is one's title or "2 activities". */
+      movesPlans: (condition: string, plans: string) =>
+        `Moves ${plans} into the ${condition.toLowerCase()}`,
+      /** After what a plan says, over its backups. */
+      backupsToo: (note: string) => `${note}, for backups too`,
+      atTimes: (condition: string) => `${condition} at times`,
+      rainAndStorms: 'Rain and storms',
+      rainAndSnow: 'Rain and snow',
+    },
   },
   addExpense: 'Add expense',
   addBooking: 'Add booking',
@@ -249,6 +284,30 @@ const he: Translation<typeof en> = {
       `${degrees} · ${condition}, ${next} מ-${time}`,
     forecast: (day: string, degrees: string, condition: string) =>
       `${day}: עד ${degrees} · ${condition}`,
+    day: {
+      until: (condition: string, time: string) => `${condition} עד ${time}`,
+      from: (condition: string, time: string) => `${condition} מ-${time}`,
+      between: (condition: string, times: string) => `${condition} ${times}`,
+      label: (condition: string, high: string) => `${condition}, מקסימום ${high}`,
+      range: (low: string, high: string) => `${low} עד ${high}`,
+      ends: (day: string) => `התחזית מגיעה עד ${day}. הימים שאחריו יתמלאו כשיתקרבו.`,
+      notYet: 'התחזית מופיעה שבוע לפני כל יום.',
+      comes: (day: string) => `התחזית תהיה זמינה ב${day}`,
+      none: 'אין תחזית זמינה',
+      checking: 'בודקים את התחזית…',
+      noneShort: 'אין תחזית',
+      during: (condition: string, place: string, plans: string) =>
+        `${condition} ${/^[א-ת]/.test(place) ? `ב${place}` : `ב-\u2068${place}\u2069`} בזמן ${plans}`,
+      expected: (condition: string) => `צפי ל${condition} בשעה הזאת`,
+      expectedAround: (condition: string, time: string) => `צפי ל${condition} בסביבות ${time}`,
+      movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
+      movesPlans: (condition: string, plans: string) =>
+        `הסדר הזה מעביר לשעות של ${condition}: ${plans}`,
+      backupsToo: (note: string) => `${note}, וזה נכון גם לחלופות`,
+      atTimes: (condition: string) => `${condition} לסירוגין`,
+      rainAndStorms: 'גשם וסופות',
+      rainAndSnow: 'גשם ושלג',
+    },
   },
   addExpense: 'הוספת הוצאה',
   addBooking: 'הוספת הזמנה',

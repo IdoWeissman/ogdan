@@ -15,7 +15,7 @@ import { graphql } from '../../gql';
 import type { MobilePlanFragment } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
-import { costText, MAX_BACKUPS } from '../../lib/shared';
+import { backupNotes, costText, MAX_BACKUPS } from '../../lib/shared';
 import { isLargeText } from '../../lib/textScale';
 import { useTrip } from '../../lib/trip';
 import { useReduceMotion } from '../../lib/useReduceMotion';
@@ -26,6 +26,7 @@ import { SparkleIcon } from '../Icons';
 import { Sheet } from '../Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../States';
 import { Text } from '../Text';
+import { IssueNotes, type PlanIssue } from './IssueNotes';
 
 type Backup = MobilePlanFragment['backups'][number];
 
@@ -299,6 +300,7 @@ export function BackupsSection({
   onSwitch,
   switching,
   bookedTitle,
+  notes,
   onAdd,
   onPick,
   onSuggest,
@@ -309,6 +311,8 @@ export function BackupsSection({
   switching: string | null;
   /** The plan's title when it stands for a booking, which a switch leaves as it is. */
   bookedTitle?: string;
+  /** What its plan says about the weather, true for them as well. */
+  notes?: readonly PlanIssue[];
   /** Without it (viewers, a plan that's over) nothing can be added. */
   onAdd?: () => void;
   onPick: () => void;
@@ -330,6 +334,7 @@ export function BackupsSection({
           {isGroup && onSwitch ? `${t.hint} ${t.forEveryone}` : t.hint}
         </Text>
       </View>
+      {backups.length > 0 && <IssueNotes issues={backupNotes(notes)} />}
       {onSwitch && bookedTitle && backups.length > 0 && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.bookingStays(bookedTitle)}

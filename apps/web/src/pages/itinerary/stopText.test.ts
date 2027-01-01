@@ -7,7 +7,7 @@ import {
   stopFits,
   stopLength,
   stopWhen,
-  needsPlaces,
+  whyNoArrange,
   undoOrder,
   stopWas,
   suggestedAbout,
@@ -136,12 +136,18 @@ describe('a suggested order', () => {
     ]);
   });
 
-  it('needs two places, or one for a day of one plan', () => {
+  it('says why a day has no Arrange this day', () => {
     const [here, nowhere] = [at(null, '10:00', { place: {} }), at(null, '12:00')];
-    expect(needsPlaces([])).toBe(false);
-    expect(needsPlaces([here])).toBe(false);
-    expect(needsPlaces([nowhere])).toBe(true);
-    expect(needsPlaces([here, nowhere])).toBe(true);
-    expect(needsPlaces([here, here, nowhere])).toBe(false);
+    const booked = at(null, '10:00', { place: {}, booking: {} });
+    expect(whyNoArrange([])).toBeNull();
+    expect(whyNoArrange([here, here])).toBeNull();
+    const evening = at(null, '18:00', { partOfDay: 'EVENING' });
+    expect(whyNoArrange([here, nowhere])).toMatch(/^Add places/);
+    // one plan has no order to suggest
+    expect(whyNoArrange([nowhere])).toBeNull();
+    expect(whyNoArrange([here])).toBeNull();
+    // places wouldn't help these
+    expect(whyNoArrange([evening, evening])).toMatch(/^Arranging/);
+    expect(whyNoArrange([here, booked])).toMatch(/^Arranging this day needs two plans/);
   });
 });
