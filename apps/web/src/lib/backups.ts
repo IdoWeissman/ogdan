@@ -162,10 +162,29 @@ export const keptIdeas = new Map<
     ideas: Idea[];
     chosen: ReadonlySet<string>;
     wishes: Wishes;
-    /** Every title shown so far, also of ideas that made room for others. */
-    shown: string[];
+    /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
+    asking?: Promise<void>;
   }
 >();
+
+/**
+ * Keeps an answer, also when the list was closed meanwhile; `instead` of the ideas nobody ticked when
+ * something else was asked for. Null when the list was added before the answer came.
+ */
+export function keepAnswer(key: string, more: readonly Idea[], wishes: Wishes, instead: boolean) {
+  const kept = keptIdeas.get(key);
+  if (!kept) return null;
+  const { chosen } = kept;
+  const ideas = [...kept.ideas.filter((s) => !instead || chosen.has(s.title)), ...more];
+  keptIdeas.set(key, { ideas, chosen, wishes });
+  return ideas;
+}
+
+/** As the API takes them. */
+export const wishesInput = ({ kinds, note }: Wishes) => ({ kinds, note: note.trim() || null });
+
+export const sameWishes = (a: Wishes, b: Wishes) =>
+  a.kinds.join() === b.kinds.join() && a.note.trim() === b.note.trim();
 
 /** The plan at its day and time: moved, its ideas no longer fit. */
 export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>

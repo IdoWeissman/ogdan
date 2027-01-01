@@ -87,7 +87,8 @@ describe('suggestBackups', () => {
     const long = 'x'.repeat(50_000);
     const plan = { ...question.plan, title: long, notes: long, location: long };
     const taken = Array.from({ length: 500 }, () => long);
-    await suggestBackups(ai, { ...question, plan, sameDay: taken, taken }, 'en');
+    const wishes = { kinds: [], note: long };
+    await suggestBackups(ai, { ...question, plan, sameDay: taken, taken, wishes }, 'en');
     expect(asked().messages[0].content[0].text.length).toBeLessThan(40_000);
   });
 

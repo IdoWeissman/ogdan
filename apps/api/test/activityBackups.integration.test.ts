@@ -333,6 +333,20 @@ describe.runIf(run)('Backups', () => {
       await db.aiSiteUsage.deleteMany({});
     });
 
+    it('looks up where a typed plan is, and counts that for the person and the site', async () => {
+      await db.aiSiteUsage.deleteMany({});
+      await db.assistantUsage.deleteMany({});
+      await gql(UPDATE, { i: { activityId: walk, location: 'Pena Palace' } });
+      const WISHED =
+        'mutation($id: ID!, $w: BackupWishes) { suggestBackups(planId: $id, wishes: $w) { title place { openThen } } }';
+      const w = { kinds: ['SHOPPING'], note: 'x'.repeat(5_000) };
+      // the only shop is in Lisbon, 25 km from there
+      expect(await refused(WISHED, { id: walk, w })).toMatch(/^Nothing the AI suggested is open/);
+      expect((await db.aiSiteUsage.findFirstOrThrow()).placeChecks).toBe(2);
+      expect((await db.assistantUsage.findFirstOrThrow()).placeChecks).toBe(2);
+      await db.aiSiteUsage.deleteMany({});
+    });
+
     it('adds all of them or none', async () => {
       const b = ['A', 'B', 'C', 'D'].map((title) => ({ title }));
       expect(await refused(ADD, { id: walk, b })).toBe('A plan can have at most 5 backups.');

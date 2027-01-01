@@ -4,7 +4,7 @@ import {
   SUGGESTIONS,
   type BackupQuestion,
 } from '../../assistant/suggestBackups.js';
-import { countTokens, takeAi, takePlaceChecks } from '../../assistant/usage.js';
+import { countTokens, takeAi } from '../../assistant/usage.js';
 import type { Activity, PartOfDay, Trip } from '../../generated/prisma/client.js';
 import type { Entry, ItineraryDay } from '../../itinerary/index.js';
 import { PART_OF_DAY, placedAt } from '../../itinerary/partOfDay.js';
@@ -15,6 +15,7 @@ import type { BackupWishes, Resolvers } from '../__generated__/resolvers-types.j
 import type { Context } from '../context.js';
 import { badInput, errorWithCode, requireTripRole } from '../errors.js';
 import { backupSlot } from './activities.js';
+import { nearDestination } from './places.js';
 
 /** The forecast for that hour, or for the day when the plan has no time; null when there's none. */
 async function weatherAt(ctx: Context, trip: Trip, date: string, time: string | null) {
@@ -106,7 +107,11 @@ function startsOf(time: string | null, part: PartOfDay | null): Visit['starts'] 
 }
 
 /** When and around where a suggested place has to be open. */
-async function visitFor(ctx: Context, plan: Activity): Promise<Visit> {
+async function visitFor(
+  ctx: Context,
+  plan: Activity,
+  allow: (n: number) => Promise<boolean>,
+): Promise<Visit> {
   const { tripId } = plan;
   const [trip, itinerary, onTrip] = await Promise.all([
     ctx.loaders.tripById.load(tripId),
@@ -125,19 +130,27 @@ async function visitFor(ctx: Context, plan: Activity): Promise<Visit> {
   const placeOf = (e: Entry | undefined) => e?.plan?.placeId ?? e?.booking?.placeId;
   const own = plan.placeId ?? placeOf(entry);
   const at = entry ? day!.entries.indexOf(entry) : -1;
-  const around = [
-    own,
-    ...(entry ? [placeOf(day!.entries[at - 1]), placeOf(day!.entries[at + 1])] : []),
-    (day?.nextStay ?? day?.stay)?.booking.placeId,
-  ];
+  const pointsOf = (ids: (string | null | undefined)[]) =>
+    ids.flatMap((id) => onTrip.find((p) => p.id === id) ?? []);
+  const around = entry ? [placeOf(day!.entries[at - 1]), placeOf(day!.entries[at + 1])] : [];
+  /** One that is only typed can be far from everything else that day, so it's looked up too. */
+  const typed = async () => {
+    const query = nearDestination(plan.location!, trip!.destination);
+    if (!ctx.places || !(await allow(1).catch(() => false))) return [];
+    return (await ctx.places.search(query).catch(() => [])).slice(0, 1);
+  };
+  const near = async () => {
+    if (own) return pointsOf([own, ...around]);
+    if (plan.location) return typed();
+    const beside = pointsOf(around);
+    return beside.length ? beside : pointsOf([(day?.nextStay ?? day?.stay)?.booking.placeId]);
+  };
   return {
     destination: trip!.destination,
     date: day?.date ?? null,
     starts: startsOf(entry?.time ?? plan.startTime, plan.partOfDay),
     minutes: plan.durationMinutes,
-    // a plan somewhere that is only typed can be far from everything else that day
-    near:
-      plan.location && !own ? [] : around.flatMap((id) => onTrip.find((p) => p.id === id) ?? []),
+    near: await near(),
     taken: onTrip.map((p) => p.googlePlaceId),
   };
 }
@@ -168,9 +181,10 @@ export const suggestionResolvers: Resolvers = {
           'RATE_LIMITED',
         );
       if (!ideas.length) throw badInput("The AI couldn't come up with anything. Please try again.");
-      const suggestions = await checkIdeas(ideas, await visitFor(ctx, plan), {
+      const allow = (n: number) => takeAi(ctx.db, ctx.env, userId, 'placeChecks', n);
+      const suggestions = await checkIdeas(ideas, await visitFor(ctx, plan, allow), {
         places: ctx.places,
-        allow: (n) => takePlaceChecks(ctx.db, ctx.env, n),
+        allow,
         most: SUGGESTIONS,
       });
       if (!suggestions.length)

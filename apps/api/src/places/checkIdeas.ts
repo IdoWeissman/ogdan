@@ -3,6 +3,7 @@
  * the hour and isn't far away. What fails is left out; what couldn't be checked is kept without a
  * place, so people can tell the two apart.
  */
+import { normalize } from '../itinerary/match.js';
 import { closedReason } from '../planning/plan.js';
 import { metresBetween, type Point } from '../planning/travel.js';
 import type { FoundPlace, PlacesClient } from './google.js';
@@ -37,32 +38,35 @@ export interface Visit {
 const FAR_METRES = 10_000;
 const TYPICAL_MINUTES = 90;
 
-const KINDS = new Set<string>(
-  'the and museum gallery cafe coffee restaurant bar pub park garden market shop store center centre house theatre theater cinema church hotel tower palace national city old'.split(
-    ' ',
-  ),
+/** Words that don't say which place it is. */
+const COMMON = new Set(
+  (
+    'the a an and of at in on by for to de da do das dos del della di la le les el los las du des der die das ' +
+    'museum museu musee museo gallery cafe coffee restaurant bar pub park garden jardim market mercado shop ' +
+    'store center centre house theatre theater cinema church hotel tower palace castle national city old'
+  ).split(' '),
 );
-/** "Café São Jorge" → ["cafe", "sao", "jorge"] */
-const wordsOf = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu) ?? ([] as string[]);
+
+const wordsOf = (text: string) => normalize(text).split(' ').filter(Boolean);
 
 /**
- * Google answers a name it doesn't know with something similar nearby, so the two must share a word
- * that says which one it is: not "museum", nor the city's name unless there's nothing else.
+ * Google answers a name it doesn't know with something similar nearby, so at least half of the words
+ * that tell which one it is must be there: not "museum" or "of", nor the city's name unless there's
+ * nothing else. A name can have another one in brackets, and either will do.
  */
 export function sameName(asked: string, found: string, destination: string): boolean {
   const city = new Set(wordsOf(destination));
-  const telling = (words: string[]) =>
-    words.filter((w) => w.length > 1 && !KINDS.has(w) && !city.has(w));
-  const a = wordsOf(asked);
-  const b = wordsOf(found);
-  const mine = telling(a);
-  if (mine.length) return mine.some((w) => b.includes(w));
-  return a.length > 0 && a.every((w) => b.includes(w));
+  const has = new Set(wordsOf(found));
+  return asked
+    .split(/[()]/)
+    .map(wordsOf)
+    .filter((words) => words.length > 0)
+    .some((words) => {
+      const telling = words.filter((w) => !COMMON.has(w) && !city.has(w));
+      return telling.length
+        ? telling.filter((w) => has.has(w)).length * 2 >= telling.length
+        : words.every((w) => has.has(w));
+    });
 }
 
 function openThen(place: FoundPlace, visit: Visit, minutes: number | null): boolean | null {

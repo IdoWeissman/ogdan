@@ -162,7 +162,7 @@ it('keeps the ideas and the choice when it’s closed, without asking again', as
 it('asks for what they feel like, and for something else keeps only what’s ticked', async () => {
   const food = { kinds: ['FOOD', 'KIDS'], note: 'not too expensive' };
   const shows = { ...food, kinds: ['SHOWS', 'KIDS'] };
-  open([says([], ['Tiles', 'Bookshop'], food), says(['Tiles', 'Bookshop'], ['Fado'], shows)]);
+  open([says([], ['Tiles', 'Bookshop'], food), says(['Bookshop'], ['Fado'], shows)]);
   press('Good for kids');
   press('Food & drink');
   const note = screen.getByLabelText('Anything else? (optional)');
@@ -201,4 +201,30 @@ it('says what Google Maps knows about each, and opens the place it found', async
     }).href;
   expect(link('Bookshop')).toContain('query_place_id=place-bookshop');
   expect(link('Tiles')).not.toContain('query_place_id');
+});
+
+it('waits for the same answer when it’s closed while asking and opened again', async () => {
+  open([{ ...says([], ['Tiles']), delay: 50 }]);
+  ask();
+  cleanup();
+  // no answer is ready, so asking again would fail
+  open([]);
+  expect(screen.queryByRole('button', { name: 'Suggest activities', hidden: true })).toBeNull();
+  expect(await box('Tiles')).toBeTruthy();
+});
+
+it('keeps the ideas, and what they’re for, when asking for something else fails', async () => {
+  const music = { kinds: ['SHOWS'], note: null };
+  open([
+    says([], ['Tiles']),
+    { request: says([], [], music).request, result: { errors: [{ message: 'Resting.' }] } },
+  ]);
+  ask();
+  await box('Tiles');
+  press('Change what to look for');
+  press('Music & shows');
+  ask();
+  expect(await screen.findByText('Resting.')).toBeTruthy();
+  expect(await box('Tiles')).toBeTruthy();
+  expect(screen.getByText('Looking for: anything that fits')).toBeTruthy();
 });

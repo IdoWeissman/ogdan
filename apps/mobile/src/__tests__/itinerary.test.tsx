@@ -957,7 +957,7 @@ describe('Itinerary', () => {
         mocks: [
           ...planned,
           suggesting([], ['Fado', 'Bookshop'], food),
-          suggesting(['Fado', 'Bookshop'], ['Tile workshop'], {
+          suggesting(['Bookshop'], ['Tile workshop'], {
             ...food,
             kinds: ['FOOD', 'ACTIVE'],
           }),

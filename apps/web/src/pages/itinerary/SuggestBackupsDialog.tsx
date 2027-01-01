@@ -10,12 +10,15 @@ import {
   ACTIVITY_KINDS,
   fromSuggestion,
   ideasKey,
+  keepAnswer,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
   NO_WISHES,
+  sameWishes,
   toggleKind,
   WISH_NOTE_LENGTH,
+  wishesInput,
   type Idea,
   type Wishes,
 } from '../../lib/backups';
@@ -51,8 +54,10 @@ export function SuggestBackupsDialog({
   const [wishes, setWishes] = useState<Wishes>(kept?.wishes ?? NO_WISHES);
   /** What the ideas were asked for: the form can be changed and left again. */
   const [askedFor, setAskedFor] = useState(wishes);
-  const [choosing, setChoosing] = useState(!kept?.ideas.length);
-  const [asking, setAsking] = useState(false);
+  const [choosing, setChoosing] = useState(!kept?.ideas.length && !kept?.asking);
+  const [asking, setAsking] = useState(!!kept?.asking);
+  /** What's asked for is something else, so the ideas nobody ticked are on their way out. */
+  const [replacing, setReplacing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<{
     message: string;
@@ -61,51 +66,78 @@ export function SuggestBackupsDialog({
   } | null>(null);
   const [suggestions, setSuggestions] = useState<Idea[]>(kept?.ideas ?? []);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
-  const [shown, setShown] = useState<string[]>(kept?.shown ?? []);
   const { trip } = useTrip();
   const id = useId();
   const room = MAX_BACKUPS - plan.backups.length;
 
-  const ask = async (wanted: Wishes, { instead = false } = {}) => {
+  const ask = (wanted: Wishes, instead = false) => {
+    const before = askedFor;
     setAsking(true);
+    setReplacing(instead);
+    setAskedFor(wanted);
     // a question that failed is still said while it's tried again
     setFailed((was) => (was?.asking ? was : null));
-    try {
-      const { data } = await suggest({
-        variables: {
-          planId: plan.id,
-          besides: shown,
-          wishes: { kinds: wanted.kinds, note: wanted.note.trim() || null },
-        },
-      });
-      const more = data?.suggestBackups ?? [];
-      // also when the list was closed meanwhile
-      const ticked = keptIdeas.get(key)?.chosen ?? chosen;
-      const stay = instead ? suggestions.filter((s) => ticked.has(s.title)) : suggestions;
-      const ideas = [...stay, ...more];
-      const all = [...shown, ...more.map((s) => s.title)];
-      setSuggestions(ideas);
-      setShown(all);
-      keptIdeas.set(key, { ideas, chosen: ticked, wishes: wanted, shown: all });
-      setFailed(null);
-    } catch (err) {
-      const limit = codeFromError(err) === 'RATE_LIMITED';
-      setFailed({ asking: true, limit, message: messageFromError(err, t.suggestFailed) });
-    } finally {
-      setAsking(false);
-    }
+    const besides = suggestions
+      .map((s) => s.title)
+      .filter((title) => !instead || chosen.has(title));
+    const answer = async () => {
+      try {
+        const { data } = await suggest({
+          variables: { planId: plan.id, besides, wishes: wishesInput(wanted) },
+        });
+        const ideas = keepAnswer(key, data?.suggestBackups ?? [], wanted, instead);
+        if (ideas) setSuggestions(ideas);
+        setFailed(null);
+      } catch (err) {
+        // the ideas still listed are what was asked for before
+        if (suggestions.length) setAskedFor(before);
+        const kept = keptIdeas.get(key);
+        if (kept) keptIdeas.set(key, { ...kept, asking: undefined });
+        const limit = codeFromError(err) === 'RATE_LIMITED';
+        setFailed({ asking: true, limit, message: messageFromError(err, t.suggestFailed) });
+      } finally {
+        setAsking(false);
+        setReplacing(false);
+      }
+    };
+    const asking = answer();
+    keptIdeas.set(key, { ideas: suggestions, chosen, wishes: before, asking });
+    return asking;
   };
-  /** From the form: the ideas nobody ticked make room for those that fit better. */
+  /** From the form: the ideas nobody ticked make room when something else is asked for. */
   const submit = () => {
-    setAskedFor(wishes);
     setFailed(null);
     setChoosing(false);
-    void ask(wishes, { instead: true });
+    void ask(wishes, !sameWishes(wishes, askedFor));
   };
 
   useEffect(() => {
-    keptIdeas.set(key, { ideas: suggestions, chosen, wishes: choosing ? wishes : askedFor, shown });
-  }, [key, suggestions, chosen, wishes, askedFor, choosing, shown]);
+    // what's typed in the form is only kept until there are ideas, which say what they're for
+    const draft = choosing && !suggestions.length;
+    keptIdeas.set(key, {
+      ...keptIdeas.get(key),
+      ideas: suggestions,
+      chosen,
+      wishes: draft ? wishes : askedFor,
+    });
+  }, [key, suggestions, chosen, wishes, askedFor, choosing]);
+
+  // closed while it was asked, and opened again: waits for that answer, as another one costs money
+  useEffect(() => {
+    let here = true;
+    void kept?.asking?.then(() => {
+      if (!here) return;
+      const now = keptIdeas.get(key);
+      setSuggestions(now?.ideas ?? []);
+      setAskedFor(now?.wishes ?? NO_WISHES);
+      setChoosing(!now?.ideas.length);
+      setAsking(false);
+    });
+    return () => {
+      here = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // what was pressed is gone once the form and the list trade places
   const lead = useRef<HTMLParagraphElement>(null);
@@ -134,7 +166,8 @@ export function SuggestBackupsDialog({
     }
   };
   const full = chosen.size >= room;
-  const listed = !choosing && suggestions.length > 0;
+  const ideas = replacing ? suggestions.filter((s) => chosen.has(s.title)) : suggestions;
+  const listed = !choosing && ideas.length > 0;
   const wanted = [...askedFor.kinds.map((kind) => t.kinds[kind]), askedFor.note.trim()].filter(
     Boolean,
   );
@@ -266,7 +299,7 @@ export function SuggestBackupsDialog({
         )}
         {listed && (
           <ul className="flex flex-col gap-2">
-            {suggestions.map((s, i) => {
+            {ideas.map((s, i) => {
               const on = chosen.has(s.title);
               const off = full && !on;
               const length = s.durationMinutes && t.about(durationText(s.durationMinutes));

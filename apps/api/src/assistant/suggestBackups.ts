@@ -77,7 +77,7 @@ Rules:
 - Vary them: not five museums.
 - Only real places you are sure exist, by the name on the map. When you aren't sure of a place's name, suggest the kind of activity and the neighbourhood instead ("Pastry shops around Rua Augusta").
 - Nothing from "taken", also under another name.
-- place: when the suggestion is at one place, only that place's name, in English as Google Maps has it. Empty when it's a kind of activity in an area. It is looked up there, and left out if it isn't found.
+- place: when the suggestion is at one place, only that place's name as Google Maps has it in English, with the local name in brackets when that's different ("St. George's Castle (Castelo de São Jorge)"). Empty when it's a kind of activity in an area. It is looked up there, and left out if it isn't found.
 - title: short, as it would stand on an itinerary. No time, price or full stop.
 - why: one short sentence, at most 15 words, on why it fits this plan. Don't state prices, opening hours, ratings or walking times: you can't check them.
 - location: the neighbourhood or street, short. Empty if you don't know it.
@@ -182,40 +182,78 @@ export function suggestionsAi(env: Env, allow: AiConfig['allow']): AiConfig | nu
     : null;
 }
 
-/** What the prepared suggestions are, in the order of each language's list below. */
-const DEMO_KINDS: [kinds: ActivityKind[], place: string][] = [
-  [['SHOWS'], ''],
-  [['FOOD'], ''],
-  [['SHOPPING', 'CULTURE', 'RELAX'], 'Livraria Bertrand'],
-  [['ACTIVE', 'CULTURE', 'KIDS'], ''],
-  [['CULTURE', 'KIDS'], 'Lisbon Story Centre'],
-  [['FOOD', 'RELAX', 'KIDS'], ''],
-  [['CULTURE', 'KIDS'], 'National Coach Museum'],
-  [['FOOD', 'RELAX', 'NATURE'], ''],
+/** Each with its title and why it fits, in both languages. */
+const DEMO: ({
+  kinds: ActivityKind[];
+  place: string;
+  location: string;
+  durationMinutes: number;
+} & Record<Locale, [title: string, why: string]>)[] = [
+  {
+    kinds: ['SHOWS'],
+    place: '',
+    location: 'Chiado',
+    durationMinutes: 60,
+    en: ['Fado in Chiado', 'Live music under a roof, so rain doesn’t matter.'],
+    he: ['פאדו ב-Chiado', 'מוזיקה חיה במקום מקורה, אז הגשם לא מפריע.'],
+  },
+  {
+    kinds: ['FOOD'],
+    place: '',
+    location: 'Rossio',
+    durationMinutes: 45,
+    en: ['Ginjinha tasting', 'A short stop that fits before dinner.'],
+    he: ['טעימות ג׳ינג׳יניה', 'עצירה קצרה שמתאימה לפני ארוחת הערב.'],
+  },
+  {
+    kinds: ['SHOPPING', 'CULTURE', 'RELAX'],
+    place: 'Livraria Bertrand',
+    location: 'Chiado',
+    durationMinutes: 45,
+    en: ['Livraria Bertrand', 'One of the oldest bookshops there is, and indoors.'],
+    he: ['Livraria Bertrand', 'אחת מחנויות הספרים הוותיקות בעולם, במקום מקורה.'],
+  },
+  {
+    kinds: ['ACTIVE', 'CULTURE', 'KIDS'],
+    place: '',
+    location: 'Alfama',
+    durationMinutes: 120,
+    en: ['Tile painting workshop', 'Something to make together, whatever the weather.'],
+    he: ['סדנת ציור על אריחים', 'משהו ליצור ביחד, בכל מזג אוויר.'],
+  },
+  {
+    kinds: ['CULTURE', 'KIDS'],
+    place: 'Lisbon Story Centre',
+    location: 'Praça do Comércio',
+    durationMinutes: 60,
+    en: ['Lisbon Story Centre', 'The city’s history indoors, by the river.'],
+    he: ['Lisbon Story Centre', 'ההיסטוריה של העיר, במקום מקורה ליד הנהר.'],
+  },
+  {
+    kinds: ['FOOD', 'RELAX', 'KIDS'],
+    place: '',
+    location: 'Baixa',
+    durationMinutes: 60,
+    en: ['Pastry shops around Rua Augusta', 'Easy to start and stop at any hour.'],
+    he: ['קונדיטוריות סביב Rua Augusta', 'קל להתחיל ולסיים בכל שעה.'],
+  },
+  {
+    kinds: ['CULTURE', 'KIDS'],
+    place: 'National Coach Museum',
+    location: 'Belém',
+    durationMinutes: 90,
+    en: ['National Coach Museum', 'Large and indoors, good for a group.'],
+    he: ['National Coach Museum', 'גדול ומקורה, טוב לקבוצה.'],
+  },
+  {
+    kinds: ['FOOD', 'RELAX', 'NATURE'],
+    place: '',
+    location: 'Bairro Alto',
+    durationMinutes: 90,
+    en: ['Rooftop drinks in Bairro Alto', 'A view without a long walk.'],
+    he: ['משקה על גג ב-Bairro Alto', 'נוף בלי הליכה ארוכה.'],
+  },
 ];
-
-const DEMO: Record<Locale, [title: string, why: string, location: string, minutes: number][]> = {
-  en: [
-    ['Fado in Chiado', 'Live music under a roof, so rain doesn’t matter.', 'Chiado', 60],
-    ['Ginjinha tasting', 'A short stop that fits before dinner.', 'Rossio', 45],
-    ['Livraria Bertrand', 'One of the oldest bookshops there is, and indoors.', 'Chiado', 45],
-    ['Tile painting workshop', 'Something to make together, whatever the weather.', 'Alfama', 120],
-    ['Lisbon Story Centre', 'The city’s history indoors, by the river.', 'Praça do Comércio', 60],
-    ['Pastry shops around Rua Augusta', 'Easy to start and stop at any hour.', 'Baixa', 60],
-    ['National Coach Museum', 'Large and indoors, good for a group.', 'Belém', 90],
-    ['Rooftop drinks in Bairro Alto', 'A view without a long walk.', 'Bairro Alto', 90],
-  ],
-  he: [
-    ['פאדו ב-Chiado', 'מוזיקה חיה במקום מקורה, אז הגשם לא מפריע.', 'Chiado', 60],
-    ['טעימות ג׳ינג׳יניה', 'עצירה קצרה שמתאימה לפני ארוחת הערב.', 'Rossio', 45],
-    ['Livraria Bertrand', 'אחת מחנויות הספרים הוותיקות בעולם, במקום מקורה.', 'Chiado', 45],
-    ['סדנת ציור על אריחים', 'משהו ליצור ביחד, בכל מזג אוויר.', 'Alfama', 120],
-    ['Lisbon Story Centre', 'ההיסטוריה של העיר, במקום מקורה ליד הנהר.', 'Praça do Comércio', 60],
-    ['קונדיטוריות סביב Rua Augusta', 'קל להתחיל ולסיים בכל שעה.', 'Baixa', 60],
-    ['National Coach Museum', 'גדול ומקורה, טוב לקבוצה.', 'Belém', 90],
-    ['משקה על גג ב-Bairro Alto', 'נוף בלי הליכה ארוכה.', 'Bairro Alto', 90],
-  ],
-};
 
 /** Prepared Lisbon suggestions (`ASSISTANT_DRIVER=demo`), for CI and a setup without a key. */
 const demoAnswer: typeof fetch = async (_url, init) => {
@@ -229,14 +267,16 @@ const demoAnswer: typeof fetch = async (_url, init) => {
   };
   const wished = (kinds: ActivityKind[]) =>
     !wishes?.kinds.length || kinds.some((kind) => wishes.kinds.includes(KINDS[kind]));
-  const suggestions = DEMO[text.startsWith('Write in Hebrew') ? 'he' : 'en']
-    .map(([title, why, location, durationMinutes], i) => {
-      const [kinds, place] = DEMO_KINDS[i]!;
-      return { title, why, location, durationMinutes, place, kinds };
-    })
-    .filter(({ title, kinds }) => !taken.includes(title) && wished(kinds))
+  const locale = text.startsWith('Write in Hebrew') ? 'he' : 'en';
+  const suggestions = DEMO.filter((idea) => !taken.includes(idea[locale][0]) && wished(idea.kinds))
     .slice(0, ASKED)
-    .map(({ kinds: _kinds, ...idea }) => idea);
+    .map(({ place, location, durationMinutes, [locale]: [title, why] }) => ({
+      title,
+      why,
+      location,
+      durationMinutes,
+      place,
+    }));
   return Response.json({
     id: 'demo',
     type: 'message',

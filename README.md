@@ -190,7 +190,7 @@ question ─► index sync (only changed chunks are re-embedded)
   keyword search alone.
 - **Safe by design**: the same tools and role checks as the app; writes only through a confirm by the
   user; daily caps per user and per site (`ASSISTANT_DAILY_QUESTIONS`, `ASSISTANT_SITE_DAILY_QUESTIONS`),
-  and for places it suggests as backups, looked up on Google Maps (`PLACE_SITE_DAILY_CHECKS`)
+  and for places it suggests as backups, looked up on Google Maps (`PLACE_DAILY_CHECKS`, `PLACE_SITE_DAILY_CHECKS`)
   for the public demo.
 - **Measured**: `pnpm --filter @ogdan/api eval:assistant` builds an invented trip and reports
   hit@1 / hit@5 / MRR per search mode and question type (exact, paraphrase, document, Hebrew).

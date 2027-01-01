@@ -136,6 +136,9 @@ it.each([
   ['Café Lisboa', 'Lisboa Café', true],
   ['Lisbon Museum', 'Museum of Lisbon', true],
   ['National Museum', 'Coach Museum', false],
+  ['Museum of Fado', 'Museum of the Orient', false],
+  ['Jardim da Estrela', 'Museu da Farmácia', false],
+  ['St. George’s Castle (Castelo de São Jorge)', 'Castelo de São Jorge', true],
 ])('%s is %s: %s', (asked, got, same) => {
   expect(sameName(asked, got, 'Lisbon, Portugal')).toBe(same);
 });
