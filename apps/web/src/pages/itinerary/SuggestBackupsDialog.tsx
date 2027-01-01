@@ -1,16 +1,23 @@
 import { useMutation } from '@apollo/client/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
+import { chipCls } from '../../components/chip';
 import { CancelButton, Dialog } from '../../components/Dialog';
-import { ExternalIcon, SparkleIcon } from '../../components/Icons';
+import { TextField } from '../../components/Fields';
+import { CheckIcon, ExternalIcon, PinIcon, SparkleIcon } from '../../components/Icons';
 import { ErrorState, Skeleton } from '../../components/States';
 import {
+  ACTIVITY_KINDS,
   fromSuggestion,
   ideasKey,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
+  NO_WISHES,
+  toggleKind,
+  WISH_NOTE_LENGTH,
   type Idea,
+  type Wishes,
 } from '../../lib/backups';
 import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -19,7 +26,10 @@ import { useTrip } from '../../lib/trip';
 import { durationText } from './planText';
 import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
 
-/** What the AI would do instead of the plan; the ones ticked become its backups (rules §2 · 03 Backups). */
+/**
+ * Asks what they feel like, then lists what the AI would do instead of the plan; the ones ticked become
+ * its backups (rules §2 · 03 Backups).
+ */
 export function SuggestBackupsDialog({
   plan,
   day,
@@ -38,7 +48,11 @@ export function SuggestBackupsDialog({
   const [addBackups] = useMutation(AddBackupsDocument);
   const key = ideasKey(plan, day);
   const kept = keptIdeas.get(key);
-  const [asking, setAsking] = useState(!kept);
+  const [wishes, setWishes] = useState<Wishes>(kept?.wishes ?? NO_WISHES);
+  /** What the ideas were asked for: the form can be changed and left again. */
+  const [askedFor, setAskedFor] = useState(wishes);
+  const [choosing, setChoosing] = useState(!kept?.ideas.length);
+  const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<{
     message: string;
@@ -47,21 +61,32 @@ export function SuggestBackupsDialog({
   } | null>(null);
   const [suggestions, setSuggestions] = useState<Idea[]>(kept?.ideas ?? []);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
+  const [shown, setShown] = useState<string[]>(kept?.shown ?? []);
   const { trip } = useTrip();
   const id = useId();
   const room = MAX_BACKUPS - plan.backups.length;
 
-  const ask = async () => {
+  const ask = async (wanted: Wishes, { instead = false } = {}) => {
     setAsking(true);
     // a question that failed is still said while it's tried again
     setFailed((was) => (was?.asking ? was : null));
     try {
-      const besides = suggestions.map((s) => s.title);
-      const { data } = await suggest({ variables: { planId: plan.id, besides } });
-      const ideas = [...suggestions, ...(data?.suggestBackups ?? [])];
-      setSuggestions(ideas);
+      const { data } = await suggest({
+        variables: {
+          planId: plan.id,
+          besides: shown,
+          wishes: { kinds: wanted.kinds, note: wanted.note.trim() || null },
+        },
+      });
+      const more = data?.suggestBackups ?? [];
       // also when the list was closed meanwhile
-      keptIdeas.set(key, { ideas, chosen: keptIdeas.get(key)?.chosen ?? chosen });
+      const ticked = keptIdeas.get(key)?.chosen ?? chosen;
+      const stay = instead ? suggestions.filter((s) => ticked.has(s.title)) : suggestions;
+      const ideas = [...stay, ...more];
+      const all = [...shown, ...more.map((s) => s.title)];
+      setSuggestions(ideas);
+      setShown(all);
+      keptIdeas.set(key, { ideas, chosen: ticked, wishes: wanted, shown: all });
       setFailed(null);
     } catch (err) {
       const limit = codeFromError(err) === 'RATE_LIMITED';
@@ -70,18 +95,25 @@ export function SuggestBackupsDialog({
       setAsking(false);
     }
   };
-  // each question costs money, so opening asks once, also when React mounts twice
-  const asked = useRef(false);
-  useEffect(() => {
-    if (asked.current || kept) return;
-    asked.current = true;
-    void ask();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /** From the form: the ideas nobody ticked make room for those that fit better. */
+  const submit = () => {
+    setAskedFor(wishes);
+    setFailed(null);
+    setChoosing(false);
+    void ask(wishes, { instead: true });
+  };
 
   useEffect(() => {
-    if (suggestions.length) keptIdeas.set(key, { ideas: suggestions, chosen });
-  }, [key, suggestions, chosen]);
+    keptIdeas.set(key, { ideas: suggestions, chosen, wishes: choosing ? wishes : askedFor, shown });
+  }, [key, suggestions, chosen, wishes, askedFor, choosing, shown]);
+
+  // what was pressed is gone once the form and the list trade places
+  const lead = useRef<HTMLParagraphElement>(null);
+  const was = useRef(choosing);
+  useEffect(() => {
+    if (was.current !== choosing) lead.current?.focus();
+    was.current = choosing;
+  }, [choosing]);
 
   const toggle = (title: string) => {
     const next = new Set(chosen);
@@ -102,6 +134,10 @@ export function SuggestBackupsDialog({
     }
   };
   const full = chosen.size >= room;
+  const listed = !choosing && suggestions.length > 0;
+  const wanted = [...askedFor.kinds.map((kind) => t.kinds[kind]), askedFor.note.trim()].filter(
+    Boolean,
+  );
 
   return (
     <Dialog
@@ -111,46 +147,124 @@ export function SuggestBackupsDialog({
       title={t.suggestTitle}
       saving={saving}
       footer={
-        suggestions.length > 0 && (
+        choosing ? (
           <>
-            {failed ? (
-              <p role="alert" className="w-full text-sm text-negative-ink">
-                {failed.message}
-              </p>
+            {suggestions.length > 0 ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setWishes(askedFor);
+                  setChoosing(false);
+                }}
+              >
+                {t.backToIdeas}
+              </Button>
             ) : (
-              full && (
-                <p role="status" className="w-full text-meta text-ink-secondary">
-                  {t.noMoreRoom(MAX_BACKUPS)}
-                </p>
-              )
+              <CancelButton />
             )}
-            <CancelButton disabled={saving} />
-            <Button
-              disabled={chosen.size === 0 || chosen.size > room}
-              // not disabled while it saves: that would drop the focus, also when it fails
-              aria-busy={saving}
-              onClick={() => !saving && void add()}
-            >
-              {saving ? m.itinerary.form.adding : t.addChosen(chosen.size)}
+            <Button id="suggest-ideas" onClick={submit}>
+              <SparkleIcon size={16} />
+              {t.suggestSubmit}
             </Button>
           </>
+        ) : (
+          listed && (
+            <>
+              {failed ? (
+                <p role="alert" className="w-full text-sm text-negative-ink">
+                  {failed.message}
+                </p>
+              ) : (
+                full && (
+                  <p role="status" className="w-full text-meta text-ink-secondary">
+                    {t.noMoreRoom(MAX_BACKUPS)}
+                  </p>
+                )
+              )}
+              <CancelButton disabled={saving} />
+              <Button
+                disabled={chosen.size === 0 || chosen.size > room}
+                // not disabled while it saves: that would drop the focus, also when it fails
+                aria-busy={saving}
+                onClick={() => !saving && void add()}
+              >
+                {saving ? m.itinerary.form.adding : t.addChosen(chosen.size)}
+              </Button>
+            </>
+          )
         )
       }
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1 wrap-anywhere">
-          <p className="text-sm font-semibold">{t.insteadOf(plan.title, whenText(plan))}</p>
-          {suggestions.length > 0 && (
-            <p className="text-meta text-ink-secondary">{t.suggestHint(room)}</p>
+          <p ref={lead} tabIndex={-1} className="text-sm font-semibold outline-none">
+            {t.insteadOf(plan.title, whenText(plan))}
+          </p>
+          {!choosing && (
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 text-meta text-ink-secondary">
+                {t.lookingFor(wanted.join(', ') || null)}
+              </p>
+              <Button
+                variant="ghost"
+                className="-me-3 shrink-0 px-3 text-sm text-accent-strong!"
+                disabled={saving || asking}
+                aria-label={`${t.changeWishes}${t.changeWishesOf}`}
+                onClick={() => setChoosing(true)}
+              >
+                {t.changeWishes}
+              </Button>
+            </div>
           )}
-          <p
-            role="status"
-            className={suggestions.length > 0 ? 'sr-only' : 'text-meta text-ink-secondary'}
-          >
+          {listed && <p className="text-meta text-ink-secondary">{t.suggestHint(room)}</p>}
+          <p role="status" className={listed ? 'sr-only' : 'text-meta text-ink-secondary'}>
             {asking && t.suggesting(plan.title)}
           </p>
         </div>
-        {suggestions.length > 0 && (
+        {choosing && (
+          <>
+            <div
+              role="group"
+              aria-labelledby={`${id}-kinds`}
+              aria-describedby={`${id}-kinds-hint`}
+              className="flex flex-col gap-1.5"
+            >
+              <p id={`${id}-kinds`} className="text-sm font-semibold">
+                {t.feelLike}
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {ACTIVITY_KINDS.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={wishes.kinds.includes(kind)}
+                    onClick={() => setWishes(toggleKind(wishes, kind))}
+                    className={chipCls(wishes.kinds.includes(kind))}
+                  >
+                    {t.kinds[kind]}
+                  </button>
+                ))}
+              </div>
+              <p id={`${id}-kinds-hint`} className="text-meta text-ink-muted">
+                {t.feelLikeHint}
+              </p>
+            </div>
+            <TextField
+              label={t.note}
+              placeholder={t.notePlaceholder}
+              dir="auto"
+              maxLength={WISH_NOTE_LENGTH}
+              value={wishes.note}
+              onChange={(e) => setWishes({ ...wishes, note: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                submit();
+              }}
+            />
+          </>
+        )}
+        {listed && (
           <ul className="flex flex-col gap-2">
             {suggestions.map((s, i) => {
               const on = chosen.has(s.title);
@@ -193,6 +307,17 @@ export function SuggestBackupsDialog({
                           {s.location && length && ' · '}
                           {length}{' '}
                         </span>
+                        <span
+                          className={`flex items-start gap-1 text-xs ${s.place ? 'font-semibold' : ''}`}
+                        >
+                          {s.place &&
+                            (s.place.openThen ? (
+                              <CheckIcon size={14} className="mt-px shrink-0" />
+                            ) : (
+                              <PinIcon size={14} className="mt-px shrink-0" />
+                            ))}
+                          {s.place ? t.onMap(s.place.openThen ?? null) : t.notOnMap}{' '}
+                        </span>
                         <span className="text-meta">
                           <bdi dir="auto">{s.why}</bdi>
                         </span>
@@ -225,18 +350,21 @@ export function SuggestBackupsDialog({
             <Skeleton className="h-28 rounded-control" />
           </div>
         )}
-        {failed?.asking && suggestions.length === 0 && (
+        {!choosing && failed?.asking && suggestions.length === 0 && (
           // the day's limit doesn't go away by trying again
-          <ErrorState message={failed.message} onRetry={failed.limit ? undefined : ask} />
+          <ErrorState
+            message={failed.message}
+            onRetry={failed.limit ? undefined : () => ask(askedFor)}
+          />
         )}
-        {suggestions.length > 0 && !full && !failed?.limit && (
+        {listed && !full && !failed?.limit && (
           <Button
             variant="ghost"
             className="self-start px-3 text-sm text-accent-strong!"
             disabled={saving}
             // stays while it asks and when that fails, so the keyboard keeps its place
             aria-busy={asking}
-            onClick={() => !asking && void ask()}
+            onClick={() => !asking && void ask(askedFor)}
           >
             <SparkleIcon size={16} />
             {t.suggestMore}

@@ -153,6 +153,8 @@ const EXACT: Record<string, string> = {
   'Invalid details.': 'הפרטים לא תקינים.',
   "The AI couldn't come up with anything. Please try again.":
     'ה-AI לא הצליח להציע כלום. אפשר לנסות שוב.',
+  'Nothing the AI suggested is open then and nearby. Try again, or ask for something else.':
+    'שום דבר שה-AI הציע לא פתוח אז וקרוב. אפשר לנסות שוב, או לבקש משהו אחר.',
   'Reading the trip…': 'קורא את הטיול…',
   'Searching the trip…': 'מחפש בטיול…',
   'Looking at the trip…': 'מסתכל על הטיול…',

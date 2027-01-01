@@ -58,6 +58,11 @@ export {
 
 export { costText } from '../../../web/src/lib/planCost';
 export {
+  ACTIVITY_KINDS,
+  NO_WISHES,
+  toggleKind,
+  WISH_NOTE_LENGTH,
+  type Wishes,
   backupsById,
   fromSuggestion,
   hourOf,

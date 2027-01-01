@@ -1,0 +1,138 @@
+/**
+ * Checks places an AI named against Google Maps: that each exists, hasn't closed down, is open at
+ * the hour and isn't far away. What fails is left out; what couldn't be checked is kept without a
+ * place, so people can tell the two apart.
+ */
+import { closedReason } from '../planning/plan.js';
+import { metresBetween, type Point } from '../planning/travel.js';
+import type { FoundPlace, PlacesClient } from './google.js';
+
+export interface NamedIdea {
+  /** The one place it's at, as on the map; null for a kind of activity ("pastry shops"). */
+  place: string | null;
+  location: string | null;
+  durationMinutes: number | null;
+}
+
+export interface CheckedPlace {
+  googlePlaceId: string;
+  /** Null when its hours or the day aren't known. */
+  openThen: boolean | null;
+}
+
+export interface Visit {
+  destination: string;
+  /** "YYYY-MM-DD", or null for a plan without a day. */
+  date: string | null;
+  /** When it can start, in minutes of the day: an exact time is both. */
+  starts: { from: number; to: number };
+  minutes: number | null;
+  /** The plan, and where the group is before and after it. Empty when that isn't known. */
+  near: Point[];
+  /** Google ids of what's on the trip already. */
+  taken: string[];
+}
+
+/** Further than this from all of `near`, it doesn't fit in the plan's time. */
+const FAR_METRES = 10_000;
+const TYPICAL_MINUTES = 90;
+
+const KINDS = new Set<string>(
+  'the and museum gallery cafe coffee restaurant bar pub park garden market shop store center centre house theatre theater cinema church hotel tower palace national city old'.split(
+    ' ',
+  ),
+);
+/** "Café São Jorge" → ["cafe", "sao", "jorge"] */
+const wordsOf = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? ([] as string[]);
+
+/**
+ * Google answers a name it doesn't know with something similar nearby, so the two must share a word
+ * that says which one it is: not "museum", nor the city's name unless there's nothing else.
+ */
+export function sameName(asked: string, found: string, destination: string): boolean {
+  const city = new Set(wordsOf(destination));
+  const telling = (words: string[]) =>
+    words.filter((w) => w.length > 1 && !KINDS.has(w) && !city.has(w));
+  const a = wordsOf(asked);
+  const b = wordsOf(found);
+  const mine = telling(a);
+  if (mine.length) return mine.some((w) => b.includes(w));
+  return a.length > 0 && a.every((w) => b.includes(w));
+}
+
+function openThen(place: FoundPlace, visit: Visit, minutes: number | null): boolean | null {
+  if (!visit.date || !place.periods.length) return null;
+  const weekday = new Date(`${visit.date}T00:00:00Z`).getUTCDay();
+  const stay = Math.min(minutes ?? TYPICAL_MINUTES, visit.minutes ?? TYPICAL_MINUTES);
+  for (let start = visit.starts.from; start <= visit.starts.to; start += 30)
+    if (closedReason(place.periods, weekday, start, start + stay) === null) return true;
+  return false;
+}
+
+/** The place, 'out' when it can't be done then, or null when Google couldn't be asked. */
+async function check(
+  places: PlacesClient,
+  idea: NamedIdea & { place: string },
+  visit: Visit,
+): Promise<CheckedPlace | 'out' | null> {
+  try {
+    const query = [idea.place, idea.location, visit.destination].filter(Boolean).join(', ');
+    const found = (await places.find(query, visit.near[0])).find((p) =>
+      sameName(idea.place, p.name, visit.destination),
+    );
+    if (!found || found.closedDown || visit.taken.includes(found.googlePlaceId)) return 'out';
+    if (visit.near.length && visit.near.every((p) => metresBetween(p, found) > FAR_METRES))
+      return 'out';
+    const open = openThen(found, visit, idea.durationMinutes);
+    if (open === false) return 'out';
+    return { googlePlaceId: found.googlePlaceId, openThen: open };
+  } catch (err) {
+    console.warn('Suggested place check failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * The first `most` ideas that can be done then, in their order. Later ones are only looked up, as
+ * that's paid for, when earlier ones fall out; `allow` counts them first, and when it says no they
+ * are kept unchecked.
+ */
+export async function checkIdeas<T extends NamedIdea>(
+  ideas: T[],
+  visit: Visit,
+  {
+    places,
+    allow,
+    most,
+  }: { places: PlacesClient | null; allow: (n: number) => Promise<boolean>; most: number },
+): Promise<(Omit<T, 'place'> & { place: CheckedPlace | null })[]> {
+  const kept: (Omit<T, 'place'> & { place: CheckedPlace | null })[] = [];
+  const seen = new Set<string>();
+  let rest = ideas;
+  while (rest.length && kept.length < most) {
+    const next = rest.slice(0, most - kept.length);
+    rest = rest.slice(next.length);
+    const named = next.filter((idea) => idea.place).length;
+    const client = named && places && (await allow(named).catch(() => false)) ? places : null;
+    const checked = await Promise.all(
+      next.map(async (idea) => {
+        const { place } = idea;
+        return {
+          idea,
+          at: client && place ? await check(client, { ...idea, place }, visit) : null,
+        };
+      }),
+    );
+    for (const { idea, at } of checked) {
+      if (at === 'out' || (at && seen.has(at.googlePlaceId))) continue;
+      if (at) seen.add(at.googlePlaceId);
+      kept.push({ ...idea, place: at });
+    }
+  }
+  return kept;
+}

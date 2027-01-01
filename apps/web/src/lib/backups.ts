@@ -111,6 +111,35 @@ export const fromSuggestion = (s: Idea) => ({
   description: s.why,
   location: s.location,
   durationMinutes: s.durationMinutes,
+  googlePlaceId: s.place?.googlePlaceId ?? null,
+});
+
+/** What someone can ask the AI for, as the API names them, in the order they're offered. */
+export const ACTIVITY_KINDS = [
+  'FOOD',
+  'CULTURE',
+  'SHOWS',
+  'NATURE',
+  'SHOPPING',
+  'ACTIVE',
+  'RELAX',
+  'KIDS',
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
+/** What they feel like doing; nothing chosen and no note is anything that fits. */
+export interface Wishes {
+  kinds: ActivityKind[];
+  note: string;
+}
+export const NO_WISHES: Wishes = { kinds: [], note: '' };
+/** As long a note as the API reads. */
+export const WISH_NOTE_LENGTH = 200;
+
+/** With a kind chosen, or taken back; they stay in the order they're offered. */
+export const toggleKind = (wishes: Wishes, kind: ActivityKind): Wishes => ({
+  ...wishes,
+  kinds: ACTIVITY_KINDS.filter((k) => wishes.kinds.includes(k) !== (k === kind)),
 });
 
 /** What the AI suggested. */
@@ -119,24 +148,36 @@ export interface Idea {
   why: string;
   location?: string | null;
   durationMinutes?: number | null;
+  /** Found on Google Maps, and not closed then; null when nobody checked. */
+  place?: { googlePlaceId: string; openThen?: boolean | null } | null;
 }
 
 /**
  * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
  * until the page or the app is closed: asking again would lose the choice and cost another question.
  */
-export const keptIdeas = new Map<string, { ideas: Idea[]; chosen: ReadonlySet<string> }>();
+export const keptIdeas = new Map<
+  string,
+  {
+    ideas: Idea[];
+    chosen: ReadonlySet<string>;
+    wishes: Wishes;
+    /** Every title shown so far, also of ideas that made room for others. */
+    shown: string[];
+  }
+>();
 
 /** The plan at its day and time: moved, its ideas no longer fit. */
 export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>
   [plan.id, day, slotOf(plan)].join();
 
-/** Finds an AI idea on Google Maps, as nobody has checked that it exists or is open. */
+/** Opens an AI idea on Google Maps: the place it was found at, else a search for it. */
 export const lookUpUrl = (
-  { title, location }: { title: string; location?: string | null },
+  { title, location, place }: Pick<Idea, 'title' | 'location' | 'place'>,
   destination: string,
 ) =>
   `https://www.google.com/maps/search/?${new URLSearchParams({
     api: '1',
     query: [title, location, destination].filter(Boolean).join(', '),
+    ...(place && { query_place_id: place.googlePlaceId }),
   })}`;

@@ -88,6 +88,21 @@ try {
 
   // the AI's: two ticked, one of them from a second round, added together and taken back together
   await dialog.getByRole('button', { name: 'Suggest an activity' }).click();
+  await dialog.getByText('What do you feel like?').waitFor();
+  await s.shot('04a-what-they-feel-like');
+  await dialog.getByRole('button', { name: 'Music & shows' }).click();
+  await dialog.getByLabel('Anything else?').fill('not too expensive');
+  await dialog.getByRole('button', { name: 'Suggest activities' }).click();
+  await dialog.getByText('Looking for: Music & shows, not too expensive').waitFor();
+  await dialog.getByRole('checkbox').first().waitFor();
+  const shows = await dialog.getByRole('checkbox').count();
+  if (shows !== 1) throw new Error(`asked for shows: ${shows} ideas`);
+  await dialog.getByRole('button', { name: 'Change what to look for' }).click();
+  await s.shot('04a2-change');
+  await dialog.getByRole('button', { name: 'Music & shows' }).click();
+  await dialog.getByLabel('Anything else?').fill('');
+  await dialog.getByRole('button', { name: 'Suggest activities' }).click();
+  await dialog.getByText('On Google Maps, open then').first().waitFor();
   await dialog.getByRole('checkbox').nth(1).check();
   await s.shot('04b-suggested');
   await dialog.getByRole('button', { name: 'Suggest others' }).click();
@@ -155,6 +170,9 @@ try {
   await dialog.getByRole('heading', { name: 'חלופות' }).scrollIntoViewIfNeeded();
   await s.shot('09-plan-hebrew');
   await page.goto(`${s.base}/trips/${trip}/itinerary?suggest=${planId}&lang=he`);
+  await dialog.getByRole('button', { name: 'קבלת רעיונות' }).waitFor();
+  await s.shot('09a-what-they-feel-like-hebrew');
+  await dialog.getByRole('button', { name: 'קבלת רעיונות' }).click();
   await dialog.getByRole('checkbox').first().check();
   await s.shot('09b-suggested-hebrew');
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}&lang=he`);

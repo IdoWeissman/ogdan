@@ -112,6 +112,49 @@ export const DEMO_PLACES: DemoPlace[] = [
     hours: [],
     website: null,
   },
+  // what the prepared suggestions name (assistant/suggestBackups.ts)
+  {
+    googlePlaceId: 'demo_livraria_bertrand',
+    name: 'Livraria Bertrand',
+    address: 'Rua Garrett 73, 1200-203 Lisboa, Portugal',
+    kind: 'Book store',
+    primaryType: 'book_store',
+    lat: 38.7108,
+    lng: -9.1417,
+    rating: 4.5,
+    ratingCount: 12650,
+    priceLevel: null,
+    hours: [{ days: EVERY_DAY, open: '09:00', close: '22:00' }],
+    website: null,
+  },
+  {
+    googlePlaceId: 'demo_lisbon_story_centre',
+    name: 'Lisbon Story Centre',
+    address: 'Praça do Comércio 78, 1100-148 Lisboa, Portugal',
+    kind: 'Museum',
+    primaryType: 'museum',
+    lat: 38.7079,
+    lng: -9.1358,
+    rating: 4.4,
+    ratingCount: 6120,
+    priceLevel: null,
+    hours: [{ days: EVERY_DAY, open: '10:00', close: '19:00' }],
+    website: null,
+  },
+  {
+    googlePlaceId: 'demo_coach_museum',
+    name: 'National Coach Museum',
+    address: 'Av. da Índia 136, 1300-300 Lisboa, Portugal',
+    kind: 'Museum',
+    primaryType: 'museum',
+    lat: 38.6966,
+    lng: -9.1979,
+    rating: 4.6,
+    ratingCount: 21480,
+    priceLevel: null,
+    hours: [{ days: [0, 2, 3, 4, 5, 6], open: '10:00', close: '18:00' }],
+    website: null,
+  },
 ];
 
 const byId = new Map(DEMO_PLACES.map((p) => [p.googlePlaceId, p]));
@@ -158,20 +201,31 @@ function periods(hours: Hours[]): PlanInfo['periods'] {
   );
 }
 
+const matching = (query: string) => {
+  const q = query.toLowerCase();
+  return DEMO_PLACES.filter((p) => q.includes(p.name.split(',')[0]!.toLowerCase()));
+};
+
+const suggestion = ({ googlePlaceId, name, address, kind, lat, lng }: DemoPlace) => ({
+  googlePlaceId,
+  name,
+  address,
+  kind,
+  lat,
+  lng,
+});
+
 export function demoPlaces(now: () => Date = () => new Date()): PlacesClient {
   return {
     async search(query) {
-      const q = query.toLowerCase();
-      return DEMO_PLACES.filter((p) => q.includes(p.name.split(',')[0]!.toLowerCase())).map(
-        (p) => ({
-          googlePlaceId: p.googlePlaceId,
-          name: p.name,
-          address: p.address,
-          kind: p.kind,
-          lat: p.lat,
-          lng: p.lng,
-        }),
-      );
+      return matching(query).map(suggestion);
+    },
+    async find(query) {
+      return matching(query).map((p) => ({
+        ...suggestion(p),
+        closedDown: false,
+        periods: periods(p.hours),
+      }));
     },
     async location(googlePlaceId) {
       const p = byId.get(googlePlaceId);

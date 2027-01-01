@@ -1200,9 +1200,40 @@ input BackupInput {
   description: String
   location: String
   durationMinutes: Int
+  "The place it was found at (SuggestedPlace), so it's on the map and in directions."
+  googlePlaceId: String
 }
 
-"An activity the AI suggests as a backup of a plan. Not saved, and nobody checked that it's open."
+"What someone feels like doing, for suggestBackups."
+enum ActivityKind {
+  FOOD
+  CULTURE
+  SHOWS
+  NATURE
+  SHOPPING
+  ACTIVE
+  RELAX
+  KIDS
+}
+
+"What the suggested backups should be like. Empty for anything that fits."
+input BackupWishes {
+  kinds: [ActivityKind!]
+  "In their own words, at most 200 characters."
+  note: String
+}
+
+"Where a suggested backup is, as found on Google Maps."
+type SuggestedPlace {
+  googlePlaceId: String!
+  "Its usual hours fit the plan's day and time. Null when its hours or the plan's day aren't known."
+  openThen: Boolean
+}
+
+"""
+An activity the AI suggests as a backup of a plan. Not saved. One at a place that isn't on Google Maps,
+has closed for good, is closed at that time or is far away is left out.
+"""
 type SuggestedBackup {
   title: String!
   "Why it fits, in one sentence."
@@ -1210,6 +1241,8 @@ type SuggestedBackup {
   location: String
   "About how long it takes."
   durationMinutes: Int
+  "Null when it isn't one place (pastry shops in an area), or Google Maps couldn't be asked."
+  place: SuggestedPlace
 }
 
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
@@ -1524,11 +1557,15 @@ type Mutation {
   setBackupFor(activityId: ID!, planId: ID): Activity!
   """
   Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
-  its day, time and area. `besides` are titles already suggested, for others. Saves nothing: the chosen
+  its day, time, area and `wishes`. `besides` are titles already suggested, for others. Saves nothing: the chosen
   ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
   when they're used up).
   """
-  suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
+  suggestBackups(
+    planId: ID!
+    besides: [String!]
+    wishes: BackupWishes
+  ): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."

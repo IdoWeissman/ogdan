@@ -256,12 +256,16 @@ export const BackupIdeasDocument = graphql(`
 
 /** Asks the AI what else could be done at a plan's time; saves nothing. */
 export const SuggestBackupsDocument = graphql(`
-  mutation SuggestBackups($planId: ID!, $besides: [String!]) {
-    suggestBackups(planId: $planId, besides: $besides) {
+  mutation SuggestBackups($planId: ID!, $besides: [String!], $wishes: BackupWishes) {
+    suggestBackups(planId: $planId, besides: $besides, wishes: $wishes) {
       title
       why
       location
       durationMinutes
+      place {
+        googlePlaceId
+        openThen
+      }
     }
   }
 `);

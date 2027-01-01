@@ -64,6 +64,8 @@ describe.runIf(run)('Backups', () => {
       NODE_ENV: 'test',
       GOOGLE_PLACES_API_KEY: '',
       ASSISTANT_DRIVER: 'demo',
+      PLACES_DRIVER: 'demo',
+      PLACE_SITE_DAILY_CHECKS: '3',
     });
     db = createDb(env.DATABASE_URL);
     server = await createApp(env, db, new MemoryStorage(), { mailer: null });
@@ -272,7 +274,7 @@ describe.runIf(run)('Backups', () => {
 
   describe('suggested by the AI', () => {
     const SUGGEST =
-      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes } }';
+      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes place { googlePlaceId openThen } } }';
     const ADD =
       'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status } }';
 
@@ -282,7 +284,11 @@ describe.runIf(run)('Backups', () => {
       const { suggestBackups: got } = await gql(SUGGEST, { id: walk });
       expect(got).toHaveLength(5);
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
-      const chosen = [got[3], got[0]].map(({ why, ...s }: any) => ({ ...s, description: why }));
+      const chosen = [got[3], got[0]].map(({ why, place, ...s }: any) => ({
+        ...s,
+        description: why,
+        googlePlaceId: place?.googlePlaceId,
+      }));
       const { addSuggestedBackups: added } = await gql(ADD, { id: walk, b: chosen });
       expect(added.map((a: any) => a.status)).toEqual(['BACKUP', 'BACKUP']);
       const titles = ['Museum', 'Aquarium', got[3].title, got[0].title];
@@ -291,6 +297,40 @@ describe.runIf(run)('Backups', () => {
       const { suggestBackups: more } = await gql(SUGGEST, { id: walk, b: [got[1].title] });
       const again = more.map((s: any) => s.title);
       for (const i of [0, 1, 3]) expect(again).not.toContain(got[i].title);
+    });
+
+    it('checks places on the map for the plan’s time, and keeps one with the backup', async () => {
+      await db.aiSiteUsage.deleteMany({});
+      const WISHED =
+        'mutation($id: ID!, $w: BackupWishes) { suggestBackups(planId: $id, wishes: $w) { title place { googlePlaceId openThen } } }';
+      const culture = { id: walk, w: { kinds: ['CULTURE'], note: 'indoors' } };
+      const ideas = async () => {
+        const { suggestBackups: got } = await gql(WISHED, culture);
+        return got.map((s: any) => [s.title, s.place?.openThen ?? null]);
+      };
+      const always = [
+        ['Livraria Bertrand', true],
+        ['Tile painting workshop', null],
+      ];
+      expect(await ideas()).toEqual([
+        ...always,
+        ['Lisbon Story Centre', true],
+        ['National Coach Museum', true],
+      ]);
+      // three places were looked up, as many as the site may in a day: now nobody vouches for them
+      expect((await ideas()).map(([, open]: any) => open)).toEqual([null, null, null, null]);
+      await db.aiSiteUsage.deleteMany({});
+      await gql(UPDATE, { i: { activityId: walk, startTime: '20:00' } });
+      expect(await ideas()).toEqual(always);
+
+      const b = [{ title: 'Bookshop', googlePlaceId: 'demo_livraria_bertrand' }];
+      const { addSuggestedBackups: added } = await gql(ADD, { id: walk, b });
+      const saved = await db.activity.findUniqueOrThrow({
+        where: { id: added[0].id },
+        include: { place: true },
+      });
+      expect(saved.place?.googlePlaceId).toBe('demo_livraria_bertrand');
+      await db.aiSiteUsage.deleteMany({});
     });
 
     it('adds all of them or none', async () => {

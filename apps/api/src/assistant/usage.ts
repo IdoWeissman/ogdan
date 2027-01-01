@@ -17,6 +17,7 @@ export type AiLimits = Pick<
   | 'ASSISTANT_SITE_DAILY_QUESTIONS'
   | 'AI_DAILY_READS'
   | 'AI_SITE_DAILY_READS'
+  | 'PLACE_SITE_DAILY_CHECKS'
 >;
 
 const today = () => new Date(new Date().toISOString().slice(0, 10));
@@ -79,6 +80,24 @@ export async function takeAi(
     if (err instanceof LimitReached) return false;
     throw err;
   }
+}
+
+/**
+ * Counts suggested places before Google is asked about them; false when the site has too few left
+ * today. Only the site has a limit: a person's is that of the questions that lead to them.
+ */
+export async function takePlaceChecks(
+  db: Db,
+  env: Pick<Env, 'PLACE_SITE_DAILY_CHECKS'>,
+  n: number,
+): Promise<boolean> {
+  const day = today();
+  await db.aiSiteUsage.createMany({ data: [{ day }], skipDuplicates: true });
+  const { count } = await db.aiSiteUsage.updateMany({
+    where: { day, placeChecks: { lte: env.PLACE_SITE_DAILY_CHECKS - n } },
+    data: { placeChecks: { increment: n } },
+  });
+  return count > 0;
 }
 
 /** Adds the tokens an answer took to the person's day. */

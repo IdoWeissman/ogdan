@@ -591,6 +591,8 @@ model AiSiteUsage {
   day       DateTime @id @db.Date
   questions Int      @default(0)
   reads     Int      @default(0)
+  /// Suggested places looked up on Google Maps, which is paid too.
+  placeChecks Int    @default(0)
 }
 
 /// A suggestion card the user confirmed. Its key makes a repeat (the connection dropped before the

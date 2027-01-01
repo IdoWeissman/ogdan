@@ -1,5 +1,6 @@
 import { GraphQLError } from 'graphql';
 import { placeForInput } from './places.js';
+import { ensurePlace } from '../../places/service.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, requireTripRole } from '../errors.js';
 import type { Context } from '../context.js';
@@ -399,11 +400,19 @@ export const activityResolvers: Resolvers = {
       if (!backups.length) throw badInput('Choose at least one backup to add.');
       if (backups.length > MAX_BACKUPS) throw badInput('A plan can have at most 5 backups.');
       if (backups.some((b) => !b.title.trim())) throw badInput('Title is required.');
+      // without its place it's still a backup, as one that is only typed
+      const placeIds = await Promise.all(
+        backups.map(async ({ googlePlaceId: id }) =>
+          id && ctx.places
+            ? (await ensurePlace(ctx.db, ctx.places, id).catch(() => null))?.id
+            : null,
+        ),
+      );
       const added = await ctx.db.$transaction(async (tx) => {
         await lockBackups(tx, tripId, [planId]);
         const rows: Activity[] = [];
         // one at a time: each takes the next place in line, and one too many takes them all back
-        for (const b of backups)
+        for (const [i, b] of backups.entries())
           rows.push(
             await tx.activity.create({
               data: {
@@ -413,6 +422,7 @@ export const activityResolvers: Resolvers = {
                 description: b.description?.trim() || null,
                 location: b.location?.trim() || null,
                 durationMinutes: minutes(b.durationMinutes),
+                placeId: placeIds[i] ?? null,
                 status: 'BACKUP',
                 suggestedByAi: true,
                 ...(await backupSlot(tx, tripId, planId)),

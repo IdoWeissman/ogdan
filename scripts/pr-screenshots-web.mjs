@@ -90,6 +90,14 @@ try {
       if (asksNewVersion(route)) await releaseNewVersion(page);
       if (asksFill(route)) await fillFromPolicy(page);
       if (asksWrongPasswords(route)) await wrongPasswords(page);
+      const press = new URL(route, BASE).searchParams.get('press');
+      if (press) {
+        await page.locator(`#${press}`).click();
+        // what the press asked for, once it's there
+        await page.waitForTimeout(300);
+        await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+        await page.waitForTimeout(300);
+      }
       const heading = headingAsked(route);
       if (heading)
         await page

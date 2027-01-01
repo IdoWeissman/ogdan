@@ -89,6 +89,9 @@ services:
         value: '30'
       - key: AI_SITE_DAILY_READS
         value: '100'
+      # Places the AI suggests that are looked up on Google Maps, for the whole site per day.
+      - key: PLACE_SITE_DAILY_CHECKS
+        value: '100'
       # Resets the demo account's sample trip on every start, so the public demo stays tidy.
       - key: SEED_DEMO
         value: 'true'

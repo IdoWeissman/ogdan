@@ -846,9 +846,17 @@ describe('Itinerary', () => {
       why: `${title} is indoors.`,
       location: 'Chiado',
       durationMinutes: 60,
+      place:
+        title === 'Fado'
+          ? { __typename: 'SuggestedPlace' as const, googlePlaceId: 'place-fado', openThen: true }
+          : null,
     });
-    const suggesting = (besides: string[], titles: string[]) => ({
-      request: { query: SuggestPlanBackupsDocument, variables: { planId: museum.id, besides } },
+    const ANYTHING = { kinds: [] as string[], note: null as string | null };
+    const suggesting = (besides: string[], titles: string[], wishes = ANYTHING) => ({
+      request: {
+        query: SuggestPlanBackupsDocument,
+        variables: { planId: museum.id, besides, wishes },
+      },
       result: {
         data: { __typename: 'Mutation' as const, suggestBackups: titles.map(idea) },
       },
@@ -860,6 +868,7 @@ describe('Itinerary', () => {
         description: `${title} is indoors.`,
         location: 'Chiado',
         durationMinutes: 60,
+        googlePlaceId: title === 'Fado' ? 'place-fado' : null,
       }));
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -887,8 +896,11 @@ describe('Itinerary', () => {
       });
       await fireEvent.press(await screen.findByText('Tile museum'));
       await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Suggest activities'));
       await fireEvent.press(await screen.findByText('Fado'));
       expect(screen.getAllByText('Chiado · about 1 h')).toHaveLength(2);
+      expect(screen.getByText('On Google Maps, open then')).toBeTruthy();
+      expect(screen.getByText('Not checked on Google Maps')).toBeTruthy();
       expect(screen.getByText('Add 1 backup')).toBeTruthy();
       await fireEvent.press(screen.getByText('Suggest others'));
       await fireEvent.press(await screen.findByText('Tile workshop'));
@@ -904,12 +916,17 @@ describe('Itinerary', () => {
         mocks: [
           ...planned,
           dayPlanMock([museumStop]),
-          failing(SuggestPlanBackupsDocument, { planId: museum.id, besides: [] }),
+          failing(SuggestPlanBackupsDocument, {
+            planId: museum.id,
+            besides: [],
+            wishes: ANYTHING,
+          }),
           suggesting([], ['Fado']),
         ],
       });
       await fireEvent.press(await screen.findByText('Tile museum'));
       await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Suggest activities'));
       await fireEvent.press(await screen.findByText('Try again'));
       expect(await screen.findByText('Fado')).toBeTruthy();
     });
@@ -923,13 +940,43 @@ describe('Itinerary', () => {
       await fireEvent.press(await screen.findByText('Tile museum'));
       await fireEvent.press(await screen.findByText('Suggest an activity'));
       expect(await screen.findByText('11:00, instead of Tile museum')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Suggest activities'));
       await fireEvent.press(await screen.findByLabelText('Look it up: Fado'));
-      expect(openURL.mock.calls[0]![0]).toContain('query=Fado%2C+Chiado');
+      expect(openURL.mock.calls[0]![0]).toMatch(/query=Fado%2C\+Chiado.*query_place_id=place-fado/);
       await fireEvent.press(screen.getByText('Fado'));
       await fireEvent.press(screen.getByLabelText('Close'));
       // no second answer is ready: asking again would fail
       await fireEvent.press(await screen.findByText('Suggest an activity'));
       expect(await screen.findByText('Add 1 backup')).toBeTruthy();
+    });
+
+    test('they say what they feel like first, and can change it', async () => {
+      const food = { kinds: ['FOOD'], note: 'cheap' };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [
+          ...planned,
+          suggesting([], ['Fado', 'Bookshop'], food),
+          suggesting(['Fado', 'Bookshop'], ['Tile workshop'], {
+            ...food,
+            kinds: ['FOOD', 'ACTIVE'],
+          }),
+        ],
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      await fireEvent.press(await screen.findByText('Food & drink'));
+      await fireEvent.changeText(screen.getByLabelText('Anything else? (optional)'), 'cheap');
+      await fireEvent.press(screen.getByText('Suggest activities'));
+      await fireEvent.press(await screen.findByText('Bookshop'));
+      expect(screen.getByText('Looking for: Food & drink, cheap')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Change what to look for'));
+      await fireEvent.press(screen.getByText('Something active'));
+      await fireEvent.press(screen.getByText('Suggest activities'));
+      expect(await screen.findByText('Tile workshop')).toBeTruthy();
+      // what was ticked stays, the rest makes room
+      expect(screen.getByText('Bookshop')).toBeTruthy();
+      expect(screen.queryByText('Fado')).toBeNull();
     });
 
     test('a backup the AI suggested says so', async () => {
