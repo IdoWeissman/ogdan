@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isUniqueViolation } from '../../db.js';
 import { privateFileUrl } from '../../documents/fileRoute.js';
 import { openField, openFileName, sealDocument, type TextField } from '../../documents/sealed.js';
+import { safeFileName } from '../../fileNames.js';
 import {
   documentInclude,
   DocumentInputError,
@@ -231,7 +232,7 @@ export const documentResolvers: Resolvers = {
   },
 
   PrivateDocumentFile: {
-    fileName: (f, _a, ctx) => openFileName(vaultFor(ctx.env), f),
+    fileName: (f, _a, ctx) => safeFileName(openFileName(vaultFor(ctx.env), f), f.mimeType),
     url: (f, _a, ctx) => privateFileUrl(ctx.env, f.id, requireViewer(ctx)),
   },
 };

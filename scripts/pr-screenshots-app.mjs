@@ -12,12 +12,20 @@
  * booking and a place it uses, looked up from the API (API_URL, default http://localhost:4000). Screenshots are named for the
  * screen (`expenses-add.png`), the same names the web ones get, so both land in one table row.
  * A route with `?lang=he` is taken with the app switched to Hebrew (`members-lang-he.png`).
- * A route with `?scroll=overview-insurance` is taken scrolled to the part with that testID.
+ * A route with `?scroll=overview-insurance` is taken scrolled to the part with that testID, and one with
+ * `?files` shows the booking with two demo files.
  * Writes no flow when the change shows no app screen.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { appScreens, fillRoute, hebrewRoute, screenName } from './pr-screenshots-lib.mjs';
+import { addBookingFiles } from './demo-booking-files.mjs';
+import {
+  appScreens,
+  fillRoute,
+  hebrewRoute,
+  screenName,
+  asksFiles,
+} from './pr-screenshots-lib.mjs';
 
 const args = process.argv.slice(2);
 const value = (name) => {
@@ -140,6 +148,9 @@ function resetLink() {
 }
 
 const ids = await discover();
+// Without them the other screenshots are still worth taking.
+if (screens.some(asksFiles))
+  await addBookingFiles(API).catch((e) => console.warn(`No demo files: ${e.message}`));
 // Shown signed out, before the demo sign-in: a reset link opens in either state, but signed out
 // is how it's usually met.
 const signedOut = screens.filter((s) =>
