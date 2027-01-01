@@ -12,8 +12,9 @@ export const forbidden = (message = 'You do not have access to this trip.') =>
 export const errorWithCode = (message: string, code: string) =>
   new GraphQLError(message, { extensions: { code } });
 
-export const badInput = (message: string) =>
-  new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
+/** `reason` is for a client that does more than show the message; phone apps from before it still do that. */
+export const badInput = (message: string, reason?: string) =>
+  new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT', ...(reason && { reason }) } });
 
 export const notFound = (what: string) =>
   new GraphQLError(`${what} not found`, { extensions: { code: 'NOT_FOUND' } });

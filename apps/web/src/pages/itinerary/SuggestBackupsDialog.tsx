@@ -28,7 +28,7 @@ import {
   type Idea,
   type Wishes,
 } from '../../lib/backups';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { codeFromError, messageFromError, reasonFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
@@ -66,7 +66,7 @@ export function SuggestBackupsDialog({
   const [choosing, setChoosing] = useState(!kept?.ideas.length && !kept?.asking && !kept?.failure);
   const [asking, setAsking] = useState(!!kept?.asking);
   /** What's asked for is something else, so the ideas nobody ticked are on their way out. */
-  const [replacing, setReplacing] = useState(false);
+  const [replacing, setReplacing] = useState(!!kept?.asking && !!kept.replacing);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<AskFailure | { kind: 'add'; message: string } | null>(
     kept?.failure ?? null,
@@ -78,15 +78,18 @@ export function SuggestBackupsDialog({
   const { trip } = useTrip();
   const id = useId();
   const here = useRef(true);
+  /** They're backups now: nothing is kept, also when a question still out is answered. */
+  const added = useRef(false);
   const room = MAX_BACKUPS - plan.backups.length;
 
   const ask = (wanted: Wishes, instead = false) => {
+    if (asking) return Promise.resolve();
     const before = askedFor;
     setAsking(true);
     setReplacing(instead);
     setAskedFor(wanted);
     // a question that failed is still said while it's tried again
-    setFailed((was) => (was?.kind === 'add' ? null : was));
+    setFailed((was) => (was && was.kind !== 'add' && was.instead === instead ? was : null));
     setArrived(null);
     const besides = suggestions
       .map((s) => s.title)
@@ -108,7 +111,7 @@ export function SuggestBackupsDialog({
         const listedFor = suggestions.length ? before : wanted;
         setAskedFor(listedFor);
         const failure: AskFailure = {
-          kind: failureKind(codeFromError(err)),
+          kind: failureKind(codeFromError(err), reasonFromError(err)),
           message: messageFromError(err, t.suggestFailed),
           wanted,
           instead,
@@ -120,6 +123,7 @@ export function SuggestBackupsDialog({
             ...kept,
             wishes: listedFor,
             asking: undefined,
+            replacing: undefined,
             // closed meanwhile: said when it's opened again
             failure: here.current ? undefined : failure,
           });
@@ -128,9 +132,15 @@ export function SuggestBackupsDialog({
         setReplacing(false);
       }
     };
-    const asking = answer();
-    keptIdeas.set(key, { ideas: suggestions, chosen, wishes: before, asking });
-    return asking;
+    const answered = answer();
+    keptIdeas.set(key, {
+      ideas: suggestions,
+      chosen,
+      wishes: before,
+      asking: answered,
+      replacing: instead,
+    });
+    return answered;
   };
   /**
    * From the form: the ideas nobody ticked make room when something else is asked for. With nothing
@@ -144,6 +154,7 @@ export function SuggestBackupsDialog({
   };
 
   useEffect(() => {
+    if (added.current) return;
     // what's typed in the form is only kept until there are ideas, which say what they're for
     const draft = choosing && !suggestions.length;
     keptIdeas.set(key, {
@@ -172,6 +183,7 @@ export function SuggestBackupsDialog({
       } else setArrived({ n: ideas.length, at: 0 });
       setChoosing(!ideas.length && !now?.failure);
       setAsking(false);
+      setReplacing(false);
     });
     return () => {
       waits = false;
@@ -188,6 +200,7 @@ export function SuggestBackupsDialog({
     was.current = choosing;
   }, [choosing]);
   // nor is a button that asked, once there's an answer; new ideas come before Suggest others
+  const [tries, setTries] = useState(0);
   const more = useRef<HTMLButtonElement>(null);
   const wasAsking = useRef(asking);
   useEffect(() => {
@@ -195,16 +208,17 @@ export function SuggestBackupsDialog({
     wasAsking.current = asking;
     if (!answered || choosing) return;
     const on = document.activeElement;
-    if (arrived && on && on === more.current)
-      document.getElementById(`${id}${arrived.at}-box`)?.focus();
-    else if (!on || on === document.body || on instanceof HTMLDialogElement) lead.current?.focus();
+    const lost = !on || on === document.body || on instanceof HTMLDialogElement;
+    if (!lost && on !== more.current) return;
+    if (arrived) document.getElementById(`${id}${arrived.at}-box`)?.focus();
+    else if (lost) lead.current?.focus();
   }, [asking, choosing, arrived, id]);
 
   const toggle = (title: string) => {
     const next = new Set(chosen);
     if (!next.delete(title)) next.add(title);
     setChosen(next);
-    setFailed((was) => (was?.kind === 'add' ? null : was));
+    setFailed((was) => (was?.kind === 'limit' ? was : null));
   };
   const add = async () => {
     setSaving(true);
@@ -212,6 +226,7 @@ export function SuggestBackupsDialog({
     try {
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
+      added.current = true;
       keptIdeas.delete(key);
       await onAdded(data?.addSuggestedBackups ?? []);
     } catch (err) {
@@ -225,6 +240,19 @@ export function SuggestBackupsDialog({
   const askFailed = failed?.kind === 'add' ? null : failed;
   /** Nothing went wrong: the day's questions are used up, or nothing fits. */
   const quiet = askFailed && askFailed.kind !== 'error';
+  /** What helps where asking the same again doesn't. */
+  const wayOn =
+    askFailed?.kind === 'limit' ? (
+      <Button variant="secondary" onClick={onWrite}>
+        {t.add}
+      </Button>
+    ) : (
+      askFailed?.kind === 'nothing' && (
+        <Button variant="secondary" disabled={saving || asking} onClick={() => setChoosing(true)}>
+          {t.changeSearch}
+        </Button>
+      )
+    );
   const hour = hourOf(plan);
 
   return (
@@ -262,9 +290,10 @@ export function SuggestBackupsDialog({
         ) : (
           listed && (
             <>
-              {failed ? (
+              {failed && (
                 <div className="flex w-full flex-wrap items-center justify-between gap-2">
                   <p
+                    key={tries}
                     role="alert"
                     className={`min-w-40 flex-1 text-sm wrap-anywhere ${quiet ? 'text-ink-secondary' : 'text-negative-ink'}`}
                   >
@@ -272,20 +301,20 @@ export function SuggestBackupsDialog({
                       ? t.failedFor(wishesText(askFailed.wanted, t), failed.message)
                       : failed.message}
                   </p>
+                  {wayOn}
                   {/* Suggest others would ask for what's listed again */}
                   {askFailed?.instead && !quiet && (
                     <RetryButton
                       onRetry={() => ask(askFailed.wanted, true)}
-                      onTried={() => undefined}
+                      onTried={() => setTries((n) => n + 1)}
                     />
                   )}
                 </div>
-              ) : (
-                full && (
-                  <p role="status" className="w-full text-meta text-ink-secondary">
-                    {t.noMoreRoom(MAX_BACKUPS)}
-                  </p>
-                )
+              )}
+              {full && (
+                <p role="status" className="w-full text-meta text-ink-secondary">
+                  {t.noMoreRoom(MAX_BACKUPS)}
+                </p>
               )}
               {/* the ideas and the ticks are kept */}
               <CancelButton disabled={saving} label={m.common.close} />
@@ -336,7 +365,7 @@ export function SuggestBackupsDialog({
               ? t.suggesting(plan.title)
               : listed && arrived && t.arrived(arrived.n, arrived.at > 0)}
           </p>
-          {asking && !listed && <p className="text-meta text-ink-secondary">{t.safeToClose}</p>}
+          {asking && <p className="text-meta text-ink-secondary">{t.safeToClose}</p>}
         </div>
         {choosing && (
           <>
@@ -464,7 +493,8 @@ export function SuggestBackupsDialog({
             })}
           </ul>
         )}
-        {asking && !askFailed && (
+        {/* with nothing listed, Try again says that it's trying */}
+        {asking && (!askFailed || suggestions.length > 0) && (
           <div className="flex flex-col gap-2" aria-busy="true">
             <Skeleton className="h-28 rounded-control" />
             <Skeleton className="h-28 rounded-control" />
@@ -477,21 +507,7 @@ export function SuggestBackupsDialog({
           // asking the same again helps neither of these
           (quiet ? (
             <div role="alert">
-              <EmptyState
-                title={askFailed.message}
-                action={
-                  askFailed.kind === 'limit' ? (
-                    <Button variant="secondary" onClick={onWrite}>
-                      {t.add}
-                    </Button>
-                  ) : (
-                    <Button variant="secondary" onClick={() => setChoosing(true)}>
-                      {t.changeWishes}
-                      {t.changeWishesOf}
-                    </Button>
-                  )
-                }
-              />
+              <EmptyState title={askFailed.message} action={wayOn} />
             </div>
           ) : (
             <ErrorState message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />

@@ -190,7 +190,7 @@ export const suggestionResolvers: Resolvers = {
         most: SUGGESTIONS,
       });
       if (!suggestions.length)
-        throw errorWithCode(
+        throw badInput(
           'Nothing the AI suggested is open then and nearby. Try asking for something else.',
           'NOTHING_FITS',
         );

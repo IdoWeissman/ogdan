@@ -251,6 +251,7 @@ const en = {
     changeWishes: 'Change',
     /** The rest of that button's name, for screen readers. */
     changeWishesOf: ' what to look for',
+    changeSearch: 'Change what to look for',
     backToIdeas: 'Back to the ideas',
     /** What Google Maps says about an idea. `hour` is null for a plan without an exact time. */
     openAt: (hour: string | null) => `Open ${hour ? `at ${hour}` : 'then'} on Google Maps`,
@@ -729,11 +730,12 @@ const he: Translation<typeof en> = {
     lookingFor: (what) => `מחפשים: ${what ?? 'כל דבר שמתאים'}`,
     changeWishes: 'שינוי',
     changeWishesOf: ' של מה שמחפשים',
+    changeSearch: 'שינוי החיפוש',
     backToIdeas: 'חזרה לרעיונות',
     openAt: (hour) => `פתוח ${hour ? `בשעה ${hour}` : 'אז'} לפי Google Maps`,
     hoursUnknown: 'נמצא ב-Google Maps, השעות לא ידועות',
     notChecked: 'לא הצלחנו לבדוק ב-Google Maps',
-    area: 'לא מקום מסוים. אפשר לבחור מקום במפה.',
+    area: 'אין מקום מסוים. אפשר לבחור אחד במפה.',
     metresAway: (n) => `בערך ${n} מ׳ מהתוכנית`,
     kmAway: (n) => `בערך ${n} ק״מ מהתוכנית`,
     lookUp: 'חיפוש במפה',

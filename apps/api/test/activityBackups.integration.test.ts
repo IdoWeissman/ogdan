@@ -26,7 +26,7 @@ describe.runIf(run)('Backups', () => {
   const send = async (query: string, variables: Record<string, unknown> = {}) =>
     (await owner.post('/graphql').send({ query, variables })).body as {
       data?: any;
-      errors?: { message: string }[];
+      errors?: { message: string; extensions?: object }[];
     };
   const gql = async (query: string, variables: Record<string, unknown> = {}) => {
     const res = await send(query, variables);
@@ -367,7 +367,9 @@ describe.runIf(run)('Backups', () => {
         'mutation($id: ID!, $w: BackupWishes) { suggestBackups(planId: $id, wishes: $w) { title place { openThen } } }';
       const w = { kinds: ['SHOPPING'], note: 'x'.repeat(5_000) };
       // the only shop is in Lisbon, 25 km from there
-      expect(await refused(WISHED, { id: walk, w })).toMatch(/^Nothing the AI suggested is open/);
+      const [error] = (await send(WISHED, { id: walk, w })).errors!;
+      expect(error!.message).toMatch(/^Nothing the AI suggested is open/);
+      expect(error!.extensions).toMatchObject({ code: 'BAD_USER_INPUT', reason: 'NOTHING_FITS' });
       expect((await db.aiSiteUsage.findFirstOrThrow()).placeChecks).toBe(2);
       expect((await db.assistantUsage.findFirstOrThrow()).placeChecks).toBe(2);
       await db.aiSiteUsage.deleteMany({});

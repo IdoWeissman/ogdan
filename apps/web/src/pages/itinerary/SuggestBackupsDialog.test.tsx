@@ -260,16 +260,21 @@ it('leads back to the form when nothing fits', async () => {
   open([
     {
       request: says([], []).request,
-      result: { errors: [{ message: 'Nothing fits.', extensions: { code: 'NOTHING_FITS' } }] },
+      result: {
+        errors: [
+          {
+            message: 'Nothing fits.',
+            extensions: { code: 'BAD_USER_INPUT', reason: 'NOTHING_FITS' },
+          },
+        ],
+      },
     },
   ]);
   ask();
   expect(await screen.findByText('Nothing fits.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try again', hidden: true })).toBeNull();
   // the one under the message; the line over it has one too
-  fireEvent.click(
-    screen.getAllByRole('button', { name: 'Change what to look for', hidden: true }).at(-1)!,
-  );
+  fireEvent.click(screen.getByText('Change what to look for'));
   expect(screen.getByText('What do you feel like?')).toBeTruthy();
 });
 
@@ -328,4 +333,42 @@ it('moves the keyboard to the first new idea, or to the top when asking is over'
   await vi.waitFor(() =>
     expect(document.activeElement?.textContent).toBe('14:30, instead of Riverside walk'),
   );
+});
+
+it('leads on from the limit under a list too, and says when there’s no room', async () => {
+  const message = 'You’ve reached today’s assistant limit.';
+  open(
+    [
+      says([], ['Tiles', 'Fado']),
+      {
+        request: says(['Tiles', 'Fado'], []).request,
+        result: { errors: [{ message, extensions: { code: 'RATE_LIMITED' } }] },
+      },
+    ],
+    4,
+  );
+  ask();
+  await box('Tiles');
+  press('Suggest others');
+  await screen.findByText(message);
+  fireEvent.click(await box('Tiles'));
+  expect(screen.getByText('No room for more: a plan can have 5 backups.')).toBeTruthy();
+  onWrite.mockClear();
+  press('Add a backup');
+  expect(onWrite).toHaveBeenCalled();
+});
+
+it('shows only what stays when it’s opened again while something else is asked for', async () => {
+  const music = { kinds: ['SHOWS'], note: null };
+  open([says([], ['Tiles', 'Bookshop']), { ...says(['Tiles'], ['Fado'], music), delay: 50 }]);
+  ask();
+  fireEvent.click(await box('Tiles'));
+  press('Change what to look for');
+  press('Music & shows');
+  ask();
+  cleanup();
+  open([]);
+  expect(await box('Tiles')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /^Bookshop/, hidden: true })).toBeNull();
+  expect(await box('Fado')).toBeTruthy();
 });

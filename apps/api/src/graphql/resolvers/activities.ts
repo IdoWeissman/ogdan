@@ -241,7 +241,7 @@ export const activityResolvers: Resolvers = {
           title: title?.trim(),
           // someone has looked at it
           suggestedByAi: false,
-          openAt: null,
+          openCheckedFor: null,
           description: text(input.description),
           location: text(input.location),
           link,
@@ -418,7 +418,7 @@ export const activityResolvers: Resolvers = {
             : null,
         ),
       );
-      const openAt = whenOf(await ctx.loaders.itineraryByTrip.load(tripId), planId);
+      const openCheckedFor = whenOf(await ctx.loaders.itineraryByTrip.load(tripId), planId);
       const added = await ctx.db.$transaction(async (tx) => {
         await lockBackups(tx, tripId, [planId]);
         const rows: Activity[] = [];
@@ -436,7 +436,7 @@ export const activityResolvers: Resolvers = {
                 placeId: placeIds[i] ?? null,
                 status: 'BACKUP',
                 suggestedByAi: true,
-                openAt: placeIds[i] && b.openThen ? openAt : null,
+                openCheckedFor: placeIds[i] && b.openThen ? openCheckedFor : null,
                 ...(await backupSlot(tx, tripId, planId)),
               },
             }),
@@ -624,8 +624,9 @@ export const activityResolvers: Resolvers = {
     backups: (a, _args, ctx) =>
       a.status === 'SCHEDULED' ? ctx.loaders.backupsByActivity.load(a.id) : [],
     openWhenAdded: async (a, _args, ctx) =>
-      !!a.openAt &&
-      a.openAt === whenOf(await ctx.loaders.itineraryByTrip.load(a.tripId), a.backupForId ?? a.id),
+      !!a.openCheckedFor &&
+      a.openCheckedFor ===
+        whenOf(await ctx.loaders.itineraryByTrip.load(a.tripId), a.backupForId ?? a.id),
     booking: async (a, _args, ctx) => {
       if (a.status !== 'BACKUP' && (a.status !== 'SCHEDULED' || !a.dayId)) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;

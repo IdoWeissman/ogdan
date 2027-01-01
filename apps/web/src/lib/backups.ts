@@ -190,8 +190,8 @@ export interface AskFailure {
   instead: boolean;
 }
 
-export const failureKind = (code: string | null): AskFailure['kind'] =>
-  code === 'RATE_LIMITED' ? 'limit' : code === 'NOTHING_FITS' ? 'nothing' : 'error';
+export const failureKind = (code: string | null, reason: string | null): AskFailure['kind'] =>
+  code === 'RATE_LIMITED' ? 'limit' : reason === 'NOTHING_FITS' ? 'nothing' : 'error';
 
 /**
  * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
@@ -205,6 +205,8 @@ export const keptIdeas = new Map<
     wishes: Wishes;
     /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
     asking?: Promise<void>;
+    /** That question was for something else, so the ideas nobody ticked are on their way out. */
+    replacing?: boolean;
     /** It failed while the list was closed, so nobody has read why. */
     failure?: AskFailure;
   }

@@ -2,7 +2,7 @@ import { useMutation } from '@apollo/client/react';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../../gql';
-import { codeFromError, messageFromError } from '../../lib/errors';
+import { codeFromError, messageFromError, reasonFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import {
   ACTIVITY_KINDS,
@@ -100,7 +100,7 @@ export function SuggestBackupsSheet({
   const [choosing, setChoosing] = useState(!kept?.ideas.length && !kept?.asking && !kept?.failure);
   const [asking, setAsking] = useState(!!kept?.asking);
   /** What's asked for is something else, so the ideas nobody ticked are on their way out. */
-  const [replacing, setReplacing] = useState(false);
+  const [replacing, setReplacing] = useState(!!kept?.asking && !!kept.replacing);
   const [failed, setFailed] = useState<AskFailure | { kind: 'add'; message: string } | null>(
     kept?.failure ?? null,
   );
@@ -108,16 +108,19 @@ export function SuggestBackupsSheet({
   const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
   const { trip } = useTrip();
   const here = useRef(true);
+  /** They're backups now: nothing is kept, also when a question still out is answered. */
+  const added = useRef(false);
   const room = MAX_BACKUPS - plan.backups.length;
   const full = chosen.size >= room;
 
   const ask = (wanted: Wishes, instead = false) => {
+    if (asking) return Promise.resolve();
     const before = askedFor;
     setAsking(true);
     setReplacing(instead);
     setAskedFor(wanted);
     // a question that failed is still said while it's tried again
-    setFailed((was) => (was?.kind === 'add' ? null : was));
+    setFailed((was) => (was && was.kind !== 'add' && was.instead === instead ? was : null));
     const besides = suggestions
       .map((s) => s.title)
       .filter((title) => !instead || chosen.has(title));
@@ -139,7 +142,7 @@ export function SuggestBackupsSheet({
         const listedFor = suggestions.length ? before : wanted;
         setAskedFor(listedFor);
         const failure: AskFailure = {
-          kind: failureKind(codeFromError(err)),
+          kind: failureKind(codeFromError(err), reasonFromError(err)),
           message: messageFromError(err, t.suggestFailed),
           wanted,
           instead,
@@ -151,6 +154,7 @@ export function SuggestBackupsSheet({
             ...kept,
             wishes: listedFor,
             asking: undefined,
+            replacing: undefined,
             // closed meanwhile: said when it's opened again
             failure: here.current ? undefined : failure,
           });
@@ -159,9 +163,15 @@ export function SuggestBackupsSheet({
         setReplacing(false);
       }
     };
-    const asking = answer();
-    keptIdeas.set(key, { ideas: suggestions, chosen, wishes: before, asking });
-    return asking;
+    const answered = answer();
+    keptIdeas.set(key, {
+      ideas: suggestions,
+      chosen,
+      wishes: before,
+      asking: answered,
+      replacing: instead,
+    });
+    return answered;
   };
   /**
    * From the form: the ideas nobody ticked make room when something else is asked for. With nothing
@@ -175,6 +185,7 @@ export function SuggestBackupsSheet({
   };
 
   useEffect(() => {
+    if (added.current) return;
     // what's typed in the form is only kept until there are ideas, which say what they're for
     const draft = choosing && !suggestions.length;
     keptIdeas.set(key, {
@@ -203,6 +214,7 @@ export function SuggestBackupsSheet({
       } else AccessibilityInfo.announceForAccessibility(t.arrived(ideas.length, false));
       setChoosing(!ideas.length && !now?.failure);
       setAsking(false);
+      setReplacing(false);
     });
     return () => {
       waits = false;
@@ -215,13 +227,14 @@ export function SuggestBackupsSheet({
     const next = new Set(chosen);
     if (!next.delete(title)) next.add(title);
     setChosen(next);
-    setFailed((was) => (was?.kind === 'add' ? null : was));
+    setFailed((was) => (was?.kind === 'limit' ? was : null));
   };
   const add = async () => {
     setFailed(null);
     try {
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
+      added.current = true;
       keptIdeas.delete(key);
       onAdded(data?.addSuggestedBackups ?? []);
     } catch (err) {
@@ -233,6 +246,13 @@ export function SuggestBackupsSheet({
   const askFailed = failed?.kind === 'add' ? null : failed;
   /** Nothing went wrong: the day's questions are used up, or nothing fits. */
   const quiet = askFailed && askFailed.kind !== 'error';
+  /** What helps where asking the same again doesn't. */
+  const wayOn =
+    askFailed?.kind === 'limit'
+      ? { label: t.add, onPress: onWrite }
+      : askFailed?.kind === 'nothing'
+        ? { label: t.changeSearch, onPress: () => setChoosing(true) }
+        : undefined;
   const hour = hourOf(plan);
 
   return (
@@ -288,7 +308,15 @@ export function SuggestBackupsSheet({
                   onPress={() => void ask(askFailed.wanted, true)}
                 />
               )}
-              {full && !failed ? (
+              {wayOn && (
+                <Button
+                  variant="secondary"
+                  label={wayOn.label}
+                  disabled={saving || asking}
+                  onPress={wayOn.onPress}
+                />
+              )}
+              {full ? (
                 <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
                   {t.noMoreRoom(MAX_BACKUPS)}
                 </Text>
@@ -378,7 +406,7 @@ export function SuggestBackupsSheet({
             : t.suggesting(plan.title)}
         </Text>
       ) : null}
-      {asking && !listed && (
+      {asking && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.safeToClose}
         </Text>
@@ -453,7 +481,8 @@ export function SuggestBackupsSheet({
           </View>
         );
       })}
-      {asking && !askFailed ? (
+      {/* with nothing listed, Try again says that it's trying */}
+      {asking && (!askFailed || suggestions.length > 0) ? (
         <>
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
@@ -464,17 +493,7 @@ export function SuggestBackupsSheet({
         // asking the same again helps neither of the quiet ones
         quiet ? (
           <View accessibilityRole="alert">
-            <EmptyBlock
-              message={askFailed.message}
-              action={
-                askFailed.kind === 'limit'
-                  ? { label: t.add, onPress: onWrite }
-                  : {
-                      label: `${t.changeWishes}${t.changeWishesOf}`,
-                      onPress: () => setChoosing(true),
-                    }
-              }
-            />
+            <EmptyBlock message={askFailed.message} action={wayOn} />
           </View>
         ) : (
           <ErrorBlock message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />

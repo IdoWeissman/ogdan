@@ -319,7 +319,7 @@ async function main() {
               costPerPerson: b.cost ?? null,
               description: b.description ?? null,
               suggestedByAi: b.ai ?? false,
-              openAt:
+              openCheckedFor:
                 b.hoursChecked && a.day !== undefined
                   ? `${trip.days[a.day]!.date.toISOString().slice(0, 10)} ${a.time ?? a.part}`
                   : null,

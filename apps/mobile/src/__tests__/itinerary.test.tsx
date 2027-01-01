@@ -990,9 +990,18 @@ describe('Itinerary', () => {
       expect(screen.queryByText('Fado')).toBeNull();
     });
 
-    const failure = (code: string, wishes = ANYTHING, besides: string[] = []) => ({
-      request: suggesting(besides, [], wishes).request,
-      result: { errors: [new GraphQLError(`Says ${code}.`, { extensions: { code } })] },
+    const failure = (reason: string, wishes = ANYTHING) => ({
+      request: suggesting([], [], wishes).request,
+      result: {
+        errors: [
+          new GraphQLError(`Says ${reason}.`, {
+            extensions: {
+              code: reason === 'RATE_LIMITED' ? reason : 'BAD_USER_INPUT',
+              reason,
+            },
+          }),
+        ],
+      },
     });
     const inSheet = () => within(screen.getByTestId('sheet'));
     const openForm = async (mocks: unknown[]) => {

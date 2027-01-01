@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Skeleton } from '../../components/States';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
+import { takesBackups } from '../../lib/backups';
 import { BOOKING_TYPES, liveState, type AgendaState } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -68,6 +69,7 @@ interface Props {
   activities: readonly {
     id: string;
     startTime?: string | null;
+    booking?: { type: string } | null;
     backups: readonly { title: string }[];
   }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
@@ -195,8 +197,10 @@ export function DayPlanDialog({
 
   /** What to do about the weather that falls on a plan: a backup, or another day. */
   const waysOut = ({ id, booking }: Stop['activity']) => {
-    const backups = activities.find((a) => a.id === id)?.backups ?? [];
-    const ai = canEdit && !backups[0] && onSuggestBackups;
+    const plan = activities.find((a) => a.id === id);
+    const backups = plan?.backups ?? [];
+    const adds = canEdit && !backups[0] && !!plan && takesBackups(plan);
+    const ai = adds && onSuggestBackups;
     return [
       ai && { label: msgs.itinerary.backups.suggest, onClick: () => ai(id) },
       backups[0]
@@ -204,7 +208,7 @@ export function DayPlanDialog({
             label: t.seeBackups(backups[0].title, backups.length),
             onClick: () => onOpen(id, 'backups'),
           }
-        : canEdit && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
+        : adds && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
       // a booking's time is fixed
       canEdit &&
         !booking && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },

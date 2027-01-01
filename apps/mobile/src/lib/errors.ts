@@ -12,7 +12,6 @@ const USER_CODES = new Set([
   'ACCOUNT_EXISTS',
   'ACCOUNT_NOT_FOUND',
   'RATE_LIMITED',
-  'NOTHING_FITS',
   'EMAIL_UNAVAILABLE',
   'INVALID_RESET_LINK',
 ]);
@@ -51,6 +50,12 @@ export function codeFromError(err: unknown): string | null {
   if (!CombinedGraphQLErrors.is(err)) return null;
   const code = err.errors[0]?.extensions?.code;
   return typeof code === 'string' ? code : null;
+}
+
+/** More about it (extensions.reason), e.g. 'NOTHING_FITS', or null. */
+export function reasonFromError(err: unknown): string | null {
+  const reason = CombinedGraphQLErrors.is(err) ? err.errors[0]?.extensions?.reason : null;
+  return typeof reason === 'string' ? reason : null;
 }
 
 /** What failed, unless the API never answered: then it's the connection, and that is said instead. */
