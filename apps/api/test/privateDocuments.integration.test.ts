@@ -396,9 +396,9 @@ describe.runIf(run)('Private documents', () => {
   it('downloads an email instead of showing it on our own address', async () => {
     const doc = await create('editor');
     const mail = Buffer.from('Subject: Policy\nContent-Type: text/html\n\n<script>1</script>');
-    await upload('editor', doc.id, mail, 'policy.eml').expect(201);
+    await upload('editor', doc.id, mail, 'policy.bat').expect(201);
     const res = await open((await list('editor'))[0].files[0].url);
-    expect(res.headers['content-disposition']).toMatch(/^attachment;/);
+    expect(res.headers['content-disposition']).toBe("attachment; filename*=UTF-8''policy.bat.eml");
   });
 
   it('encrypts what was stored before, once, and reads it the same way before and after', async () => {

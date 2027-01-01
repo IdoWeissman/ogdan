@@ -33,7 +33,7 @@ import {
   deleteQuestion,
   isGone,
   documentName,
-  fileSize,
+  fileLinkText,
   endsSoonAfter,
   lacksCountryCode,
   phoneToCall,
@@ -370,7 +370,7 @@ function Details({
             <Pressable
               key={f.id}
               accessibilityRole="link"
-              accessibilityLabel={msgs.bookings.app.openFile(f.fileName, fileSize(f.sizeBytes))}
+              accessibilityLabel={fileLinkText(f).label}
               onPress={() => void openFile(f.id)}
               style={styles.file}
             >
@@ -380,7 +380,7 @@ function Details({
                   {f.fileName}
                 </Text>
                 <Text variant="meta" color={colors.inkMuted}>
-                  {fileSize(f.sizeBytes)} · {msgs.bookings.app.open}
+                  {fileLinkText(f).note}
                 </Text>
               </View>
             </Pressable>

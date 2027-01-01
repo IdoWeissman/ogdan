@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { isolated } from './format';
+import { setLocale } from './i18n/locale';
 import {
   BOOKING_TYPE_ORDER,
   FILTER_GROUPS,
@@ -16,6 +18,7 @@ import {
   duringPart,
   isOver,
   fileExt,
+  fileLinkText,
   groupByDay,
   groupRowsByDay,
   untilTime,
@@ -24,6 +27,27 @@ import {
   splitReminders,
   inDays,
 } from './bookings';
+
+describe('a file’s link', () => {
+  const file = (mimeType: string) => ({ fileName: 'stay', mimeType, sizeBytes: 3072 });
+  afterEach(() => setLocale('en'));
+
+  it('says it opens a PDF or a picture, and downloads an email', () => {
+    expect(fileLinkText(file('application/pdf')).note).toBe(`${isolated('3 KB')} · open`);
+    expect(fileLinkText(file('image/jpeg')).label).toBe('Open stay, 3 KB');
+    for (const email of ['message/rfc822', 'application/vnd.ms-outlook'])
+      expect(fileLinkText(file(email))).toEqual({
+        label: 'Download stay, 3 KB',
+        note: `${isolated('3 KB')} · download`,
+      });
+  });
+
+  it('says it in Hebrew', () => {
+    setLocale('he');
+    expect(fileLinkText(file('application/pdf')).note).toBe(`${isolated('3 KB')} · פתיחה`);
+    expect(fileLinkText(file('message/rfc822')).note).toBe(`${isolated('3 KB')} · הורדה`);
+  });
+});
 
 describe('Bookings filters', () => {
   it('puts every type under one filter, and only food under Dining', () => {
