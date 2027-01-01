@@ -148,8 +148,10 @@ export function ActivityDialog({
       label: m.dayPlan.seeBackups(a.backups[0].title, a.backups.length),
       onClick: () => go('backups'),
     });
-  else if (inWeather && takesBackups(a) && onAddBackup)
+  else if (inWeather && takesBackups(a) && onAddBackup) {
+    if (onSuggestBackups) waysOut.push({ label: m.backups.suggest, onClick: onSuggestBackups });
     waysOut.push({ label: m.backups.add, onClick: onAddBackup });
+  }
   if (inWeather && movable)
     waysOut.push({
       label: m.moveToAnother,
@@ -213,7 +215,9 @@ export function ActivityDialog({
         )}
         {a.suggestedByAi && (
           <div>
-            <p className="text-sm text-ink-secondary">{m.backups.aiCheck}</p>
+            <p className="text-sm text-ink-secondary">
+              {a.openWhenAdded ? m.backups.aiCheckOpen : m.backups.aiCheck}
+            </p>
             <a
               className={`${LINK} my-0!`}
               href={lookUpUrl(a, trip.destination)}

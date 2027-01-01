@@ -216,8 +216,16 @@ const en = {
     /** What the ideas are for: the plan, and when it is. */
     insteadOf: (plan: string, when: string | null) =>
       when ? `${when}, instead of ${plan}` : `Instead of ${plan}`,
-    suggestHint: (room: number) =>
-      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}. Hours can change on holidays, so check before you go.`,
+    /** While it asks: the answer is kept. */
+    safeToClose: 'You can close this. The ideas will be here when you’re back.',
+    /** For screen readers, once they're listed. */
+    arrived: (n: number, more: boolean) =>
+      `${n}${more ? ' more' : ''} ${n === 1 ? 'idea' : 'ideas'}.`,
+    /** `hours`: some of them are known to be open then. */
+    suggestHint: (room: number, hours: boolean) =>
+      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}.${
+        hours ? ' Hours can change on holidays, so check before you go.' : ''
+      }`,
     /** Asked before the AI suggests anything. */
     feelLike: 'What do you feel like?',
     feelLikeHint: 'Choose as many as you like, or none for anything that fits.',
@@ -232,24 +240,36 @@ const en = {
       KIDS: 'Good for kids',
     },
     note: 'Anything else? (optional)',
-    notePlaceholder: 'Not too expensive, easy with a stroller',
+    noteHint: 'For example, easy with a stroller.',
     suggestSubmit: 'Suggest activities',
+    /** In the form, when there are ideas already. */
+    replaces: 'New ideas replace the ones you didn’t tick.',
+    /** Before why asking for something else didn't work: what that was. */
+    failedFor: (what: string | null, why: string) => `For ${what ?? 'anything that fits'}: ${why}`,
     /** Over the ideas: what they were asked for, or null for anything. */
     lookingFor: (what: string | null) => `Looking for: ${what ?? 'anything that fits'}`,
     changeWishes: 'Change',
     /** The rest of that button's name, for screen readers. */
     changeWishesOf: ' what to look for',
     backToIdeas: 'Back to the ideas',
-    /** What Google Maps says about an idea; `open` is null when its hours aren't known. */
-    onMap: (open: boolean | null) =>
-      open ? 'On Google Maps, open then' : 'On Google Maps, hours not known',
-    notOnMap: 'Not checked on Google Maps',
+    /** What Google Maps says about an idea. `hour` is null for a plan without an exact time. */
+    openAt: (hour: string | null) => `Open ${hour ? `at ${hour}` : 'then'} on Google Maps`,
+    hoursUnknown: 'On Google Maps, hours not known',
+    notChecked: 'Couldn’t be checked on Google Maps',
+    /** Pastry shops around a street, or fado somewhere: there's no one place to check. */
+    area: 'No set place. Pick one on the map.',
+    /** How far an idea is from the plan, in a straight line. */
+    metresAway: (n: number) => `about ${n} m from the plan`,
+    kmAway: (n: number) => `about ${n} km from the plan`,
     /** A search on Google Maps. */
     lookUp: 'Look it up',
     /** On a backup the AI suggested, until someone edits it. */
     aiIdea: 'AI idea',
+    aiIdeaOpen: 'AI idea, hours checked',
     aiCheck:
       'The AI suggested this. Check that it’s open at this time. Editing it removes this note.',
+    aiCheckOpen:
+      'The AI suggested this. Google Maps had it open at this time when it was added. Editing it removes this note.',
     /** Before a length: nobody measured it. */
     about: (length: string) => `about ${length}`,
     suggestMore: 'Suggest others',
@@ -682,8 +702,13 @@ const he: Translation<typeof en> = {
     suggestTitle: 'רעיונות לחלופות',
     suggesting: (plan) => `מחפשים מה לעשות במקום ${plan}…`,
     insteadOf: (plan, when) => (when ? `${when}, במקום ${plan}` : `במקום ${plan}`),
-    suggestHint: (room) =>
-      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}. בחגים השעות עשויות להשתנות, אז כדאי לבדוק לפני שיוצאים.`,
+    safeToClose: 'אפשר לסגור. הרעיונות יחכו כאן כשתחזרו.',
+    arrived: (n, more) =>
+      n === 1 ? `רעיון ${more ? 'נוסף ' : ''}אחד.` : `${n} רעיונות${more ? ' נוספים' : ''}.`,
+    suggestHint: (room, hours) =>
+      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}.${
+        hours ? ' בחגים השעות עשויות להשתנות, אז כדאי לבדוק לפני שיוצאים.' : ''
+      }`,
     feelLike: 'מה מתחשק לכם?',
     feelLikeHint: 'אפשר לבחור כמה שרוצים, או כלום בשביל כל דבר שמתאים.',
     kinds: {
@@ -697,17 +722,26 @@ const he: Translation<typeof en> = {
       KIDS: 'מתאים לילדים',
     },
     note: 'עוד משהו? (לא חובה)',
-    notePlaceholder: 'לא יקר מדי, נוח עם עגלה',
+    noteHint: 'למשל, נוח עם עגלה.',
     suggestSubmit: 'קבלת רעיונות',
+    replaces: 'רעיונות חדשים יחליפו את אלה שלא סימנתם.',
+    failedFor: (what, why) => `${what ?? 'כל דבר שמתאים'}: ${why}`,
     lookingFor: (what) => `מחפשים: ${what ?? 'כל דבר שמתאים'}`,
     changeWishes: 'שינוי',
     changeWishesOf: ' של מה שמחפשים',
     backToIdeas: 'חזרה לרעיונות',
-    onMap: (open) => (open ? 'נמצא ב-Google Maps, פתוח אז' : 'נמצא ב-Google Maps, השעות לא ידועות'),
-    notOnMap: 'לא נבדק ב-Google Maps',
+    openAt: (hour) => `פתוח ${hour ? `בשעה ${hour}` : 'אז'} לפי Google Maps`,
+    hoursUnknown: 'נמצא ב-Google Maps, השעות לא ידועות',
+    notChecked: 'לא הצלחנו לבדוק ב-Google Maps',
+    area: 'לא מקום מסוים. אפשר לבחור מקום במפה.',
+    metresAway: (n) => `בערך ${n} מ׳ מהתוכנית`,
+    kmAway: (n) => `בערך ${n} ק״מ מהתוכנית`,
     lookUp: 'חיפוש במפה',
     aiIdea: 'רעיון של AI',
+    aiIdeaOpen: 'רעיון של AI, השעות נבדקו',
     aiCheck: 'ה-AI הציע את זה. כדאי לבדוק שהמקום פתוח בשעה הזו. עריכה מסירה את ההערה.',
+    aiCheckOpen:
+      'ה-AI הציע את זה. לפי Google Maps המקום היה פתוח בשעה הזו כשהוא נוסף. עריכה מסירה את ההערה.',
     about: (length) => `בערך ${length}`,
     suggestMore: 'רעיונות נוספים',
     addChosen: (n) =>

@@ -12,6 +12,7 @@ const visit: Visit = {
   date: '2027-06-01',
   starts: at(15),
   minutes: 90,
+  plan: BELEM,
   near: [BELEM],
   taken: [],
 };
@@ -69,6 +70,23 @@ describe('checkIdeas', () => {
       ['Pastry shops', undefined],
     ]);
     expect(find.mock.calls).toEqual([['Coach, Belém, Lisbon, Portugal', BELEM]]);
+  });
+
+  it('says how far each is from the plan, and which is no single place', async () => {
+    const places = {
+      find: async () => [found('Coach', { lat: 38.7429 })],
+    } as unknown as PlacesClient;
+    const ask = (plan: Visit['plan']) =>
+      checkIdeas(
+        ['Coach', null].map(idea),
+        { ...visit, plan },
+        { places, allow: async () => true, most: 5 },
+      );
+    const [coach, shops] = await ask(BELEM);
+    expect(coach!.place!.metresAway).toBeGreaterThan(4_950);
+    expect(coach!.place!.metresAway).toBeLessThan(5_050);
+    expect([coach!.onePlace, shops!.onePlace, shops!.place]).toEqual([true, false, null]);
+    expect((await ask(null))[0]!.place!.metresAway).toBeNull();
   });
 
   it.each([

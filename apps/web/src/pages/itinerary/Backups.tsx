@@ -93,14 +93,14 @@ function StillBooked({ backup: b }: { backup: Backup }) {
   );
 }
 
-/** Nobody has checked it yet, which the rest of the group can't tell otherwise. */
+/** Nobody in the group has checked it yet, which the rest of the group can't tell otherwise. */
 function AiIdea({ backup: b }: { backup: Backup }) {
   const t = useMessages().itinerary.backups;
   if (!b.suggestedByAi) return null;
   return (
     <span className="flex items-center gap-1 text-xs font-semibold text-ink-secondary">
       <SparkleIcon size={12} className="shrink-0" />
-      {t.aiIdea}
+      {b.openWhenAdded ? t.aiIdeaOpen : t.aiIdea}
     </span>
   );
 }

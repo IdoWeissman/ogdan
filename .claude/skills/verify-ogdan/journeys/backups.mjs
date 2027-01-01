@@ -102,7 +102,7 @@ try {
   await dialog.getByRole('button', { name: 'Music & shows' }).click();
   await dialog.getByLabel('Anything else?').fill('');
   await dialog.getByRole('button', { name: 'Suggest activities' }).click();
-  await dialog.getByText('On Google Maps, open then').first().waitFor();
+  await dialog.getByText(`Open at ${AT} on Google Maps`).first().waitFor();
   await dialog.getByRole('checkbox').nth(1).check();
   await s.shot('04b-suggested');
   await dialog.getByRole('button', { name: 'Suggest others' }).click();

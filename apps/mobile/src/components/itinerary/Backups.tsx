@@ -15,6 +15,7 @@ import { graphql } from '../../gql';
 import type { MobilePlanFragment } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
+import type { Messages } from '../../../../web/src/lib/i18n/messages';
 import { backupNotes, costText, MAX_BACKUPS } from '../../lib/shared';
 import { isLargeText } from '../../lib/textScale';
 import { useTrip } from '../../lib/trip';
@@ -79,7 +80,10 @@ function StillBooked({ backup: b }: { backup: Backup }) {
   );
 }
 
-/** Nobody has checked it yet, which the rest of the group can't tell otherwise. */
+const aiIdeaText = (b: Backup, t: Messages['itinerary']['backups']) =>
+  b.openWhenAdded ? t.aiIdeaOpen : t.aiIdea;
+
+/** Nobody in the group has checked it yet, which the rest of the group can't tell otherwise. */
 function AiIdea({ backup: b }: { backup: Backup }) {
   const t = useMessages().itinerary.backups;
   if (!b.suggestedByAi) return null;
@@ -87,7 +91,7 @@ function AiIdea({ backup: b }: { backup: Backup }) {
     <View style={styles.aiIdea}>
       <SparkleIcon size={12} color={colors.inkSecondary} />
       <Text variant="meta" color={colors.inkSecondary} style={{ fontFamily: font.bold }}>
-        {t.aiIdea}
+        {aiIdeaText(b, t)}
       </Text>
     </View>
   );
@@ -228,7 +232,7 @@ export function BackupSwipe({
                 b.title,
                 meta(b),
                 stillBooked(b),
-                b.suggestedByAi && t.aiIdea,
+                b.suggestedByAi && aiIdeaText(b, t),
               ]
                 .filter(Boolean)
                 .join(', ')}

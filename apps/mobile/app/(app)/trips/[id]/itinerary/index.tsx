@@ -199,6 +199,7 @@ export const ItineraryDaysDocument = graphql(`
     durationMinutes
     costPerPerson
     suggestedByAi
+    openWhenAdded
     createdBy {
       id
       name
@@ -389,7 +390,9 @@ export default function ItineraryScreen() {
   }
   const linkedPlan = suggest ?? activity;
   const fromLink = (id: string): Open =>
-    suggest ? { kind: canEdit ? 'suggest' : 'plan', id } : linkedOpen(id, from, at);
+    suggest && canEdit
+      ? { kind: 'suggest', id, from: from === 'plan' ? from : undefined }
+      : linkedOpen(id, from, at);
   const [open, setOpen] = useState<Open>(linkedPlan ? fromLink(linkedPlan) : null);
   const [lastLink, setLastLink] = useState(linkedPlan);
   /** Counts the links: each opens its plan anew, not with what the last one opened in its sheet. */
@@ -1122,6 +1125,11 @@ export default function ItineraryScreen() {
                     }
                   : undefined
           }
+          onSuggest={
+            canEdit && !openedDone && !opened.backups.length && data?.trip?.assistantEnabled
+              ? () => goOn({ kind: 'suggest', id: openedPlan.id })
+              : undefined
+          }
           backupOf={backup?.plan}
           onInstead={
             backup && canEdit && !openedDone
@@ -1249,6 +1257,7 @@ export default function ItineraryScreen() {
           day={openedDay?.id}
           plan={openedPlan}
           onClose={() => backToBackups(openedPlan.id)}
+          onWrite={() => goOn({ kind: 'backup', id: openedPlan.id })}
           onAdded={(added) => {
             backToBackups(openedPlan.id);
             const only = added.length === 1 && added[0];

@@ -1,7 +1,10 @@
 /** Backups (rules §2 · 03 Backups): what the website and the phone app share. Plain TypeScript. */
 
 import { endsAt, toMinutes } from './bookings';
+import type { Messages } from './i18n/messages';
 import { isPartOfDay } from './partOfDay';
+
+type BackupTexts = Messages['itinerary']['backups'];
 
 /** As many as the API keeps for one plan. */
 export const MAX_BACKUPS = 5;
@@ -112,6 +115,7 @@ export const fromSuggestion = (s: Idea) => ({
   location: s.location,
   durationMinutes: s.durationMinutes,
   googlePlaceId: s.place?.googlePlaceId ?? null,
+  openThen: s.place?.openThen ?? null,
 });
 
 /** What someone can ask the AI for, as the API names them, in the order they're offered. */
@@ -148,9 +152,46 @@ export interface Idea {
   why: string;
   location?: string | null;
   durationMinutes?: number | null;
+  /** False for an area with many of them, which nobody can check. */
+  onePlace: boolean;
   /** Found on Google Maps, and not closed then; null when nobody checked. */
-  place?: { googlePlaceId: string; openThen?: boolean | null } | null;
+  place?: { googlePlaceId: string; openThen?: boolean | null; metresAway?: number | null } | null;
 }
+
+/** What Google Maps says about an idea for a plan at that hour. */
+export function checkText(
+  { onePlace, place }: Pick<Idea, 'onePlace' | 'place'>,
+  hour: string | null,
+  t: BackupTexts,
+) {
+  if (!place) return onePlace ? t.notChecked : t.area;
+  return place.openThen ? t.openAt(hour) : t.hoursUnknown;
+}
+
+/** "about 6 km from the plan"; null when that isn't known. */
+export function awayText({ place }: Pick<Idea, 'place'>, t: BackupTexts) {
+  const metres = place?.metresAway;
+  if (metres == null) return null;
+  return metres < 950
+    ? t.metresAway(Math.max(1, Math.round(metres / 100)) * 100)
+    : t.kmAway(Math.round(metres / 1000));
+}
+
+/** What was asked for, in words; null for anything. */
+export const wishesText = ({ kinds, note }: Wishes, t: BackupTexts) =>
+  [...kinds.map((kind) => t.kinds[kind]), note.trim()].filter(Boolean).join(', ') || null;
+
+/** Why asking gave nothing. Only an `error` may go away by asking the same again. */
+export interface AskFailure {
+  kind: 'error' | 'limit' | 'nothing';
+  message: string;
+  wanted: Wishes;
+  /** Ideas were listed, and something else was asked for. */
+  instead: boolean;
+}
+
+export const failureKind = (code: string | null): AskFailure['kind'] =>
+  code === 'RATE_LIMITED' ? 'limit' : code === 'NOTHING_FITS' ? 'nothing' : 'error';
 
 /**
  * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
@@ -164,6 +205,8 @@ export const keptIdeas = new Map<
     wishes: Wishes;
     /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
     asking?: Promise<void>;
+    /** It failed while the list was closed, so nobody has read why. */
+    failure?: AskFailure;
   }
 >();
 

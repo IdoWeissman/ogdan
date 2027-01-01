@@ -1035,6 +1035,11 @@ type Activity {
   backups: [Activity!]!
   "The AI suggested it and nobody has edited it since: it may not exist, or be closed then."
   suggestedByAi: Boolean!
+  """
+  With suggestedByAi: it was open at the plan's day and time on Google Maps when it was added. False once
+  the plan is at another one.
+  """
+  openWhenAdded: Boolean!
 }
 
 "Who a valid reset link is for — shown on the reset screen."
@@ -1202,6 +1207,8 @@ input BackupInput {
   durationMinutes: Int
   "The place it was found at (SuggestedPlace), so it's on the map and in directions."
   googlePlaceId: String
+  "As SuggestedPlace has it."
+  openThen: Boolean
 }
 
 "What someone feels like doing, for suggestBackups."
@@ -1228,6 +1235,8 @@ type SuggestedPlace {
   googlePlaceId: String!
   "Its usual hours fit the plan's day and time. Null when its hours or the plan's day aren't known."
   openThen: Boolean
+  "From the plan, in a straight line. Null when it isn't known where the plan is."
+  metresAway: Int
 }
 
 """
@@ -1241,7 +1250,9 @@ type SuggestedBackup {
   location: String
   "About how long it takes."
   durationMinutes: Int
-  "Null when it isn't one place (pastry shops in an area), or Google Maps couldn't be asked."
+  "Whether it's at one place. Pastry shops in an area aren't, so there's nothing to check."
+  onePlace: Boolean!
+  "Null when it isn't at one place, or Google Maps couldn't be asked."
   place: SuggestedPlace
 }
 
@@ -1559,7 +1570,7 @@ type Mutation {
   Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
   its day, time, area and `wishes`. `besides` are titles already suggested, for others. Saves nothing: the chosen
   ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
-  when they're used up).
+  when they're used up); NOTHING_FITS when none of what it came up with is open then and nearby.
   """
   suggestBackups(planId: ID!, besides: [String!], wishes: BackupWishes): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."

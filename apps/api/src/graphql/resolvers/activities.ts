@@ -105,6 +105,15 @@ function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activit
   return itsBooking && !backup.startTime ? null : plan.startTime;
 }
 
+/** "2026-12-31 11:00", or a part of the day: to tell whether a plan is still at the time it was. */
+function whenOf(itinerary: Itinerary | null, planId: string): string | null {
+  for (const day of itinerary?.days ?? []) {
+    const entry = day.entries.find((e) => e.plan?.id === planId);
+    if (entry) return `${day.date} ${entry.time ?? entry.plan!.partOfDay ?? 'ANY'}`;
+  }
+  return null;
+}
+
 /** A plan has an exact time or a part of the day: setting one clears the other. */
 function planTime(input: { startTime?: string | null; partOfDay?: PartOfDay | null }): {
   startTime?: string | null;
@@ -232,6 +241,7 @@ export const activityResolvers: Resolvers = {
           title: title?.trim(),
           // someone has looked at it
           suggestedByAi: false,
+          openAt: null,
           description: text(input.description),
           location: text(input.location),
           link,
@@ -408,6 +418,7 @@ export const activityResolvers: Resolvers = {
             : null,
         ),
       );
+      const openAt = whenOf(await ctx.loaders.itineraryByTrip.load(tripId), planId);
       const added = await ctx.db.$transaction(async (tx) => {
         await lockBackups(tx, tripId, [planId]);
         const rows: Activity[] = [];
@@ -425,6 +436,7 @@ export const activityResolvers: Resolvers = {
                 placeId: placeIds[i] ?? null,
                 status: 'BACKUP',
                 suggestedByAi: true,
+                openAt: placeIds[i] && b.openThen ? openAt : null,
                 ...(await backupSlot(tx, tripId, planId)),
               },
             }),
@@ -611,6 +623,9 @@ export const activityResolvers: Resolvers = {
         ?.joining ?? null,
     backups: (a, _args, ctx) =>
       a.status === 'SCHEDULED' ? ctx.loaders.backupsByActivity.load(a.id) : [],
+    openWhenAdded: async (a, _args, ctx) =>
+      !!a.openAt &&
+      a.openAt === whenOf(await ctx.loaders.itineraryByTrip.load(a.tripId), a.backupForId ?? a.id),
     booking: async (a, _args, ctx) => {
       if (a.status !== 'BACKUP' && (a.status !== 'SCHEDULED' || !a.dayId)) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;

@@ -1,12 +1,16 @@
 import { useMutation } from '@apollo/client/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { graphql } from '../../gql';
 import { codeFromError, messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
 import {
   ACTIVITY_KINDS,
+  awayText,
+  checkText,
+  failureKind,
   fromSuggestion,
+  hourOf,
   ideasKey,
   keepAnswer,
   keptIdeas,
@@ -18,6 +22,8 @@ import {
   whenText,
   WISH_NOTE_LENGTH,
   wishesInput,
+  wishesText,
+  type AskFailure,
   type Idea,
   type Wishes,
 } from '../../lib/shared';
@@ -37,9 +43,11 @@ export const SuggestPlanBackupsDocument = graphql(`
       why
       location
       durationMinutes
+      onePlace
       place {
         googlePlaceId
         openThen
+        metresAway
       }
     }
   }
@@ -63,18 +71,22 @@ export function SuggestBackupsSheet({
   day,
   onClose,
   onAdded,
+  onWrite,
 }: {
   plan: { id: string; title: string; backups: unknown[] } & Omit<
     Parameters<typeof ideasKey>[0],
     'id'
   > &
-    Parameters<typeof whenText>[0];
+    Parameters<typeof whenText>[0] &
+    Parameters<typeof hourOf>[0];
   /** The id of its day. */
   day?: string;
   onClose: () => void;
   onAdded: (backups: { id: string; title: string }[]) => void;
+  /** Adds one themselves instead. */
+  onWrite: () => void;
 }) {
-  const it = useMessages().itinerary;
+  const { common, itinerary: it } = useMessages();
   const t = it.backups;
   const [suggest] = useMutation(SuggestPlanBackupsDocument);
   const [addBackups, { loading: saving }] = useMutation(AddPlanBackupsDocument, {
@@ -82,21 +94,20 @@ export function SuggestBackupsSheet({
   });
   const key = ideasKey(plan, day);
   const kept = keptIdeas.get(key);
-  const [wishes, setWishes] = useState<Wishes>(kept?.wishes ?? NO_WISHES);
+  const [wishes, setWishes] = useState<Wishes>(kept?.failure?.wanted ?? kept?.wishes ?? NO_WISHES);
   /** What the ideas were asked for: the form can be changed and left again. */
-  const [askedFor, setAskedFor] = useState(wishes);
-  const [choosing, setChoosing] = useState(!kept?.ideas.length && !kept?.asking);
+  const [askedFor, setAskedFor] = useState<Wishes>(kept?.wishes ?? NO_WISHES);
+  const [choosing, setChoosing] = useState(!kept?.ideas.length && !kept?.asking && !kept?.failure);
   const [asking, setAsking] = useState(!!kept?.asking);
   /** What's asked for is something else, so the ideas nobody ticked are on their way out. */
   const [replacing, setReplacing] = useState(false);
-  const [failed, setFailed] = useState<{
-    message: string;
-    asking: boolean;
-    limit?: boolean;
-  } | null>(null);
+  const [failed, setFailed] = useState<AskFailure | { kind: 'add'; message: string } | null>(
+    kept?.failure ?? null,
+  );
   const [suggestions, setSuggestions] = useState<Idea[]>(kept?.ideas ?? []);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(kept?.chosen ?? new Set());
   const { trip } = useTrip();
+  const here = useRef(true);
   const room = MAX_BACKUPS - plan.backups.length;
   const full = chosen.size >= room;
 
@@ -106,7 +117,7 @@ export function SuggestBackupsSheet({
     setReplacing(instead);
     setAskedFor(wanted);
     // a question that failed is still said while it's tried again
-    setFailed((was) => (was?.asking ? was : null));
+    setFailed((was) => (was?.kind === 'add' ? null : was));
     const besides = suggestions
       .map((s) => s.title)
       .filter((title) => !instead || chosen.has(title));
@@ -115,17 +126,34 @@ export function SuggestBackupsSheet({
         const { data } = await suggest({
           variables: { planId: plan.id, besides, wishes: wishesInput(wanted) },
         });
-        const ideas = keepAnswer(key, data?.suggestBackups ?? [], wanted, instead);
+        const more = data?.suggestBackups ?? [];
+        const ideas = keepAnswer(key, more, wanted, instead);
         if (ideas) setSuggestions(ideas);
         setFailed(null);
-        AccessibilityInfo.announceForAccessibility(t.suggestHint(room));
+        if (ideas && here.current)
+          AccessibilityInfo.announceForAccessibility(
+            t.arrived(more.length, ideas.length > more.length),
+          );
       } catch (err) {
         // the ideas still listed are what was asked for before
-        if (suggestions.length) setAskedFor(before);
+        const listedFor = suggestions.length ? before : wanted;
+        setAskedFor(listedFor);
+        const failure: AskFailure = {
+          kind: failureKind(codeFromError(err)),
+          message: messageFromError(err, t.suggestFailed),
+          wanted,
+          instead,
+        };
+        setFailed(failure);
         const kept = keptIdeas.get(key);
-        if (kept) keptIdeas.set(key, { ...kept, asking: undefined });
-        const limit = codeFromError(err) === 'RATE_LIMITED';
-        setFailed({ asking: true, limit, message: messageFromError(err, t.suggestFailed) });
+        if (kept)
+          keptIdeas.set(key, {
+            ...kept,
+            wishes: listedFor,
+            asking: undefined,
+            // closed meanwhile: said when it's opened again
+            failure: here.current ? undefined : failure,
+          });
       } finally {
         setAsking(false);
         setReplacing(false);
@@ -135,11 +163,15 @@ export function SuggestBackupsSheet({
     keptIdeas.set(key, { ideas: suggestions, chosen, wishes: before, asking });
     return asking;
   };
-  /** From the form: the ideas nobody ticked make room when something else is asked for. */
+  /**
+   * From the form: the ideas nobody ticked make room when something else is asked for. With nothing
+   * changed it's back to them, as asking again would only cost a question.
+   */
   const submit = () => {
     setFailed(null);
     setChoosing(false);
-    void ask(wishes, !sameWishes(wishes, askedFor));
+    if (!suggestions.length || !sameWishes(wishes, askedFor))
+      void ask(wishes, suggestions.length > 0);
   };
 
   useEffect(() => {
@@ -150,22 +182,31 @@ export function SuggestBackupsSheet({
       ideas: suggestions,
       chosen,
       wishes: draft ? wishes : askedFor,
+      failure: undefined, // it's shown now
     });
   }, [key, suggestions, chosen, wishes, askedFor, choosing]);
 
   // closed while it was asked, and opened again: waits for that answer, as another one costs money
   useEffect(() => {
-    let here = true;
+    let waits = true;
+    here.current = true;
     void kept?.asking?.then(() => {
-      if (!here) return;
+      if (!waits) return;
       const now = keptIdeas.get(key);
-      setSuggestions(now?.ideas ?? []);
+      const ideas = now?.ideas ?? [];
+      setSuggestions(ideas);
       setAskedFor(now?.wishes ?? NO_WISHES);
-      setChoosing(!now?.ideas.length);
+      if (now?.failure) {
+        setFailed(now.failure);
+        setWishes(now.failure.wanted);
+        keptIdeas.set(key, { ...now, failure: undefined });
+      } else AccessibilityInfo.announceForAccessibility(t.arrived(ideas.length, false));
+      setChoosing(!ideas.length && !now?.failure);
       setAsking(false);
     });
     return () => {
-      here = false;
+      waits = false;
+      here.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -174,6 +215,7 @@ export function SuggestBackupsSheet({
     const next = new Set(chosen);
     if (!next.delete(title)) next.add(title);
     setChosen(next);
+    setFailed((was) => (was?.kind === 'add' ? null : was));
   };
   const add = async () => {
     setFailed(null);
@@ -183,14 +225,15 @@ export function SuggestBackupsSheet({
       keptIdeas.delete(key);
       onAdded(data?.addSuggestedBackups ?? []);
     } catch (err) {
-      setFailed({ asking: false, message: messageFromError(err, t.addFailed) });
+      setFailed({ kind: 'add', message: messageFromError(err, t.addFailed) });
     }
   };
   const ideas = replacing ? suggestions.filter((s) => chosen.has(s.title)) : suggestions;
   const listed = !choosing && ideas.length > 0;
-  const wanted = [...askedFor.kinds.map((kind) => t.kinds[kind]), askedFor.note.trim()].filter(
-    Boolean,
-  );
+  const askFailed = failed?.kind === 'add' ? null : failed;
+  /** Nothing went wrong: the day's questions are used up, or nothing fits. */
+  const quiet = askFailed && askFailed.kind !== 'error';
+  const hour = hourOf(plan);
 
   return (
     <Sheet
@@ -200,6 +243,11 @@ export function SuggestBackupsSheet({
       footer={
         choosing ? (
           <View style={{ gap: space.s }}>
+            {suggestions.length > chosen.size && (
+              <Text variant="meta" color={colors.inkSecondary}>
+                {t.replaces}
+              </Text>
+            )}
             <Button
               testID="suggest-ideas"
               label={t.suggestSubmit}
@@ -221,10 +269,25 @@ export function SuggestBackupsSheet({
           listed && (
             <View style={{ gap: space.s }}>
               {failed ? (
-                <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
-                  {failed.message}
+                <Text
+                  variant="ui"
+                  color={quiet ? colors.inkSecondary : colors.negativeInk}
+                  accessibilityRole="alert"
+                >
+                  {askFailed?.instead
+                    ? t.failedFor(wishesText(askFailed.wanted, t), failed.message)
+                    : failed.message}
                 </Text>
               ) : null}
+              {/* Suggest others would ask for what's listed again */}
+              {askFailed?.instead && !quiet && (
+                <Button
+                  variant="secondary"
+                  label={asking ? common.tryingAgain : common.tryAgain}
+                  busy={asking}
+                  onPress={() => void ask(askFailed.wanted, true)}
+                />
+              )}
               {full && !failed ? (
                 <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
                   {t.noMoreRoom(MAX_BACKUPS)}
@@ -246,7 +309,7 @@ export function SuggestBackupsSheet({
         <>
           <View style={{ gap: space.s }}>
             <Text variant="strong">{t.feelLike}</Text>
-            <View style={styles.kinds}>
+            <View style={styles.kinds} role="group" aria-label={t.feelLike}>
               {ACTIVITY_KINDS.map((kind) => {
                 const on = wishes.kinds.includes(kind);
                 return (
@@ -274,7 +337,7 @@ export function SuggestBackupsSheet({
           </View>
           <TextField
             label={t.note}
-            placeholder={t.notePlaceholder}
+            hint={t.noteHint}
             maxLength={WISH_NOTE_LENGTH}
             value={wishes.note}
             onChangeText={(note) => setWishes({ ...wishes, note })}
@@ -284,8 +347,8 @@ export function SuggestBackupsSheet({
         </>
       ) : (
         <View style={styles.wanted}>
-          <Text variant="meta" color={colors.inkSecondary} style={{ flex: 1 }}>
-            {t.lookingFor(wanted.join(', ') || null)}
+          <Text variant="meta" color={colors.inkSecondary} numberOfLines={2} style={{ flex: 1 }}>
+            {t.lookingFor(wishesText(askedFor, t))}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -307,9 +370,19 @@ export function SuggestBackupsSheet({
       )}
       {!choosing && (asking || listed) ? (
         <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
-          {listed ? t.suggestHint(room) : t.suggesting(plan.title)}
+          {listed
+            ? t.suggestHint(
+                room,
+                ideas.some((s) => s.place?.openThen),
+              )
+            : t.suggesting(plan.title)}
         </Text>
       ) : null}
+      {asking && !listed && (
+        <Text variant="meta" color={colors.inkSecondary}>
+          {t.safeToClose}
+        </Text>
+      )}
       {(listed ? ideas : []).map((s) => {
         const on = chosen.has(s.title);
         const off = saving || (full && !on);
@@ -317,7 +390,9 @@ export function SuggestBackupsSheet({
           Math.floor((s.durationMinutes ?? 0) / 60),
           (s.durationMinutes ?? 0) % 60,
         );
-        const meta = [s.location, s.durationMinutes && t.about(length)].filter(Boolean).join(' · ');
+        const meta = [s.location, awayText(s, t), s.durationMinutes && t.about(length)]
+          .filter(Boolean)
+          .join(' · ');
         const words = off ? colors.inkMuted : colors.inkSecondary;
         return (
           <View key={s.title} style={[styles.option, on && styles.on, off && styles.off]}>
@@ -355,7 +430,7 @@ export function SuggestBackupsSheet({
                     color={words}
                     style={[{ flexShrink: 1 }, s.place && { fontFamily: font.semibold }]}
                   >
-                    {s.place ? t.onMap(s.place.openThen ?? null) : t.notOnMap}
+                    {checkText(s, hour, t)}
                   </Text>
                 </View>
                 <Text variant="meta" color={words}>
@@ -378,22 +453,34 @@ export function SuggestBackupsSheet({
           </View>
         );
       })}
-      {asking && !failed ? (
+      {asking && !askFailed ? (
         <>
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
         </>
       ) : null}
-      {failed && !choosing && suggestions.length === 0 ? (
-        // the day's limit doesn't go away by trying again
-        failed.limit ? (
-          <EmptyBlock message={failed.message} />
+      {askFailed && !choosing && suggestions.length === 0 ? (
+        // asking the same again helps neither of the quiet ones
+        quiet ? (
+          <View accessibilityRole="alert">
+            <EmptyBlock
+              message={askFailed.message}
+              action={
+                askFailed.kind === 'limit'
+                  ? { label: t.add, onPress: onWrite }
+                  : {
+                      label: `${t.changeWishes}${t.changeWishesOf}`,
+                      onPress: () => setChoosing(true),
+                    }
+              }
+            />
+          </View>
         ) : (
-          <ErrorBlock message={failed.message} onRetry={() => ask(askedFor)} />
+          <ErrorBlock message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />
         )
       ) : null}
-      {listed && !asking && !full && !failed?.limit && (
+      {listed && !asking && !full && askFailed?.kind !== 'limit' && (
         <Pressable
           accessibilityRole="button"
           disabled={saving}
@@ -452,7 +539,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: radius.chip,
     borderWidth: 1.5,
-    borderColor: colors.borderInput,
+    borderColor: colors.inkMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },

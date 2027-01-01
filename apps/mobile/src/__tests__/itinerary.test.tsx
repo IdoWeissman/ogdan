@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as ExpoRouter from 'expo-router';
+import { GraphQLError } from 'graphql';
 import { Linking } from 'react-native';
 import { AgendaRow, splitCode } from '../components/AgendaRow';
 import ItineraryScreen, {
@@ -195,6 +196,7 @@ const museum = {
   durationMinutes: 90,
   costPerPerson: '0.00',
   suggestedByAi: false,
+  openWhenAdded: false,
   createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
   joining: [],
   notJoining: [],
@@ -582,6 +584,7 @@ describe('Itinerary', () => {
       startTime: null,
       costPerPerson: '9.00',
       suggestedByAi: false,
+      openWhenAdded: false,
     };
     const withPlan = (plan: MobilePlanFragment) => [
       {
@@ -846,9 +849,15 @@ describe('Itinerary', () => {
       why: `${title} is indoors.`,
       location: 'Chiado',
       durationMinutes: 60,
+      onePlace: title === 'Fado',
       place:
         title === 'Fado'
-          ? { __typename: 'SuggestedPlace' as const, googlePlaceId: 'place-fado', openThen: true }
+          ? {
+              __typename: 'SuggestedPlace' as const,
+              googlePlaceId: 'place-fado',
+              openThen: true,
+              metresAway: 6_200,
+            }
           : null,
     });
     const ANYTHING = { kinds: [] as string[], note: null as string | null };
@@ -869,6 +878,7 @@ describe('Itinerary', () => {
         location: 'Chiado',
         durationMinutes: 60,
         googlePlaceId: title === 'Fado' ? 'place-fado' : null,
+        openThen: title === 'Fado' ? true : null,
       }));
       await renderScreen(<ItineraryScreen />, {
         inTrip: true,
@@ -898,9 +908,10 @@ describe('Itinerary', () => {
       await fireEvent.press(await screen.findByText('Suggest an activity'));
       await fireEvent.press(await screen.findByText('Suggest activities'));
       await fireEvent.press(await screen.findByText('Fado'));
-      expect(screen.getAllByText('Chiado · about 1 h')).toHaveLength(2);
-      expect(screen.getByText('On Google Maps, open then')).toBeTruthy();
-      expect(screen.getByText('Not checked on Google Maps')).toBeTruthy();
+      expect(screen.getByText('Chiado · about 1 h')).toBeTruthy();
+      expect(screen.getByText('Chiado · about 6 km from the plan · about 1 h')).toBeTruthy();
+      expect(screen.getByText('Open at 11:00 on Google Maps')).toBeTruthy();
+      expect(screen.getByText('No set place. Pick one on the map.')).toBeTruthy();
       expect(screen.getByText('Add 1 backup')).toBeTruthy();
       await fireEvent.press(screen.getByText('Suggest others'));
       await fireEvent.press(await screen.findByText('Tile workshop'));
@@ -977,6 +988,79 @@ describe('Itinerary', () => {
       // what was ticked stays, the rest makes room
       expect(screen.getByText('Bookshop')).toBeTruthy();
       expect(screen.queryByText('Fado')).toBeNull();
+    });
+
+    const failure = (code: string, wishes = ANYTHING, besides: string[] = []) => ({
+      request: suggesting(besides, [], wishes).request,
+      result: { errors: [new GraphQLError(`Says ${code}.`, { extensions: { code } })] },
+    });
+    const inSheet = () => within(screen.getByTestId('sheet'));
+    const openForm = async (mocks: unknown[]) => {
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: [...planned, ...mocks] as never,
+      });
+      await fireEvent.press(await screen.findByText('Tile museum'));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+    };
+
+    test('when nothing fits it leads back to the form, and at the limit to writing one', async () => {
+      await openForm([
+        failure('NOTHING_FITS'),
+        failure('RATE_LIMITED', { ...ANYTHING, kinds: ['FOOD'] }),
+      ]);
+      await fireEvent.press(await screen.findByText('Suggest activities'));
+      expect(await screen.findByText('Says NOTHING_FITS.')).toBeTruthy();
+      expect(inSheet().queryByText('Try again')).toBeNull();
+      await fireEvent.press(screen.getByText('Change what to look for'));
+      await fireEvent.press(screen.getByText('Food & drink'));
+      await fireEvent.press(screen.getByText('Suggest activities'));
+      expect(await screen.findByText('Says RATE_LIMITED.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Add a backup'));
+      expect(await screen.findByText('Add backup')).toBeTruthy();
+    });
+
+    test('a change that fails says what for, and tries that again', async () => {
+      const food = { ...ANYTHING, kinds: ['FOOD'] };
+      await openForm([
+        suggesting([], ['Fado']),
+        failure('BAD_USER_INPUT', food),
+        suggesting([], ['Bookshop'], food),
+      ]);
+      await fireEvent.press(await screen.findByText('Suggest activities'));
+      await screen.findByText('Fado');
+      // nothing changed: back to them, without another question
+      await fireEvent.press(screen.getByLabelText('Change what to look for'));
+      expect(screen.getByText('New ideas replace the ones you didn’t tick.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Suggest activities'));
+      expect(screen.getByText('Fado')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Change what to look for'));
+      await fireEvent.press(screen.getByText('Food & drink'));
+      await fireEvent.press(screen.getByText('Suggest activities'));
+      expect(await screen.findByText('For Food & drink: Says BAD_USER_INPUT.')).toBeTruthy();
+      await fireEvent.press(inSheet().getByText('Try again'));
+      expect(await screen.findByText('Bookshop')).toBeTruthy();
+      expect(screen.queryByText('Fado')).toBeNull();
+    });
+
+    test('a failure while it was closed is said when it’s opened again', async () => {
+      await openForm([{ ...failure('BAD_USER_INPUT'), delay: 30 }]);
+      await fireEvent.press(await screen.findByText('Suggest activities'));
+      await fireEvent.press(screen.getByLabelText('Close'));
+      await act(() => new Promise((done) => setTimeout(done, 60)));
+      await fireEvent.press(await screen.findByText('Suggest an activity'));
+      expect(await screen.findByText('Says BAD_USER_INPUT.')).toBeTruthy();
+    });
+
+    test('a backup Google Maps had open says its hours were checked', async () => {
+      const checked = { ...cinema, suggestedByAi: true, openWhenAdded: true };
+      await renderScreen(<ItineraryScreen />, {
+        inTrip: true,
+        mocks: withPlan({ ...museum, backups: [checked] }),
+      });
+      await fireEvent.press(await screen.findByLabelText('Backup: Old cinema'));
+      await fireEvent.press(await screen.findByLabelText(/AI idea, hours checked$/));
+      expect(await screen.findByText(/Google Maps had it open at this time/)).toBeTruthy();
     });
 
     test('a backup the AI suggested says so', async () => {
@@ -1474,7 +1558,8 @@ describe('the forecast on each day', () => {
     await fireEvent.press(await screen.findByLabelText(`Move to another day: ${museum.title}`));
     expect(await screen.findByRole('radio', { name: /Unplanned/ })).toBeTruthy();
     await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
-    // no backup yet: straight to adding one
+    // no backup yet: the AI's ideas for one, or straight to adding one
+    expect(screen.getByLabelText(`Suggest an activity: ${museum.title}`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText(`Add a backup: ${museum.title}`));
     expect(await screen.findByText('Add backup')).toBeTruthy();
     expect(

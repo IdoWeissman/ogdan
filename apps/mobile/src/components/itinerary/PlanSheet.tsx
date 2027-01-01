@@ -35,6 +35,7 @@ export function PlanSheet({
   startAtChildren = false,
   startAtMove = false,
   backupsWay,
+  onSuggest,
   forecast,
   days,
   today,
@@ -70,6 +71,8 @@ export function PlanSheet({
   startAtMove?: boolean;
   /** Under the weather's note: to its backups, which are further down here without an `onPress`. */
   backupsWay?: { label: string; onPress?: () => void };
+  /** There too, while it has no backups: the AI's ideas for one. */
+  onSuggest?: () => void;
   /** What the days to move to say. */
   forecast: TripForecast;
   days: PlanDay[];
@@ -117,6 +120,9 @@ export function PlanSheet({
   const inWeather = !backupOf && issues.some((i) => i.weather);
   const toBackups = () => scroll.current?.scrollTo({ y: childrenAt.current, animated: false });
   const ways: WayOut[] = [
+    ...(inWeather && backupsWay && onSuggest
+      ? [{ label: it.backups.suggest, onPress: onSuggest }]
+      : []),
     ...(inWeather && backupsWay
       ? [{ label: backupsWay.label, onPress: backupsWay.onPress ?? toBackups }]
       : []),
@@ -181,7 +187,9 @@ export function PlanSheet({
       )}
       {p.suggestedByAi && (
         <View>
-          <Text color={colors.inkSecondary}>{it.backups.aiCheck}</Text>
+          <Text color={colors.inkSecondary}>
+            {p.openWhenAdded ? it.backups.aiCheckOpen : it.backups.aiCheck}
+          </Text>
           <LinkText
             external
             label={it.backups.lookUp}

@@ -132,6 +132,16 @@ try {
   const suggested = page.getByRole('region', { name: 'Suggested order' });
   await suggested.getByText('Storms expected at this time').first().waitFor();
   await s.shot('03b-suggested-order');
+  // a plan in it without a backup: the AI's ideas for one are a press away, over the day plan
+  await open('?plan=' + stored.forecast[1].date.slice(0, 10));
+  const ideas = page.getByRole('button', { name: /^Suggest an activity\s*: Lookout/ }).filter({ visible: true }).first();
+  await ideas.waitFor();
+  await ideas.scrollIntoViewIfNeeded();
+  await s.shot('03f-suggest-in-a-storm');
+  await ideas.click();
+  await page.getByText('09:30, instead of Lookout by the castle').waitFor();
+  await page.keyboard.press('Escape');
+  await ideas.waitFor();
 
   // none for a day it should reach: the day says so, and nothing moves when the answer comes
   answer = (forecast) => forecast.slice(0, 1);

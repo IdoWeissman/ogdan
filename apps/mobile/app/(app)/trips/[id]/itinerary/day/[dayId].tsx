@@ -160,6 +160,18 @@ export default function DayPlanScreen() {
         }
       : undefined;
 
+  /** The AI's ideas for a first backup, which are on Itinerary too. */
+  const suggestFor = (plan: NonNullable<typeof day>['activities'][number], leave?: () => void) =>
+    canEdit && takesBackups(plan) && !plan.backups.length && daysQuery.data?.trip?.assistantEnabled
+      ? () => {
+          leave?.();
+          router.dismissTo({
+            pathname: '/trips/[id]/itinerary',
+            params: { id: trip.id, day: dayId, suggest: plan.id, from: 'plan' },
+          });
+        }
+      : undefined;
+
   const bookings: FixedBooking[] = day ? shownBookings(day).map(fixedBooking) : [];
 
   const [undoArrange] = useMutation(UndoArrangeMobileDayDocument, { refetchQueries: 'active' });
@@ -278,6 +290,11 @@ export default function DayPlanScreen() {
             onBackups={(s) => {
               const plan = day?.activities.find((a) => a.id === s.activity.id);
               return plan && backupsWay(plan);
+            }}
+            onSuggest={(s) => {
+              const plan = day?.activities.find((a) => a.id === s.activity.id);
+              const onPress = plan && suggestFor(plan);
+              return onPress && { label: it.backups.suggest, onPress };
             }}
             onMove={
               canEdit
@@ -439,6 +456,7 @@ export default function DayPlanScreen() {
           plan={opened}
           startAtMove={atMove}
           backupsWay={takesBackups(opened) ? backupsWay(opened, closePlan) : undefined}
+          onSuggest={suggestFor(opened, closePlan)}
           forecast={forecast}
           days={days}
           today={today}

@@ -100,6 +100,8 @@ interface Props {
   /** Opens a stop's sheet at its backups, or at Move to another day. */
   onOpen: (activityId: string, at: 'backups' | 'move') => void;
   onAddBackup: (activityId: string) => void;
+  /** Without it the AI is off. */
+  onSuggestBackups?: (activityId: string) => void;
   /** Called after a change, so the board and plans refetch. */
   onChanged: () => Promise<unknown>;
 }
@@ -133,6 +135,7 @@ export function DayPlanDialog({
   onEdit,
   onOpen,
   onAddBackup,
+  onSuggestBackups,
   onClose,
   onChanged,
 }: Props) {
@@ -193,7 +196,9 @@ export function DayPlanDialog({
   /** What to do about the weather that falls on a plan: a backup, or another day. */
   const waysOut = ({ id, booking }: Stop['activity']) => {
     const backups = activities.find((a) => a.id === id)?.backups ?? [];
+    const ai = canEdit && !backups[0] && onSuggestBackups;
     return [
+      ai && { label: msgs.itinerary.backups.suggest, onClick: () => ai(id) },
       backups[0]
         ? {
             label: t.seeBackups(backups[0].title, backups.length),

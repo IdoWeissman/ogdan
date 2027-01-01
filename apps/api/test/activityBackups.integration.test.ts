@@ -274,9 +274,9 @@ describe.runIf(run)('Backups', () => {
 
   describe('suggested by the AI', () => {
     const SUGGEST =
-      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes place { googlePlaceId openThen } } }';
+      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes onePlace place { googlePlaceId openThen metresAway } } }';
     const ADD =
-      'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status } }';
+      'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status openWhenAdded } }';
 
     it('saves nothing until some are chosen, then adds them in that order', async () => {
       await db.assistantUsage.deleteMany({});
@@ -284,7 +284,7 @@ describe.runIf(run)('Backups', () => {
       const { suggestBackups: got } = await gql(SUGGEST, { id: walk });
       expect(got).toHaveLength(5);
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
-      const chosen = [got[3], got[0]].map(({ why, place, ...s }: any) => ({
+      const chosen = [got[3], got[0]].map(({ why, place, onePlace: _, ...s }: any) => ({
         ...s,
         description: why,
         googlePlaceId: place?.googlePlaceId,
@@ -330,6 +330,32 @@ describe.runIf(run)('Backups', () => {
         include: { place: true },
       });
       expect(saved.place?.googlePlaceId).toBe('demo_livraria_bertrand');
+      expect(added[0].openWhenAdded).toBe(false);
+
+      // what Google Maps said holds for the plan's time, also once it's done instead, and until an edit
+      const [open] = (await gql(ADD, { id: walk, b: [{ ...b[0], openThen: true }] }))
+        .addSuggestedBackups;
+      const stillOpen = async () => {
+        const { trip: t } = await gql(
+          '{ trip(id: "' +
+            tripId +
+            '") { days { activities { id openWhenAdded backups { id openWhenAdded } } } } }',
+          {},
+        );
+        return t.days
+          .flatMap((d: any) => d.activities.flatMap((a: any) => [a, ...a.backups]))
+          .find((a: any) => a.id === open.id).openWhenAdded;
+      };
+      expect(open.openWhenAdded).toBe(true);
+      await gql(UPDATE, { i: { activityId: walk, startTime: '21:00' } });
+      expect(await stillOpen()).toBe(false);
+      await gql(UPDATE, { i: { activityId: walk, startTime: '20:00' } });
+      expect(await stillOpen()).toBe(true);
+      const SWITCH = 'mutation($id: ID!) { switchToBackup(activityId: $id) { openWhenAdded } }';
+      expect((await gql(SWITCH, { id: open.id })).switchToBackup.openWhenAdded).toBe(true);
+      await gql(SWITCH, { id: walk });
+      await gql(UPDATE, { i: { activityId: open.id, title: 'Our bookshop' } });
+      expect(await stillOpen()).toBe(false);
       await db.aiSiteUsage.deleteMany({});
     });
 

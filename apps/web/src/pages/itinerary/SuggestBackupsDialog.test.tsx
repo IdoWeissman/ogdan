@@ -25,12 +25,23 @@ const idea = (title: string) => ({
   why: `${title} is indoors.`,
   location: 'Chiado',
   durationMinutes: 90,
+  onePlace: title !== 'Tiles',
   place: places[title] ?? null,
 });
-/** Bookshop was found open, Gallery without its hours; the others weren't checked. */
+/** Bookshop was found open, Gallery without its hours; the others weren't checked, Tiles as an area. */
 const places: Record<string, object> = {
-  Bookshop: { __typename: 'SuggestedPlace', googlePlaceId: 'place-bookshop', openThen: true },
-  Gallery: { __typename: 'SuggestedPlace', googlePlaceId: 'place-gallery', openThen: null },
+  Bookshop: {
+    __typename: 'SuggestedPlace',
+    googlePlaceId: 'place-bookshop',
+    openThen: true,
+    metresAway: 6_200,
+  },
+  Gallery: {
+    __typename: 'SuggestedPlace',
+    googlePlaceId: 'place-gallery',
+    openThen: null,
+    metresAway: 430,
+  },
 };
 const ANYTHING = { kinds: [] as string[], note: null as string | null };
 const says = (besides: string[], titles: string[], wishes = ANYTHING) => ({
@@ -39,6 +50,7 @@ const says = (besides: string[], titles: string[], wishes = ANYTHING) => ({
 });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
 const ask = () => press('Suggest activities');
+const onWrite = vi.fn();
 const open = (mocks: object[], backups = 0) => {
   const onAdded = vi.fn(async () => undefined);
   render(
@@ -54,6 +66,7 @@ const open = (mocks: object[], backups = 0) => {
                     plan={plan(backups)}
                     onClose={() => undefined}
                     onAdded={onAdded}
+                    onWrite={onWrite}
                   />
                 }
               />
@@ -75,6 +88,7 @@ it('adds the ones ticked, also from a second round, with why they fit as their n
     location: 'Chiado',
     durationMinutes: 90,
     googlePlaceId: title === 'Bookshop' ? 'place-bookshop' : null,
+    openThen: title === 'Bookshop' ? true : null,
   }));
   const added = [
     { __typename: 'Activity', id: 'a1', title: 'Bookshop' },
@@ -96,6 +110,7 @@ it('adds the ones ticked, also from a second round, with why they fit as their n
   expect(screen.getByText('14:30, instead of Riverside walk')).toBeTruthy();
   fireEvent.click(await box('Bookshop'));
   expect(screen.getAllByText(/about 1 h 30 min/)).toHaveLength(2);
+  expect(screen.getByRole('status', { hidden: true }).textContent).toBe('2 ideas.');
   fireEvent.click(screen.getByRole('button', { name: 'Suggest others', hidden: true }));
   fireEvent.click(await box('Fado'));
   fireEvent.click(screen.getByRole('button', { name: 'Add 2 backups', hidden: true }));
@@ -143,6 +158,8 @@ it('offers no other try once the day’s questions are used up', async () => {
   ask();
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try again', hidden: true })).toBeNull();
+  press('Add a backup');
+  expect(onWrite).toHaveBeenCalled();
 });
 
 it('keeps the ideas and the choice when it’s closed, without asking again', async () => {
@@ -188,12 +205,16 @@ it('asks for what they feel like, and for something else keeps only what’s tic
 });
 
 it('says what Google Maps knows about each, and opens the place it found', async () => {
-  open([says([], ['Bookshop', 'Gallery', 'Tiles'])]);
+  open([says([], ['Bookshop', 'Gallery', 'Tiles', 'Fado'])]);
   ask();
   await box('Bookshop');
-  expect(screen.getByText('On Google Maps, open then')).toBeTruthy();
+  expect(screen.getByText('Open at 14:30 on Google Maps')).toBeTruthy();
+  expect(screen.getByText(/· about 6 km from the plan · about 1 h 30 min/)).toBeTruthy();
   expect(screen.getByText('On Google Maps, hours not known')).toBeTruthy();
-  expect(screen.getByText('Not checked on Google Maps')).toBeTruthy();
+  expect(screen.getByText(/about 400 m from the plan/)).toBeTruthy();
+  expect(screen.getByText('No set place. Pick one on the map.')).toBeTruthy();
+  expect(screen.getByText('Couldn’t be checked on Google Maps')).toBeTruthy();
+  expect(screen.getByText(/Hours can change on holidays/)).toBeTruthy();
   const link = (title: string) =>
     screen.getByRole<HTMLAnchorElement>('link', {
       name: new RegExp(`^Look it up: ${title}`),
@@ -218,13 +239,93 @@ it('keeps the ideas, and what they’re for, when asking for something else fail
   open([
     says([], ['Tiles']),
     { request: says([], [], music).request, result: { errors: [{ message: 'Resting.' }] } },
+    says([], ['Fado'], music),
   ]);
   ask();
   await box('Tiles');
   press('Change what to look for');
   press('Music & shows');
   ask();
-  expect(await screen.findByText('Resting.')).toBeTruthy();
+  expect(await screen.findByText('For Music & shows: Resting.')).toBeTruthy();
   expect(await box('Tiles')).toBeTruthy();
   expect(screen.getByText('Looking for: anything that fits')).toBeTruthy();
+  // it tries what failed again, not what's listed
+  press('Try again');
+  await box('Fado');
+  expect(screen.getByText('Looking for: Music & shows')).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /^Tiles/, hidden: true })).toBeNull();
+});
+
+it('leads back to the form when nothing fits', async () => {
+  open([
+    {
+      request: says([], []).request,
+      result: { errors: [{ message: 'Nothing fits.', extensions: { code: 'NOTHING_FITS' } }] },
+    },
+  ]);
+  ask();
+  expect(await screen.findByText('Nothing fits.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again', hidden: true })).toBeNull();
+  // the one under the message; the line over it has one too
+  fireEvent.click(
+    screen.getAllByRole('button', { name: 'Change what to look for', hidden: true }).at(-1)!,
+  );
+  expect(screen.getByText('What do you feel like?')).toBeTruthy();
+});
+
+it('goes back to the same ideas when nothing was changed, without asking again', async () => {
+  // a second answer isn't ready, so asking again would fail
+  open([says([], ['Tiles'])]);
+  ask();
+  await box('Tiles');
+  press('Change what to look for');
+  expect(screen.getByText('New ideas replace the ones you didn’t tick.')).toBeTruthy();
+  ask();
+  expect(await box('Tiles')).toBeTruthy();
+  expect(screen.queryByText(/^Finding things/)).toBeNull();
+});
+
+it('says why it failed while it was closed, once', async () => {
+  open([
+    {
+      request: says([], []).request,
+      result: { errors: [{ message: 'The AI is resting.' }] },
+      delay: 20,
+    },
+  ]);
+  ask();
+  cleanup();
+  await new Promise((done) => setTimeout(done, 50));
+  open([]);
+  expect(screen.getByText('The AI is resting.')).toBeTruthy();
+  cleanup();
+  open([]);
+  expect(screen.queryByText('The AI is resting.')).toBeNull();
+});
+
+it('moves the keyboard to the first new idea, or to the top when asking is over', async () => {
+  const message = 'You’ve reached today’s assistant limit.';
+  open([
+    says([], ['Tiles']),
+    says(['Tiles'], ['Fado']),
+    {
+      request: says(['Tiles', 'Fado'], []).request,
+      result: { errors: [{ message, extensions: { code: 'RATE_LIMITED' } }] },
+    },
+  ]);
+  ask();
+  await box('Tiles');
+  // jsdom has no showModal, and a closed dialog takes no focus
+  document.querySelector('dialog')!.open = true;
+  const others = screen.getByRole('button', { name: 'Suggest others' });
+  others.focus();
+  fireEvent.click(others);
+  const fado = await box('Fado');
+  await vi.waitFor(() => expect(document.activeElement).toBe(fado));
+  others.focus();
+  fireEvent.click(others);
+  await screen.findByText(message);
+  await vi.waitFor(() =>
+    expect(document.activeElement?.textContent).toBe('14:30, instead of Riverside walk'),
+  );
 });

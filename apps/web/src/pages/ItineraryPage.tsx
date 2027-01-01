@@ -780,6 +780,7 @@ export function ItineraryPage() {
           states={statesOf(planFor)}
           onOpen={(id, at) => show('activity', id, at)}
           onAddBackup={(id) => show('backup', id)}
+          onSuggestBackups={canSuggest ? (id) => show('suggest', id) : undefined}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
           onClose={hidePlan}
@@ -908,6 +909,12 @@ export function ItineraryPage() {
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
           onClose={() => hide('suggest')}
+          onWrite={() =>
+            setParam((p) => {
+              p.delete('suggest');
+              p.set('backup', suggestingFor.id);
+            })
+          }
           onAdded={async (added) => {
             await refreshBoard();
             hide('suggest');

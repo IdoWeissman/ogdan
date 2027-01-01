@@ -19,6 +19,8 @@ export interface CheckedPlace {
   googlePlaceId: string;
   /** Null when its hours or the day aren't known. */
   openThen: boolean | null;
+  /** From the plan, in a straight line; null when it isn't known where that is. */
+  metresAway: number | null;
 }
 
 export interface Visit {
@@ -28,6 +30,8 @@ export interface Visit {
   /** When it can start, in minutes of the day: an exact time is both. */
   starts: { from: number; to: number };
   minutes: number | null;
+  /** Where the plan is, when that's known. */
+  plan: Point | null;
   /** The plan, and where the group is before and after it. Empty when that isn't known. */
   near: Point[];
   /** Google ids of what's on the trip already. */
@@ -94,12 +98,19 @@ async function check(
       return 'out';
     const open = openThen(found, visit, idea.durationMinutes);
     if (open === false) return 'out';
-    return { googlePlaceId: found.googlePlaceId, openThen: open };
+    return {
+      googlePlaceId: found.googlePlaceId,
+      openThen: open,
+      metresAway: visit.plan && Math.round(metresBetween(visit.plan, found)),
+    };
   } catch (err) {
     console.warn('Suggested place check failed:', err instanceof Error ? err.message : err);
     return null;
   }
 }
+
+/** `place` is null for one that couldn't be checked, or that isn't at one place. */
+type CheckedIdea<T> = Omit<T, 'place'> & { onePlace: boolean; place: CheckedPlace | null };
 
 /**
  * The first `most` ideas that can be done then, in their order. Later ones are only looked up, as
@@ -114,8 +125,8 @@ export async function checkIdeas<T extends NamedIdea>(
     allow,
     most,
   }: { places: PlacesClient | null; allow: (n: number) => Promise<boolean>; most: number },
-): Promise<(Omit<T, 'place'> & { place: CheckedPlace | null })[]> {
-  const kept: (Omit<T, 'place'> & { place: CheckedPlace | null })[] = [];
+): Promise<CheckedIdea<T>[]> {
+  const kept: CheckedIdea<T>[] = [];
   const seen = new Set<string>();
   let rest = ideas;
   while (rest.length && kept.length < most) {
@@ -135,7 +146,7 @@ export async function checkIdeas<T extends NamedIdea>(
     for (const { idea, at } of checked) {
       if (at === 'out' || (at && seen.has(at.googlePlaceId))) continue;
       if (at) seen.add(at.googlePlaceId);
-      kept.push({ ...idea, place: at });
+      kept.push({ ...idea, onePlace: !!idea.place, place: at });
     }
   }
   return kept;

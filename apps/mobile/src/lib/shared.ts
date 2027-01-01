@@ -60,6 +60,11 @@ export {
 export { costText } from '../../../web/src/lib/planCost';
 export {
   ACTIVITY_KINDS,
+  awayText,
+  checkText,
+  failureKind,
+  wishesText,
+  type AskFailure,
   NO_WISHES,
   toggleKind,
   WISH_NOTE_LENGTH,

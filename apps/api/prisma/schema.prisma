@@ -199,6 +199,9 @@ model Activity {
   backupForId     String?        @db.Uuid
   /// The AI suggested it and nobody has edited it since, so nobody may have checked it.
   suggestedByAi   Boolean        @default(false)
+  /// The day and time Google Maps had it open at when it was added ("2026-12-31 11:00"). Counts only
+  /// while its plan is still then.
+  openAt          String?
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
   day         Day?         @relation(fields: [dayId], references: [id], onDelete: SetNull)

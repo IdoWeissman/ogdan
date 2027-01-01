@@ -129,19 +129,20 @@ async function visitFor(
   const entry = entryOf(day, plan);
   const placeOf = (e: Entry | undefined) => e?.plan?.placeId ?? e?.booking?.placeId;
   const own = plan.placeId ?? placeOf(entry);
-  const at = entry ? day!.entries.indexOf(entry) : -1;
+  const index = entry ? day!.entries.indexOf(entry) : -1;
   const pointsOf = (ids: (string | null | undefined)[]) =>
     ids.flatMap((id) => onTrip.find((p) => p.id === id) ?? []);
-  const around = entry ? [placeOf(day!.entries[at - 1]), placeOf(day!.entries[at + 1])] : [];
+  const around = entry ? [placeOf(day!.entries[index - 1]), placeOf(day!.entries[index + 1])] : [];
   /** One that is only typed can be far from everything else that day, so it's looked up too. */
   const typed = async () => {
     const query = nearDestination(plan.location!, trip!.destination);
     if (!ctx.places || !(await allow(1).catch(() => false))) return [];
     return (await ctx.places.search(query).catch(() => [])).slice(0, 1);
   };
-  const near = async () => {
+  const [at] = own ? pointsOf([own]) : plan.location ? await typed() : [];
+  const near = () => {
     if (own) return pointsOf([own, ...around]);
-    if (plan.location) return typed();
+    if (plan.location) return at ? [at] : [];
     const beside = pointsOf(around);
     return beside.length ? beside : pointsOf([(day?.nextStay ?? day?.stay)?.booking.placeId]);
   };
@@ -150,7 +151,8 @@ async function visitFor(
     date: day?.date ?? null,
     starts: startsOf(entry?.time ?? plan.startTime, plan.partOfDay),
     minutes: plan.durationMinutes,
-    near: await near(),
+    plan: at ?? null,
+    near: near(),
     taken: onTrip.map((p) => p.googlePlaceId),
   };
 }
@@ -188,8 +190,9 @@ export const suggestionResolvers: Resolvers = {
         most: SUGGESTIONS,
       });
       if (!suggestions.length)
-        throw badInput(
-          'Nothing the AI suggested is open then and nearby. Try again, or ask for something else.',
+        throw errorWithCode(
+          'Nothing the AI suggested is open then and nearby. Try asking for something else.',
+          'NOTHING_FITS',
         );
       return suggestions;
     },

@@ -120,6 +120,7 @@ export const ItineraryDocument = graphql(`
     durationMinutes
     costPerPerson
     suggestedByAi
+    openWhenAdded
     createdBy {
       id
       name
@@ -262,9 +263,11 @@ export const SuggestBackupsDocument = graphql(`
       why
       location
       durationMinutes
+      onePlace
       place {
         googlePlaceId
         openThen
+        metresAway
       }
     }
   }
