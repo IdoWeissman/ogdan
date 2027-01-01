@@ -5,20 +5,12 @@ import { sessionFromRequest } from '../auth/session.js';
 import { takeAi } from '../assistant/usage.js';
 import type { Env } from '../config.js';
 import type { Db } from '../db.js';
+import { safeFileName } from '../fileNames.js';
 import { publishTripEvent } from '../graphql/pubsub.js';
 import type { Storage } from '../storage.js';
 import { aiConfig, documentText, parseFile, sniff, tripContext } from './parse/index.js';
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
-
-/** Keeps a readable, path-safe file name. */
-export const safeFileName = (name: string) =>
-  name
-    .normalize('NFKC')
-    // eslint-disable-next-line no-control-regex -- control characters are exactly what we strip
-    .replace(/[/\\?%*:|"<>\u0000-\u001f]/g, '_')
-    .replace(/^\.+/, '')
-    .slice(0, 120) || 'document';
 
 /** Reads one multipart file (field "file") into memory. */
 export const singleFile = () =>
@@ -30,9 +22,9 @@ export const singleFile = () =>
 export const UNSUPPORTED_FILE =
   'Only PDF, email (.eml or Outlook .msg), PNG and JPG files are supported.';
 
-/** The name as the person wrote it: multer reads the header as latin1. */
-export const uploadedName = (file: Express.Multer.File) =>
-  safeFileName(Buffer.from(file.originalname, 'latin1').toString('utf8'));
+/** The name as the person wrote it (multer reads the header as latin1), made safe for its type. */
+export const uploadedName = (file: Express.Multer.File, mimeType: string) =>
+  safeFileName(Buffer.from(file.originalname, 'latin1').toString('utf8'), mimeType);
 
 /** Says what was wrong with a file multer refused. */
 export const uploadError: ErrorRequestHandler = (err, _req, res, next) => {
@@ -77,7 +69,7 @@ export function uploadRouter(env: Env, db: Db, storage: Storage) {
       return;
     }
 
-    const fileName = uploadedName(file);
+    const fileName = uploadedName(file, detected.mime);
     const storageKey = `trips/${tripId}/${randomUUID()}/${fileName}`;
     await storage.put(storageKey, file.buffer, detected.mime);
     const attachment = await db.attachment.create({

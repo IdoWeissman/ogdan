@@ -11,12 +11,14 @@
  * Which screens: a changed page shows its own screen; a change to shared UI (components, styles)
  * shows the main screens; a `Screens: /route, /route` line in the PR description adds any route,
  * query strings included (`?new-version` shows the page after a newer version was released, `?document=new&fill` the form
- * filled in from an insurance policy, `/sign-in?wrong-passwords` the message after too many, and
+ * filled in from an insurance policy, `/trips/:trip/bookings/:booking?files&heading=Documents` a
+ * booking with two demo files, `/sign-in?wrong-passwords` the message after too many, and
  * `/privacy?heading=Security` a long page scrolled to that heading). Dialogs that only open on a click need a script of their own.
  * Needs the app running (`pnpm dev`) with a seeded database; files go to qa-output/pr/.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { addBookingFiles } from './demo-booking-files.mjs';
 import {
   BASE,
   discover,
@@ -26,7 +28,13 @@ import {
   releaseNewVersion,
   signIn,
 } from './qa-lib.mjs';
-import { fillRoute, isPublicScreen, screenName, webScreens } from './pr-screenshots-lib.mjs';
+import {
+  fillRoute,
+  isPublicScreen,
+  screenName,
+  asksFiles,
+  webScreens,
+} from './pr-screenshots-lib.mjs';
 
 const args = process.argv.slice(2);
 const values = (name) => args.flatMap((a, i) => (a === `--${name}` ? [args[i + 1]] : []));
@@ -66,6 +74,9 @@ const headingAsked = (route) => new URL(route, BASE).searchParams.get('heading')
 const asksNewVersion = (route) => /[?&]new-version\b/.test(route);
 
 mkdirSync(OUT, { recursive: true });
+// Without them the other screenshots are still worth taking.
+if (screens.some(asksFiles))
+  await addBookingFiles(BASE).catch((e) => console.warn(`No demo files: ${e.message}`));
 const browser = await launch();
 let taken = 0;
 try {

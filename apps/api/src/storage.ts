@@ -9,13 +9,14 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { Env } from './config.js';
+import { contentDisposition } from './fileNames.js';
 
 /** Private object storage for uploaded documents. */
 export interface Storage {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** The file's bytes, or null when it isn't there. */
   get(key: string): Promise<Buffer | null>;
-  /** Time-limited download URL that opens the file inline with its original name. */
+  /** Time-limited URL: a PDF or picture opens in the browser, an email is downloaded. */
   signedUrl(
     key: string,
     fileName: string,
@@ -28,9 +29,6 @@ export interface Storage {
 }
 
 const DOWNLOAD_TTL = 5 * 60;
-
-export const disposition = (fileName: string, how: 'inline' | 'attachment' = 'inline') =>
-  `${how}; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 
 class S3Storage implements Storage {
   private client: S3Client;
@@ -82,7 +80,7 @@ class S3Storage implements Storage {
       new GetObjectCommand({
         Bucket: this.env.S3_BUCKET,
         Key: key,
-        ResponseContentDisposition: disposition(fileName),
+        ResponseContentDisposition: contentDisposition(fileName, contentType),
         ResponseContentType: contentType,
       }),
       { expiresIn: ttlSeconds },

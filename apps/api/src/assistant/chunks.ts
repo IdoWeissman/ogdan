@@ -1,3 +1,4 @@
+import { safeFileName } from '../fileNames.js';
 import type { Db } from '../db.js';
 import { visibleExpenses } from '../graphql/loaders.js';
 import { instantToLocal, wallClock } from '../lib/time.js';
@@ -61,7 +62,9 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
       },
       // The assistant is shared by the whole trip: it never sees anyone's personal expenses.
       expenses: { where: visibleExpenses(tripId), orderBy: { spentAt: 'desc' } },
-      attachments: { select: { id: true, fileName: true, bookingId: true, extractedText: true } },
+      attachments: {
+        select: { id: true, fileName: true, mimeType: true, bookingId: true, extractedText: true },
+      },
     },
   });
   if (!trip) return [];
@@ -181,13 +184,14 @@ export async function buildChunks(db: Db, tripId: string): Promise<Chunk[]> {
   for (const att of trip.attachments) {
     if (!att.extractedText) continue;
     const parts = splitText(att.extractedText);
+    const fileName = safeFileName(att.fileName, att.mimeType);
     parts.forEach((part, i) =>
       chunks.push({
         key: `doc:${att.id}#${i}`,
         kind: 'DOCUMENT',
         // Documents attached to a booking cite (and link to) that booking.
         sourceId: att.bookingId,
-        title: parts.length > 1 ? `${att.fileName} (part ${i + 1})` : att.fileName,
+        title: parts.length > 1 ? `${fileName} (part ${i + 1})` : fileName,
         content: part,
       }),
     );

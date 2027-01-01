@@ -6,6 +6,7 @@
 import 'dotenv/config';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildChunks } from '../src/assistant/chunks.js';
 import { createApp, type App } from '../src/app.js';
 import { loadEnv, type Env } from '../src/config.js';
 import { createDb, type Db } from '../src/db.js';
@@ -225,6 +226,36 @@ describe.runIf(run)('Bookings API', () => {
       .post(`/api/trips/${tripId}/attachments`)
       .attach('file', Buffer.from('MZ\u0090\u0000binary'), 'evil.pdf');
     expect(exe.status).toBe(415);
+
+    // A script with an email's line in it, sent past the website's file picker.
+    const script = await owner
+      .post(`/api/trips/${tripId}/attachments`)
+      .attach('file', Buffer.from('@echo off\r\nDate: x\r\n'), 'ticket.bat');
+    expect(script.status).toBe(415);
+    const mail = await owner
+      .post(`/api/trips/${tripId}/attachments`)
+      .attach('file', Buffer.from('Subject: x\r\n\r\ncalc.exe\r\n'), 'ticket.bat');
+    expect(mail.body.attachment).toMatchObject({
+      fileName: 'ticket.bat.eml',
+      mimeType: 'message/rfc822',
+    });
+    const { id } = mail.body.attachment;
+    // One saved before names were made safe reads right too.
+    await db.attachment.update({ where: { id }, data: { fileName: 'ticket\u202Efdp.bat' } });
+    const listed = await gql(
+      owner,
+      'query($t: ID!) { trip(id: $t) { attachments { id fileName } } }',
+      {
+        t: tripId,
+      },
+    );
+    expect(listed.data.trip.attachments).toContainEqual({ id, fileName: 'ticketfdp.bat.eml' });
+    const source = (await buildChunks(db, tripId)).find((c) => c.key === `doc:${id}#0`);
+    expect(source?.title).toBe('ticketfdp.bat.eml');
+    expect(
+      (await gql(owner, 'mutation($id: ID!) { deleteAttachment(id: $id) }', { id })).data
+        .deleteAttachment,
+    ).toBe(true);
 
     const daniel = await signIn('daniel@nislope.app'); // viewer
     const denied = await daniel

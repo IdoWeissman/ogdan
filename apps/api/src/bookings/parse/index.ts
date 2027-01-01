@@ -1,10 +1,11 @@
 import type { ParsedMail } from 'mailparser';
 import { dateKey } from '../../lib/time.js';
 import type { AiConfig } from '../../lib/claudeJson.js';
+import { MSG_MIME } from '../../fileNames.js';
 import { extractWithAi } from './ai.js';
 import { draftsFromCalendar, parseCalendar } from './calendar.js';
 import { pdfLayoutText } from './layout.js';
-import { isMsg, MSG_MIME, readMail } from './msg.js';
+import { isMsg, readMail } from './msg.js';
 import { draftsFromJsonLd } from './schemaOrg.js';
 import { cityNames, draftFromText, originalDate } from './text.js';
 import { flightTitle } from './title.js';
@@ -22,6 +23,26 @@ export const ACCEPTED_TYPES: Record<string, SourceKind> = {
   'image/jpeg': 'IMAGE',
 };
 
+/**
+ * True when the text starts with an email's headers (a mailbox's "From " lines, or the
+ * length Apple Mail writes, may come first). One such line further down is not enough: a script can
+ * have it too.
+ */
+function isEml(buf: Buffer): boolean {
+  const start = buf.subarray(0, 4096).toString('utf8');
+  if (start.includes('\u0000')) return false;
+  const [headers = ''] = start
+    .trimStart()
+    .replace(/^((>?From .*|\d+ *)?\r?\n)+/, '')
+    .split(/\r?\n\r?\n/, 1);
+  return (
+    /^[\w-]+[ \t]*:/.test(headers) &&
+    /^(Return-Path|Received|From|Date|Subject|MIME-Version|Message-ID|Delivered-To|X-[\w-]+):/im.test(
+      headers,
+    )
+  );
+}
+
 /** Detects the real file type from its bytes (never trust the browser's MIME type). */
 export function sniff(buf: Buffer): { mime: string; kind: SourceKind } | null {
   if (buf.subarray(0, 5).toString('latin1') === '%PDF-')
@@ -31,14 +52,7 @@ export function sniff(buf: Buffer): { mime: string; kind: SourceKind } | null {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)
     return { mime: 'image/jpeg', kind: 'IMAGE' };
   if (isMsg(buf)) return { mime: MSG_MIME, kind: 'EMAIL' };
-  const head = buf.subarray(0, 4096).toString('utf8');
-  if (
-    /^(Return-Path|Received|From|Date|Subject|MIME-Version|Message-ID|Delivered-To|X-[\w-]+):/im.test(
-      head,
-    ) &&
-    !head.includes('\u0000')
-  )
-    return { mime: 'message/rfc822', kind: 'EMAIL' };
+  if (isEml(buf)) return { mime: 'message/rfc822', kind: 'EMAIL' };
   return null;
 }
 
