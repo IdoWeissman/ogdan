@@ -41,6 +41,10 @@ export interface PlanTime {
   partOfDay?: PartOfDay | null;
 }
 
+/** At `now` ("HH:MM") it is too late to do it today: its time has come, or its part of the day is over. */
+export const hourPassed = ({ startTime, partOfDay }: PlanTime, now: string): boolean =>
+  startTime ? startTime <= now : !!partOfDay && PART_OF_DAY[partOfDay].until <= now;
+
 /** "20:00", "Evening", or null when it can be any time. */
 export const whenText = (plan: PlanTime): string | null =>
   plan.startTime ?? (plan.partOfDay ? partLabel(plan.partOfDay) : null);

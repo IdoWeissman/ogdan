@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import * as RadixSelect from '@radix-ui/react-select';
 import { CheckIcon, ChevronDownIcon } from './Icons';
@@ -11,6 +11,8 @@ export interface SelectOption<T extends string = string> {
   label: string;
   /** Muted, at the end of its row in the list ("Until 18:00"). */
   detail?: string;
+  /** Decorative, before the detail, which then stands under the label. */
+  detailIcon?: ReactNode;
   disabled?: boolean;
   /** Decorative, before the label (in the list and on the field when chosen). */
   icon?: ReactNode;
@@ -43,6 +45,11 @@ export interface SelectProps<T extends string> {
    * not choose, as it otherwise does.
    */
   acts?: boolean;
+  /** Its list is open from the start: the choice is what the dialog was opened for. */
+  startOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Over the choices of a list that opens upwards, which covers its field's label. */
+  heading?: string;
   /** The dialog it is in starts here (see Dialog). */
   autoFocus?: boolean;
   'aria-label'?: string;
@@ -51,7 +58,7 @@ export interface SelectProps<T extends string> {
 }
 
 /** Choices that scroll, in px, that must fit under the pinned ones: three rows. */
-const ROOM_UNDER_PINNED = 120;
+const ROOM_UNDER_PINNED = 132;
 
 /**
  * Styled, accessible select (Radix): keyboard type-ahead, arrow keys, Esc, screen-reader labels.
@@ -69,6 +76,9 @@ export function Select<T extends string>({
   className = '',
   openAt,
   acts = false,
+  startOpen = false,
+  onOpenChange,
+  heading,
   autoFocus,
   ...aria
 }: SelectProps<T>) {
@@ -107,6 +117,13 @@ export function Select<T extends string>({
       }),
     );
   };
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!startOpen || arrived.current) return;
+    arrived.current = true;
+    onOpenChange?.(true);
+    goToOpenAt(true);
+  });
   const item = (o: SelectOption<T>) => (
     <RadixSelect.Item
       key={o.value}
@@ -116,15 +133,24 @@ export function Select<T extends string>({
       aria-describedby={o.detail && `${detailId}-${o.value}`}
       value={o.value}
       disabled={o.disabled}
-      className={`relative flex min-h-10 cursor-pointer items-center gap-2 rounded-control pe-9 ps-3 text-sm outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:text-ink-muted data-[highlighted]:bg-surface-muted data-[state=checked]:font-semibold data-[state=checked]:text-accent-strong ${
+      className={`relative flex min-h-11 cursor-pointer items-center gap-2 rounded-control pe-9 ps-3 text-sm outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:text-ink-muted data-[highlighted]:bg-surface-muted data-[state=checked]:font-semibold data-[state=checked]:text-accent-strong ${
         o.action ? 'font-semibold text-accent-strong' : ''
       }`}
     >
       {o.icon}
       <span className="min-w-0 py-1 wrap-anywhere">
         <RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
+        {o.detail && o.detailIcon && (
+          <span
+            id={`${detailId}-${o.value}`}
+            className="flex items-center gap-1 text-meta font-medium text-ink-secondary figures"
+          >
+            <span className="flex text-accent-strong">{o.detailIcon}</span>
+            {o.detail}
+          </span>
+        )}
       </span>
-      {o.detail && (
+      {o.detail && !o.detailIcon && (
         <span
           id={`${detailId}-${o.value}`}
           className="ms-auto text-meta font-medium whitespace-nowrap text-ink-muted"
@@ -141,7 +167,11 @@ export function Select<T extends string>({
   const chosenIcon = options.find((o) => o.value === value)?.icon;
   return (
     <RadixSelect.Root
-      onOpenChange={goToOpenAt}
+      defaultOpen={startOpen}
+      onOpenChange={(open) => {
+        onOpenChange?.(open);
+        goToOpenAt(open);
+      }}
       dir={isRtl(useLocale()) ? 'rtl' : 'ltr'}
       value={value}
       onValueChange={(v) => onValueChange(v as T)}
@@ -191,13 +221,21 @@ export function Select<T extends string>({
               openAtRef.current.scrollIntoView?.({ block: 'center' });
             }
           }}
-          className="z-[60] max-h-[min(380px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] flex flex-col overflow-hidden rounded-card border border-border bg-surface text-ink shadow-popover"
+          className="group/list z-[60] max-h-[min(380px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] flex flex-col overflow-hidden rounded-card border border-border bg-surface text-ink shadow-popover"
         >
+          {heading && (
+            <p
+              aria-hidden
+              className="hidden px-4 pt-2 text-meta font-semibold text-ink-muted group-data-[side=top]/list:block"
+            >
+              {heading}
+            </p>
+          )}
           {/* Pinned choices and actions stay inside the Viewport, or Radix's arrow keys don't reach them. */}
           <RadixSelect.Viewport
             ref={pinned.length > 0 ? watchHeight : undefined}
-            className={`min-h-0 p-1 ${actions.length > 0 ? 'scroll-pb-12 pb-0' : ''} ${
-              pinned.length > 0 ? (sticks ? 'scroll-pt-44 pt-0' : 'pt-0') : ''
+            className={`min-h-0 p-1 ${actions.length > 0 ? 'scroll-pb-14 pb-0' : ''} ${
+              pinned.length > 0 ? (sticks ? 'scroll-pt-48 pt-0' : 'pt-0') : ''
             }`}
           >
             {pinned.length > 0 && (

@@ -17,7 +17,16 @@ import {
 import { motion } from '../theme/tokens';
 import { useMotionAllowed } from '../lib/useReduceMotion';
 import type { WeatherCondition } from '../gql/graphql';
-import { CloudIcon, FogIcon, MoonIcon, RainIcon, SnowIcon, StormIcon, SunIcon } from './Icons';
+import {
+  CloudIcon,
+  FogIcon,
+  MoonIcon,
+  RainIcon,
+  ShowersIcon,
+  SnowIcon,
+  StormIcon,
+  SunIcon,
+} from './Icons';
 
 /** The scene moves for this long when the screen opens, then rests (rules §1.8). */
 const MOVES_MS = 5000;
@@ -225,12 +234,17 @@ const ICONS = {
 export function WeatherIcon({
   condition,
   night,
+  showers = false,
   color,
+  size = 18,
 }: {
   condition: WeatherCondition;
   night: boolean;
+  /** Rain for only a part of the day. */
+  showers?: boolean;
   color: string;
+  size?: number;
 }) {
-  const Icon = condition === 'CLEAR' && night ? MoonIcon : ICONS[condition];
-  return <Icon size={18} color={color} />;
+  const Icon = condition === 'CLEAR' && night ? MoonIcon : showers ? ShowersIcon : ICONS[condition];
+  return <Icon size={size} color={color} />;
 }

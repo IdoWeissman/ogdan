@@ -40,21 +40,23 @@ describe.runIf(run)('Trip weather', () => {
         time: [today],
         weather_code: [3],
         temperature_2m_max: [19],
+        temperature_2m_min: [11],
         sunrise: [`${today}T07:50`],
         sunset: [`${today}T17:20`],
       },
     });
   }) as typeof fetch;
 
-  const weather = async () => {
+  const ask = async () => {
     const { body } = await owner.post('/graphql').send({
       query: `query($id: ID!) { trip(id: $id) {
         weather { date temperature condition until next sunrise sunset }
+        forecast { date low high condition from until sunrise sunset }
       } }`,
       variables: { id: tripId },
     });
     expect(body.errors).toBeUndefined();
-    return body.data.trip.weather;
+    return body.data.trip;
   };
 
   beforeAll(async () => {
@@ -82,14 +84,17 @@ describe.runIf(run)('Trip weather', () => {
       where: { id: tripId },
       data: { startDate: day(-1), endDate: day(1) },
     });
-    expect(await weather()).toBeNull();
+    expect(await ask()).toMatchObject({ weather: null, forecast: [] });
     up = true;
-    expect(await weather()).toMatchObject({
-      temperature: 18,
-      condition: 'CLEAR',
-      until: null,
-      sunrise: '07:50',
-      sunset: '17:20',
+    expect(await ask()).toMatchObject({
+      weather: {
+        temperature: 18,
+        condition: 'CLEAR',
+        until: null,
+        sunrise: '07:50',
+        sunset: '17:20',
+      },
+      forecast: [{ low: 11, high: 19, condition: 'CLOUDY', from: null, until: null }],
     });
   });
 
@@ -98,11 +103,11 @@ describe.runIf(run)('Trip weather', () => {
       where: { id: tripId },
       data: { startDate: day(-3), endDate: day(-1) },
     });
-    expect(await weather()).toBeNull();
+    expect(await ask()).toMatchObject({ weather: null, forecast: [] });
     await db.trip.update({
       where: { id: tripId },
       data: { startDate: day(8), endDate: day(9) },
     });
-    expect(await weather()).toBeNull();
+    expect(await ask()).toMatchObject({ weather: null, forecast: [] });
   });
 });

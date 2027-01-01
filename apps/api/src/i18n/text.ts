@@ -48,8 +48,9 @@ const en = {
     closed: (why: string, from: string, until: string) => `${why} (planned ${from}–${until})`,
     beforeFree: (reason: string) => `Before you're free: ${reason}`,
     tooLate: (reason: string) => `Too late: ${reason}`,
+    /** The time first: where room is short, the end of the title is what's cut. */
     clashes: (title: string, from: string, until: string) =>
-      `Clashes with ${title} (${from}–${until})`,
+      `Clashes at ${from}–\u2060${until} with ${title}`,
     noRoom: {
       MORNING: 'No room left for it in the morning',
       AFTERNOON: 'No room left for it in the afternoon',
@@ -149,7 +150,8 @@ const he: Text<typeof en> = {
     closed: (why: string, from: string, until: string) => `${why} (מתוכנן ${from}–${until})`,
     beforeFree: (reason: string) => `לפני שמתפנים: ${reason}`,
     tooLate: (reason: string) => `מאוחר מדי: ${reason}`,
-    clashes: (title: string, from: string, until: string) => `מתנגש עם ${title} (${from}–${until})`,
+    clashes: (title: string, from: string, until: string) =>
+      `מתנגש ב-\u2066${from}–\u2060${until}\u2069 עם \u2068${title}\u2069`,
     noRoom: {
       MORNING: 'לא נשאר לזה זמן בבוקר',
       AFTERNOON: 'לא נשאר לזה זמן אחר הצהריים',

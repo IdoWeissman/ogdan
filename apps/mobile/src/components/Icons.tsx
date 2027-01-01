@@ -286,14 +286,25 @@ export const RainIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** Rain for a part of the day. */
+export const ShowersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M6.5 17a4.3 4.3 0 0 1-.5-8.6A5.2 5.2 0 0 1 15.8 10a3.6 3.6 0 0 1-.4 7M8.5 19.5l-.8 2.5M13.5 19.5l-.8 2.5M14.6 5.2a3.6 3.6 0 0 1 4.8 4.6M16 1.5v.5M21 4l.4-.4M22.5 9H23" />
+  </Icon>
+);
 export const SnowIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5" />
   </Icon>
 );
 
+/** Filled, so the day to look out for stands out by its form. */
 export const StormIcon = (p: IconProps) => (
   <Icon {...p}>
-    <Path d="M7 15a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 6.5a4.3 4.3 0 0 1-.5 8.5M13 11l-3 5h4l-3 5" />
+    <Path
+      d="M7 14a4.4 4.4 0 0 1-.6-8.7A5.4 5.4 0 0 1 17 6.4a3.9 3.9 0 0 1 .1 7.6z"
+      fill={p.color}
+    />
+    <Path d="M13.5 17l-3 2.8h3.6l-2.6 2.7" />
   </Icon>
 );
