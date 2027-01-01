@@ -218,7 +218,7 @@ export function appScreens(files, body) {
  * A route with the demo data's ids filled in (`:trip`, `:laterTrip` (the demo account's trip to
  * Tel Aviv), `:booking`, `:expense`, `:place`, `:document`, `:activity`, `:backup` (a
  * backup of an activity), `:replaced` (an activity done instead of a booked one), `:day` (tomorrow on the
- * demo trip) and `:reset` (a reset link token)), or null when the demo data has nothing for one.
+ * demo trip), `:stormDay` (the day after it, with a storm in the demo forecast), `:today` and `:reset` (a reset link token)), or null when the demo data has nothing for one.
  */
 export function fillRoute(route, ids) {
   const keys = {
@@ -232,11 +232,13 @@ export function fillRoute(route, ids) {
     ':backup': 'backup',
     ':replaced': 'replaced',
     ':day': 'day',
+    ':stormDay': 'stormDay',
+    ':today': 'today',
     ':reset': 'reset',
   };
   let missing = false;
   const path = route.replace(
-    /:(trip|laterTrip|booking|expense|place|document|activity|backup|replaced|day|reset)\b/g,
+    /:(trip|laterTrip|booking|expense|place|document|activity|backup|replaced|day|stormDay|today|reset)\b/g,
     (m) => {
       const id = ids[keys[m]];
       if (!id) missing = true;
@@ -264,6 +266,10 @@ export function screenName(route) {
       .replace(/:booking/g, 'detail')
       .replace(/:expense/g, 'edit')
       .replace(/\/place\/:place/g, '/place-details')
+      .replace(/=:stormDay\b/g, '-storm')
+      .replace(/=:today\b/g, '-today')
+      .replace(/\/day\/:stormDay/g, '/day-plan-storm')
+      .replace(/\/day\/:today/g, '/day-plan-today')
       .replace(/\/day\/:day/g, '/day-plan')
       .replace(/:document/g, 'details')
       .replace(/[^a-z0-9]+/gi, '-')

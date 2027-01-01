@@ -14,6 +14,10 @@ import {
   UndoArrangeMobileDayDocument,
   type DayPlan,
 } from '../../../../../../src/components/itinerary/dayPlan';
+import {
+  DayForecastLine,
+  useTripForecast,
+} from '../../../../../../src/components/itinerary/DayForecast';
 import { DayStops, type FixedBooking } from '../../../../../../src/components/itinerary/DayStops';
 import { IssueNotes } from '../../../../../../src/components/itinerary/IssueNotes';
 import { dayTitle, UNPLANNED } from '../../../../../../src/components/itinerary/planDays';
@@ -33,17 +37,22 @@ import { formatDay, nowHHMM, todayIn } from '../../../../../../src/lib/format';
 import { useMessages } from '../../../../../../src/lib/language';
 import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
+  adviceNotes,
+  daySoon,
+  orderAdvice,
+  takesBackups,
   asksWho,
   besidesTravel,
   canArrange,
   drivesRental,
   getAroundLabel,
   fixedBooking,
-  needsPlaces,
   paceLabel,
   planClaims,
   shownBookings,
   undoOrder,
+  weatherAdvice,
+  whyNoArrange,
 } from '../../../../../../src/lib/shared';
 import { useTrip } from '../../../../../../src/lib/trip';
 import { useNow } from '../../../../../../src/lib/useNow';
@@ -76,15 +85,22 @@ export default function DayPlanScreen() {
   const agendaQuery = useQuery(ItineraryAgendaDocument, { variables });
   const planQuery = useQuery(MobileDayPlanDocument, { variables });
   const queries = [daysQuery, agendaQuery, planQuery];
-  const refetchAll = () => Promise.all(queries.map((q) => q.refetch()));
+  const { forecast, refetch: refetchForecast } = useTripForecast(trip, { today, time: now });
+  const refetchAll = () => Promise.all([...queries.map((q) => q.refetch()), refetchForecast()]);
   const [refreshing, setRefreshing] = useState(false);
 
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [settings, setSettings] = useState(planning === '1');
   const [adding, setAdding] = useState(false);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  const [atMove, setAtMove] = useState(false);
   /** `time`: opened to change the time. */
-  const [editing, setEditing] = useState<{ id: string; time: boolean } | null>(null);
+  const [editing, startEditing] = useState<{ id: string; time: boolean } | null>(null);
+  const setEditing = (next: typeof editing) => {
+    // back from the form the plan's sheet is as usual
+    setAtMove(false);
+    startEditing(next);
+  };
 
   const days = daysQuery.data?.trip?.days ?? [];
   const day = days.find((d) => d.id === dayId);
@@ -123,7 +139,26 @@ export default function DayPlanScreen() {
       pathname: '/trips/[id]/bookings/[bookingId]',
       params: { id: trip.id, bookingId },
     });
+  /** They are on Itinerary, in the plan's sheet there. */
+  const openBackups = (planId: string) =>
+    router.dismissTo({
+      pathname: '/trips/[id]/itinerary',
+      params: { id: trip.id, day: dayId, activity: planId, at: 'backups', from: 'plan' },
+    });
   const isPast = !!date && date < today;
+  const backupsWay = (
+    { id, backups }: NonNullable<typeof day>['activities'][number],
+    leave?: () => void,
+  ) =>
+    backups[0] || canEdit
+      ? {
+          label: backups[0] ? t.seeBackups(backups[0].title, backups.length) : it.backups.add,
+          onPress: () => {
+            leave?.();
+            openBackups(id);
+          },
+        }
+      : undefined;
 
   const bookings: FixedBooking[] = day ? shownBookings(day).map(fixedBooking) : [];
 
@@ -143,6 +178,8 @@ export default function DayPlanScreen() {
 
   const { working, suggestion, failed, suggest, clear } = useArrangement(variables, planQuery.data);
   const arrangeable = canEdit && !isPast && !!plan && canArrange(plan.stops);
+  const noArrange = canEdit && !isPast && plan ? whyNoArrange(plan.stops) : null;
+  const advice = plan && date ? weatherAdvice(date, plan.stops, forecast) : null;
   const asked = useRef(false);
   useEffect(() => {
     if (arrange !== '1' || !arrangeable || asked.current) return;
@@ -164,8 +201,6 @@ export default function DayPlanScreen() {
     const full = `${it.plan.pace(paceLabel(how.pace))} · ${getAroundLabel(how.getAround)}${drivesRental(p, how.getAround) ? t.withCar : ''}`;
     const free = `${p.freeFrom ? t.freeFrom(p.freeFrom) : ''}${p.freeUntil ? t.freeUntil(p.freeUntil) : ''}`;
     const { hasTravel, hasTypical } = planClaims(p);
-    // The way out of a problem comes with it, over the stops.
-    const problem = issues.some((i) => i.blocking);
     const arrangeDay = arrangeable && (
       <View style={{ gap: space.s }}>
         <Button
@@ -211,14 +246,22 @@ export default function DayPlanScreen() {
           </View>
         )}
 
-        {problem && arrangeDay}
+        {arrangeDay}
+        {noArrange && (
+          <Text variant="meta" color={colors.inkMuted}>
+            {noArrange}
+          </Text>
+        )}
 
         {p.stops.length + bookings.length === 0 ? (
           <EmptyBlock message={it.app.nothingForDay} />
         ) : (
           <DayStops
             plan={p}
-            issues={besidesTravel(issues)}
+            issues={[
+              ...besidesTravel(issues),
+              ...p.stops.flatMap((s) => adviceNotes(advice, s.activity.id)),
+            ]}
             bookings={bookings}
             stayPlace={day?.stay?.booking.place ?? null}
             home={(day?.nextStay ?? day?.stay)?.booking ?? null}
@@ -232,17 +275,22 @@ export default function DayPlanScreen() {
               setOpenedId(s.activity.id);
             }}
             onOpenBooking={openBooking}
+            onBackups={(s) => {
+              const plan = day?.activities.find((a) => a.id === s.activity.id);
+              return plan && backupsWay(plan);
+            }}
+            onMove={
+              canEdit
+                ? (s) => {
+                    setAtMove(true);
+                    setOpenedId(s.activity.id);
+                  }
+                : undefined
+            }
             onChangeTime={
               canEdit ? (s) => setEditing({ id: s.activity.id, time: true }) : undefined
             }
           />
-        )}
-
-        {!problem && arrangeDay}
-        {canEdit && !isPast && needsPlaces(p.stops) && (
-          <Text variant="meta" color={colors.inkMuted}>
-            {t.needsPlaces}
-          </Text>
         )}
 
         {(hasTravel || hasTypical) && (
@@ -338,11 +386,12 @@ export default function DayPlanScreen() {
             {canEdit && day && !isPast && <AddPlanButton onPress={() => setAdding(true)} />}
           </View>
         </View>
+        {day && <DayForecastLine date={day.date} forecast={forecast} named />}
         {gone ? (
           <EmptyBlock message={it.app.dayGone} />
         ) : lost ? (
           <ErrorBlock message={it.app.planFailed} onRetry={refetchAll} />
-        ) : !ready ? (
+        ) : !ready || (date && daySoon(date, forecast)) ? (
           <>
             <Skeleton style={{ height: 48 }} />
             <Skeleton style={{ height: 88, borderRadius: radius.card }} />
@@ -371,6 +420,7 @@ export default function DayPlanScreen() {
           reason={suggestion.reason}
           plan={suggestion.plan}
           bookings={bookings}
+          weather={orderAdvice(date, suggestion.plan.stops, plan?.stops ?? [], forecast)}
           group={trip.members.length > 1}
           onClose={clear}
           onArranged={(arranged) => {
@@ -387,6 +437,9 @@ export default function DayPlanScreen() {
       {opened && day && !edited && (
         <PlanSheet
           plan={opened}
+          startAtMove={atMove}
+          backupsWay={takesBackups(opened) ? backupsWay(opened, closePlan) : undefined}
+          forecast={forecast}
           days={days}
           today={today}
           dayId={day.id}
@@ -396,7 +449,7 @@ export default function DayPlanScreen() {
           over={isPast}
           removing={actions.removing}
           failed={actions.removeFailed}
-          issues={done(opened.id) ? [] : openedIssues}
+          issues={[...(done(opened.id) ? [] : openedIssues), ...adviceNotes(advice, opened.id)]}
           onEdit={() => setEditing({ id: opened.id, time: false })}
           onChangeTime={
             canEdit && !opened.booking && noRoom(opened)

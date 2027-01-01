@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, Animated, Keyboard, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { PickerField } from '../components/PickerField';
 import { Sheet } from '../components/Sheet';
 import { motion } from '../theme/tokens';
+import { sheetsHeld } from './sheets';
 
 const at = (y: number) => ({ transform: [{ translateY: y }] });
 
@@ -52,6 +54,38 @@ describe('Sheet', () => {
     await openSheet(true);
     expect(timing).not.toHaveBeenCalled();
     expect(screen.getByTestId('sheet')).toHaveStyle(at(0));
+  });
+
+  it('opens a list of its own only once it is on screen: at once, Android puts it behind', async () => {
+    sheetsHeld.current = true;
+    try {
+      await render(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 360, height: 780 },
+            insets: { top: 24, right: 0, bottom: 48, left: 0 },
+          }}
+        >
+          <Sheet title="Plan" onClose={() => undefined}>
+            <PickerField
+              label="Day"
+              value=""
+              options={[{ value: 'a', label: 'Tomorrow' }]}
+              onChange={() => undefined}
+              startOpen
+            />
+          </Sheet>
+        </SafeAreaProvider>,
+      );
+      expect(screen.queryByText('Tomorrow')).toBeNull();
+      await fireEvent(screen.getByTestId('sheet'), 'show');
+      expect(screen.getByText('Tomorrow')).toBeTruthy();
+      // closed, it stays closed
+      await fireEvent.press(screen.getAllByLabelText('Close').at(-1)!);
+      expect(screen.queryByText('Tomorrow')).toBeNull();
+    } finally {
+      sheetsHeld.current = false;
+    }
   });
 
   it('stops clearing the navigation bar while the keyboard covers it', async () => {

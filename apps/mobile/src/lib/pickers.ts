@@ -6,6 +6,8 @@ export interface PickerOption {
   value: string;
   label: string;
   detail?: string;
+  /** Decorative, before the detail. */
+  detailIcon?: ReactNode;
   /** Decorative, before the label. */
   icon?: ReactNode;
   /** Always in view, above the choices that scroll. */

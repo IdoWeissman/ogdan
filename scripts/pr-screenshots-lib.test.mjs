@@ -271,6 +271,18 @@ test('fills the demo ids into a route, or gives null when one is missing', () =>
   );
   assert.equal(screenName('/trips/:trip/itinerary?day=:day'), 'itinerary-day');
   assert.equal(
+    fillRoute('/trips/:trip/itinerary/day/:stormDay', { trip: 't1', stormDay: 'd5' }),
+    '/trips/t1/itinerary/day/d5',
+  );
+  assert.equal(screenName('/trips/:trip/itinerary?day=:stormDay'), 'itinerary-day-storm');
+  assert.equal(screenName('/trips/:trip/itinerary/day/:stormDay'), 'itinerary-day-plan-storm');
+  assert.equal(
+    fillRoute('/trips/:trip/itinerary?plan=:today', { trip: 't1', today: 'd3' }),
+    '/trips/t1/itinerary?plan=d3',
+  );
+  assert.equal(screenName('/trips/:trip/itinerary?plan=:today'), 'itinerary-plan-today');
+  assert.equal(screenName('/trips/:trip/itinerary/day/:today'), 'itinerary-day-plan-today');
+  assert.equal(
     fillRoute('/trips/:trip/bookings/document/:document', { trip: 't1', document: 'd1' }),
     '/trips/t1/bookings/document/d1',
   );

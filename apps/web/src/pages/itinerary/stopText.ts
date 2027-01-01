@@ -1,7 +1,8 @@
 import { BOOKING_END, localTime } from '../../lib/bookings';
 import { messagesFor } from '../../lib/i18n/messages';
 import { PART_OF_DAY, partLabel, type PartOfDay } from '../../lib/partOfDay';
-import { durationText, legText, timeRange } from './planText';
+import type { WeatherAdvice } from '../../lib/weather';
+import { canArrange, durationText, legText, timeRange } from './planText';
 import { entryKey } from './timeline';
 
 /** What the day plan's stops say, on the web and in the phone app (rules §2 · 03 Day plan). */
@@ -136,9 +137,48 @@ export const drivesRental = (
 export const besidesTravel = <I extends { kind: string }>(issues: readonly I[]): I[] =>
   issues.filter((i) => i.kind !== 'LONG_TRAVEL');
 
-/** Too few places to say how to get around, or to order the day by. */
-export const needsPlaces = (stops: readonly Pick<PlannedStop, 'activity'>[]): boolean =>
-  stops.length > 0 && stops.filter((s) => s.activity.place).length < Math.min(2, stops.length);
+/**
+ * Why the day has no "Arrange this day" for an editor, or null when it has, or has one plan at
+ * most, which has no order: places only help when two of its plans could move.
+ */
+export function whyNoArrange(stops: readonly Pick<PlannedStop, 'activity'>[]): string | null {
+  if (stops.length < 2 || canArrange(stops)) return null;
+  const free = stops.filter(({ activity }) => !activity.booking && !activity.partOfDay);
+  return free.length >= 2 ? dt().needsPlaces : dt().cantArrange;
+}
+
+interface Issue {
+  message: string;
+  activityId?: string | null;
+  blocking: boolean;
+}
+
+/**
+ * The one thing the Day check says: the first problem, named by its plan, else advice (the weather's
+ * first), and how many more there are. Advice only speaks when nothing is wrong, and quietly.
+ */
+export function dayCheckNote(
+  stops: readonly { activity: { id: string; title: string } }[],
+  issues: readonly Issue[],
+  advice: Pick<WeatherAdvice, 'day' | 'condition'> | null | undefined,
+) {
+  const problems = issues.filter((i) => i.blocking);
+  const bad = problems.length > 0;
+  const weather = advice ? [{ message: advice.day, activityId: null }] : [];
+  // other advice can wait until the problem is solved; the weather can't
+  const shown = bad ? [...problems, ...weather] : [...weather, ...issues];
+  const first = shown[0];
+  return {
+    bad,
+    message: first?.message,
+    /** What it says is about the weather. */
+    weather: bad ? undefined : advice?.condition,
+    // "No room left for it" says which plan it is about
+    about:
+      first?.activityId && stops.find((s) => s.activity.id === first.activityId)?.activity.title,
+    more: shown.length > 1 ? messagesFor().itinerary.moreIssues(shown.length - 1) : null,
+  };
+}
 
 interface BookingEntry {
   kind: string;

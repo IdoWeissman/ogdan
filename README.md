@@ -112,7 +112,7 @@ only when a key is set.
 
 **Destination search** — the trip form suggests real places as you type. The API asks the free [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api) on the user's behalf (no key; the browser never calls it, so the visitor's IP isn't shared). Only the typed place name is sent. A picked place sets the trip's time zone and currency; free text still works if the service is down.
 
-**Weather** — the overview's scene shows the weather at the destination: now during the trip, the first day's forecast in the week before it. Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); the API asks for it (no key), sends only the destination and a rounded position, and keeps each answer for 30 minutes. `WEATHER_DRIVER=demo` serves the same rain everywhere, for CI's screenshots; the API refuses it in production.
+**Weather** — the overview's scene shows the weather at the destination: now during the trip, the first day's forecast in the week before it. The itinerary shows a forecast for each day up to a week ahead. Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); the API asks for it (no key), sends only the destination and a rounded position, and keeps each answer for 30 minutes. `WEATHER_DRIVER=demo` serves the same rain, then days that differ, everywhere, for CI's screenshots; the API refuses it in production.
 
 ### Importer evals
 

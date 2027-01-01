@@ -19,7 +19,7 @@ You prove a feature by using the website the way a person would: sign in, click 
    - Another database: export `DATABASE_URL` first. Never read `.env` files.
 2. App: `.claude/skills/verify-ogdan/scripts/up.sh`. It installs dependencies if missing, generates the Prisma client and GraphQL types, migrates, seeds the demo account, starts the API and the website, and waits until the sign-in page and `/graphql` both answer through port 5173. Ready prints `Ogdan is up`. Logs and PID files are in `qa-output/verify/run/`. It takes about 30 seconds from an installed checkout.
 
-`up.sh` sets defaults the app needs to start without outside services: `JWT_SECRET` (a throwaway), `STORAGE_DRIVER=memory` (uploaded files live in memory; the app's own default is S3) and `PLACES_DRIVER=demo` (place details from fixed data, on branches whose API has that driver), `WEATHER_DRIVER=demo` (rain that stops in three hours) and `ASSISTANT_DRIVER=demo` (the trip assistant's prepared answers). Override any of them by exporting it first. Destination suggestions in the New trip dialog come straight from Open-Meteo's geocoding API: in a sandbox without internet they never appear, but typed text is accepted.
+`up.sh` sets defaults the app needs to start without outside services: `JWT_SECRET` (a throwaway), `STORAGE_DRIVER=memory` (uploaded files live in memory; the app's own default is S3) and `PLACES_DRIVER=demo` (place details from fixed data, on branches whose API has that driver), `WEATHER_DRIVER=demo` (rain that stops in three hours, then days that differ) and `ASSISTANT_DRIVER=demo` (the trip assistant's prepared answers). Override any of them by exporting it first. Destination suggestions in the New trip dialog come straight from Open-Meteo's geocoding API: in a sandbox without internet they never appear, but typed text is accepted.
 
 ## Doctor
 
@@ -62,6 +62,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Plan an activity for the morning or evening, then for an exact time | `node .claude/skills/verify-ogdan/journeys/part-of-day.mjs mobile` |
 | Directions for the day and for each travel row (links to Google Maps) | `node .claude/skills/verify-ogdan/journeys/day-directions.mjs mobile` |
 | Give an activity backups, do one instead and undo | `node .claude/skills/verify-ogdan/journeys/backups.mjs mobile` |
+| The forecast in the trip ribbon and under each day and in Day plan, a day without one, and Hebrew (nothing saved) | `node .claude/skills/verify-ogdan/journeys/day-forecast.mjs mobile` |
 | Import places from a text and from Google Maps links, add them as plans or an idea, undo | `node .claude/skills/verify-ogdan/journeys/import-places.mjs mobile` |
 | Say in or out on an activity, and filter with My plans | `node .claude/skills/verify-ogdan/journeys/whos-joining.mjs mobile` |
 | Change Your currency in Settings, then put it back | `node .claude/skills/verify-ogdan/journeys/settings-currency.mjs mobile` |

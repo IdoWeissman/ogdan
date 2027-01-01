@@ -33,8 +33,10 @@ import { ActivityCard } from './ActivityCard';
 import type { BackupActions } from './Backups';
 import { BookingCard, CarStrip, StayStrips } from './DayBookings';
 import { DayCheck } from './DayCheck';
+import { dayUnknown, rainyDay, type TripForecast, type WeatherAdvice } from '../../lib/weather';
+import { DayForecastLine } from './DayForecast';
 import { DayRouteLinks } from './DayRouteLinks';
-import type { Day, DayPlan, ItineraryActivity, PlanIssue } from './queries';
+import type { Day, DayPlan, ItineraryActivity, PlanNote } from './queries';
 import { homeOfNight, routeOfDay } from './routeOfDay';
 import { AwayLine, DoneFold, HiddenLine, NothingElse } from './DayParts';
 import { dayRows, dayTimeline, entryKey, shownBookings, visibleItems, withEnds } from './timeline';
@@ -70,16 +72,18 @@ interface BoardProps {
   onMove: (activityId: string, columnId: string, position: number) => void;
   onAdd: (column: Column) => void;
   plans: Map<string, DayPlan>;
+  advice: Map<string, WeatherAdvice>;
   plansLoading: boolean;
   getAround?: string;
   destination: string;
-  issuesById: Map<string, PlanIssue[]>;
+  issuesById: Map<string, PlanNote[]>;
   onOpenPlan: (column: Column) => void;
   /** Opens an activity: details, Edit, Remove. */
   onOpen: (activityId: string) => void;
   backups: BackupActions;
   /** "HH:MM" at the destination, for today's done / now / next. */
   nowTime: string;
+  forecast: TripForecast;
 }
 
 const findColumn = (items: Items, id: UniqueIdentifier) =>
@@ -125,6 +129,7 @@ export function Board({
   onMove,
   onAdd,
   plans,
+  advice,
   plansLoading,
   getAround,
   destination,
@@ -133,6 +138,7 @@ export function Board({
   backups,
   onOpen,
   nowTime,
+  forecast,
 }: BoardProps) {
   const t = useMessages().itinerary;
   const drag = t.drag;
@@ -314,6 +320,7 @@ export function Board({
           byId={byId}
           active={inView}
           mode="scroll"
+          forecast={forecast}
           // keyboard and screen-reader users land on the day too
           onPick={goToDay}
         />
@@ -403,6 +410,7 @@ export function Board({
               <DayColumn
                 key={c.id}
                 column={c}
+                forecast={forecast}
                 ids={ids}
                 empty={all.length === 0 && bookings.length === 0}
                 hiddenCount={all.length - shown.length}
@@ -412,10 +420,13 @@ export function Board({
                 check={
                   <>
                     {/* it sums up the group's day, so it doesn't fit a day with plans left out */}
-                    {c.day && all.length === shown.length && (
+                    {c.day && all.length > 0 && all.length === shown.length && (
                       <DayCheck
                         plan={plans.get(c.id)}
                         loading={plansLoading}
+                        advice={advice.get(c.id)}
+                        rain={rainyDay(c.day.date, plans.get(c.id)?.stops ?? [], forecast)}
+                        unknown={!!c.day && dayUnknown(c.day.date, forecast)}
                         dayName={`${c.label}, ${c.sublabel}`}
                         onOpen={() => onOpenPlan(c)}
                       />
@@ -455,6 +466,7 @@ export function Board({
 
 function DayColumn({
   column,
+  forecast,
   ids,
   empty,
   hiddenCount,
@@ -465,6 +477,7 @@ function DayColumn({
   children,
 }: {
   column: Column;
+  forecast: TripForecast;
   ids: string[];
   empty: boolean;
   hiddenCount: number;
@@ -519,6 +532,11 @@ function DayColumn({
           <span className="text-meta text-ink-muted">{column.sublabel}</span>
         </div>
       )}
+      {column.day && (
+        <div className="px-1 empty:hidden">
+          <DayForecastLine date={column.day.date} forecast={forecast} board />
+        </div>
+      )}
       {column.day && <StayStrips day={column.day} />}
       {column.day && <CarStrip day={column.day} />}
       {check}
@@ -567,7 +585,7 @@ function SortableCard({
   currency: string;
   avatarIndex: number;
   disabled: boolean;
-  issues?: PlanIssue[];
+  issues?: PlanNote[];
   done: boolean;
   onOpen: () => void;
   state?: LiveState;

@@ -164,6 +164,7 @@ export {
 
 /** Morning, Afternoon or Evening in place of a time, the same as the web's. */
 export {
+  hourPassed,
   PART_OF_DAY,
   partLabel,
   partOptions,
@@ -213,9 +214,9 @@ export {
   bookedAbout,
   bookedLine,
   bookingsAmong,
+  dayCheckNote,
   drivesRental,
   fixedBooking,
-  needsPlaces,
   planClaims,
   stopFits,
   stopLength,
@@ -223,6 +224,7 @@ export {
   suggestedAbout,
   undoOrder,
   wayText,
+  whyNoArrange,
   type SavedTimes,
 } from '../../../web/src/pages/itinerary/stopText';
 export { shownBookings } from '../../../web/src/pages/itinerary/timeline';
@@ -308,4 +310,28 @@ export { isDemoAccount } from '../../../web/src/lib/demo';
 
 /** The overview's drawn destination and its weather line, the same as the web's. */
 export { BLOCK, lightAt, SCENE_HEIGHT, sceneFor, TEXT } from '../../../web/src/lib/scenes';
-export { WEATHER_EVERY_MS, weatherText } from '../../../web/src/lib/weather';
+export {
+  adviceNotes,
+  backupNotes,
+  dayIcon,
+  dayNote,
+  dayOption,
+  dayReached,
+  daySoon,
+  dayUnknown,
+  dayWeather,
+  degreesText,
+  forecastLabel,
+  forecastReaches,
+  forecastText,
+  LATE_MS,
+  orderAdvice,
+  rainyDay,
+  readForecast,
+  WEATHER_EVERY_MS,
+  weatherAdvice,
+  weatherText,
+  type Now,
+  type TripForecast,
+  type WeatherAdvice,
+} from '../../../web/src/lib/weather';
