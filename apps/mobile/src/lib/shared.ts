@@ -70,6 +70,8 @@ export {
   WISH_NOTE_LENGTH,
   type Wishes,
   backupsById,
+  FEW_QUESTIONS,
+  openIdeas,
   fromSuggestion,
   hourOf,
   ideasKey,

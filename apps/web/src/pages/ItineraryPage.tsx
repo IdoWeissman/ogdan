@@ -73,6 +73,7 @@ import {
   visibleItems,
   withEnds,
 } from './itinerary/timeline';
+import { backupsWay } from './itinerary/backupsWay';
 import { SuggestBackupsDialog } from './itinerary/SuggestBackupsDialog';
 import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
@@ -395,10 +396,26 @@ export function ItineraryPage() {
     try {
       for (const activityId of ids) await remove({ variables: { activityId } });
       await refreshBoard();
+      return true;
     } catch (err) {
       toast(messageFromError(err, t.sheet.removeFailed), 'error');
+      return false;
     }
   };
+  /** They closed the AI's ideas while it looked for them, and may be anywhere by now. */
+  const ideasReady = (plan: ItineraryActivity, n: number) =>
+    toast(n ? t.backups.ready(n, plan.title) : t.backups.notReady(plan.title), {
+      action: {
+        label: n ? t.backups.seeIdeas(n) : t.backups.seeWhy,
+        onAction: () => {
+          const here = `/trips/${trip.id}/itinerary`;
+          const at = window.location;
+          const p = new URLSearchParams(at.pathname === here ? at.search : '');
+          p.set('suggest', plan.id);
+          void navigate(`${here}?${p}`);
+        },
+      },
+    });
   const removeActivity = async (a: ItineraryActivity) => {
     setRemoveFailed(null);
     try {
@@ -908,6 +925,9 @@ export function ItineraryPage() {
           key={ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
+          weather={issuesById.get(suggestingFor.id)?.filter((i) => i.weather)}
+          returnFocus={() => backupsWay(suggestingFor.id)}
+          onAnswered={(n) => ideasReady(suggestingFor, n)}
           onClose={() => hide('suggest')}
           onWrite={() =>
             setParam((p) => {
@@ -915,12 +935,14 @@ export function ItineraryPage() {
               p.set('backup', suggestingFor.id);
             })
           }
-          onAdded={async (added) => {
+          onAdded={async (added, putBack) => {
             await refreshBoard();
             hide('suggest');
             const only = added.length === 1 && added[0];
             toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
-              action: undoAction(() => void takeBack(...added.map((b) => b.id))),
+              action: undoAction(
+                () => void takeBack(...added.map((b) => b.id)).then((gone) => gone && putBack()),
+              ),
             });
           }}
         />

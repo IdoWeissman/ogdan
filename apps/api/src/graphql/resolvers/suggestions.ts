@@ -10,21 +10,26 @@ import type { Entry, ItineraryDay } from '../../itinerary/index.js';
 import { PART_OF_DAY, placedAt } from '../../itinerary/partOfDay.js';
 import { daysBetween, localDate, toMinutes } from '../../lib/time.js';
 import { checkIdeas, type Visit } from '../../places/checkIdeas.js';
-import { DAYS_AHEAD } from '../../weather/forecast.js';
+import { DAYS_AHEAD, weatherDuring } from '../../weather/forecast.js';
 import type { BackupWishes, Resolvers } from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, errorWithCode, requireTripRole } from '../errors.js';
 import { backupSlot } from './activities.js';
 import { nearDestination } from './places.js';
 
-/** The forecast for that hour, or for the day when the plan has no time; null when there's none. */
-async function weatherAt(ctx: Context, trip: Trip, date: string, time: string | null) {
+/** The forecast for the plan; null when there's none. */
+async function weatherAt(
+  ctx: Context,
+  trip: Trip,
+  date: string,
+  time: string | null,
+  minutes: number | null,
+) {
   const ahead = daysBetween(localDate(new Date(), trip.timeZone), date);
   if (ahead < 0 || ahead > DAYS_AHEAD) return null;
   try {
     const forecast = await ctx.weather.forecast(trip.destination, trip.timeZone);
-    const hour = time && forecast?.hours.find((h) => h.time === `${date}T${time.slice(0, 2)}:00`);
-    return (hour || forecast?.days.find((d) => d.date === date))?.condition ?? null;
+    return forecast && weatherDuring(forecast, date, time, minutes);
   } catch (err) {
     console.warn('Weather lookup failed:', err instanceof Error ? err.message : err);
     return null;
@@ -87,7 +92,15 @@ async function questionAbout(
       durationMinutes: plan.durationMinutes,
     },
     people,
-    weather: day ? await weatherAt(ctx, trip!, day.date, time ?? placedAt(plan.partOfDay)) : null,
+    weather: day
+      ? await weatherAt(
+          ctx,
+          trip!,
+          day.date,
+          time ?? placedAt(plan.partOfDay),
+          plan.durationMinutes,
+        )
+      : null,
     stay: stayOf(day),
     sameDay: (day?.entries ?? []).filter((e) => e !== entry).map(inWords),
     taken: [

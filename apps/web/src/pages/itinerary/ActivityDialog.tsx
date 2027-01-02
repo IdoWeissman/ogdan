@@ -13,6 +13,7 @@ import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
 import { hourPassed, whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import { useMaps } from '../../lib/maps';
 import { backupNotes, dayOption, type TripForecast } from '../../lib/weather';
 import type { SelectOption } from '../../components/Select';
 import { WeatherIcon } from '../overview/TripScene';
@@ -119,6 +120,7 @@ export function ActivityDialog({
   const m = msgs.itinerary;
   const t = m.sheet;
   const { trip } = useTrip();
+  const { placesEnabled } = useMaps();
   const [placeOpen, setPlaceOpen] = useState(false);
   const directions = activityDirections(a, trip.destination, column.day?.date.slice(0, 10));
   /** Its own, or the one it's done instead of. */
@@ -218,19 +220,28 @@ export function ActivityDialog({
             <p className="text-sm text-ink-secondary">
               {a.openWhenAdded ? m.backups.aiCheckOpen : m.backups.aiCheck}
             </p>
-            <a
-              className={`${LINK} my-0!`}
-              href={lookUpUrl(a, trip.destination)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {m.backups.lookUp}
-              <ExternalIcon size={14} />
-              <span className="sr-only">
-                {m.backups.forTitle(a.title)}
-                {t.opensNewTab}
-              </span>
-            </a>
+            <div className="flex flex-wrap gap-x-5">
+              <a
+                className={`${LINK} my-0!`}
+                href={lookUpUrl(a, trip.destination)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {m.backups.lookUp}
+                <ExternalIcon size={14} />
+                <span className="sr-only">
+                  {m.backups.forTitle(a.title)}
+                  {t.opensNewTab}
+                </span>
+              </a>
+              {/* the form starts on What, where places are searched */}
+              {canEdit && !a.place && placesEnabled && (
+                <button type="button" className={`${LINK} my-0!`} onClick={onEdit}>
+                  {m.backups.choosePlace}
+                  <span className="sr-only">{m.backups.forTitle(a.title)}</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
         {group && (

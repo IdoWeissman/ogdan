@@ -1,3 +1,4 @@
+import { useQuery } from '@apollo/client/react';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -23,6 +24,7 @@ import { Text } from '../Text';
 import { withForecast } from './DayForecast';
 import { IssueNotes, WaysOut, type PlanIssue, type WayOut } from './IssueNotes';
 import { moveOptions, UNPLANNED, type PlanDay } from './planDays';
+import { AppPlacesOnDocument } from './TripPlaceField';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
@@ -110,6 +112,9 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
+  /** An AI idea that is no one place. */
+  const choosesPlace = canEdit && !!p.suggestedByAi && !p.place;
+  const { data: places } = useQuery(AppPlacesOnDocument, { skip: !choosesPlace });
   /** Once: what loads later moves nobody who has scrolled on. */
   const arrived = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -196,6 +201,14 @@ export function PlanSheet({
             a11y={`${it.backups.lookUp}${it.backups.forTitle(p.title)}`}
             onPress={() => void Linking.openURL(lookUpUrl(p, trip.destination))}
           />
+          {/* the form starts with What, where places are searched */}
+          {choosesPlace && !!places?.maps.placesEnabled && (
+            <LinkText
+              label={it.backups.choosePlace}
+              a11y={`${it.backups.choosePlace}${it.backups.forTitle(p.title)}`}
+              onPress={onEdit}
+            />
+          )}
         </View>
       )}
       {onChangeTime && (

@@ -2,11 +2,24 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { fetchStatus } from '../../lib/assistant';
 import { keptIdeas } from '../../lib/backups';
-import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
+import {
+  AddBackupsDocument,
+  SuggestBackupsDocument,
+  type ItineraryActivity,
+  type PlanNote,
+} from './queries';
 import { SuggestBackupsDialog } from './SuggestBackupsDialog';
 
+vi.mock('../../lib/assistant', () => ({ fetchStatus: vi.fn() }));
+const left = (remaining: number) =>
+  vi.mocked(fetchStatus).mockResolvedValue({ enabled: true, semantic: true, remaining, limit: 30 });
+beforeEach(() => {
+  left(30);
+  onAnswered.mockClear();
+});
 afterEach(() => {
   cleanup(); // closing keeps the ideas, so forget them after it
   keptIdeas.clear();
@@ -51,14 +64,15 @@ const says = (besides: string[], titles: string[], wishes = ANYTHING) => ({
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
 const ask = () => press('Suggest activities');
 const onWrite = vi.fn();
-const open = (mocks: object[], backups = 0) => {
-  const onAdded = vi.fn(async () => undefined);
+const onAnswered = vi.fn();
+const open = (mocks: object[], backups = 0, weather: PlanNote[] = []) => {
+  const onAdded = vi.fn(async (_added: object[], _putBack: () => void) => undefined);
   render(
     <StrictMode>
       <MockedProvider mocks={mocks as never}>
         <MemoryRouter>
           <Routes>
-            <Route element={<Outlet context={{ trip: { destination: 'Lisbon' } }} />}>
+            <Route element={<Outlet context={{ trip: { id: 't1', destination: 'Lisbon' } }} />}>
               <Route
                 path="*"
                 element={
@@ -67,6 +81,9 @@ const open = (mocks: object[], backups = 0) => {
                     onClose={() => undefined}
                     onAdded={onAdded}
                     onWrite={onWrite}
+                    onAnswered={onAnswered}
+                    weather={weather}
+                    returnFocus={() => null}
                   />
                 }
               />
@@ -114,7 +131,7 @@ it('adds the ones ticked, also from a second round, with why they fit as their n
   fireEvent.click(screen.getByRole('button', { name: 'Suggest others', hidden: true }));
   fireEvent.click(await box('Fado'));
   fireEvent.click(screen.getByRole('button', { name: 'Add 2 backups', hidden: true }));
-  await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith(added));
+  await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith(added, expect.any(Function)));
 });
 
 it('takes no more than there is room for', async () => {
@@ -158,7 +175,7 @@ it('offers no other try once the day’s questions are used up', async () => {
   ask();
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try again', hidden: true })).toBeNull();
-  press('Add a backup');
+  press('Write my own');
   expect(onWrite).toHaveBeenCalled();
 });
 
@@ -212,7 +229,7 @@ it('says what Google Maps knows about each, and opens the place it found', async
   expect(screen.getByText(/· about 6 km from the plan · about 1 h 30 min/)).toBeTruthy();
   expect(screen.getByText('On Google Maps, hours not known')).toBeTruthy();
   expect(screen.getByText(/about 400 m from the plan/)).toBeTruthy();
-  expect(screen.getByText('No set place. Pick one on the map.')).toBeTruthy();
+  expect(screen.getByText('No set place. You can choose one after adding it.')).toBeTruthy();
   expect(screen.getByText('Couldn’t be checked on Google Maps')).toBeTruthy();
   expect(screen.getByText(/Hours can change on holidays/)).toBeTruthy();
   const link = (title: string) =>
@@ -246,7 +263,7 @@ it('keeps the ideas, and what they’re for, when asking for something else fail
   press('Change what to look for');
   press('Music & shows');
   ask();
-  expect(await screen.findByText('For Music & shows: Resting.')).toBeTruthy();
+  expect(await screen.findByText('For your new search: Resting.')).toBeTruthy();
   expect(await box('Tiles')).toBeTruthy();
   expect(screen.getByText('Looking for: anything that fits')).toBeTruthy();
   // it tries what failed again, not what's listed
@@ -273,8 +290,7 @@ it('leads back to the form when nothing fits', async () => {
   ask();
   expect(await screen.findByText('Nothing fits.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Try again', hidden: true })).toBeNull();
-  // the one under the message; the line over it has one too
-  fireEvent.click(screen.getByText('Change what to look for'));
+  press('Change what to look for');
   expect(screen.getByText('What do you feel like?')).toBeTruthy();
 });
 
@@ -354,7 +370,7 @@ it('leads on from the limit under a list too, and says when there’s no room', 
   fireEvent.click(await box('Tiles'));
   expect(screen.getByText('No room for more: a plan can have 5 backups.')).toBeTruthy();
   onWrite.mockClear();
-  press('Add a backup');
+  press('Write my own');
   expect(onWrite).toHaveBeenCalled();
 });
 
@@ -371,4 +387,96 @@ it('shows only what stays when it’s opened again while something else is asked
   expect(await box('Tiles')).toBeTruthy();
   expect(screen.queryByRole('checkbox', { name: /^Bookshop/, hidden: true })).toBeNull();
   expect(await box('Fado')).toBeTruthy();
+});
+
+it('tells of an answer once it’s closed, and only then', async () => {
+  open([{ ...says([], ['Tiles', 'Fado']), delay: 20 }]);
+  ask();
+  cleanup();
+  await vi.waitFor(() => expect(onAnswered).toHaveBeenCalledExactlyOnceWith(2));
+  keptIdeas.clear();
+  onAnswered.mockClear();
+  // opened again before the answer came: it's on the screen
+  open([{ ...says([], ['Tiles']), delay: 50 }]);
+  ask();
+  cleanup();
+  open([]);
+  await box('Tiles');
+  expect(onAnswered).not.toHaveBeenCalled();
+});
+
+it('puts the ideas and the ticks back when adding them is undone', async () => {
+  const onAdded = open([
+    says([], ['Tiles', 'Fado']),
+    {
+      request: {
+        query: AddBackupsDocument,
+        variables: {
+          planId: 'walk',
+          backups: [
+            {
+              title: 'Fado',
+              description: 'Fado is indoors.',
+              location: 'Chiado',
+              durationMinutes: 90,
+              googlePlaceId: null,
+              openThen: null,
+            },
+          ],
+        },
+      },
+      result: { data: { addSuggestedBackups: [] } },
+    },
+  ]);
+  ask();
+  fireEvent.click(await box('Fado'));
+  press('Add 1 backup');
+  await vi.waitFor(() => expect(onAdded).toHaveBeenCalled());
+  cleanup();
+  expect(keptIdeas.size).toBe(0);
+  onAdded.mock.calls[0]![1]();
+  open([]);
+  expect((await box('Fado')).checked).toBe(true);
+  expect((await box('Tiles')).checked).toBe(false);
+});
+
+it('says when the day’s questions run out, and leads on once they have', async () => {
+  left(3);
+  open([]);
+  expect(await screen.findByText('3 AI questions left today, for this and Ask.')).toBeTruthy();
+  cleanup();
+  left(0);
+  open([]);
+  expect(await screen.findByText(/^No AI questions left today/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Suggest activities', hidden: true })).toBeNull();
+  onWrite.mockClear();
+  press('Write my own');
+  expect(onWrite).toHaveBeenCalled();
+});
+
+it('says that the weather is taken into account', () => {
+  open([], 0, [{ activityId: 'walk', message: 'Rain expected at this time', blocking: false, weather: 'RAIN' }]);
+  expect(screen.getByText('Rain expected at this time, so the AI looks indoors.')).toBeTruthy();
+});
+
+it('keeps the focus on Try again while a change is tried again with nothing ticked', async () => {
+  const music = { kinds: ['SHOWS'], note: null };
+  open([
+    says([], ['Tiles']),
+    { request: says([], [], music).request, result: { errors: [{ message: 'Resting.' }] } },
+    { ...says([], ['Fado'], music), delay: 30 },
+  ]);
+  ask();
+  await box('Tiles');
+  document.querySelector('dialog')!.open = true;
+  press('Change what to look for');
+  press('Music & shows');
+  ask();
+  const again = await screen.findByRole('button', { name: 'Try again' });
+  again.focus();
+  fireEvent.click(again);
+  await screen.findByText('Trying again…');
+  expect(document.activeElement).toBe(again);
+  const fado = await box('Fado');
+  await vi.waitFor(() => expect(document.activeElement).toBe(fado));
 });

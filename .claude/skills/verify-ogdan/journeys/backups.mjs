@@ -117,6 +117,27 @@ try {
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.waitForTimeout(1200);
   await expectPlan('suggested undone', PLAN, [BACKUP, IDEA]);
+  // the ideas are back, with the ticks
+  await dialog.getByRole('button', { name: 'Suggest an activity' }).click();
+  await dialog.getByRole('button', { name: 'Add 2 backups' }).waitFor();
+  // closed while it looks for more: a toast says when they're there
+  await page.route('**/graphql', async (route) => {
+    if (route.request().postData()?.includes('suggestBackups'))
+      await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
+  await dialog.getByRole('button', { name: 'Change what to look for' }).click();
+  await dialog.getByRole('button', { name: 'Food & drink' }).click();
+  await dialog.getByRole('button', { name: 'Suggest activities' }).click();
+  await dialog.getByText(/^You can close this/).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByText(new RegExp(`backup ideas? for ${PLAN.replace(/[()]/g, '\\$&')}`)).waitFor();
+  await s.shot('04e-ready');
+  await page.getByRole('button', { name: 'See them' }).click();
+  await dialog.getByText('Looking for: Food & drink').waitFor();
+  await page.unroute('**/graphql');
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
+  await page.getByRole('dialog', { name: 'Suggest an activity' }).waitFor({ state: 'detached' });
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}`);

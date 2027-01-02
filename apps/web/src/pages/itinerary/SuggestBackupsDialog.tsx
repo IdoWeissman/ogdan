@@ -3,14 +3,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { chipCls } from '../../components/chip';
 import { CancelButton, Dialog } from '../../components/Dialog';
-import { TextField } from '../../components/Fields';
+import { TextAreaField } from '../../components/Fields';
 import { CheckIcon, ExternalIcon, PinIcon, SparkleIcon } from '../../components/Icons';
 import { EmptyState, ErrorState, RetryButton, Skeleton } from '../../components/States';
+import { fetchStatus } from '../../lib/assistant';
 import {
   ACTIVITY_KINDS,
   awayText,
   checkText,
   failureKind,
+  FEW_QUESTIONS,
   fromSuggestion,
   hourOf,
   ideasKey,
@@ -19,6 +21,7 @@ import {
   lookUpUrl,
   MAX_BACKUPS,
   NO_WISHES,
+  openIdeas,
   sameWishes,
   toggleKind,
   WISH_NOTE_LENGTH,
@@ -32,8 +35,14 @@ import { codeFromError, messageFromError, reasonFromError } from '../../lib/erro
 import { useMessages } from '../../lib/language';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
-import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
+import {
+  AddBackupsDocument,
+  SuggestBackupsDocument,
+  type ItineraryActivity,
+  type PlanNote,
+} from './queries';
 
 /**
  * Asks what they feel like, then lists what the AI would do instead of the plan; the ones ticked become
@@ -42,17 +51,26 @@ import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } fr
 export function SuggestBackupsDialog({
   plan,
   day,
+  weather = [],
   onClose,
   onAdded,
   onWrite,
+  onAnswered,
+  returnFocus,
 }: {
   plan: ItineraryActivity;
   /** The id of its day. */
   day?: string;
+  /** What the forecast says about it; the AI is told too. */
+  weather?: PlanNote[];
   onClose: () => void;
-  onAdded: (backups: { id: string; title: string }[]) => Promise<unknown>;
+  /** `putBack` keeps the ideas again, for Undo. */
+  onAdded: (backups: { id: string; title: string }[], putBack: () => void) => Promise<unknown>;
   /** Adds one themselves instead. */
   onWrite: () => void;
+  /** It was closed while it asked, and there's an answer: how many ideas, none when it failed. */
+  onAnswered: (ideas: number) => void;
+  returnFocus: () => HTMLElement | null | undefined;
 }) {
   const m = useMessages();
   const t = m.itinerary.backups;
@@ -104,6 +122,7 @@ export function SuggestBackupsDialog({
         if (ideas) {
           setSuggestions(ideas);
           setArrived({ n: more.length, at: ideas.length - more.length });
+          if (!openIdeas.has(key)) onAnswered(more.length);
         }
         setFailed(null);
       } catch (err) {
@@ -127,6 +146,7 @@ export function SuggestBackupsDialog({
             // closed meanwhile: said when it's opened again
             failure: here.current ? undefined : failure,
           });
+        if (kept && !openIdeas.has(key)) onAnswered(0);
       } finally {
         setAsking(false);
         setReplacing(false);
@@ -147,6 +167,7 @@ export function SuggestBackupsDialog({
    * changed it's back to them, as asking again would only cost a question.
    */
   const submit = () => {
+    if (noneLeft) return;
     setFailed(null);
     setChoosing(false);
     if (!suggestions.length || !sameWishes(wishes, askedFor))
@@ -170,6 +191,7 @@ export function SuggestBackupsDialog({
   useEffect(() => {
     let waits = true;
     here.current = true;
+    openIdeas.add(key);
     void kept?.asking?.then(() => {
       if (!waits) return;
       const now = keptIdeas.get(key);
@@ -188,9 +210,26 @@ export function SuggestBackupsDialog({
     return () => {
       waits = false;
       here.current = false;
+      openIdeas.delete(key);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** How many questions are left today; null while that isn't known. */
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (asking) return;
+    let waits = true;
+    fetchStatus(trip.id).then(
+      ({ remaining }) => waits && setLeft(remaining),
+      // the API says so itself when they're used up
+      () => undefined,
+    );
+    return () => {
+      waits = false;
+    };
+  }, [asking, trip.id]);
+  const noneLeft = left === 0;
 
   // what was pressed is gone once the form and the list trade places
   const lead = useRef<HTMLParagraphElement>(null);
@@ -228,7 +267,11 @@ export function SuggestBackupsDialog({
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       added.current = true;
       keptIdeas.delete(key);
-      await onAdded(data?.addSuggestedBackups ?? []);
+      await onAdded(data?.addSuggestedBackups ?? [], () => {
+        // asked again meanwhile: that answer counts
+        if (!keptIdeas.get(key)?.asking)
+          keptIdeas.set(key, { ideas: suggestions, chosen, wishes: askedFor });
+      });
     } catch (err) {
       setFailed({ kind: 'add', message: messageFromError(err, t.addFailed) });
       setSaving(false);
@@ -244,7 +287,7 @@ export function SuggestBackupsDialog({
   const wayOn =
     askFailed?.kind === 'limit' ? (
       <Button variant="secondary" onClick={onWrite}>
-        {t.add}
+        {t.writeOwn}
       </Button>
     ) : (
       askFailed?.kind === 'nothing' && (
@@ -260,7 +303,8 @@ export function SuggestBackupsDialog({
       open
       // a failure would be said in a closed list
       onClose={() => !saving && onClose()}
-      title={t.suggestTitle}
+      title={t.suggest}
+      returnFocus={returnFocus}
       saving={saving}
       footer={
         choosing ? (
@@ -282,23 +326,30 @@ export function SuggestBackupsDialog({
             ) : (
               <CancelButton />
             )}
-            <Button id="suggest-ideas" className="max-sm:grow" onClick={submit}>
-              <SparkleIcon size={16} />
-              {t.suggestSubmit}
-            </Button>
+            {noneLeft ? (
+              <Button className="max-sm:grow" onClick={onWrite}>
+                {t.writeOwn}
+              </Button>
+            ) : (
+              <Button id="suggest-ideas" className="max-sm:grow" onClick={submit}>
+                <SparkleIcon size={16} />
+                {t.suggestSubmit}
+              </Button>
+            )}
           </>
         ) : (
-          listed && (
+          // also while a change is tried again with nothing ticked, so Try again keeps the focus
+          (listed || (askFailed?.instead && suggestions.length > 0)) && (
             <>
               {failed && (
                 <div className="flex w-full flex-wrap items-center justify-between gap-2">
                   <p
                     key={tries}
                     role="alert"
-                    className={`min-w-40 flex-1 text-sm wrap-anywhere ${quiet ? 'text-ink-secondary' : 'text-negative-ink'}`}
+                    className={`min-w-[min(10rem,100%)] flex-1 text-sm wrap-anywhere ${quiet ? 'text-ink-secondary' : 'text-negative-ink'}`}
                   >
-                    {askFailed?.instead
-                      ? t.failedFor(wishesText(askFailed.wanted, t), failed.message)
+                    {askFailed?.instead && askFailed.kind !== 'limit'
+                      ? t.failedFor(failed.message)
                       : failed.message}
                   </p>
                   {wayOn}
@@ -337,19 +388,23 @@ export function SuggestBackupsDialog({
             {t.insteadOf(plan.title, whenText(plan))}
           </p>
           {!choosing && (
-            <div className="flex items-center justify-between gap-3">
-              <p className="line-clamp-2 min-w-0 text-meta text-ink-secondary">
+            // with large text Change takes a line of its own
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <p className="line-clamp-3 min-w-[min(10rem,100%)] flex-1 text-meta text-ink-secondary">
                 {t.lookingFor(wishesText(askedFor, t))}
               </p>
-              <Button
-                variant="ghost"
-                className={`-me-3 shrink-0 px-3 text-sm ${saving || asking ? '' : 'text-accent-strong!'}`}
-                disabled={saving || asking}
-                aria-label={`${t.changeWishes}${t.changeWishesOf}`}
-                onClick={() => setChoosing(true)}
-              >
-                {t.changeWishes}
-              </Button>
+              {/* when nothing fits, the button under that does the same */}
+              {askFailed?.kind !== 'nothing' && (
+                <Button
+                  variant="ghost"
+                  className={`-me-3 shrink-0 px-3 text-sm ${saving || asking ? '' : 'text-accent-strong!'}`}
+                  disabled={saving || asking}
+                  aria-label={`${t.changeWishes}${t.changeWishesOf}`}
+                  onClick={() => setChoosing(true)}
+                >
+                  {t.changeWishes}
+                </Button>
+              )}
             </div>
           )}
           {listed && (
@@ -369,6 +424,7 @@ export function SuggestBackupsDialog({
         </div>
         {choosing && (
           <>
+            <IssueNotes issues={weather.map((i) => ({ ...i, message: t.indoors(i.message) }))} />
             <div
               role="group"
               aria-labelledby={`${id}-kinds`}
@@ -395,19 +451,27 @@ export function SuggestBackupsDialog({
                 {t.feelLikeHint}
               </p>
             </div>
-            <TextField
+            <TextAreaField
               label={t.note}
               hint={t.noteHint}
               dir="auto"
+              rows={1}
+              className="field-sizing-content max-h-28 min-h-11 resize-none!"
               maxLength={WISH_NOTE_LENGTH}
               value={wishes.note}
-              onChange={(e) => setWishes({ ...wishes, note: e.target.value })}
+              // one wish, not a letter: Enter asks, as in a field of one line
+              onChange={(e) => setWishes({ ...wishes, note: e.target.value.replace(/\n/g, ' ') })}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 submit();
               }}
             />
+            {left !== null && left <= FEW_QUESTIONS && (
+              <p role="status" className="text-meta text-ink-secondary">
+                {t.questionsLeft(left)}
+              </p>
+            )}
           </>
         )}
         {listed && (

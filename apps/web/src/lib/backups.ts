@@ -212,6 +212,12 @@ export const keptIdeas = new Map<
   }
 >();
 
+/** The lists that are open, by the same key: an answer for a closed one is told in a toast. */
+export const openIdeas = new Set<string>();
+
+/** From this many on, the form says how many questions are left today. */
+export const FEW_QUESTIONS = 3;
+
 /**
  * Keeps an answer, also when the list was closed meanwhile; `instead` of the ideas nobody ticked when
  * something else was asked for. Null when the list was added before the answer came.

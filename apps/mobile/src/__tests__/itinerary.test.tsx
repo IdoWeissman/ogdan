@@ -21,6 +21,7 @@ import {
 import { MobileTripForecastDocument } from '../components/itinerary/DayForecast';
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
+import { assistant } from '../lib/assistant';
 import { keptIdeas } from '../lib/shared';
 import type {
   ItineraryAgendaQuery,
@@ -911,7 +912,7 @@ describe('Itinerary', () => {
       expect(screen.getByText('Chiado · about 1 h')).toBeTruthy();
       expect(screen.getByText('Chiado · about 6 km from the plan · about 1 h')).toBeTruthy();
       expect(screen.getByText('Open at 11:00 on Google Maps')).toBeTruthy();
-      expect(screen.getByText('No set place. Pick one on the map.')).toBeTruthy();
+      expect(screen.getByText('No set place. You can choose one after adding it.')).toBeTruthy();
       expect(screen.getByText('Add 1 backup')).toBeTruthy();
       await fireEvent.press(screen.getByText('Suggest others'));
       await fireEvent.press(await screen.findByText('Tile workshop'));
@@ -1025,7 +1026,7 @@ describe('Itinerary', () => {
       await fireEvent.press(screen.getByText('Food & drink'));
       await fireEvent.press(screen.getByText('Suggest activities'));
       expect(await screen.findByText('Says RATE_LIMITED.')).toBeTruthy();
-      await fireEvent.press(screen.getByText('Add a backup'));
+      await fireEvent.press(screen.getByText('Write my own'));
       expect(await screen.findByText('Add backup')).toBeTruthy();
     });
 
@@ -1046,7 +1047,7 @@ describe('Itinerary', () => {
       await fireEvent.press(screen.getByLabelText('Change what to look for'));
       await fireEvent.press(screen.getByText('Food & drink'));
       await fireEvent.press(screen.getByText('Suggest activities'));
-      expect(await screen.findByText('For Food & drink: Says BAD_USER_INPUT.')).toBeTruthy();
+      expect(await screen.findByText('For your new search: Says BAD_USER_INPUT.')).toBeTruthy();
       await fireEvent.press(inSheet().getByText('Try again'));
       expect(await screen.findByText('Bookshop')).toBeTruthy();
       expect(screen.queryByText('Fado')).toBeNull();
@@ -1057,8 +1058,44 @@ describe('Itinerary', () => {
       await fireEvent.press(await screen.findByText('Suggest activities'));
       await fireEvent.press(screen.getByLabelText('Close'));
       await act(() => new Promise((done) => setTimeout(done, 60)));
+      // it's told in a toast, which leads back to why
+      expect(await screen.findByText('No backup ideas for Tile museum yet.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('See why'));
+      expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
+        pathname: '/trips/[id]/itinerary',
+        params: { id: trip.id, suggest: museum.id },
+      });
       await fireEvent.press(await screen.findByText('Suggest an activity'));
       expect(await screen.findByText('Says BAD_USER_INPUT.')).toBeTruthy();
+    });
+
+    test('closing ideas opened from the day plan goes straight back there', async () => {
+      const linkParams = jest.mocked(ExpoRouter.useLocalSearchParams);
+      linkParams.mockReturnValue({ id: trip.id, suggest: museum.id, from: 'plan' });
+      try {
+        await renderScreen(<ItineraryScreen />, { inTrip: true, mocks: planned });
+        expect(await screen.findByText('What do you feel like?')).toBeTruthy();
+        await fireEvent.press(screen.getByLabelText('Close'));
+        expect(ExpoRouter.router.push).toHaveBeenLastCalledWith({
+          pathname: '/trips/[id]/itinerary/day/[dayId]',
+          params: { id: trip.id, dayId: 'day-1' },
+        });
+        expect(screen.queryByTestId('sheet')).toBeNull();
+      } finally {
+        linkParams.mockReturnValue({ id: trip.id });
+      }
+    });
+
+    test('with no questions left it leads to writing one', async () => {
+      const status = jest
+        .spyOn(assistant, 'fetchStatus')
+        .mockResolvedValue({ enabled: true, semantic: true, remaining: 0, limit: 30 });
+      await openForm([]);
+      expect(await screen.findByText(/^No AI questions left today/)).toBeTruthy();
+      expect(screen.queryByText('Suggest activities')).toBeNull();
+      await fireEvent.press(screen.getByText('Write my own'));
+      expect(await screen.findByText('Add backup')).toBeTruthy();
+      status.mockRestore();
     });
 
     test('a backup Google Maps had open says its hours were checked', async () => {

@@ -39,6 +39,8 @@ export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?
 
 export interface WayOut {
   label: string;
+  /** The plan whose backups it leads to (`backupsWay`). */
+  backupsOf?: string;
   onClick: () => void;
 }
 
@@ -48,9 +50,10 @@ export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: strin
   if (!ways.length) return null;
   return (
     <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
-      {ways.map(({ label, onClick }) => (
+      {ways.map(({ label, backupsOf, onClick }) => (
         <button
           key={label}
+          data-backups-of={backupsOf}
           type="button"
           onClick={onClick}
           className="min-h-11 min-w-11 rounded-control text-start text-sm font-bold wrap-anywhere text-accent-strong hover:text-accent-hover"

@@ -202,10 +202,11 @@ export function DayPlanDialog({
     const adds = canEdit && !backups[0] && !!plan && takesBackups(plan);
     const ai = adds && onSuggestBackups;
     return [
-      ai && { label: msgs.itinerary.backups.suggest, onClick: () => ai(id) },
+      ai && { label: msgs.itinerary.backups.suggest, backupsOf: id, onClick: () => ai(id) },
       backups[0]
         ? {
             label: t.seeBackups(backups[0].title, backups.length),
+            backupsOf: id,
             onClick: () => onOpen(id, 'backups'),
           }
         : adds && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
