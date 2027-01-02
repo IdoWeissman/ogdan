@@ -28,6 +28,8 @@ interface DialogProps {
   footer?: ReactNode;
   /** Something was typed: Cancel, Esc, the backdrop and Close ask before throwing it away. */
   dirty?: boolean;
+  /** That question, when what's lost wasn't all typed. */
+  discardAsk?: string;
   /** It is being saved: closing asks nothing then (`onClose` decides), but leaving the page still does. */
   saving?: boolean;
   /** Why the last try failed: stays over the question about discarding. */
@@ -71,6 +73,7 @@ function OpenDialog({
   extraWide = false,
   footer,
   dirty = false,
+  discardAsk,
   saving = false,
   error,
   leaving = null,
@@ -82,6 +85,7 @@ function OpenDialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [container, setContainer] = useState<HTMLDialogElement | null>(null);
   const [closing, setClosing] = useState(false);
+  const question = discardAsk ?? t.common.discardAsk;
   const asking = closing || !!leaving;
   const keepRef = useRef<HTMLButtonElement>(null);
   const askedFrom = useRef<HTMLElement | null>(null);
@@ -198,9 +202,9 @@ function OpenDialog({
             <DialogToasts dialog={container} />
             {/* Keyed: reusing "Keep editing"'s button for Save would let the same click submit. */}
             {asking ? (
-              <div key="ask" role="alertdialog" aria-label={t.common.discardAsk} className={FOOTER}>
+              <div key="ask" role="alertdialog" aria-label={question} className={FOOTER}>
                 {error && <p className="w-full text-sm text-negative-ink">{error}</p>}
-                <p className="me-auto text-sm font-semibold max-sm:w-full">{t.common.discardAsk}</p>
+                <p className="me-auto text-sm font-semibold max-sm:w-full">{question}</p>
                 {/* Together, so a narrow dialog moves both under the question, never one alone. */}
                 <div className="flex flex-wrap justify-end gap-3">
                   <Button ref={keepRef} variant="secondary" onClick={keepEditing}>

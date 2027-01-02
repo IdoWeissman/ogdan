@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Import places: paste a text, let the demo AI find the places in it, add two as plans on a day,
-// prove them in the API and undo it; then add one as an idea from Proposals. The last screenshot
+// prove them in the API and undo it; then the same with an idea from Proposals. The last screenshot
 // is Google Maps links in Hebrew, opened by address.
 // Usage: node .claude/skills/verify-ogdan/journeys/import-places.mjs [mobile|desktop]
 import { openSession } from '../scripts/session.mjs';
@@ -54,9 +54,9 @@ try {
   await page.getByRole('radio', { name: 'Plans' }).click();
   await page.getByRole('combobox', { name: 'Day' }).click();
   await page.getByRole('option', { name: /^Day 5/ }).click();
-  await page.getByRole('button', { name: 'Add 2 places' }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Add 2 to Day 5' }).scrollIntoViewIfNeeded();
   await s.shot('03-chosen');
-  await page.getByRole('button', { name: 'Add 2 places' }).click();
+  await page.getByRole('button', { name: 'Add 2 to Day 5' }).click();
   await page.getByText(/^2 places added: Day 5/).waitFor();
   await s.shot('04-added');
   const plans = await added();
@@ -72,10 +72,12 @@ try {
   await page.getByRole('button', { name: 'Find places' }).click();
   // unticked when an earlier run already added it
   await page.getByRole('checkbox', { name: 'LX Factory' }).check();
-  await page.getByRole('button', { name: 'Add 1 place' }).click();
+  await page.getByRole('button', { name: 'Add 1 as an idea' }).click();
   await page.getByText('1 idea added to Proposals.').waitFor();
   await until('an idea', (a) => a.length === 1 && a[0].status === 'PROPOSED');
   await s.shot('05-idea');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await until('the idea taken back', (a) => a.length === 0);
 
   await page.goto(
     `${s.base}/trips/${tripId}/itinerary?lang=he&import=${encodeURIComponent(LINKS.join('\n'))}`,
@@ -89,10 +91,8 @@ try {
   console.log(String(e));
 } finally {
   for (const a of tripId && before.size ? await added().catch(() => []) : []) {
-    // an idea can only be declined
-    const undo = a.status === 'PROPOSED' ? 'declineActivity(activityId: $id) { id }' : 'removeActivity(activityId: $id)';
     await s
-      .gql(`mutation($id: ID!) { ${undo} }`, { id: a.id })
+      .gql('mutation($id: ID!) { removeActivity(activityId: $id) }', { id: a.id })
       .catch((e) => s.note('left behind', String(e)));
   }
   const { dir, problems } = await s.close(verdict);

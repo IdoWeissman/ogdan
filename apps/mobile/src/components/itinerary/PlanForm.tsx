@@ -78,6 +78,7 @@ export function PlanForm({
   nearFor,
   noRoom = false,
   changeTime = false,
+  onImport,
   onClose,
   onSaved,
 }: {
@@ -100,6 +101,8 @@ export function PlanForm({
   noRoom?: boolean;
   /** Opened to change the time: that list is open from the start. */
   changeTime?: boolean;
+  /** Adding: several at once instead, starting with what was typed, on that day. */
+  onImport?: (title: string, dayId: string) => void;
   onClose: () => void;
   onSaved: (
     saved: {
@@ -285,6 +288,18 @@ export function PlanForm({
         </View>
       }
     >
+      {onImport && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={() => onImport(values.title.trim(), values.dayId ?? UNPLANNED)}
+          style={({ pressed }) => [styles.import, pressed && { opacity: 0.7 }]}
+        >
+          <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+            {msgs.importPlaces.several}
+          </Text>
+        </Pressable>
+      )}
       <TripPlaceField
         tripId={trip.id}
         label={t.what}
@@ -428,6 +443,8 @@ export function PlanForm({
 }
 
 const styles = StyleSheet.create({
+  // the sheet's own gaps are enough around it
+  import: { minHeight: TOUCH, justifyContent: 'center', marginVertical: -space.s },
   // wraps to one column when large text needs the width
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m - 4 },
   half: { flexGrow: 1, flexBasis: 140 },

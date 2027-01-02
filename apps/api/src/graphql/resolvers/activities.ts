@@ -119,6 +119,25 @@ function planTime(input: { startTime?: string | null; partOfDay?: PartOfDay | nu
   return { startTime: startTime === undefined ? undefined : null, partOfDay };
 }
 
+/** Undo of adding an idea: gone for good, unless someone else has voted for it. */
+async function takeBackIdea(ctx: Context, idea: Activity) {
+  if (idea.createdById !== ctx.viewerId)
+    throw badInput('Only the person who added an idea can take it back.');
+  const { count } = await ctx.db.activity.deleteMany({
+    where: {
+      id: idea.id,
+      status: 'PROPOSED',
+      votes: { none: { userId: { not: idea.createdById } } },
+    },
+  });
+  if (!count) throw badInput('Someone already voted for that idea, so it stays.');
+  ctx.loaders.itineraryByTrip.clear(idea.tripId);
+  await publishTripEvent(idea.tripId, 'ACTIVITY_UPDATED', {
+    activityId: idea.id,
+    actorId: ctx.viewerId,
+  });
+}
+
 const notFound = () =>
   new GraphQLError('Activity not found', { extensions: { code: 'NOT_FOUND' } });
 
@@ -259,6 +278,10 @@ export const activityResolvers: Resolvers = {
       if (!target) throw notFound();
       await requireTripRole(ctx, target.tripId, 'EDITOR');
       if (target.status === 'REMOVED') return true; // someone else got there first
+      if (target.status === 'PROPOSED') {
+        await takeBackIdea(ctx, target);
+        return true;
+      }
       if (target.status !== 'SCHEDULED' && target.status !== 'BACKUP')
         throw badInput('Only plans on the itinerary can be changed.');
       // A plan's backups stay with it: out of sight while it's removed, and back when it is.

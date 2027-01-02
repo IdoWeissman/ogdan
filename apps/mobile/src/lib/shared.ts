@@ -293,14 +293,17 @@ export {
 
 /** Import places: what the API found, and how it's shown and added, the same as the web's. */
 export {
+  addLabel,
+  googleUrl,
   looksLikePlaces,
   MAX_PLACES_TEXT,
+  onGoogle,
   onlyMapsLinks,
-  otherName,
   pictureProblem,
   placeArea,
   placesReadPath,
   readFields,
+  takeBackAll,
   toImported,
   type FoundPlace,
   type PlacesFound,

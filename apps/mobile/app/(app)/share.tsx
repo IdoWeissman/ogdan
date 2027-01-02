@@ -32,7 +32,7 @@ export const ShareTripsDocument = graphql(`
 /**
  * "Share to Ogdan" (rules M1–M4 · App share): something shared from another app (a confirmation
  * PDF, a screenshot, an email's text, a Google Maps place) lands here. Say whether it's a booking
- * or places when it could be either, choose the trip, and Add booking or Import places opens with it.
+ * or places when it could be either (then the trips show), choose the trip, and Add booking or Import places opens with it.
  */
 export default function ShareScreen() {
   const { account, trips: tripText, importPlaces: places } = useMessages();
@@ -40,6 +40,7 @@ export default function ShareScreen() {
   const insets = useSafeAreaInsets();
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const shared = useMemo(() => fromShareIntent(shareIntent), [shareIntent]);
+  // null: it could be either, so the trips wait for an answer.
   // Import places reads text and one picture; a PDF, an email or several files are bookings.
   const [first] = shared.files;
   const either = first
@@ -48,7 +49,7 @@ export default function ShareScreen() {
   const [picked, setPicked] = useState<'booking' | 'places' | null>(null);
   const kind = !either
     ? 'booking'
-    : (picked ?? (looksLikePlaces(shared.text ?? '') ? 'places' : 'booking'));
+    : (picked ?? (looksLikePlaces(shared.text ?? '') ? 'places' : null));
   const { data, loading, error, refetch } = useQuery(ShareTripsDocument, {
     fetchPolicy: 'cache-and-network',
   });
@@ -143,10 +144,12 @@ export default function ShareScreen() {
                 />
               </View>
             )}
-            <Text variant="strong" accessibilityRole="header">
-              {msg.which}
-            </Text>
-            {loading && !data ? (
+            {kind && (
+              <Text variant="strong" accessibilityRole="header">
+                {msg.which}
+              </Text>
+            )}
+            {!kind ? null : loading && !data ? (
               <>
                 <Skeleton style={{ height: 64, borderRadius: radius.card }} />
                 <Skeleton style={{ height: 64, borderRadius: radius.card }} />

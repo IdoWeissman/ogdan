@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
 import { backupsById, ideasKey, planAt } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
+import { takeBackAll } from '../lib/importPlaces';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
 import { messageFromError } from '../lib/errors';
@@ -393,12 +394,9 @@ export function ItineraryPage() {
   };
   /** Undo of Add. */
   const takeBack = async (...ids: string[]) => {
-    try {
-      for (const activityId of ids) await remove({ variables: { activityId } });
-      await refreshBoard();
-    } catch (err) {
-      toast(messageFromError(err, t.sheet.removeFailed), 'error');
-    }
+    const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
+    await refreshBoard();
+    if (stayed) toast(messageFromError(stayed, t.sheet.removeFailed), 'error');
   };
   const removeActivity = async (a: ItineraryActivity) => {
     setRemoveFailed(null);
@@ -516,7 +514,19 @@ export function ItineraryPage() {
       subtitleClassName="max-lg:hidden"
       actions={
         !isDesktop ? (
-          settings
+          <>
+            {settings}
+            {/* in reach without scrolling past the day, whose own buttons are under it */}
+            {canEdit && addTo && (
+              <Button
+                className="size-11 shrink-0 px-0!"
+                aria-label={t.addActivity}
+                onClick={() => show('add', params.get('day') ?? dayKey(addTo))}
+              >
+                <PlusIcon />
+              </Button>
+            )}
+          </>
         ) : canEdit && addTo ? (
           <>
             <Link to="../proposals" className={SECONDARY_LINK}>
@@ -929,6 +939,7 @@ export function ItineraryPage() {
         <ImportPlacesDialog
           as="plans"
           days={data?.trip?.days ?? []}
+          startDay={isDesktop ? undefined : selectedDay}
           startText={importing}
           onClose={() => hide('import')}
           onAdded={({ ids, as, day }) => {
@@ -936,10 +947,12 @@ export function ItineraryPage() {
             hide('import');
             if (as === 'ideas')
               toast(importText.addedIdeas(ids.length), {
-                action: {
+                also: {
                   label: importText.view,
-                  onAction: () => void navigate(`/trips/${trip.id}/proposals`),
+                  onAction: () =>
+                    void navigate(`/trips/${trip.id}/proposals`, { state: { added: ids } }),
                 },
+                action: undoAction(() => void takeBack(...ids)),
               });
             else
               toast(importText.addedPlans(ids.length, day ?? t.unplanned), {
@@ -953,6 +966,15 @@ export function ItineraryPage() {
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
+          onImport={
+            isDesktop
+              ? undefined
+              : (title) =>
+                  setParam((p) => {
+                    p.delete('add');
+                    p.set('import', title);
+                  })
+          }
           planAt={(columnId, time) => {
             const on = columns.find((c) => c.id === columnId)?.day;
             // without a day, nothing is on at the same time

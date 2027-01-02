@@ -2,12 +2,18 @@ import { MockedProvider } from '@apollo/client/testing/react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { looksLikePlaces, onlyMapsLinks, type FoundPlace } from '../../lib/importPlaces';
 import { MapsConfigDocument } from '../../lib/maps';
 import { ImportPlacesDialog } from './ImportPlacesDialog';
 import { ImportPlacesDocument } from './queries';
 
+// jsdom has no showModal, and gives nothing in a closed dialog the focus.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -33,7 +39,7 @@ const answers = (status: number, body: object) =>
   vi.fn(async () => new Response(JSON.stringify(body), { status }));
 const open = (
   fetch: ReturnType<typeof answers>,
-  { startText = '', mocks = [] as object[] } = {},
+  { startText = '', startDay = '', mocks = [] as object[] } = {},
 ) => {
   vi.stubGlobal('fetch', fetch);
   const onAdded = vi.fn();
@@ -63,6 +69,7 @@ const open = (
               <ImportPlacesDialog
                 as="plans"
                 days={[{ id: 'd1', position: 0, date: '2027-05-14' }]}
+                startDay={startDay}
                 startText={startText}
                 onClose={() => undefined}
                 onAdded={onAdded}
@@ -126,7 +133,7 @@ it('ticks the places that are new, and adds the ticked ones', async () => {
   expect((await box('LX Factory')).checked).toBe(true);
   expect((await box('Belém Tower')).checked).toBe(false);
   expect(screen.getByText(/There are more places in it/)).toBeTruthy();
-  expect(await screen.findByText(/Not found on Google Maps/)).toBeTruthy();
+  expect(await screen.findByText(/Not on Google Maps/)).toBeTruthy();
   fireEvent.click(await box('Manteigaria'));
 
   // going back and forth doesn't ask again
@@ -135,20 +142,90 @@ it('ticks the places that are new, and adds the ticked ones', async () => {
   expect((await box('Manteigaria')).checked).toBe(false);
   expect(fetch).toHaveBeenCalledTimes(1);
 
-  fireEvent.click(await button('Add 1 place'));
+  fireEvent.click(await button('Add 1 to Unplanned'));
   await vi.waitFor(() =>
-    expect(onAdded).toHaveBeenCalledWith({ ids: ['a1'], as: 'plans', day: null }),
+    expect(onAdded).toHaveBeenCalledWith({
+      ids: ['a1'],
+      as: 'plans',
+      day: null,
+      date: null,
+    }),
   );
 });
 
 it('says why nothing came back, and keeps the text', async () => {
   open(answers(429, { error: 'That’s enough for today.' }));
   type('Some places');
-  fireEvent.click(await button('Find places'));
+  const find = await button('Find places');
+  find.focus();
+  fireEvent.click(find);
   expect((await screen.findByRole('alert', { hidden: true })).textContent).toBe(
     'That’s enough for today.',
   );
   expect(screen.getByDisplayValue('Some places')).toBeTruthy();
+  expect(document.activeElement).toBe(find);
+});
+
+it('shows what Google has, and adds a wrong one without its pin', async () => {
+  const wrong = place('Graça viewpoint', { area: null });
+  wrong.match!.name = 'Miradouro Sophia';
+  const places = [{ title: wrong.name, description: null, location: null, googlePlaceId: null }];
+  const variables = { tripId: 't1', places, scheduleNow: true, dayId: 'd1' };
+  const { onAdded } = open(answers(200, { places: [wrong] }), {
+    startDay: 'd1',
+    mocks: [
+      {
+        request: { query: ImportPlacesDocument, variables },
+        result: { data: { importPlaces: [{ __typename: 'Activity', id: 'a1' }] } },
+      },
+    ],
+  });
+  type('The viewpoint in Graça');
+  fireEvent.click(await button('Find places'));
+  expect(await screen.findByText(/Miradouro Sophia.*Rua 1/)).toBeTruthy();
+  const see = screen.getByRole('link', { name: /^See on Google Maps/, hidden: true });
+  expect(see.getAttribute('href')).toContain('query_place_id=g-Gra');
+  fireEvent.click(await button('Not this place: Graça viewpoint'));
+  expect(screen.queryByText(/Miradouro Sophia/)).toBeNull();
+  expect(await button('Use the pin again: Graça viewpoint')).toBeTruthy();
+  // the day it was opened from
+  fireEvent.click(await button('Add 1 to Day 1'));
+  await vi.waitFor(() =>
+    expect(onAdded).toHaveBeenCalledWith(expect.objectContaining({ date: '2027-05-14' })),
+  );
+});
+
+it('clears and ticks a long list at once', async () => {
+  const places = ['A', 'B', 'C', 'D'].map((n) => place(n, { onTrip: n === 'D' }));
+  open(answers(200, { places }));
+  type('A, B, C and D');
+  fireEvent.click(await button('Find places'));
+  fireEvent.click(await button('Clear all'));
+  expect(screen.getByText('0 of 4 chosen')).toBeTruthy();
+  fireEvent.click(await button('Select all'));
+  expect(screen.getByText('3 of 4 chosen')).toBeTruthy();
+});
+
+it('goes one step back from the places, and stops reading without asking', async () => {
+  let answer = (_: Response) => {};
+  const fetch = vi.fn(() => new Promise<Response>((done) => (answer = done)));
+  const { router } = open(fetch as never);
+  type('LX Factory');
+  const found = () => new Response(JSON.stringify({ places: [place('LX Factory')] }));
+  fireEvent.click(await button('Find places'));
+  fireEvent.click(await button('Cancel'));
+  await act(async () => answer(found()));
+  expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
+  expect(screen.queryByText('Discard this import?')).toBeNull();
+
+  fireEvent.click(await button('Find places'));
+  await act(async () => answer(found()));
+  await box('LX Factory');
+  await act(() => router.navigate(-1));
+  expect(screen.getByDisplayValue('LX Factory')).toBeTruthy();
+  expect(screen.queryByText('Discard this import?')).toBeNull();
+  await act(() => router.navigate(-1));
+  expect(screen.getByText('Discard this import?')).toBeTruthy();
 });
 
 it('reads a link to it at once only when that asks no AI', async () => {

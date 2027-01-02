@@ -48,14 +48,18 @@ test('a Google Maps link opens Import places', async () => {
   opened('/trips/[id]/itinerary/import');
 });
 
-test('a confirmation with a directions link is still a booking', async () => {
+test('a text that could be either waits for an answer', async () => {
   await share({ text: `${'Your room is booked. '.repeat(20)} https://maps.app.goo.gl/abc` });
-  expect(screen.getByRole('radio', { name: 'A booking', checked: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'A booking', checked: false })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Lisbon/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('radio', { name: 'A booking' }));
+  await fireEvent.press(await lisbon());
+  opened('/trips/[id]/bookings/add');
 });
 
-test('a screenshot is a booking unless you say it is places', async () => {
+test('a screenshot asks what it is first', async () => {
   await share({ files: [{ path: '/a.png', fileName: 'a.png', mimeType: 'image/png' }] });
-  expect(screen.getByRole('radio', { name: 'A booking', checked: true })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Lisbon/ })).toBeNull();
   await fireEvent.press(screen.getByRole('radio', { name: 'Places to go' }));
   await fireEvent.press(await lisbon());
   opened('/trips/[id]/itinerary/import');

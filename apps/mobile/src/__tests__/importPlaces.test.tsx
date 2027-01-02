@@ -1,5 +1,5 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import ImportPlacesScreen, {
   ImportDaysDocument,
@@ -42,10 +42,10 @@ const daysWith = (mapEnabled: boolean) => ({
     },
   },
 });
-const adds = (places: object[], scheduleNow: boolean) => ({
+const adds = (places: object[], scheduleNow: boolean, dayId: string | null = null) => ({
   request: {
     query: ImportPlacesDocument,
-    variables: { tripId: 'trip-1', places, scheduleNow, dayId: null },
+    variables: { tripId: 'trip-1', places, scheduleNow, dayId },
   },
   result: {
     data: {
@@ -86,7 +86,7 @@ test('finds the places in a pasted text and adds the ticked ones as plans', asyn
   expect(await screen.findByText('2 places found')).toBeTruthy();
   expect(screen.getByText(/^Some links couldn’t be opened/)).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: /Belém Tower/, checked: false })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 place' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Add 1 to Unplanned' }));
   expect(await screen.findByText('1 place added: Unplanned.')).toBeTruthy();
   expect(screen.getByText('Undo')).toBeTruthy();
   expect(router.dismissTo).toHaveBeenCalledWith({
@@ -99,8 +99,9 @@ test('from Proposals they become ideas, and it goes back there', async () => {
   read.mockResolvedValue({ places: [place('LX Factory')], more: false, missed: null });
   await open({ as: 'ideas', text: 'LX Factory' }, [adds([lx], false)]);
   await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Add 1 place' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add 1 as an idea' }));
   expect(await screen.findByText('1 idea added to Proposals.')).toBeTruthy();
+  expect(screen.getByText('Undo')).toBeTruthy();
   expect(router.navigate).toHaveBeenCalledWith({
     pathname: '/trips/[id]/proposals',
     params: { id: 'trip-1' },
@@ -123,6 +124,33 @@ test('a shared Google Maps link is read at once; a shared screenshot waits for a
   await open({ shared: '1' });
   expect(await screen.findByText('shot.png')).toBeTruthy();
   expect(read).not.toHaveBeenCalled();
+});
+
+test('a wrong place is added by name, on the day it was opened from', async () => {
+  const wrong = place('LX Factory');
+  wrong.match!.name = 'LX Hotel';
+  read.mockResolvedValue({ places: [wrong], more: false, missed: null });
+  await open({ text: 'LX Factory', day: 'd1' }, [
+    adds([{ ...lx, googlePlaceId: null }], true, 'd1'),
+  ]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
+  expect(await screen.findByText(/LX Hotel.*Rua 1/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Not this place: LX Factory' }));
+  expect(screen.queryByText(/LX Hotel/)).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Add 1 to Day 1' }));
+  expect(await screen.findByText(/^1 place added: Day 1/)).toBeTruthy();
+});
+
+test('Cancel stops the reading and keeps the text', async () => {
+  let answer = (_: Awaited<ReturnType<typeof readPlacesIn>>) => {};
+  read.mockReturnValue(new Promise((done) => (answer = done)));
+  await open({ text: 'LX Factory' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+  await act(async () => answer({ places: [place('LX Factory')], more: false, missed: null }));
+  expect(screen.getByDisplayValue('LX Factory')).toBeTruthy();
+  expect(screen.queryByText('1 place found')).toBeNull();
+  expect(screen.queryByText('Discard this import?')).toBeNull();
 });
 
 test('numbers the places as on the map, only where there is a map', async () => {

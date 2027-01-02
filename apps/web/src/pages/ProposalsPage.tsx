@@ -1,11 +1,11 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Avatar } from '../components/Avatar';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { TextAreaField, SelectField, TextField } from '../components/Fields';
 import { PlaceSearchField, type PlaceMatch } from '../components/PlaceSearchField';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
 import { RemoveActivityDocument } from './itinerary/queries';
 import { useMaps } from '../lib/maps';
@@ -16,6 +16,7 @@ import { useToast } from '../components/Toast';
 import { graphql } from '../gql';
 import type { ActivityStatus, ProposalsQuery } from '../gql/graphql';
 import { messageFromError } from '../lib/errors';
+import { takeBackAll } from '../lib/importPlaces';
 import { currencySymbol, formatDay, formatMoney, formatRelative, toNumber } from '../lib/format';
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import type { Messages } from '../lib/i18n/messages';
@@ -111,14 +112,11 @@ export function ProposalsPage() {
   const client = useApolloClient();
   const { itinerary } = useMessages();
   const [remove] = useMutation(RemoveActivityDocument);
-  /** Undo of plans added by importing places. */
+  /** Undo of importing places. */
   const takeBack = async (ids: string[]) => {
-    try {
-      for (const activityId of ids) await remove({ variables: { activityId } });
-      await client.refetchQueries({ include: 'active' });
-    } catch (err) {
-      toast(messageFromError(err, itinerary.sheet.removeFailed), 'error');
-    }
+    const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
+    await client.refetchQueries({ include: 'active' });
+    if (stayed) toast(messageFromError(stayed, itinerary.sheet.removeFailed), 'error');
   };
   // in the address, so Back closes it
   const [params, setParams] = useSearchParams();
@@ -129,6 +127,18 @@ export function ProposalsPage() {
   const { data, loading, error, refetch } = useQuery(ProposalsDocument, {
     variables: { id: trip.id, status },
   });
+
+  // Ideas just imported, here or on Itinerary (its View): marked, and the first brought into view.
+  const navigate = useNavigate();
+  const { state } = useLocation() as { state: { added?: string[] } | null };
+  const [added, setAdded] = useState(state?.added ?? []);
+  const shown = useRef<string[]>(null);
+  useEffect(() => {
+    const first = data?.trip?.proposals.find((p) => added.includes(p.id));
+    if (!first || shown.current === added) return;
+    shown.current = added;
+    document.getElementById(`idea-${first.id}`)?.scrollIntoView({ block: 'center' });
+  }, [added, data]);
 
   const [toggleVote] = useMutation(ToggleVoteDocument, {
     refetchQueries: ['TripShell'],
@@ -250,7 +260,10 @@ export function ProposalsPage() {
           return (
             <article
               key={p.id}
-              className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 sm:p-5"
+              id={`idea-${p.id}`}
+              className={`flex flex-col gap-3 rounded-card border p-4 sm:p-5 ${
+                added.includes(p.id) ? 'border-accent bg-accent-tint' : 'border-border bg-surface'
+              }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h2 className="text-[17px] font-bold text-balance">{p.title}</h2>
@@ -351,15 +364,26 @@ export function ProposalsPage() {
           days={days}
           startText={importing}
           onClose={closeImport}
-          onAdded={({ ids, as, day }) => {
+          onAdded={({ ids, as, day, date }) => {
             void client.refetchQueries({ include: 'active' });
             closeImport();
+            const undo = {
+              label: itinerary.sheet.undo,
+              undo: true,
+              onAction: () => void takeBack(ids),
+            };
             if (as === 'ideas') {
               setStatus('PROPOSED');
-              toast(importText.addedIdeas(ids.length));
+              setAdded(ids);
+              toast(importText.addedIdeas(ids.length), { action: undo });
             } else
               toast(importText.addedPlans(ids.length, day ?? itinerary.unplanned), {
-                action: { label: itinerary.sheet.undo, onAction: () => void takeBack(ids) },
+                also: {
+                  label: importText.view,
+                  onAction: () =>
+                    void navigate(`/trips/${trip.id}/itinerary${date ? `?day=${date}` : ''}`),
+                },
+                action: undo,
               });
           }}
         />

@@ -43,6 +43,8 @@ interface Props {
   nearFor: (columnId: string, fitting?: Fitting) => string;
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
   noRoom?: boolean;
+  /** Adding on a phone: several at once instead, starting with what was typed. */
+  onImport?: (title: string) => void;
   onClose: () => void;
   onSaved: (
     saved: {
@@ -66,6 +68,7 @@ export function ActivityFormDialog({
   planAt,
   nearFor,
   noRoom = false,
+  onImport,
   onClose,
   onSaved,
 }: Props) {
@@ -253,6 +256,16 @@ export function ActivityFormDialog({
         onSubmit={(e) => void submit(e)}
         className="flex flex-col gap-4"
       >
+        {onImport && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onImport(values.title.trim())}
+            className="-my-2 min-h-11 self-start text-start text-sm font-bold text-accent-strong hover:text-accent-hover"
+          >
+            {msgs.importPlaces.several}
+          </button>
+        )}
         <PlaceSearchField
           tripId={tripId}
           label={t.what}

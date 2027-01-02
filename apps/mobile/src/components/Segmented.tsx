@@ -32,7 +32,8 @@ export function Segmented<T extends string>({
   disabled = false,
 }: {
   label: string;
-  value: T;
+  /** null: nothing chosen yet. */
+  value: T | null;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
   /** "tabs" for view filters, "radio" for form choices. */
@@ -56,7 +57,7 @@ export function Segmented<T extends string>({
     width: new Animated.Value(0),
   }));
   const shown = useRef<Box | null>(null);
-  const target = boxes[value];
+  const target = value === null ? undefined : boxes[value];
 
   useEffect(() => {
     if (!target) return;

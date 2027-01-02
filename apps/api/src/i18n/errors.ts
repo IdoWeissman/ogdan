@@ -73,6 +73,8 @@ const EXACT: Record<string, string> = {
   'Place search isn’t set up on this server.': 'חיפוש מקומות לא מוגדר בשרת הזה.',
   'At least 5 minutes.': 'לפחות 5 דקות.',
   'At most 16 hours.': 'עד 16 שעות.',
+  'Only the person who added an idea can take it back.': 'רק מי שהוסיף רעיון יכול לבטל אותו.',
+  'Someone already voted for that idea, so it stays.': 'מישהו כבר הצביע לרעיון הזה, אז הוא נשאר.',
   'Only plans on the itinerary can be changed.': 'אפשר לשנות רק תוכניות שנמצאות במסלול.',
   'Only plans on the itinerary can have backups.':
     'רק לתוכניות שנמצאות במסלול יכולות להיות חלופות.',

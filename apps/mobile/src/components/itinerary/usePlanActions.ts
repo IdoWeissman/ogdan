@@ -4,6 +4,7 @@ import { graphql } from '../../gql';
 import type { ItineraryDaysQuery } from '../../gql/graphql';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
+import { takeBackAll } from '../../lib/shared';
 import { useToast } from '../Toast';
 import { dayTitle, UNPLANNED } from './planDays';
 
@@ -104,11 +105,8 @@ export function usePlanActions({
   };
 
   const removeAll = async (ids: string[]) => {
-    try {
-      for (const activityId of ids) await remove({ variables: { activityId } });
-    } catch (err) {
-      toast(messageFromError(err, it.sheet.removeFailed), 'error');
-    }
+    const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
+    if (stayed) toast(messageFromError(stayed, it.sheet.removeFailed), 'error');
   };
   /** Undo of Add. */
   const takeBack = (...ids: string[]) => undo(() => void removeAll(ids));

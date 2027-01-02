@@ -1,11 +1,18 @@
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../../../../src/components/Button';
 import { DiscardSheet } from '../../../../../src/components/DiscardSheet';
-import { CheckIcon, CloseIcon, ImageIcon } from '../../../../../src/components/Icons';
+import {
+  AlertIcon,
+  CheckIcon,
+  CloseIcon,
+  ExternalIcon,
+  ImageIcon,
+} from '../../../../../src/components/Icons';
 import { dayOptions, dayTitle, UNPLANNED } from '../../../../../src/components/itinerary/planDays';
+import { useOpenMaps } from '../../../../../src/components/itinerary/useOpenMaps';
 import { usePlanActions } from '../../../../../src/components/itinerary/usePlanActions';
 import { KeyboardScreen } from '../../../../../src/components/KeyboardScreen';
 import { MapCanvas } from '../../../../../src/components/MapCanvas';
@@ -24,12 +31,15 @@ import { useMessages } from '../../../../../src/lib/language';
 import type { MapStop } from '../../../../../src/lib/mapStops';
 import { pickPicture } from '../../../../../src/lib/pick';
 import {
+  addLabel,
+  googleUrl,
   MAX_PLACES_TEXT,
+  onGoogle,
   onlyMapsLinks,
-  otherName,
   pictureProblem,
   placeArea,
   toImported,
+  type FoundPlace,
   type PlacesFound,
 } from '../../../../../src/lib/shared';
 import { takeSharedImport } from '../../../../../src/lib/sharedImport';
@@ -66,26 +76,31 @@ export const ImportPlacesDocument = graphql(`
   }
 `);
 
+type Params = { shared?: string; text?: string; as?: string; day?: string };
+
+/** Up to these, each can be ticked on its own: no Clear all. */
+const FEW = 3;
+
+/** What starts ticked: the places that aren't on the trip yet. */
+const fresh = (places: FoundPlace[]) => new Set(places.flatMap((p, i) => (p.onTrip ? [] : i)));
+
 /**
  * Import places on the phone (rules §2 · 21, M1–M4 · App import places): paste a text or Google
  * Maps links, or add a screenshot; then choose which of the places found become ideas or plans.
  * `?shared=1` takes what another app shared, `?text=` starts with a text, `?as=ideas` comes from
- * Proposals and goes back there.
+ * Proposals and goes back there, `?day=` from that day, where plans go unless changed.
  */
 export default function ImportPlacesRoute() {
   // Opened again for something else while it's still there, it starts over.
-  const { shared, text, as } = useLocalSearchParams<{
-    shared?: string;
-    text?: string;
-    as?: string;
-  }>();
-  return <ImportPlacesScreen key={[shared, text, as].join('|')} />;
+  const { shared, text, as, day } = useLocalSearchParams<Params>();
+  return <ImportPlacesScreen key={[shared, text, as, day].join('|')} />;
 }
 
 function ImportPlacesScreen() {
   const { trip } = useTrip();
   const { importPlaces: t, common, itinerary } = useMessages();
-  const params = useLocalSearchParams<{ shared?: string; text?: string; as?: string }>();
+  const params = useLocalSearchParams<Params>();
+  const openMaps = useOpenMaps();
   const client = useApolloClient();
   const toast = useToast();
   const today = todayIn(trip.timeZone);
@@ -105,14 +120,25 @@ function ImportPlacesScreen() {
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [as, setAs] = useState<'ideas' | 'plans'>(params.as === 'ideas' ? 'ideas' : 'plans');
-  const [dayId, setDayId] = useState<string>(UNPLANNED);
+  const [pickedDay, setPickedDay] = useState(params.day || UNPLANNED);
+  const toDay = as === 'plans' ? days.find((d) => d.id === pickedDay) : undefined;
+  /** "Not this place": added by name, without Google's pin. */
+  const [unpinned, setUnpinned] = useState<ReadonlySet<number>>(new Set());
+  const [pictureFailed, setPictureFailed] = useState<string | null>(null);
   const [importPlaces, { loading: saving }] = useMutation(ImportPlacesDocument);
   const [done, setDone] = useState(false);
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
   const dirty = !!text.trim() || !!picture;
+  /** Counts the readings: one that was stopped is no longer listened to. */
+  const reads = useRef(0);
+  const stop = () => {
+    reads.current++;
+    setReading(false);
+  };
   // The phone's Back goes one step back, like the one at the top.
-  const letGo = usePreventRemove(dirty && !done, ({ repeat }) => {
-    if (reviewing) setReviewing(false);
+  const letGo = usePreventRemove((dirty || reading) && !done, ({ repeat }) => {
+    if (reading) stop();
+    else if (reviewing) setReviewing(false);
     else setLeave({ go: repeat });
   });
 
@@ -130,6 +156,7 @@ function ImportPlacesScreen() {
   const changed = () => {
     setFound(null);
     setFailed(null);
+    setPictureFailed(null);
   };
   const choosePicture = async () => {
     try {
@@ -138,27 +165,38 @@ function ImportPlacesScreen() {
       changed();
       setPicture(file);
     } catch (err) {
-      setFailed(messageFromError(err, t.readFailed));
+      setPictureFailed(messageFromError(err, t.readFailed));
     }
   };
+
+  /** What of it isn't in the list. */
+  const noteOn = (answer: PlacesFound | null) =>
+    [answer?.missed && t.missed[answer.missed], answer?.more && t.more].filter(Boolean).join(' ');
 
   const find = async (pressed = true) => {
     if (found && found.missed !== 'unanswered') return setReviewing(true);
     const problem = picture && pictureProblem({ type: picture.mimeType, size: picture.size });
-    if (problem) return setFailed(problem);
+    if (problem) return setPictureFailed(problem);
+    const turn = ++reads.current;
+    setPictureFailed(null);
     setReading(true);
     setFailed(null);
     try {
       const answer = await readPlacesIn(trip.id, { text, picture, pressed });
+      if (turn !== reads.current) return;
       if (!answer.places.length) return setFailed(t.none);
       setFound(answer);
-      setChosen(new Set(answer.places.flatMap((p, i) => (p.onTrip ? [] : i))));
+      setChosen(fresh(answer.places));
+      setUnpinned(new Set());
       setSelected(null);
       setReviewing(true);
+      AccessibilityInfo.announceForAccessibility(
+        [t.foundTitle(answer.places.length), noteOn(answer)].filter(Boolean).join('. '),
+      );
     } catch (err) {
-      setFailed(err instanceof Error ? err.message : t.readFailed);
+      if (turn === reads.current) setFailed(err instanceof Error ? err.message : t.readFailed);
     } finally {
-      setReading(false);
+      if (turn === reads.current) setReading(false);
     }
   };
   // Links to places cost no AI question, so they're read at once; anything else waits for a press.
@@ -170,7 +208,10 @@ function ImportPlacesScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const places = useMemo(() => found?.places ?? [], [found]);
+  const places = useMemo(
+    () => (found?.places ?? []).map((p, i) => (unpinned.has(i) ? { ...p, match: null } : p)),
+    [found, unpinned],
+  );
   const stops = useMemo(
     () =>
       places.flatMap((p, i): MapStop[] =>
@@ -206,7 +247,7 @@ function ImportPlacesScreen() {
 
   const add = async () => {
     setFailed(null);
-    const day = as === 'plans' ? days.find((d) => d.id === dayId) : undefined;
+    const day = toDay;
     try {
       const { data: added } = await importPlaces({
         variables: {
@@ -219,7 +260,7 @@ function ImportPlacesScreen() {
       const ids = (added?.importPlaces ?? []).map((a) => a.id);
       // they're added: a failed refresh mustn't offer to add them again
       await client.refetchQueries({ include: 'active' }).catch(() => undefined);
-      if (as === 'ideas') toast(t.addedIdeas(ids.length));
+      if (as === 'ideas') toast(t.addedIdeas(ids.length), takeBack(...ids));
       else
         toast(
           t.addedPlans(ids.length, day ? dayTitle(day, today) : itinerary.unplanned),
@@ -234,11 +275,7 @@ function ImportPlacesScreen() {
   };
 
   const tooLong = text.trim().length > MAX_PLACES_TEXT;
-  const problem = failed && (
-    <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
-      {failed}
-    </Text>
-  );
+  const notes = noteOn(found);
 
   return (
     <KeyboardScreen>
@@ -248,7 +285,8 @@ function ImportPlacesScreen() {
           disabled={saving}
           onPress={() => {
             setFailed(null);
-            if (reviewing) setReviewing(false);
+            if (reading) stop();
+            else if (reviewing) setReviewing(false);
             else close();
           }}
           style={styles.headBtn}
@@ -269,67 +307,95 @@ function ImportPlacesScreen() {
             {showMap && (
               <MapCanvas stops={stops} selected={selected} onSelect={setSelected} height={200} />
             )}
-            <Text variant="ui" color={colors.inkSecondary}>
-              {t.choose}
-            </Text>
-            {found?.missed && (
-              <Text variant="ui" color={colors.attentionInk} style={styles.semibold}>
-                {t.missed[found.missed]}
-              </Text>
+            {!!notes && (
+              <View style={styles.note}>
+                <AlertIcon size={20} color={colors.ink} />
+                <Text variant="ui" style={styles.fill}>
+                  {notes}
+                </Text>
+              </View>
             )}
+            <View style={styles.count}>
+              <Text variant="ui" color={colors.inkSecondary}>
+                {places.length > FEW ? t.chosen(chosen.size, places.length) : t.choose}
+              </Text>
+              {places.length > FEW && (
+                <TextButton
+                  label={chosen.size ? t.clearAll : t.selectAll}
+                  disabled={saving}
+                  onPress={() => setChosen(chosen.size ? new Set() : fresh(places))}
+                />
+              )}
+            </View>
             <View accessibilityLabel={t.places} style={{ gap: space.s }}>
               {places.map((p, i) => {
                 const on = chosen.has(i);
-                const google = otherName(p);
+                const google = onGoogle(p);
+                const off = unpinned.has(i);
                 const stop = stops.find((s) => s.key === String(i));
                 const about = [
                   placeArea(p),
                   p.note,
                   google && t.onMaps(google),
-                  data?.maps.placesEnabled && !p.match && t.notOnMaps,
+                  off ? t.noPin : data?.maps.placesEnabled && !p.match && t.notOnMaps,
                 ].flatMap((line) => line || []);
                 return (
-                  <Pressable
-                    key={i}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on, disabled: saving }}
-                    accessibilityLabel={[p.name, ...about, p.onTrip && t.onTrip]
-                      .filter(Boolean)
-                      .join(', ')}
-                    disabled={saving}
-                    onPress={() => toggle(i)}
-                    style={({ pressed }) => [
-                      styles.option,
-                      on && styles.on,
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <View style={[styles.box, on && styles.boxOn]}>
-                      {on && <CheckIcon size={14} color={colors.surface} strokeWidth={3} />}
-                    </View>
-                    <View style={styles.words}>
-                      <Text variant="strong">{p.name}</Text>
-                      {about.map((line) => (
-                        <Text key={line} variant="meta" color={colors.inkSecondary}>
-                          {line}
-                        </Text>
-                      ))}
-                      {p.onTrip && (
-                        <Text variant="meta" style={{ fontFamily: font.semibold }}>
-                          {t.onTrip}
-                        </Text>
-                      )}
-                    </View>
-                    {showMap && stop && <MapMark stop={stop} active={selected === stop.key} />}
-                  </Pressable>
+                  <View key={i} style={[styles.option, on && styles.on]}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on, disabled: saving }}
+                      accessibilityLabel={[p.name, ...about, p.onTrip && t.onTrip]
+                        .filter(Boolean)
+                        .join(', ')}
+                      disabled={saving}
+                      onPress={() => toggle(i)}
+                      style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+                    >
+                      <View style={[styles.box, on && styles.boxOn]}>
+                        {on && <CheckIcon size={14} color={colors.surface} strokeWidth={3} />}
+                      </View>
+                      <View style={styles.words}>
+                        <Text variant="strong">{p.name}</Text>
+                        {about.map((line) => (
+                          <Text key={line} variant="meta" color={colors.inkSecondary}>
+                            {line}
+                          </Text>
+                        ))}
+                        {p.onTrip && (
+                          <Text variant="meta" style={{ fontFamily: font.semibold }}>
+                            {t.onTrip}
+                          </Text>
+                        )}
+                      </View>
+                      {showMap && stop && <MapMark stop={stop} active={selected === stop.key} />}
+                    </Pressable>
+                    {/* its own row, so pressing these never ticks it */}
+                    {(p.match || off) && (
+                      <View style={styles.actions}>
+                        {p.match && (
+                          <TextButton
+                            label={t.see}
+                            about={t.forPlace(p.name)}
+                            link
+                            onPress={() => p.match && openMaps(googleUrl(p.match))}
+                          />
+                        )}
+                        <TextButton
+                          label={off ? t.putBack : t.notThis}
+                          about={t.forPlace(p.name)}
+                          disabled={saving}
+                          onPress={() => {
+                            const next = new Set(unpinned);
+                            if (!next.delete(i)) next.add(i);
+                            setUnpinned(next);
+                          }}
+                        />
+                      </View>
+                    )}
+                  </View>
                 );
               })}
             </View>
-            {found?.more && (
-              <Text variant="meta" color={colors.inkSecondary}>
-                {t.more}
-              </Text>
-            )}
             <View style={{ gap: space.s }}>
               <Text variant="strong">{t.addAs}</Text>
               <Segmented
@@ -347,17 +413,21 @@ function ImportPlacesScreen() {
             {as === 'plans' && (
               <PickerField
                 label={t.day}
-                value={dayId}
-                onChange={setDayId}
+                value={toDay?.id ?? UNPLANNED}
+                onChange={setPickedDay}
                 options={dayOptions(days, today)}
                 openAt={days.find((d) => d.date.slice(0, 10) >= today)?.id}
               />
             )}
           </ScrollView>
           <View style={styles.footer}>
-            {problem}
+            {failed && (
+              <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
+                {failed}
+              </Text>
+            )}
             <Button
-              label={saving ? t.adding : t.add(chosen.size)}
+              label={saving ? t.adding : addLabel(chosen.size, as, toDay, today)}
               busy={saving}
               disabled={chosen.size === 0}
               onPress={() => void add()}
@@ -378,6 +448,20 @@ function ImportPlacesScreen() {
               </>
             ) : (
               <>
+                {failed && (
+                  <View style={[styles.note, styles.problem]}>
+                    <AlertIcon size={20} color={colors.attentionInk} />
+                    <Text
+                      variant="ui"
+                      color={colors.attentionInk}
+                      accessibilityRole="alert"
+                      accessibilityLiveRegion="assertive"
+                      style={styles.fill}
+                    >
+                      {failed}
+                    </Text>
+                  </View>
+                )}
                 <Text variant="ui" color={colors.inkSecondary}>
                   {t.intro}
                 </Text>
@@ -435,6 +519,11 @@ function ImportPlacesScreen() {
                     </Text>
                   </Pressable>
                 )}
+                {pictureFailed && (
+                  <Text variant="ui" color={colors.negativeInk} accessibilityRole="alert">
+                    {pictureFailed}
+                  </Text>
+                )}
                 <Text variant="meta" color={colors.inkMuted}>
                   {t.notYet}
                 </Text>
@@ -445,7 +534,6 @@ function ImportPlacesScreen() {
             )}
           </ScrollView>
           <View style={styles.footer}>
-            {problem}
             <Button
               label={reading ? t.finding : t.find}
               busy={reading}
@@ -457,6 +545,7 @@ function ImportPlacesScreen() {
       )}
       {leave && !saving && (
         <DiscardSheet
+          title={t.discardAsk}
           onKeep={() => setLeave(null)}
           onDiscard={() => {
             setLeave(null);
@@ -470,9 +559,56 @@ function ImportPlacesScreen() {
   );
 }
 
+/** A bold word to press: See on Google Maps, Clear all. `about` is only for screen readers. */
+function TextButton({
+  label,
+  about = '',
+  link = false,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  about?: string;
+  /** It leaves the app. */
+  link?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={link ? 'link' : 'button'}
+      accessibilityLabel={label + about}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.textButton, pressed && { opacity: 0.7 }]}
+    >
+      <Text variant="ui" color={colors.accentStrong} style={styles.bold}>
+        {label}
+      </Text>
+      {link && <ExternalIcon size={14} color={colors.accentStrong} />}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   bold: { fontFamily: font.bold },
-  semibold: { fontFamily: font.semibold },
+  fill: { flex: 1 },
+  note: {
+    flexDirection: 'row',
+    gap: space.s,
+    padding: space.m - 4,
+    borderRadius: radius.control,
+    backgroundColor: colors.surfaceMuted,
+  },
+  problem: { backgroundColor: colors.attention },
+  count: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.m,
+  },
+  textButton: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -486,12 +622,22 @@ const styles = StyleSheet.create({
   content: { padding: space.m, paddingBottom: space.xl, gap: space.m },
   text: { height: 160, paddingTop: 12, textAlignVertical: 'top' },
   words: { flex: 1, minWidth: 0, gap: 2 },
-  option: {
+  row: {
     minHeight: 56,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: space.m - 4,
     padding: space.m - 4,
+  },
+  // in line with the words
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space.l,
+    paddingStart: 22 + 2 * (space.m - 4),
+    marginTop: -space.s,
+  },
+  option: {
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: radius.control,

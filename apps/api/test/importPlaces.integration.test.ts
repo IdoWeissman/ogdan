@@ -233,6 +233,21 @@ describe.runIf(run)('Import places', () => {
       { status: 'PROPOSED', description: 'Go hungry.', place: { lat: 38.7 } },
       { status: 'PROPOSED', location: 'Chiado', place: null },
     ]);
+    // Undo takes an idea back, until someone else has voted for it
+    const TAKE_BACK = 'mutation($id: ID!) { removeActivity(activityId: $id) }';
+    const [market, bar] = ideas.data.importPlaces as { id: string }[];
+    const other = await db.tripMember.findFirstOrThrow({
+      where: { tripId, role: 'EDITOR', user: { email: { not: 'demo@nislope.app' } } },
+    });
+    await db.vote.create({ data: { activityId: bar!.id, userId: other.userId } });
+    expect((await gql(TAKE_BACK, { id: market!.id })).data.removeActivity).toBe(true);
+    expect((await gql(TAKE_BACK, { id: bar!.id })).errors?.[0].message).toMatch(/already voted/);
+    await db.activity.update({ where: { id: bar!.id }, data: { createdById: other.userId } });
+    expect((await gql(TAKE_BACK, { id: bar!.id })).errors?.[0].message).toMatch(/^Only the person/);
+    expect(
+      await db.activity.findMany({ where: { id: { in: [market!.id, bar!.id] } } }),
+    ).toHaveLength(1);
+
     const day = (await gql('query($t: ID!) { trip(id: $t) { days { id } } }', { t: tripId })).data
       .trip.days[1].id as string;
     const plans = await gql(IMPORT, { t: tripId, p, now: true, day });

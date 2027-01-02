@@ -60,24 +60,59 @@ export const looksLikePlaces = (text: string) =>
     (l) => POST_LINK.test(l) || (MAPS_LINK.test(l) && text.length <= 300),
   );
 
-/** Where it is, in the source's words, or else as Google writes its address. */
-export const placeArea = (p: FoundPlace) =>
-  [p.area, p.city].filter(Boolean).join(', ') || p.match?.address || null;
+/** Where it is, in the source's words. */
+export const placeArea = (p: FoundPlace) => [p.area, p.city].filter(Boolean).join(', ') || null;
 
-/** Google's name for it, to put in a sentence, when that's another one. */
-export function otherName(p: FoundPlace): string | null {
+/** It on Google Maps, to check that it's the right one. */
+export const googleUrl = ({ googlePlaceId, name }: NonNullable<FoundPlace['match']>) =>
+  `https://www.google.com/maps/search/?${new URLSearchParams({
+    api: '1',
+    query: name,
+    query_place_id: googlePlaceId,
+  })}`;
+
+/** The add button: how many, and where they'll go. */
+export function addLabel(
+  n: number,
+  as: 'ideas' | 'plans',
+  day: { position: number; date: string } | undefined,
+  today: string,
+): string {
+  const t = messagesFor().importPlaces;
+  if (!n) return t.addNone;
+  if (as === 'ideas') return t.addAsIdeas(n);
+  if (!day) return t.addUnplanned(n);
+  return day.date.slice(0, 10) === today ? t.addToday(n) : t.addToDay(n, day.position + 1);
+}
+
+/** Undo of adding several: takes back what it can, and gives the first reason something stayed. */
+export async function takeBackAll(
+  ids: string[],
+  remove: (activityId: string) => Promise<unknown>,
+): Promise<unknown> {
+  let failed: unknown = null;
+  for (const id of ids) await remove(id).catch((err: unknown) => (failed ??= err));
+  return failed;
+}
+
+/** What Google has for it, to check it by: its name there when that's another one, and its address. */
+export function onGoogle(p: FoundPlace): string | null {
+  if (!p.match) return null;
   const plain = (s: string) =>
     s
       .normalize('NFKD')
       .toLocaleLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, '');
-  return p.match && plain(p.match.name) !== plain(p.name) ? isolated(p.match.name) : null;
+  const other = plain(p.match.name) !== plain(p.name);
+  return [(other || !p.match.address) && p.match.name, p.match.address]
+    .flatMap((part) => (part ? isolated(part) : []))
+    .join(', ');
 }
 
 export const toImported = (p: FoundPlace): ImportedPlaceInput => ({
   title: p.name,
   description: p.note,
-  location: placeArea(p),
+  location: placeArea(p) ?? p.match?.address ?? null,
   googlePlaceId: p.match?.googlePlaceId ?? null,
 });
 
