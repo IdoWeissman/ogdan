@@ -100,17 +100,17 @@ export function SuggestBackupsDialog({
 
   const ask = (wish: Wishes, instead = false) => {
     if (asking) return Promise.resolve();
-    const wanted = { ...wish, indoors: !!weather };
+    const besides = suggestions
+      .map((s) => s.title)
+      .filter((title) => !instead || chosen.has(title));
     const before = askedFor;
+    const wanted = { ...wish, indoors: !!weather && (!besides.length || !!before.indoors) };
     setAsking(true);
     setReplacing(instead);
     setAskedFor(wanted);
     // a question that failed is still said while it's tried again
     setFailed((was) => (was && was.kind !== 'add' && was.instead === instead ? was : null));
     setArrived(null);
-    const besides = suggestions
-      .map((s) => s.title)
-      .filter((title) => !instead || chosen.has(title));
     const answer = async () => {
       try {
         const { data } = await suggest({
@@ -174,7 +174,7 @@ export function SuggestBackupsDialog({
     if (noneLeft) return;
     setFailed(null);
     setChoosing(false);
-    if (!suggestions.length || !sameWishes(wishes, askedFor))
+    if (!suggestions.length || !sameWishes({ ...wishes, indoors: !!weather }, askedFor))
       void ask(wishes, suggestions.length > 0);
   };
 
@@ -186,10 +186,11 @@ export function SuggestBackupsDialog({
       ...keptIdeas.get(key),
       ideas: suggestions,
       chosen,
-      wishes: draft ? wishes : askedFor,
+      // the ideas listed are still for what was asked before
+      wishes: draft ? wishes : asking ? (keptIdeas.get(key)?.wishes ?? askedFor) : askedFor,
       failure: undefined, // it's shown now
     });
-  }, [key, suggestions, chosen, wishes, askedFor, choosing]);
+  }, [key, suggestions, chosen, wishes, askedFor, choosing, asking]);
 
   // closed while it was asked, and opened again: waits for that answer, as another one costs money
   useEffect(() => {
@@ -245,6 +246,7 @@ export function SuggestBackupsDialog({
   // nor is a button that asked, once there's an answer; new ideas come before Suggest others
   const [tries, setTries] = useState(0);
   const more = useRef<HTMLButtonElement>(null);
+  const reason = useRef<HTMLDivElement>(null);
   const wasAsking = useRef(asking);
   useEffect(() => {
     const answered = wasAsking.current && !asking;
@@ -257,16 +259,15 @@ export function SuggestBackupsDialog({
       const box = document.getElementById(`${id}${arrived.at}-box`);
       box?.focus();
       box?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
-    } else if (lost) lead.current?.focus();
+    } else if (lost) (reason.current?.querySelector('button') ?? lead.current)?.focus();
   }, [asking, choosing, arrived, id]);
   // what came of it may be out of sight: more ideas are looked for under a long list
   const waiting = useRef<HTMLDivElement>(null);
-  const why = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (asking && !replacing) waiting.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, replacing]);
   useEffect(() => {
-    if (!asking && failed) why.current?.scrollIntoView?.({ block: 'nearest' });
+    if (!asking && failed) reason.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, failed]);
 
   const toggle = (title: string) => {
@@ -315,7 +316,7 @@ export function SuggestBackupsDialog({
     );
   /** With ideas listed: said where it was asked, at the top for something else, under them for more. */
   const askFailure = !choosing && askFailed && suggestions.length > 0 && (
-    <div ref={why} className="flex flex-wrap items-center justify-between gap-2">
+    <div ref={reason} className="flex flex-wrap items-center justify-between gap-2">
       <p
         key={tries}
         role="alert"
@@ -446,12 +447,17 @@ export function SuggestBackupsDialog({
               )}
             </p>
           )}
-          <p role="status" className={listed ? 'sr-only' : 'text-meta text-ink-secondary'}>
+          <p
+            role="status"
+            className={listed && !replacing ? 'sr-only' : 'text-meta text-ink-secondary'}
+          >
             {asking
               ? t.suggesting(plan.title)
               : listed && arrived && t.arrived(arrived.n, arrived.at > 0)}
           </p>
-          {asking && !listed && <p className="text-meta text-ink-secondary">{t.safeToClose}</p>}
+          {asking && (!listed || replacing) && (
+            <p className="text-meta text-ink-secondary">{t.safeToClose}</p>
+          )}
         </div>
         {askFailed?.instead && askFailure}
         {choosing && (
@@ -598,7 +604,7 @@ export function SuggestBackupsDialog({
         {/* with nothing listed, Try again says that it's trying */}
         {asking && (!askFailed || suggestions.length > 0) && (
           <div ref={waiting} className="flex flex-col gap-2" aria-busy="true">
-            {listed && (
+            {listed && !replacing && (
               <div className="text-meta text-ink-secondary">
                 <p aria-hidden="true">{t.suggesting(plan.title)}</p>
                 <p>{t.safeToClose}</p>

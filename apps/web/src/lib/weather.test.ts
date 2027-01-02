@@ -285,7 +285,7 @@ describe('readForecast', () => {
     it('names the one plan, counts more, and says it on each', () => {
       const one = advise(storm);
       expect(one?.day).toBe('Storms in Lisbon during Sea walk');
-      expect(adviceNotes(one, 'Sea walk'), 1).toEqual([
+      expect(adviceNotes(one, 'Sea walk')).toEqual([
         {
           message: 'Storms expected at this time',
           activityId: 'Sea walk',
@@ -300,7 +300,7 @@ describe('readForecast', () => {
       );
       setLocale('he');
       expect(advise(storm)?.day).toBe('סופות ב-\u2068Lisbon\u2069 בזמן \u2068Sea walk\u2069');
-      expect(advise(storm)?.plans.get('Sea walk'), 1).toBe('צפי לסופות בשעה הזאת');
+      expect(advise(storm)?.plans.get('Sea walk')).toBe('צפי לסופות בשעה הזאת');
     });
 
     it('puts a Hebrew place right after its preposition', () => {
@@ -360,9 +360,7 @@ describe('readForecast', () => {
 
     it('speaks of a booked plan too: nobody else would say to call about it', () => {
       const booked = { ...walk, activity: { ...walk.activity, booking: {} } };
-      expect(advise(storm, [booked])?.plans.get('Sea walk'), 1).toBe(
-        'Storms expected at this time',
-      );
+      expect(advise(storm, [booked])?.plans.get('Sea walk')).toBe('Storms expected at this time');
     });
 
     it('says which plans a new order puts in the weather, and once what is true of all', () => {

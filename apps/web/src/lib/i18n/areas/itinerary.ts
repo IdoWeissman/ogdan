@@ -301,7 +301,8 @@ const en = {
     addChosen: (n: number) =>
       n === 0 ? 'Add backups' : `Add ${n} ${n === 1 ? 'backup' : 'backups'}`,
     noMoreRoom: (max: number) => `No room for more: a plan can have ${max} backups.`,
-    addedMany: (n: number, plan: string) => `${n} backups added for ${plan}.`,
+    addedFor: (n: number, plan: string) =>
+      `${n} ${n === 1 ? 'backup' : 'backups'} added for ${plan}.`,
     /** Undo of adding the AI's ideas. */
     takenBack: (n: number) =>
       `${n === 1 ? 'Backup' : 'Backups'} removed. The AI’s ideas are still there.`,
@@ -753,7 +754,7 @@ const he: Translation<typeof en> = {
       n === 1 ? `רעיון ${more ? 'נוסף ' : ''}אחד.` : `${n} רעיונות${more ? ' נוספים' : ''}.`,
     suggestHint: (room, hours, noPlace) =>
       `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}. כדאי לבדוק מחירים${
-        hours ? ' ושעות בחגים' : ''
+        hours ? ', ושעות פתיחה בחגים,' : ''
       } לפני שיוצאים.${noPlace ? ' כשאין מקום מסוים, אפשר לבחור אחד אחרי ההוספה.' : ''}`,
     feelLike: 'מה מתחשק לכם?',
     feelLikeHint: 'אפשר לבחור כמה שרוצים, או כלום בשביל כל דבר שמתאים.',
@@ -773,7 +774,7 @@ const he: Translation<typeof en> = {
     replaces: 'רעיונות חדשים יחליפו את אלה שלא סימנתם.',
     failedFor: (why) => `בחיפוש החדש: ${why}`,
     lookingFor: (what, indoors) =>
-      `מחפשים: ${what ?? 'כל דבר שמתאים'}${indoors ? ', במקום מקורה בגלל מזג האוויר' : ''}`,
+      `מחפשים: ${what ?? 'כל דבר שמתאים'}${indoors ? ', תחת קורת גג בגלל מזג האוויר' : ''}`,
     changeWishes: 'שינוי',
     changeWishesOf: ' של מה שמחפשים',
     changeSearch: 'שינוי החיפוש',
@@ -796,7 +797,8 @@ const he: Translation<typeof en> = {
     addChosen: (n) =>
       n === 0 ? 'הוספת חלופות' : n === 1 ? 'הוספת חלופה אחת' : `הוספת ${n} חלופות`,
     noMoreRoom: (max) => `אין מקום לעוד: לתוכנית יכולות להיות עד ${max} חלופות.`,
-    addedMany: (n, plan) => `נוספו ${n} חלופות ${prefixed('ל', plan)}.`,
+    addedFor: (n, plan) =>
+      `${n === 1 ? 'נוספה חלופה אחת' : `נוספו ${n} חלופות`} ${prefixed('ל', plan)}.`,
     takenBack: (n) => `${n === 1 ? 'החלופה הוסרה' : 'החלופות הוסרו'}. הרעיונות של ה-AI עדיין שם.`,
     suggestFailed: 'לא הצלחנו לקבל רעיונות. אפשר לנסות שוב.',
   },

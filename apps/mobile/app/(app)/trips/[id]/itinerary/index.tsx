@@ -1161,7 +1161,7 @@ export default function ItineraryScreen() {
               : opened.backups[0]
                 ? {
                     label: it.dayPlan.seeBackups(opened.backups[0].title, opened.backups.length),
-                    some: true,
+                    hasBackups: true,
                   }
                 : canEdit && !openedDone
                   ? {
@@ -1319,11 +1319,8 @@ export default function ItineraryScreen() {
               setOpen(null);
               openDayPlan(openedDay.id);
             } else backToBackups(openedPlan.id);
-            const only = added.length === 1 && added[0];
             toast(
-              only
-                ? it.backups.added(only.title)
-                : it.backups.addedMany(added.length, openedPlan.title),
+              it.backups.addedFor(added.length, openedPlan.title),
               takeBack(
                 added.map((b) => b.id),
                 () => {

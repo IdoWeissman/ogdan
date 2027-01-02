@@ -323,7 +323,7 @@ it('says why it failed while it was closed, once', async () => {
   expect(screen.queryByText('The AI is resting.')).toBeNull();
 });
 
-it('moves the keyboard to the first new idea, or to the top when asking is over', async () => {
+it('moves the keyboard to the first new idea, or to the way on when asking is over', async () => {
   const message = 'No AI questions left today.';
   open([
     says([], ['Tiles']),
@@ -345,9 +345,7 @@ it('moves the keyboard to the first new idea, or to the top when asking is over'
   others.focus();
   fireEvent.click(others);
   await screen.findByText(message);
-  await vi.waitFor(() =>
-    expect(document.activeElement?.textContent).toBe('14:30, instead of Riverside walk'),
-  );
+  await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Write my own'));
 });
 
 it('leads on from the limit under a list too, and says when there’s no room', async () => {
@@ -506,7 +504,7 @@ it('keeps the focus on Try again while a change is tried again with nothing tick
 it('leads on under the ideas too once the questions have run out', async () => {
   left(0);
   keepIdeas('walk,,14:30', {
-    ideas: [idea('Tiles')],
+    ideas: [{ title: 'Tiles', why: 'Indoors.', onePlace: true }],
     chosen: new Set(['Tiles']),
     wishes: NO_WISHES,
   });
@@ -530,4 +528,27 @@ it('says over the ideas that the weather was taken into account', async () => {
   expect(
     screen.getByText('Looking for: anything that fits, under a roof because of the weather'),
   ).toBeTruthy();
+});
+
+it('asks again once rain is expected, and says so only of ideas that all know of it', async () => {
+  const { query, variables } = says(['Tiles'], []).request;
+  const rain = { condition: 'RAIN' as const, message: 'Rain expected at this time' };
+  const inRain = (titles: string[], besides: string[]) => ({
+    request: { query, variables: { ...variables, besides, weather: 'RAIN' } },
+    result: says([], titles).result,
+  });
+  open([says([], ['Tiles'])]);
+  ask();
+  await box('Tiles');
+  cleanup();
+  // others come on top of ideas from a dry forecast
+  open([inRain(['Fado'], ['Tiles']), inRain(['Jazz'], [])], 0, rain);
+  press('Suggest others');
+  await box('Fado');
+  expect(screen.getByText('Looking for: anything that fits')).toBeTruthy();
+  press('Change what to look for');
+  ask();
+  await box('Jazz');
+  expect(screen.queryByRole('checkbox', { name: /^Tiles/, hidden: true })).toBeNull();
+  expect(screen.getByText(/under a roof because of the weather$/)).toBeTruthy();
 });

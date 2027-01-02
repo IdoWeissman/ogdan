@@ -154,7 +154,7 @@ export default function DayPlanScreen() {
     backups[0] || canEdit
       ? {
           label: backups[0] ? t.seeBackups(backups[0].title, backups.length) : it.backups.add,
-          some: !!backups[0],
+          hasBackups: !!backups[0],
           onPress: () => {
             leave?.();
             openBackups(id);
@@ -299,7 +299,7 @@ export default function DayPlanScreen() {
               const ai = onPress && { label: it.backups.suggest, onPress };
               const way = backupsWay(plan);
               // one that's there comes first; else the AI before adding one
-              return (way?.some ? [way, ai] : [ai, way]).filter((w) => !!w);
+              return (way?.hasBackups ? [way, ai] : [ai, way]).filter((w) => !!w);
             }}
             onMove={
               canEdit

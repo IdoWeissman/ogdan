@@ -122,7 +122,7 @@ describe('the AI’s ideas across a reload', () => {
   };
   afterEach(() => vi.useRealTimers());
 
-  it('keeps them with their ticks, until they’re added, the day after, or a sign-out', () => {
+  it('keeps them with their ticks, until they’re added, a week later, or a sign-out', () => {
     vi.useFakeTimers();
     reload(null);
     keepIdeas('walk', ideas('Tiles'));
@@ -131,7 +131,7 @@ describe('the AI’s ideas across a reload', () => {
     reload();
     expect([...keptIdeas.keys()]).toEqual(['walk']);
     expect(keptIdeas.get('walk')).toEqual(ideas('Tiles'));
-    vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+    vi.advanceTimersByTime(8 * 24 * 60 * 60 * 1000);
     reload();
     expect(keptIdeas.size).toBe(0);
     keepIdeas('walk', ideas('Tiles'));
@@ -151,7 +151,7 @@ describe('the AI’s ideas across a reload', () => {
     }
     reload();
     expect([...keptIdeas.keys()].sort()).toEqual(['b', 'c', 'd']);
-    for (const bad of ['{', '{}', '[["a"]]', '[["a",1]]']) {
+    for (const bad of ['{', '{}', '[["a"]]', '[["a",1]]', '[["a",1,[null],[],{}]]']) {
       reload(bad);
       expect(keptIdeas.size).toBe(0);
     }

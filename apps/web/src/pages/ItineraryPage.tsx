@@ -634,7 +634,8 @@ export function ItineraryPage() {
       columns.find((c) => c.id !== UNPLANNED)?.id ??
       columns[0]!.id);
   /** The AI's ideas are for a plan on a day too: what's added shows there. */
-  const suggestedIn = columnOf(params.get('suggest') ?? '');
+  const suggestedIn =
+    canEdit && data?.trip?.assistantEnabled ? columnOf(params.get('suggest') ?? '') : undefined;
   const selectedDay = (openedIn ?? suggestedIn)?.id ?? pickedDay;
   const leaveSuggest = (then?: (p: URLSearchParams) => void) =>
     setParam((p) => {
@@ -968,23 +969,17 @@ export function ItineraryPage() {
           onAdded={async (added, putBack) => {
             await refreshBoard();
             leaveSuggest();
-            const only = added.length === 1 && added[0];
-            toast(
-              only
-                ? t.backups.added(only.title)
-                : t.backups.addedMany(added.length, suggestingFor.title),
-              {
-                action: undoAction(
-                  () =>
-                    void takeBack(...added.map((b) => b.id)).then((gone) => {
-                      if (!gone) return;
-                      putBack();
-                      setPutBacks((n) => n + 1);
-                      toast(t.backups.takenBack(added.length));
-                    }),
-                ),
-              },
-            );
+            toast(t.backups.addedFor(added.length, suggestingFor.title), {
+              action: undoAction(
+                () =>
+                  void takeBack(...added.map((b) => b.id)).then((gone) => {
+                    if (!gone) return;
+                    putBack();
+                    setPutBacks((n) => n + 1);
+                    toast(t.backups.takenBack(added.length));
+                  }),
+              ),
+            });
           }}
         />
       )}

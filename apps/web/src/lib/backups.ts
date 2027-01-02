@@ -135,7 +135,7 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export interface Wishes {
   kinds: ActivityKind[];
   note: string;
-  /** It was asked with rain expected, so everything is under a roof. */
+  /** All that's listed was asked for with rain expected, so it's under a roof. */
   indoors?: boolean;
 }
 export const NO_WISHES: Wishes = { kinds: [], note: '' };
@@ -210,13 +210,13 @@ interface KeptIdeas {
 const ideasByPlan = new Map<string, KeptIdeas>();
 /**
  * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them,
- * and so does a reload, for a day: asking again would lose the choice and cost another question.
+ * and so does a reload, for a week: asking again would lose the choice and cost another question.
  */
 export const keptIdeas: ReadonlyMap<string, KeptIdeas> = ideasByPlan;
 
 /** How many plans' ideas outlive a reload: a phone's store takes little. */
 const STORED_PLANS = 3;
-const STORED_FOR = 24 * 60 * 60 * 1000;
+const STORED_FOR = 7 * 24 * 60 * 60 * 1000;
 type StoredIdeas = [key: string, at: number, ideas: Idea[], chosen: string[], wishes: Wishes];
 /** When each plan's ideas were last touched. */
 const touched = new Map<string, number>();
@@ -259,20 +259,36 @@ export function forgetIdeas() {
   storeIdeas();
 }
 
+/** Another version may have kept them differently. */
+const isStored = (row: unknown): row is StoredIdeas => {
+  if (!Array.isArray(row)) return false;
+  const [key, at, ideas, chosen, wishes] = row as Partial<StoredIdeas>;
+  return (
+    typeof key === 'string' &&
+    typeof at === 'number' &&
+    Array.isArray(ideas) &&
+    ideas.every((s) => typeof s?.title === 'string' && typeof s.why === 'string') &&
+    Array.isArray(chosen) &&
+    Array.isArray(wishes?.kinds) &&
+    typeof wishes.note === 'string'
+  );
+};
+
 /** Where they're kept: `text` is what was there, `save` keeps what there is from now on. */
 export function restoreIdeas(text: string | null, save: typeof store) {
   store = save;
   stored = text ?? '[]';
   try {
-    for (const [key, at, ideas, chosen, wishes] of JSON.parse(text ?? '[]') as StoredIdeas[]) {
+    for (const row of JSON.parse(text ?? '[]') as unknown[]) {
+      if (!isStored(row)) continue;
+      const [key, at, ideas, chosen, wishes] = row;
       // what was asked since comes first
       if (Date.now() - at > STORED_FOR || ideasByPlan.get(key)?.ideas.length) continue;
-      if (!Array.isArray(ideas) || !Array.isArray(wishes.kinds)) continue;
       touched.set(key, at);
       ideasByPlan.set(key, { ...ideasByPlan.get(key), ideas, chosen: new Set(chosen), wishes });
     }
   } catch {
-    // from another version, or cut off: there's nothing to go on with
+    // cut off: there's nothing to go on with
   }
   storeIdeas();
 }
@@ -299,8 +315,11 @@ export function keepAnswer(key: string, more: readonly Idea[], wishes: Wishes, i
 /** As the API takes them. */
 export const wishesInput = ({ kinds, note }: Wishes) => ({ kinds, note: note.trim() || null });
 
+/** With rain expected by now, ideas that don't know of it aren't what's asked for. */
 export const sameWishes = (a: Wishes, b: Wishes) =>
-  a.kinds.join() === b.kinds.join() && a.note.trim() === b.note.trim();
+  (!a.indoors || !!b.indoors) &&
+  a.kinds.join() === b.kinds.join() &&
+  a.note.trim() === b.note.trim();
 
 /** The plan at its day and time: moved, its ideas no longer fit. */
 export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>

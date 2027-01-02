@@ -71,8 +71,8 @@ export function PlanSheet({
   startAtChildren?: boolean;
   /** Opens with the days to move to. */
   startAtMove?: boolean;
-  /** Under the weather's note: to its backups, which are further down here without an `onPress`; `some`: it has one already. */
-  backupsWay?: { label: string; onPress?: () => void; some?: boolean };
+  /** Under the weather's note: to its backups, which are further down here without an `onPress`. */
+  backupsWay?: { label: string; onPress?: () => void; hasBackups?: boolean };
   /** There too, while there's room: the AI's ideas for one. */
   onSuggest?: () => void;
   /** What the days to move to say. */
@@ -124,16 +124,16 @@ export function PlanSheet({
   const passed = hourPassed(p, forecast.now.time);
   const inWeather = !backupOf && issues.some((i) => i.weather);
   const toBackups = () => scroll.current?.scrollTo({ y: childrenAt.current, animated: false });
-  const toThem = ({ label, onPress = toBackups }: NonNullable<typeof backupsWay>) => ({
+  const wayTo = ({ label, onPress = toBackups }: NonNullable<typeof backupsWay>) => ({
     label,
     onPress,
   });
   const ways: WayOut[] = [
-    ...(inWeather && backupsWay && backupsWay.some ? [toThem(backupsWay)] : []),
+    ...(inWeather && backupsWay?.hasBackups ? [wayTo(backupsWay)] : []),
     ...(inWeather && backupsWay && onSuggest
       ? [{ label: it.backups.suggest, onPress: onSuggest }]
       : []),
-    ...(inWeather && backupsWay && !backupsWay.some ? [toThem(backupsWay)] : []),
+    ...(inWeather && backupsWay && !backupsWay.hasBackups ? [wayTo(backupsWay)] : []),
     ...(inWeather && movable
       ? [{ label: it.moveToAnother, onPress: () => setMoves((n) => n + 1) }]
       : []),

@@ -142,16 +142,16 @@ export function SuggestBackupsSheet({
 
   const ask = (wish: Wishes, instead = false) => {
     if (asking) return Promise.resolve();
-    const wanted = { ...wish, indoors: !!weather };
+    const besides = suggestions
+      .map((s) => s.title)
+      .filter((title) => !instead || chosen.has(title));
     const before = askedFor;
+    const wanted = { ...wish, indoors: !!weather && (!besides.length || !!before.indoors) };
     setAsking(true);
     setReplacing(instead);
     setAskedFor(wanted);
     // a question that failed is still said while it's tried again
     setFailed((was) => (was && was.kind !== 'add' && was.instead === instead ? was : null));
-    const besides = suggestions
-      .map((s) => s.title)
-      .filter((title) => !instead || chosen.has(title));
     const answer = async () => {
       try {
         const { data } = await suggest({
@@ -216,7 +216,7 @@ export function SuggestBackupsSheet({
     if (noneLeft) return;
     setFailed(null);
     setChoosing(false);
-    if (!suggestions.length || !sameWishes(wishes, askedFor))
+    if (!suggestions.length || !sameWishes({ ...wishes, indoors: !!weather }, askedFor))
       void ask(wishes, suggestions.length > 0);
   };
 
@@ -228,10 +228,11 @@ export function SuggestBackupsSheet({
       ...keptIdeas.get(key),
       ideas: suggestions,
       chosen,
-      wishes: draft ? wishes : askedFor,
+      // the ideas listed are still for what was asked before
+      wishes: draft ? wishes : asking ? (keptIdeas.get(key)?.wishes ?? askedFor) : askedFor,
       failure: undefined, // it's shown now
     });
-  }, [key, suggestions, chosen, wishes, askedFor, choosing]);
+  }, [key, suggestions, chosen, wishes, askedFor, choosing, asking]);
 
   // closed while it was asked, and opened again: waits for that answer, as another one costs money
   useEffect(() => {
@@ -464,12 +465,7 @@ export function SuggestBackupsSheet({
         </>
       ) : (
         <View style={large ? undefined : styles.wanted}>
-          <Text
-            variant="meta"
-            color={colors.inkSecondary}
-            numberOfLines={large ? undefined : 3}
-            style={!large && { flex: 1 }}
-          >
+          <Text variant="meta" color={colors.inkSecondary} style={!large && { flex: 1 }}>
             {t.lookingFor(wishesText(askedFor, t), !!askedFor.indoors)}
           </Text>
           {/* when nothing fits, the button under that does the same */}
@@ -499,7 +495,7 @@ export function SuggestBackupsSheet({
       )}
       {!choosing && (asking || listed) ? (
         <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
-          {listed
+          {listed && !replacing
             ? t.suggestHint(
                 room,
                 ideas.some((s) => s.place?.openThen),
@@ -508,7 +504,7 @@ export function SuggestBackupsSheet({
             : t.suggesting(plan.title)}
         </Text>
       ) : null}
-      {asking && !listed && (
+      {asking && (!listed || replacing) && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.safeToClose}
         </Text>
@@ -586,7 +582,7 @@ export function SuggestBackupsSheet({
       {/* with nothing listed, Try again says that it's trying */}
       {asking && (!askFailed || suggestions.length > 0) ? (
         <>
-          {listed && (
+          {listed && !replacing && (
             <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
               {`${t.suggesting(plan.title)} ${t.safeToClose}`}
             </Text>
