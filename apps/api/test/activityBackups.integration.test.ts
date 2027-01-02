@@ -416,7 +416,7 @@ describe.runIf(run)('Backups', () => {
       expect(await refused(ADD, { id: walk, b: [{ title: 'A' }] })).toMatch(/role/);
       await db.tripMember.updateMany({ where: { tripId }, data: { role: 'OWNER' } });
       await db.assistantUsage.updateMany({ where: { userId }, data: { questions: 1000 } });
-      expect(await refused(SUGGEST, { id: walk })).toMatch(/today’s assistant limit/);
+      expect(await refused(SUGGEST, { id: walk })).toMatch(/No AI questions left today/);
       await db.assistantUsage.deleteMany({ where: { userId } });
     });
   });

@@ -56,7 +56,6 @@ export function DayStops({
   onOpenBooking,
   onChangeTime,
   onBackups,
-  onSuggest,
   onMove,
 }: {
   plan: DayPlan;
@@ -74,10 +73,8 @@ export function DayStops({
   onOpenBooking: (bookingId: string) => void;
   /** Editors only: another time, for a plan whose own doesn't work. */
   onChangeTime?: (stop: Stop) => void;
-  /** What to do about the weather that falls on a plan: its backups (or a first one), or another day. */
-  onBackups: (stop: Stop) => { label: string; onPress: () => void } | undefined;
-  /** There too: the AI's ideas for a first one. */
-  onSuggest: (stop: Stop) => { label: string; onPress: () => void } | undefined;
+  /** What to do about the weather that falls on a plan: its backups, a new one or the AI's ideas, or another day. */
+  onBackups: (stop: Stop) => { label: string; onPress: () => void }[];
   onMove?: (stop: Stop) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
@@ -135,7 +132,6 @@ export function DayStops({
               onOpen={() => onOpen(s)}
               onChangeTime={onChangeTime && (() => onChangeTime(s))}
               backups={onBackups(s)}
-              suggest={onSuggest(s)}
               onMove={onMove && (() => onMove(s))}
             />
           </View>
@@ -248,7 +244,6 @@ function StopCard({
   onOpen,
   onChangeTime,
   backups,
-  suggest,
   onMove,
 }: {
   stop: Stop;
@@ -256,8 +251,7 @@ function StopCard({
   issues: readonly PlanIssue[];
   onOpen: () => void;
   onChangeTime?: () => void;
-  backups?: { label: string; onPress: () => void };
-  suggest?: { label: string; onPress: () => void };
+  backups: { label: string; onPress: () => void }[];
   onMove?: () => void;
 } & Standing) {
   const it = useMessages().itinerary;
@@ -270,8 +264,7 @@ function StopCard({
     onChangeTime &&
       blocked &&
       !s.activity.booking && { label: t.changeTime, onPress: onChangeTime },
-    inWeather && suggest,
-    inWeather && backups,
+    ...(inWeather ? backups : []),
     // a booking's time is fixed
     inWeather && !s.activity.booking && onMove && { label: it.moveToAnother, onPress: onMove },
   ].filter((a) => !!a);

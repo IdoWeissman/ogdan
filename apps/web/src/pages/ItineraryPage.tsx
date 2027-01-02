@@ -22,6 +22,7 @@ import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
 import {
   adviceNotes,
+  backupNotes,
   dayUnknown,
   rainyDay,
   weatherAdvice,
@@ -632,7 +633,15 @@ export function ItineraryPage() {
     : (columns.find((c) => c.isToday)?.id ??
       columns.find((c) => c.id !== UNPLANNED)?.id ??
       columns[0]!.id);
-  const selectedDay = openedIn?.id ?? pickedDay;
+  /** The AI's ideas are for a plan on a day too: what's added shows there. */
+  const suggestedIn = columnOf(params.get('suggest') ?? '');
+  const selectedDay = (openedIn ?? suggestedIn)?.id ?? pickedDay;
+  const leaveSuggest = (then?: (p: URLSearchParams) => void) =>
+    setParam((p) => {
+      p.delete('suggest');
+      if (suggestedIn && suggestedIn.id !== pickedDay) p.set('day', dayKey(suggestedIn));
+      then?.(p);
+    });
   /** Closes the opened activity and stays on its day, where focus goes back to. */
   const closeActivity = () =>
     setParam((p) => {
@@ -837,7 +846,7 @@ export function ItineraryPage() {
           // a backup is done at its plan's time, so the weather is the same
           issues={
             openedBackup
-              ? issuesById.get(openedBackup.plan.id)?.filter((i) => i.weather)
+              ? backupNotes(issuesById.get(openedBackup.plan.id), 1)
               : issuesById.get(opened.id)
           }
           canEdit={canEdit}
@@ -948,29 +957,34 @@ export function ItineraryPage() {
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
           weather={weatherOn(suggestingFor.id)}
-          returnFocus={() => backupsFocus(suggestingFor.id) ?? document.getElementById('main')}
-          onAnswered={(n, kept) => ideasReady(suggestingFor, n, kept)}
-          onClose={() => hide('suggest')}
-          onWrite={() =>
-            setParam((p) => {
-              p.delete('suggest');
-              p.set('backup', suggestingFor.id);
-            })
+          returnFocus={() =>
+            backupsFocus(suggestingFor.id) ??
+            document.querySelector<HTMLElement>(`[data-activity="${suggestingFor.id}"]`) ??
+            document.getElementById('main')
           }
+          onAnswered={(n, kept) => ideasReady(suggestingFor, n, kept)}
+          onClose={() => leaveSuggest()}
+          onWrite={() => leaveSuggest((p) => p.set('backup', suggestingFor.id))}
           onAdded={async (added, putBack) => {
             await refreshBoard();
-            hide('suggest');
+            leaveSuggest();
             const only = added.length === 1 && added[0];
-            toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
-              action: undoAction(
-                () =>
-                  void takeBack(...added.map((b) => b.id)).then((gone) => {
-                    if (!gone) return;
-                    putBack();
-                    setPutBacks((n) => n + 1);
-                  }),
-              ),
-            });
+            toast(
+              only
+                ? t.backups.added(only.title)
+                : t.backups.addedMany(added.length, suggestingFor.title),
+              {
+                action: undoAction(
+                  () =>
+                    void takeBack(...added.map((b) => b.id)).then((gone) => {
+                      if (!gone) return;
+                      putBack();
+                      setPutBacks((n) => n + 1);
+                      toast(t.backups.takenBack(added.length));
+                    }),
+                ),
+              },
+            );
           }}
         />
       )}

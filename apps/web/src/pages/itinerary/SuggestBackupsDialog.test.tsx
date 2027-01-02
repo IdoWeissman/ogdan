@@ -4,7 +4,7 @@ import { StrictMode, type ComponentProps } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchStatus } from '../../lib/assistant';
-import { keptIdeas } from '../../lib/backups';
+import { forgetIdeas, keepIdeas, keptIdeas, NO_WISHES } from '../../lib/backups';
 import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
 import { SuggestBackupsDialog } from './SuggestBackupsDialog';
 
@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup(); // closing keeps the ideas, so forget them after it
-  keptIdeas.clear();
+  forgetIdeas();
 });
 
 const plan = (backups: number) =>
@@ -164,7 +164,7 @@ it('says why it failed, and can try again', async () => {
 });
 
 it('offers no other try once the day’s questions are used up', async () => {
-  const message = 'You’ve reached today’s assistant limit.';
+  const message = 'No AI questions left today.';
   open([
     {
       request: says([], []).request,
@@ -228,9 +228,9 @@ it('says what Google Maps knows about each, and opens the place it found', async
   expect(screen.getByText(/· about 6 km from the plan · about 1 h 30 min/)).toBeTruthy();
   expect(screen.getByText('On Google Maps, hours not known')).toBeTruthy();
   expect(screen.getByText(/about 400 m from the plan/)).toBeTruthy();
-  expect(screen.getByText('No set place. You can choose one after adding it.')).toBeTruthy();
+  expect(screen.getByText('No set place')).toBeTruthy();
   expect(screen.getByText('Couldn’t be checked on Google Maps')).toBeTruthy();
-  expect(screen.getByText(/Hours can change on holidays/)).toBeTruthy();
+  expect(screen.getByText(/Check prices and holiday hours before you go/)).toBeTruthy();
   const link = (title: string) =>
     screen.getByRole<HTMLAnchorElement>('link', {
       name: new RegExp(`^Look it up: ${title}`),
@@ -324,7 +324,7 @@ it('says why it failed while it was closed, once', async () => {
 });
 
 it('moves the keyboard to the first new idea, or to the top when asking is over', async () => {
-  const message = 'You’ve reached today’s assistant limit.';
+  const message = 'No AI questions left today.';
   open([
     says([], ['Tiles']),
     says(['Tiles'], ['Fado']),
@@ -351,7 +351,7 @@ it('moves the keyboard to the first new idea, or to the top when asking is over'
 });
 
 it('leads on from the limit under a list too, and says when there’s no room', async () => {
-  const message = 'You’ve reached today’s assistant limit.';
+  const message = 'No AI questions left today.';
   open(
     [
       says([], ['Tiles', 'Fado']),
@@ -393,7 +393,7 @@ it('tells of an answer once it’s closed, and only then', async () => {
   ask();
   cleanup();
   await vi.waitFor(() => expect(onAnswered).toHaveBeenCalledExactlyOnceWith(2, 'walk,,14:30'));
-  keptIdeas.clear();
+  forgetIdeas();
   onAnswered.mockClear();
   // opened again before the answer came: it's on the screen
   open([{ ...says([], ['Tiles']), delay: 50 }]);
@@ -501,4 +501,33 @@ it('keeps the focus on Try again while a change is tried again with nothing tick
   expect(document.activeElement).toBe(again);
   const fado = await box('Fado');
   await vi.waitFor(() => expect(document.activeElement).toBe(fado));
+});
+
+it('leads on under the ideas too once the questions have run out', async () => {
+  left(0);
+  keepIdeas('walk,,14:30', {
+    ideas: [idea('Tiles')],
+    chosen: new Set(['Tiles']),
+    wishes: NO_WISHES,
+  });
+  open([]);
+  await box('Tiles');
+  onWrite.mockClear();
+  fireEvent.click(await screen.findByRole('button', { name: 'Write my own', hidden: true }));
+  expect(onWrite).toHaveBeenCalled();
+  expect((await box('Tiles')).checked).toBe(true);
+});
+
+it('says over the ideas that the weather was taken into account', async () => {
+  const { query, variables } = says([], []).request;
+  const rainy = { request: { query, variables: { ...variables, weather: 'RAIN' } } };
+  open([{ ...rainy, result: says([], ['Tiles']).result }], 0, {
+    condition: 'RAIN',
+    message: 'Rain expected at this time',
+  });
+  ask();
+  await box('Tiles');
+  expect(
+    screen.getByText('Looking for: anything that fits, under a roof because of the weather'),
+  ).toBeTruthy();
 });

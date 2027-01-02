@@ -135,6 +135,8 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export interface Wishes {
   kinds: ActivityKind[];
   note: string;
+  /** It was asked with rain expected, so everything is under a roof. */
+  indoors?: boolean;
 }
 export const NO_WISHES: Wishes = { kinds: [], note: '' };
 /** As long a note as the API reads. */
@@ -193,24 +195,87 @@ export interface AskFailure {
 export const failureKind = (code: string | null, reason: string | null): AskFailure['kind'] =>
   code === 'RATE_LIMITED' ? 'limit' : reason === 'NOTHING_FITS' ? 'nothing' : 'error';
 
+interface KeptIdeas {
+  ideas: Idea[];
+  chosen: ReadonlySet<string>;
+  wishes: Wishes;
+  /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
+  asking?: Promise<void>;
+  /** That question was for something else, so the ideas nobody ticked are on their way out. */
+  replacing?: boolean;
+  /** It failed while the list was closed, so nobody has read why. */
+  failure?: AskFailure;
+}
+
+const ideasByPlan = new Map<string, KeptIdeas>();
 /**
- * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
- * until the page or the app is closed: asking again would lose the choice and cost another question.
+ * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them,
+ * and so does a reload, for a day: asking again would lose the choice and cost another question.
  */
-export const keptIdeas = new Map<
-  string,
-  {
-    ideas: Idea[];
-    chosen: ReadonlySet<string>;
-    wishes: Wishes;
-    /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
-    asking?: Promise<void>;
-    /** That question was for something else, so the ideas nobody ticked are on their way out. */
-    replacing?: boolean;
-    /** It failed while the list was closed, so nobody has read why. */
-    failure?: AskFailure;
+export const keptIdeas: ReadonlyMap<string, KeptIdeas> = ideasByPlan;
+
+/** How many plans' ideas outlive a reload: a phone's store takes little. */
+const STORED_PLANS = 3;
+const STORED_FOR = 24 * 60 * 60 * 1000;
+type StoredIdeas = [key: string, at: number, ideas: Idea[], chosen: string[], wishes: Wishes];
+/** When each plan's ideas were last touched. */
+const touched = new Map<string, number>();
+let store: (text: string) => void = () => undefined;
+let stored = '[]';
+
+const storeIdeas = () => {
+  const rows = [...ideasByPlan]
+    .filter(([, { ideas }]) => ideas.length)
+    .map(([key, { ideas, chosen, wishes }]): StoredIdeas => [
+      key,
+      touched.get(key) ?? 0,
+      ideas,
+      [...chosen],
+      wishes,
+    ])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, STORED_PLANS);
+  const text = JSON.stringify(rows);
+  if (text === stored) return;
+  stored = text;
+  store(text);
+};
+
+export function keepIdeas(key: string, kept: KeptIdeas) {
+  const was = ideasByPlan.get(key);
+  if (was?.ideas !== kept.ideas || was.chosen !== kept.chosen) touched.set(key, Date.now());
+  ideasByPlan.set(key, kept);
+  storeIdeas();
+}
+
+export function dropIdeas(key: string) {
+  ideasByPlan.delete(key);
+  storeIdeas();
+}
+
+/** On sign-out: what someone asked for isn't the next one's to see. */
+export function forgetIdeas() {
+  ideasByPlan.clear();
+  storeIdeas();
+}
+
+/** Where they're kept: `text` is what was there, `save` keeps what there is from now on. */
+export function restoreIdeas(text: string | null, save: typeof store) {
+  store = save;
+  stored = text ?? '[]';
+  try {
+    for (const [key, at, ideas, chosen, wishes] of JSON.parse(text ?? '[]') as StoredIdeas[]) {
+      // what was asked since comes first
+      if (Date.now() - at > STORED_FOR || ideasByPlan.get(key)?.ideas.length) continue;
+      if (!Array.isArray(ideas) || !Array.isArray(wishes.kinds)) continue;
+      touched.set(key, at);
+      ideasByPlan.set(key, { ...ideasByPlan.get(key), ideas, chosen: new Set(chosen), wishes });
+    }
+  } catch {
+    // from another version, or cut off: there's nothing to go on with
   }
->();
+  storeIdeas();
+}
 
 /** The lists that are open, by the same key: an answer for a closed one is told in a toast. */
 export const openIdeas = new Set<string>();
@@ -227,7 +292,7 @@ export function keepAnswer(key: string, more: readonly Idea[], wishes: Wishes, i
   if (!kept) return null;
   const { chosen } = kept;
   const ideas = [...kept.ideas.filter((s) => !instead || chosen.has(s.title)), ...more];
-  keptIdeas.set(key, { ideas, chosen, wishes });
+  keepIdeas(key, { ideas, chosen, wishes });
   return ideas;
 }
 

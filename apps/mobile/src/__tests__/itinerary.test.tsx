@@ -22,7 +22,7 @@ import { MobileTripForecastDocument } from '../components/itinerary/DayForecast'
 import { AddPlanDocument } from '../components/itinerary/PlanForm';
 import { AppPlacesOnDocument } from '../components/itinerary/TripPlaceField';
 import { assistant } from '../lib/assistant';
-import { keptIdeas } from '../lib/shared';
+import { forgetIdeas } from '../lib/shared';
 import type {
   ItineraryAgendaQuery,
   ItineraryDaysQuery,
@@ -571,7 +571,7 @@ describe('Itinerary', () => {
   describe('backups', () => {
     afterEach(async () => {
       await cleanup(); // closing keeps the ideas, so forget them after it
-      keptIdeas.clear();
+      forgetIdeas();
     });
 
     const { backups: _none, replacedBooking: _no, ...fields } = museum;
@@ -912,14 +912,16 @@ describe('Itinerary', () => {
       expect(screen.getByText('Chiado · about 1 h')).toBeTruthy();
       expect(screen.getByText('Chiado · about 6 km from the plan · about 1 h')).toBeTruthy();
       expect(screen.getByText('Open at 11:00 on Google Maps')).toBeTruthy();
-      expect(screen.getByText('No set place. You can choose one after adding it.')).toBeTruthy();
+      expect(screen.getByText('No set place')).toBeTruthy();
       expect(screen.getByText('Add 1 backup')).toBeTruthy();
       await fireEvent.press(screen.getByText('Suggest others'));
       await fireEvent.press(await screen.findByText('Tile workshop'));
       await fireEvent.press(screen.getByText('Add 2 backups'));
       // in the sheet, which covers the rest of the app
-      await screen.findByText('2 backups added.');
-      expect(within(screen.getByTestId('sheet')).getByText('2 backups added.')).toBeTruthy();
+      await screen.findByText('2 backups added for Tile museum.');
+      expect(
+        within(screen.getByTestId('sheet')).getByText('2 backups added for Tile museum.'),
+      ).toBeTruthy();
     });
 
     test('suggestions that fail offer another try', async () => {
@@ -1081,6 +1083,57 @@ describe('Itinerary', () => {
           params: { id: trip.id, dayId: 'day-1' },
         });
         expect(screen.queryByTestId('sheet')).toBeNull();
+      } finally {
+        linkParams.mockReturnValue({ id: trip.id });
+      }
+    });
+
+    test('adding ideas opened from the day plan goes back there too', async () => {
+      const linkParams = jest.mocked(ExpoRouter.useLocalSearchParams);
+      linkParams.mockReturnValue({ id: trip.id, suggest: museum.id, from: 'plan' });
+      const { title, why, location, durationMinutes } = idea('Bookshop');
+      try {
+        await renderScreen(<ItineraryScreen />, {
+          inTrip: true,
+          mocks: [
+            ...planned,
+            suggesting([], ['Bookshop']),
+            {
+              request: {
+                query: AddPlanBackupsDocument,
+                variables: {
+                  planId: museum.id,
+                  backups: [
+                    {
+                      title,
+                      description: why,
+                      location,
+                      durationMinutes,
+                      googlePlaceId: null,
+                      openThen: null,
+                    },
+                  ],
+                },
+              },
+              result: {
+                data: {
+                  __typename: 'Mutation' as const,
+                  addSuggestedBackups: [{ __typename: 'Activity' as const, id: 'b1', title }],
+                },
+              },
+            },
+          ],
+        });
+        await fireEvent.press(await screen.findByText('Suggest activities'));
+        await fireEvent.press(await screen.findByText('Bookshop'));
+        await fireEvent.press(screen.getByText('Add 1 backup'));
+        await waitFor(() =>
+          expect(ExpoRouter.router.push).toHaveBeenLastCalledWith({
+            pathname: '/trips/[id]/itinerary/day/[dayId]',
+            params: { id: trip.id, dayId: 'day-1' },
+          }),
+        );
+        await waitFor(() => expect(screen.queryByTestId('sheet')).toBeNull());
       } finally {
         linkParams.mockReturnValue({ id: trip.id });
       }

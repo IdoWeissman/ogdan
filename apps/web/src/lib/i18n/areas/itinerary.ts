@@ -224,6 +224,8 @@ const en = {
       more ? `Couldn’t get more ideas for ${plan}.` : `No backup ideas for ${plan} yet.`,
     seeIdeas: (n: number) => (n === 1 ? 'See it' : 'See them'),
     seeWhy: 'See why',
+    /** First in the form: the name alone could mean suggesting one to the group. */
+    byAi: 'The AI suggests what to do at this time, and you choose.',
     /** In the form, when the plan is in the rain: `weather` is the note on it, "Rain expected at this time". */
     indoors: (weather: string) => `${weather}, so the AI looks indoors.`,
     /** When the day's questions are running out. */
@@ -236,10 +238,12 @@ const en = {
     /** For screen readers, once they're listed. */
     arrived: (n: number, more: boolean) =>
       `${n}${more ? ' more' : ''} ${n === 1 ? 'idea' : 'ideas'}.`,
-    /** `hours`: some of them are known to be open then. */
-    suggestHint: (room: number, hours: boolean) =>
-      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}.${
-        hours ? ' Hours can change on holidays, so check before you go.' : ''
+    /** `hours`: some are known to be open then; `noPlace`: some are at no set place. */
+    suggestHint: (room: number, hours: boolean, noPlace: boolean) =>
+      `Ideas from the AI. Choose ${room === 1 ? 'one' : `up to ${room}`}. Check prices${
+        hours ? ' and holiday hours' : ''
+      } before you go.${
+        noPlace ? ' Where there’s no set place, you can choose one after adding it.' : ''
       }`,
     /** Asked before the AI suggests anything. */
     feelLike: 'What do you feel like?',
@@ -261,8 +265,11 @@ const en = {
     replaces: 'New ideas replace the ones you didn’t tick.',
     /** Before why asking for something else didn't work: the ideas listed are for what was asked before. */
     failedFor: (why: string) => `For your new search: ${why}`,
-    /** Over the ideas: what they were asked for, or null for anything. */
-    lookingFor: (what: string | null) => `Looking for: ${what ?? 'anything that fits'}`,
+    /** Over the ideas: what they were asked for, or null for anything; `indoors`: with rain expected. */
+    lookingFor: (what: string | null, indoors: boolean) =>
+      `Looking for: ${what ?? 'anything that fits'}${
+        indoors ? ', under a roof because of the weather' : ''
+      }`,
     changeWishes: 'Change',
     /** The rest of that button's name, for screen readers. */
     changeWishesOf: ' what to look for',
@@ -273,7 +280,7 @@ const en = {
     hoursUnknown: 'On Google Maps, hours not known',
     notChecked: 'Couldn’t be checked on Google Maps',
     /** Pastry shops around a street, or fado somewhere: there's no one place to check. */
-    area: 'No set place. You can choose one after adding it.',
+    area: 'No set place',
     /** On a backup without one: opens its form. */
     choosePlace: 'Choose a place',
     /** How far an idea is from the plan, in a straight line. */
@@ -294,7 +301,10 @@ const en = {
     addChosen: (n: number) =>
       n === 0 ? 'Add backups' : `Add ${n} ${n === 1 ? 'backup' : 'backups'}`,
     noMoreRoom: (max: number) => `No room for more: a plan can have ${max} backups.`,
-    addedMany: (n: number) => `${n} backups added.`,
+    addedMany: (n: number, plan: string) => `${n} backups added for ${plan}.`,
+    /** Undo of adding the AI's ideas. */
+    takenBack: (n: number) =>
+      `${n === 1 ? 'Backup' : 'Backups'} removed. The AI’s ideas are still there.`,
     suggestFailed: "Couldn't get suggestions. Please try again.",
   },
   /** An opened plan: everything about it, and what can be done with it. */
@@ -730,6 +740,7 @@ const he: Translation<typeof en> = {
         : `עדיין אין רעיונות לחלופות ${prefixed('ל', plan)}.`,
     seeIdeas: () => 'הצגה',
     seeWhy: 'למה?',
+    byAi: 'ה-AI מציע מה לעשות בזמן הזה, ואתם בוחרים.',
     indoors: (weather) => `${weather}, אז ה-AI מחפש במקומות מקורים.`,
     questionsLeft: (n) =>
       n === 0
@@ -740,10 +751,10 @@ const he: Translation<typeof en> = {
     writeOwn: 'כתיבה בעצמי',
     arrived: (n, more) =>
       n === 1 ? `רעיון ${more ? 'נוסף ' : ''}אחד.` : `${n} רעיונות${more ? ' נוספים' : ''}.`,
-    suggestHint: (room, hours) =>
-      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}.${
-        hours ? ' בחגים השעות עשויות להשתנות, אז כדאי לבדוק לפני שיוצאים.' : ''
-      }`,
+    suggestHint: (room, hours, noPlace) =>
+      `רעיונות של AI. אפשר לבחור ${room === 1 ? 'אחד' : `עד ${room}`}. כדאי לבדוק מחירים${
+        hours ? ' ושעות בחגים' : ''
+      } לפני שיוצאים.${noPlace ? ' כשאין מקום מסוים, אפשר לבחור אחד אחרי ההוספה.' : ''}`,
     feelLike: 'מה מתחשק לכם?',
     feelLikeHint: 'אפשר לבחור כמה שרוצים, או כלום בשביל כל דבר שמתאים.',
     kinds: {
@@ -761,7 +772,8 @@ const he: Translation<typeof en> = {
     suggestSubmit: 'קבלת רעיונות',
     replaces: 'רעיונות חדשים יחליפו את אלה שלא סימנתם.',
     failedFor: (why) => `בחיפוש החדש: ${why}`,
-    lookingFor: (what) => `מחפשים: ${what ?? 'כל דבר שמתאים'}`,
+    lookingFor: (what, indoors) =>
+      `מחפשים: ${what ?? 'כל דבר שמתאים'}${indoors ? ', במקום מקורה בגלל מזג האוויר' : ''}`,
     changeWishes: 'שינוי',
     changeWishesOf: ' של מה שמחפשים',
     changeSearch: 'שינוי החיפוש',
@@ -769,7 +781,7 @@ const he: Translation<typeof en> = {
     openAt: (hour) => `פתוח ${hour ? `בשעה ${hour}` : 'אז'} לפי Google Maps`,
     hoursUnknown: 'נמצא ב-Google Maps, השעות לא ידועות',
     notChecked: 'לא הצלחנו לבדוק ב-Google Maps',
-    area: 'אין מקום מסוים. אפשר לבחור אחד אחרי ההוספה.',
+    area: 'אין מקום מסוים',
     choosePlace: 'בחירת מקום',
     metresAway: (n) => `בערך ${n} מ׳ מהתוכנית`,
     kmAway: (n) => `בערך ${n} ק״מ מהתוכנית`,
@@ -784,7 +796,8 @@ const he: Translation<typeof en> = {
     addChosen: (n) =>
       n === 0 ? 'הוספת חלופות' : n === 1 ? 'הוספת חלופה אחת' : `הוספת ${n} חלופות`,
     noMoreRoom: (max) => `אין מקום לעוד: לתוכנית יכולות להיות עד ${max} חלופות.`,
-    addedMany: (n) => `נוספו ${n} חלופות.`,
+    addedMany: (n, plan) => `נוספו ${n} חלופות ${prefixed('ל', plan)}.`,
+    takenBack: (n) => `${n === 1 ? 'החלופה הוסרה' : 'החלופות הוסרו'}. הרעיונות של ה-AI עדיין שם.`,
     suggestFailed: 'לא הצלחנו לקבל רעיונות. אפשר לנסות שוב.',
   },
   sheet: {

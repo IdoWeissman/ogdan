@@ -21,7 +21,9 @@ import {
   fromSuggestion,
   hourOf,
   ideasKey,
+  dropIdeas,
   keepAnswer,
+  keepIdeas,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
@@ -138,8 +140,9 @@ export function SuggestBackupsSheet({
   const room = MAX_BACKUPS - plan.backups.length;
   const full = chosen.size >= room;
 
-  const ask = (wanted: Wishes, instead = false) => {
+  const ask = (wish: Wishes, instead = false) => {
     if (asking) return Promise.resolve();
+    const wanted = { ...wish, indoors: !!weather };
     const before = askedFor;
     setAsking(true);
     setReplacing(instead);
@@ -181,7 +184,7 @@ export function SuggestBackupsSheet({
         setFailed(failure);
         const kept = keptIdeas.get(key);
         if (kept)
-          keptIdeas.set(key, {
+          keepIdeas(key, {
             ...kept,
             wishes: listedFor,
             asking: undefined,
@@ -196,7 +199,7 @@ export function SuggestBackupsSheet({
       }
     };
     const answered = answer();
-    keptIdeas.set(key, {
+    keepIdeas(key, {
       ideas: suggestions,
       chosen,
       wishes: before,
@@ -221,7 +224,7 @@ export function SuggestBackupsSheet({
     if (added.current) return;
     // what's typed in the form is only kept until there are ideas, which say what they're for
     const draft = choosing && !suggestions.length;
-    keptIdeas.set(key, {
+    keepIdeas(key, {
       ...keptIdeas.get(key),
       ideas: suggestions,
       chosen,
@@ -244,7 +247,7 @@ export function SuggestBackupsSheet({
       if (now?.failure) {
         setFailed(now.failure);
         setWishes(now.failure.wanted);
-        keptIdeas.set(key, { ...now, failure: undefined });
+        keepIdeas(key, { ...now, failure: undefined });
       } else AccessibilityInfo.announceForAccessibility(t.arrived(ideas.length, false));
       setChoosing(!ideas.length && !now?.failure);
       setAsking(false);
@@ -286,12 +289,12 @@ export function SuggestBackupsSheet({
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       added.current = true;
-      keptIdeas.delete(key);
+      dropIdeas(key);
       onAdded(data?.addSuggestedBackups ?? [], () => {
         // asked again meanwhile: those count
         const now = keptIdeas.get(key);
         if (!now?.asking && !now?.ideas.length)
-          keptIdeas.set(key, { ideas: suggestions, chosen, wishes: askedFor });
+          keepIdeas(key, { ideas: suggestions, chosen, wishes: askedFor });
       });
     } catch (err) {
       setFailed({ kind: 'add', message: messageFromError(err, t.addFailed) });
@@ -383,7 +386,7 @@ export function SuggestBackupsSheet({
                   onPress={wayOn.onPress}
                 />
               )}
-              {full ? (
+              {full && !saving ? (
                 <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
                   {t.noMoreRoom(MAX_BACKUPS)}
                 </Text>
@@ -402,6 +405,9 @@ export function SuggestBackupsSheet({
       <Text variant="strong">{t.insteadOf(plan.title, whenText(plan))}</Text>
       {choosing ? (
         <>
+          <Text variant="meta" color={colors.inkSecondary}>
+            {t.byAi}
+          </Text>
           {weather && (
             <IssueNotes
               issues={[
@@ -461,10 +467,10 @@ export function SuggestBackupsSheet({
           <Text
             variant="meta"
             color={colors.inkSecondary}
-            numberOfLines={3}
+            numberOfLines={large ? undefined : 3}
             style={!large && { flex: 1 }}
           >
-            {t.lookingFor(wishesText(askedFor, t))}
+            {t.lookingFor(wishesText(askedFor, t), !!askedFor.indoors)}
           </Text>
           {/* when nothing fits, the button under that does the same */}
           {askFailed?.kind !== 'nothing' && (
@@ -497,11 +503,12 @@ export function SuggestBackupsSheet({
             ? t.suggestHint(
                 room,
                 ideas.some((s) => s.place?.openThen),
+                ideas.some((s) => !s.place && !s.onePlace),
               )
             : t.suggesting(plan.title)}
         </Text>
       ) : null}
-      {asking && (
+      {asking && !listed && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.safeToClose}
         </Text>
@@ -533,6 +540,9 @@ export function SuggestBackupsSheet({
                 <Text variant="strong" color={off ? colors.inkMuted : undefined}>
                   {s.title}
                 </Text>
+                <Text variant="meta" color={words}>
+                  {s.why}
+                </Text>
                 {meta ? (
                   <Text variant="meta" color={words}>
                     {meta}
@@ -556,9 +566,6 @@ export function SuggestBackupsSheet({
                     {checkText(s, hour, t)}
                   </Text>
                 </View>
-                <Text variant="meta" color={words}>
-                  {s.why}
-                </Text>
               </View>
             </Pressable>
             {/* its own row, so looking it up never ticks it */}
@@ -579,6 +586,11 @@ export function SuggestBackupsSheet({
       {/* with nothing listed, Try again says that it's trying */}
       {asking && (!askFailed || suggestions.length > 0) ? (
         <>
+          {listed && (
+            <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
+              {`${t.suggesting(plan.title)} ${t.safeToClose}`}
+            </Text>
+          )}
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
           <Skeleton style={styles.skeleton} />
@@ -595,6 +607,9 @@ export function SuggestBackupsSheet({
         )
       ) : null}
       {listed && !asking && !full && askFailed?.kind !== 'limit' && runningOut}
+      {listed && !asking && !full && askFailed?.kind !== 'limit' && noneLeft && (
+        <Button variant="secondary" label={t.writeOwn} disabled={saving} onPress={onWrite} />
+      )}
       {listed && !asking && !full && askFailed?.kind !== 'limit' && !noneLeft && (
         <Pressable
           accessibilityRole="button"

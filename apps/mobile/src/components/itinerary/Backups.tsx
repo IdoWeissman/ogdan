@@ -338,7 +338,7 @@ export function BackupsSection({
           {isGroup && onSwitch ? `${t.hint} ${t.forEveryone}` : t.hint}
         </Text>
       </View>
-      {backups.length > 0 && <IssueNotes issues={backupNotes(notes)} />}
+      {backups.length > 0 && <IssueNotes issues={backupNotes(notes, backups.length)} />}
       {onSwitch && bookedTitle && backups.length > 0 && (
         <Text variant="meta" color={colors.inkSecondary}>
           {t.bookingStays(bookedTitle)}

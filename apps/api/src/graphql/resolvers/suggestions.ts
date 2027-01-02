@@ -187,7 +187,7 @@ export const suggestionResolvers: Resolvers = {
       );
       if (ideas === 'limit')
         throw errorWithCode(
-          'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.',
+          'No AI questions left today. Try again tomorrow, or write your own.',
           'RATE_LIMITED',
         );
       if (!ideas.length) throw badInput("The AI couldn't come up with anything. Please try again.");

@@ -8,6 +8,7 @@ import { Button } from './Button';
 import { SettingsIcon, SparkleIcon } from './Icons';
 import { Logo } from './Logo';
 import { ErrorState, Skeleton } from './States';
+import { forgetIdeas } from '../lib/keptIdeas';
 import { clearSnapshots } from '../lib/overviewSnapshot';
 import { useMessages, useAccountLanguage } from '../lib/language';
 
@@ -79,6 +80,7 @@ export function AppLayout() {
                 await signOut();
                 await client.clearStore();
                 clearSnapshots();
+                forgetIdeas();
                 navigate('/sign-in');
               }}
             >

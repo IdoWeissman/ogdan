@@ -397,12 +397,15 @@ export function orderAdvice(
   };
 }
 
-/** Over a plan's backups, which share its time: "Storms expected at this time, for backups too". */
+/** On `n` backups, which share their plan's time: "Rain expected at this time, so check that the backup is indoors". */
 export const backupNotes = <T extends { message: string; weather?: DayWeather['condition'] }>(
   notes: readonly T[] | undefined,
+  n: number,
 ) =>
-  (notes ?? []).flatMap((n) =>
-    n.weather ? [{ ...n, message: messagesFor().overview.weather.day.backupsToo(n.message) }] : [],
+  (notes ?? []).flatMap((note) =>
+    note.weather
+      ? [{ ...note, message: messagesFor().overview.weather.day.backupsToo(note.message, n) }]
+      : [],
   );
 
 /** "Lisbon" of "Lisbon, Portugal" or "Lisbon & Porto": the one place apps/api/src/weather looks up. */

@@ -8,7 +8,7 @@ import { PlaceSheet } from '../../components/PlaceSheet';
 import { asksWho } from '../../lib/joining';
 import { activityDirections, linkText } from '../../lib/activityForm';
 import { BOOKING_TYPES } from '../../lib/bookings';
-import { lookUpUrl, takesBackups } from '../../lib/backups';
+import { lookUpUrl, MAX_BACKUPS, takesBackups } from '../../lib/backups';
 import { useMessages } from '../../lib/language';
 import { costText } from '../../lib/planCost';
 import { hourPassed, whenText } from '../../lib/partOfDay';
@@ -145,14 +145,15 @@ export function ActivityDialog({
   const passed = hourPassed(a, forecast.now.time);
   const inWeather = !backupOf && issues?.some((i) => i.weather);
   const waysOut: WayOut[] = [];
-  if (inWeather && takesBackups(a) && a.backups[0])
-    waysOut.push({
-      label: m.dayPlan.seeBackups(a.backups[0].title, a.backups.length),
-      onClick: () => go('backups'),
-    });
-  else if (inWeather && takesBackups(a) && onAddBackup) {
-    if (onSuggestBackups) waysOut.push({ label: m.backups.suggest, onClick: onSuggestBackups });
-    waysOut.push({ label: m.backups.add, onClick: onAddBackup });
+  if (inWeather && takesBackups(a)) {
+    if (a.backups[0])
+      waysOut.push({
+        label: m.dayPlan.seeBackups(a.backups[0].title, a.backups.length),
+        onClick: () => go('backups'),
+      });
+    if (onSuggestBackups && a.backups.length < MAX_BACKUPS)
+      waysOut.push({ label: m.backups.suggest, onClick: onSuggestBackups });
+    if (!a.backups[0] && onAddBackup) waysOut.push({ label: m.backups.add, onClick: onAddBackup });
   }
   if (inWeather && movable)
     waysOut.push({
@@ -333,7 +334,7 @@ export function ActivityDialog({
           >
             <BackupsSection
               plan={a}
-              notes={backupNotes(issues)}
+              notes={backupNotes(issues, a.backups.length)}
               actions={backups}
               onAdd={onAddBackup}
               onPick={onPickBackup}

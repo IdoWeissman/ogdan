@@ -1,5 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { backupsById, MAX_BACKUPS, planAt, slotOf } from './backups';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  backupsById,
+  dropIdeas,
+  forgetIdeas,
+  keepIdeas,
+  keptIdeas,
+  MAX_BACKUPS,
+  NO_WISHES,
+  planAt,
+  restoreIdeas,
+  slotOf,
+} from './backups';
 
 it('gives a backup its plan’s time, never the one it was suggested for', () => {
   const surf = { id: 'surf', startTime: '08:00', partOfDay: null };
@@ -94,5 +105,55 @@ describe('planAt', () => {
     expect(at([{ ...lunch, booking: { type: 'STAY' as const } }], '13:00')).toBeUndefined();
     expect(at([full], '13:00')).toBe(full);
     expect(at([full, lunch], '13:00')).toBe(lunch);
+  });
+});
+
+describe('the AI’s ideas across a reload', () => {
+  const ideas = (title: string) => ({
+    ideas: [{ title, why: 'Indoors.', onePlace: true }],
+    chosen: new Set([title]),
+    wishes: NO_WISHES,
+  });
+  let text = '';
+  const reload = (from: string | null = text) => {
+    restoreIdeas(null, () => undefined);
+    forgetIdeas();
+    restoreIdeas(from, (next) => (text = next));
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('keeps them with their ticks, until they’re added, the day after, or a sign-out', () => {
+    vi.useFakeTimers();
+    reload(null);
+    keepIdeas('walk', ideas('Tiles'));
+    // a question still out has nothing to keep
+    keepIdeas('lunch', { ...ideas('x'), ideas: [], asking: Promise.resolve() });
+    reload();
+    expect([...keptIdeas.keys()]).toEqual(['walk']);
+    expect(keptIdeas.get('walk')).toEqual(ideas('Tiles'));
+    vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+    reload();
+    expect(keptIdeas.size).toBe(0);
+    keepIdeas('walk', ideas('Tiles'));
+    dropIdeas('walk');
+    expect(text).toBe('[]');
+    keepIdeas('walk', ideas('Tiles'));
+    forgetIdeas();
+    expect(text).toBe('[]');
+  });
+
+  it('keeps the latest few, and never what it can’t read', () => {
+    vi.useFakeTimers();
+    reload(null);
+    for (const key of ['a', 'b', 'c', 'd']) {
+      vi.advanceTimersByTime(1000);
+      keepIdeas(key, ideas(key));
+    }
+    reload();
+    expect([...keptIdeas.keys()].sort()).toEqual(['b', 'c', 'd']);
+    for (const bad of ['{', '{}', '[["a"]]', '[["a",1]]']) {
+      reload(bad);
+      expect(keptIdeas.size).toBe(0);
+    }
   });
 });

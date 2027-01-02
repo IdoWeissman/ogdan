@@ -66,6 +66,7 @@ import {
   PART_OF_DAY,
   endsAt,
   asksWho,
+  backupNotes,
   backupsById,
   hourOf,
   isOver,
@@ -1158,7 +1159,10 @@ export default function ItineraryScreen() {
             backup || !takesBackups(opened)
               ? undefined
               : opened.backups[0]
-                ? { label: it.dayPlan.seeBackups(opened.backups[0].title, opened.backups.length) }
+                ? {
+                    label: it.dayPlan.seeBackups(opened.backups[0].title, opened.backups.length),
+                    some: true,
+                  }
                 : canEdit && !openedDone
                   ? {
                       label: it.backups.add,
@@ -1167,7 +1171,11 @@ export default function ItineraryScreen() {
                   : undefined
           }
           onSuggest={
-            canEdit && !openedDone && !opened.backups.length && data?.trip?.assistantEnabled
+            canEdit &&
+            !openedDone &&
+            !backup &&
+            opened.backups.length < MAX_BACKUPS &&
+            data?.trip?.assistantEnabled
               ? () => goOn({ kind: 'suggest', id: openedPlan.id })
               : undefined
           }
@@ -1190,7 +1198,7 @@ export default function ItineraryScreen() {
           issues={[
             ...issues.filter((i) => i.activityId === opened.id),
             // a backup is done at its plan's time
-            ...openedAdvice(openedPlan.id),
+            ...(backup ? backupNotes(openedAdvice(openedPlan.id), 1) : openedAdvice(openedPlan.id)),
           ]}
           forecast={forecast}
           onEdit={() => goOn({ kind: 'edit', id: opened.id })}
@@ -1306,15 +1314,22 @@ export default function ItineraryScreen() {
           onAnswered={(n, kept) => ideasReady(openedPlan, n, kept)}
           onWrite={() => goOn({ kind: 'backup', id: openedPlan.id })}
           onAdded={(added, putBack) => {
-            backToBackups(openedPlan.id);
+            // where they came from, which names the new backup under the same warning
+            if (open.direct && open.from === 'plan' && openedDay) {
+              setOpen(null);
+              openDayPlan(openedDay.id);
+            } else backToBackups(openedPlan.id);
             const only = added.length === 1 && added[0];
             toast(
-              only ? it.backups.added(only.title) : it.backups.addedMany(added.length),
+              only
+                ? it.backups.added(only.title)
+                : it.backups.addedMany(added.length, openedPlan.title),
               takeBack(
                 added.map((b) => b.id),
                 () => {
                   putBack();
                   setPutBacks((n) => n + 1);
+                  toast(it.backups.takenBack(added.length));
                 },
               ),
             );

@@ -95,6 +95,8 @@ try {
         continue;
       }
       const page = isPublicScreen(route) ? signedOut : signedIn;
+      // each screen as it's first seen: the AI's ideas outlive a reload
+      await page.evaluate(() => sessionStorage.clear()).catch(() => undefined);
       await page.goto(BASE + path);
       await page.waitForLoadState('networkidle').catch(() => undefined);
       await page.waitForTimeout(500);

@@ -4,7 +4,7 @@ import { Button } from '../../components/Button';
 import { Skeleton } from '../../components/States';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
-import { takesBackups } from '../../lib/backups';
+import { MAX_BACKUPS, takesBackups } from '../../lib/backups';
 import { BOOKING_TYPES, liveState, type AgendaState } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -199,17 +199,21 @@ export function DayPlanDialog({
   const waysOut = ({ id, booking }: Stop['activity']) => {
     const plan = activities.find((a) => a.id === id);
     const backups = plan?.backups ?? [];
-    const adds = canEdit && !backups[0] && !!plan && takesBackups(plan);
+    const first = backups[0];
+    const adds = canEdit && !!plan && takesBackups(plan) && backups.length < MAX_BACKUPS;
     const ai = adds && onSuggestBackups;
     return [
-      ai && { label: msgs.itinerary.backups.suggest, backupsOf: id, onClick: () => ai(id) },
-      backups[0]
-        ? {
-            label: t.seeBackups(backups[0].title, backups.length),
-            backupsOf: id,
-            onClick: () => onOpen(id, 'backups'),
-          }
-        : adds && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
+      first && {
+        label: t.seeBackups(first.title, backups.length),
+        backupsOf: id,
+        onClick: () => onOpen(id, 'backups'),
+      },
+      ai && {
+        label: msgs.itinerary.backups.suggest,
+        backupsOf: first ? undefined : id,
+        onClick: () => ai(id),
+      },
+      adds && !first && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
       // a booking's time is fixed
       canEdit &&
         !booking && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },

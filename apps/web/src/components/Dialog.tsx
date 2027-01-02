@@ -180,7 +180,7 @@ function OpenDialog({
           {/* Phones: full-height sheet. From sm: as tall as the content, capped at 90vh minus the 2px border so the dialog itself never scrolls; only the body does, unless large text or a low screen leaves it no room. */}
           <div className="flex h-full flex-col sm:h-auto sm:max-h-[calc(90vh-2px)]">
             <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-              <h2 className="min-w-0 text-card-title font-bold text-balance line-clamp-3 wrap-anywhere">
+              <h2 className="min-w-0 text-card-title font-bold text-balance line-clamp-4 wrap-anywhere">
                 <bdi dir="auto">{title}</bdi>
               </h2>
               <button

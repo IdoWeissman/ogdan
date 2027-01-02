@@ -69,7 +69,7 @@ try {
   await s.shot('03-day-plan');
   // its backup is in the same storm, and the days to move to open at once, with their weather
   await page.getByRole('dialog', { name: /^Day plan/ }).getByRole('button', { name: /^Backup: Surfboard hire/ }).click();
-  await line('Storms expected at this time, for backups too').waitFor();
+  await line('Storms expected at this time, so check that the backup is indoors').waitFor();
   await page.waitForTimeout(400);
   await s.shot('03a-backup');
   await page.keyboard.press('Escape');

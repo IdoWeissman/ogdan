@@ -109,16 +109,19 @@ try {
   await dialog.getByRole('checkbox').nth(5).check();
   await s.shot('04c-suggested-more');
   await dialog.getByRole('button', { name: 'Add 2 backups' }).click();
-  await page.getByText('2 backups added.').waitFor();
+  await page.getByText(`2 backups added for ${PLAN}.`).waitFor();
   await dialog.getByText(/^That’s|Add a backup/).first().scrollIntoViewIfNeeded();
   await s.shot('04d-suggested-added');
   const withAi = (await day5()).activities.find((a) => a.id === planId);
   if (withAi.backups.length !== 4) throw new Error(`suggested: ${withAi.backups.length} backups`);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await page.waitForTimeout(1200);
+  await page.getByText('Backups removed. The AI’s ideas are still there.').waitFor();
   await expectPlan('suggested undone', PLAN, [BACKUP, IDEA]);
   // the ideas are back, with the ticks
   await dialog.getByRole('button', { name: 'Suggest an activity' }).click();
+  await dialog.getByRole('button', { name: 'Add 2 backups' }).waitFor();
+  // also after a reload, as when a phone unloads the tab behind Google Maps
+  await page.goto(`${s.base}/trips/${trip}/itinerary?suggest=${planId}`);
   await dialog.getByRole('button', { name: 'Add 2 backups' }).waitFor();
   // closed while it looks for more: a toast says when they're there
   await page.route('**/graphql', async (route) => {
@@ -133,12 +136,13 @@ try {
   await page.keyboard.press('Escape');
   await page.getByText(new RegExp(`backup ideas? for ${PLAN.replace(/[()]/g, '\\$&')}`)).waitFor();
   await s.shot('04e-ready');
-  await page.getByRole('button', { name: 'See them' }).click();
+  await page.getByRole('button', { name: /^See (it|them)$/ }).click();
   await dialog.getByText('Looking for: Food & drink').waitFor();
   await page.unroute('**/graphql');
   await dialog.getByRole('button', { name: 'Close' }).first().click();
   await page.getByRole('dialog', { name: 'Suggest an activity' }).waitFor({ state: 'detached' });
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  // it closes on the plan's own day, which isn't today
+  await card(PLAN).waitFor();
 
   await page.goto(`${s.base}/trips/${trip}/itinerary?day=${day.date.slice(0, 10)}`);
   await card(PLAN).scrollIntoViewIfNeeded();
@@ -190,6 +194,8 @@ try {
   await page.goto(`${s.base}/trips/${trip}/itinerary?activity=${planId}&lang=he`);
   await dialog.getByRole('heading', { name: 'חלופות' }).scrollIntoViewIfNeeded();
   await s.shot('09-plan-hebrew');
+  // the ideas from before are still there
+  await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${s.base}/trips/${trip}/itinerary?suggest=${planId}&lang=he`);
   await dialog.getByRole('button', { name: 'קבלת רעיונות' }).waitFor();
   await s.shot('09a-what-they-feel-like-hebrew');

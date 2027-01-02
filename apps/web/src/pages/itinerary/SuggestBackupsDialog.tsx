@@ -16,7 +16,9 @@ import {
   fromSuggestion,
   hourOf,
   ideasKey,
+  dropIdeas,
   keepAnswer,
+  keepIdeas,
   keptIdeas,
   lookUpUrl,
   MAX_BACKUPS,
@@ -96,8 +98,9 @@ export function SuggestBackupsDialog({
   const added = useRef(false);
   const room = MAX_BACKUPS - plan.backups.length;
 
-  const ask = (wanted: Wishes, instead = false) => {
+  const ask = (wish: Wishes, instead = false) => {
     if (asking) return Promise.resolve();
+    const wanted = { ...wish, indoors: !!weather };
     const before = askedFor;
     setAsking(true);
     setReplacing(instead);
@@ -139,7 +142,7 @@ export function SuggestBackupsDialog({
         setFailed(failure);
         const kept = keptIdeas.get(key);
         if (kept)
-          keptIdeas.set(key, {
+          keepIdeas(key, {
             ...kept,
             wishes: listedFor,
             asking: undefined,
@@ -154,7 +157,7 @@ export function SuggestBackupsDialog({
       }
     };
     const answered = answer();
-    keptIdeas.set(key, {
+    keepIdeas(key, {
       ideas: suggestions,
       chosen,
       wishes: before,
@@ -179,7 +182,7 @@ export function SuggestBackupsDialog({
     if (added.current) return;
     // what's typed in the form is only kept until there are ideas, which say what they're for
     const draft = choosing && !suggestions.length;
-    keptIdeas.set(key, {
+    keepIdeas(key, {
       ...keptIdeas.get(key),
       ideas: suggestions,
       chosen,
@@ -202,7 +205,7 @@ export function SuggestBackupsDialog({
       if (now?.failure) {
         setFailed(now.failure);
         setWishes(now.failure.wanted);
-        keptIdeas.set(key, { ...now, failure: undefined });
+        keepIdeas(key, { ...now, failure: undefined });
       } else setArrived({ n: ideas.length, at: 0 });
       setChoosing(!ideas.length && !now?.failure);
       setAsking(false);
@@ -250,9 +253,21 @@ export function SuggestBackupsDialog({
     const on = document.activeElement;
     const lost = !on || on === document.body || on instanceof HTMLDialogElement;
     if (!lost && on !== more.current) return;
-    if (arrived) document.getElementById(`${id}${arrived.at}-box`)?.focus();
-    else if (lost) lead.current?.focus();
+    if (arrived) {
+      const box = document.getElementById(`${id}${arrived.at}-box`);
+      box?.focus();
+      box?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+    } else if (lost) lead.current?.focus();
   }, [asking, choosing, arrived, id]);
+  // what came of it may be out of sight: more ideas are looked for under a long list
+  const waiting = useRef<HTMLDivElement>(null);
+  const why = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asking && !replacing) waiting.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, replacing]);
+  useEffect(() => {
+    if (!asking && failed) why.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking, failed]);
 
   const toggle = (title: string) => {
     const next = new Set(chosen);
@@ -267,12 +282,12 @@ export function SuggestBackupsDialog({
       const backups = suggestions.filter((s) => chosen.has(s.title)).map(fromSuggestion);
       const { data } = await addBackups({ variables: { planId: plan.id, backups } });
       added.current = true;
-      keptIdeas.delete(key);
+      dropIdeas(key);
       await onAdded(data?.addSuggestedBackups ?? [], () => {
         // asked again meanwhile: those count
         const now = keptIdeas.get(key);
         if (!now?.asking && !now?.ideas.length)
-          keptIdeas.set(key, { ideas: suggestions, chosen, wishes: askedFor });
+          keepIdeas(key, { ideas: suggestions, chosen, wishes: askedFor });
       });
     } catch (err) {
       setFailed({ kind: 'add', message: messageFromError(err, t.addFailed) });
@@ -298,6 +313,28 @@ export function SuggestBackupsDialog({
         </Button>
       )
     );
+  /** With ideas listed: said where it was asked, at the top for something else, under them for more. */
+  const askFailure = !choosing && askFailed && suggestions.length > 0 && (
+    <div ref={why} className="flex flex-wrap items-center justify-between gap-2">
+      <p
+        key={tries}
+        role="alert"
+        className={`min-w-[min(10rem,100%)] flex-1 text-sm wrap-anywhere ${quiet ? 'text-ink-secondary' : 'text-negative-ink'}`}
+      >
+        {askFailed.instead && askFailed.kind !== 'limit'
+          ? t.failedFor(askFailed.message)
+          : askFailed.message}
+      </p>
+      {wayOn}
+      {/* Suggest others would ask for what's listed again */}
+      {askFailed.instead && !quiet && (
+        <RetryButton
+          onRetry={() => ask(askFailed.wanted, true)}
+          onTried={() => setTries((n) => n + 1)}
+        />
+      )}
+    </div>
+  );
   const hour = hourOf(plan);
   const runningOut = left !== null && left <= FEW_QUESTIONS && (
     <p role="status" className="text-meta text-ink-secondary">
@@ -345,31 +382,16 @@ export function SuggestBackupsDialog({
             )}
           </>
         ) : (
-          // also while a change is tried again with nothing ticked, so Try again keeps the focus
+          // also while a change is tried again with nothing ticked, so the buttons stay
           (listed || (askFailed?.instead && suggestions.length > 0)) && (
             <>
-              {failed && (
-                <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                  <p
-                    key={tries}
-                    role="alert"
-                    className={`min-w-[min(10rem,100%)] flex-1 text-sm wrap-anywhere ${quiet ? 'text-ink-secondary' : 'text-negative-ink'}`}
-                  >
-                    {askFailed?.instead && askFailed.kind !== 'limit'
-                      ? t.failedFor(failed.message)
-                      : failed.message}
-                  </p>
-                  {wayOn}
-                  {/* Suggest others would ask for what's listed again */}
-                  {askFailed?.instead && !quiet && (
-                    <RetryButton
-                      onRetry={() => ask(askFailed.wanted, true)}
-                      onTried={() => setTries((n) => n + 1)}
-                    />
-                  )}
-                </div>
+              {failed?.kind === 'add' && (
+                <p role="alert" className="w-full text-sm wrap-anywhere text-negative-ink">
+                  {failed.message}
+                </p>
               )}
-              {full && (
+              {/* once they're in, the room that's left no longer counts them */}
+              {full && !saving && (
                 <p role="status" className="w-full text-meta text-ink-secondary">
                   {t.noMoreRoom(MAX_BACKUPS)}
                 </p>
@@ -394,11 +416,12 @@ export function SuggestBackupsDialog({
           <p ref={lead} tabIndex={-1} className="rounded-chip text-sm font-semibold">
             {t.insteadOf(plan.title, whenText(plan))}
           </p>
+          {choosing && <p className="text-meta text-ink-secondary">{t.byAi}</p>}
           {!choosing && (
             // with large text Change takes a line of its own
             <div className="flex flex-wrap items-center justify-between gap-x-3">
-              <p className="line-clamp-3 min-w-[min(10rem,100%)] flex-1 text-meta text-ink-secondary">
-                {t.lookingFor(wishesText(askedFor, t))}
+              <p className="min-w-[min(10rem,100%)] flex-1 text-meta text-ink-secondary">
+                {t.lookingFor(wishesText(askedFor, t), !!askedFor.indoors)}
               </p>
               {/* when nothing fits, the button under that does the same */}
               {askFailed?.kind !== 'nothing' && (
@@ -419,6 +442,7 @@ export function SuggestBackupsDialog({
               {t.suggestHint(
                 room,
                 ideas.some((s) => s.place?.openThen),
+                ideas.some((s) => !s.place && !s.onePlace),
               )}
             </p>
           )}
@@ -427,8 +451,9 @@ export function SuggestBackupsDialog({
               ? t.suggesting(plan.title)
               : listed && arrived && t.arrived(arrived.n, arrived.at > 0)}
           </p>
-          {asking && <p className="text-meta text-ink-secondary">{t.safeToClose}</p>}
+          {asking && !listed && <p className="text-meta text-ink-secondary">{t.safeToClose}</p>}
         </div>
+        {askFailed?.instead && askFailure}
         {choosing && (
           <>
             {weather && (
@@ -529,6 +554,9 @@ export function SuggestBackupsDialog({
                         id={`${id}${i}-about`}
                         className={`flex flex-col gap-0.5 ${off ? 'text-ink-muted' : 'text-ink-secondary'}`}
                       >
+                        <span className="text-meta">
+                          <bdi dir="auto">{s.why}</bdi>{' '}
+                        </span>
                         <span className="text-xs">
                           {s.location && <bdi dir="auto">{s.location}</bdi>}
                           {s.location && facts.length > 0 && ' · '}
@@ -543,10 +571,7 @@ export function SuggestBackupsDialog({
                             ) : (
                               <PinIcon size={14} className="mt-px shrink-0" />
                             ))}
-                          {checkText(s, hour, t)}{' '}
-                        </span>
-                        <span className="text-meta">
-                          <bdi dir="auto">{s.why}</bdi>
+                          {checkText(s, hour, t)}
                         </span>
                       </span>
                     </span>
@@ -572,7 +597,13 @@ export function SuggestBackupsDialog({
         )}
         {/* with nothing listed, Try again says that it's trying */}
         {asking && (!askFailed || suggestions.length > 0) && (
-          <div className="flex flex-col gap-2" aria-busy="true">
+          <div ref={waiting} className="flex flex-col gap-2" aria-busy="true">
+            {listed && (
+              <div className="text-meta text-ink-secondary">
+                <p aria-hidden="true">{t.suggesting(plan.title)}</p>
+                <p>{t.safeToClose}</p>
+              </div>
+            )}
             <Skeleton className="h-28 rounded-control" />
             <Skeleton className="h-28 rounded-control" />
             <Skeleton className="h-28 rounded-control" />
@@ -589,7 +620,13 @@ export function SuggestBackupsDialog({
           ) : (
             <ErrorState message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />
           ))}
+        {!askFailed?.instead && askFailure}
         {listed && !full && askFailed?.kind !== 'limit' && runningOut}
+        {listed && !full && askFailed?.kind !== 'limit' && noneLeft && (
+          <Button variant="secondary" className="self-start" disabled={saving} onClick={onWrite}>
+            {t.writeOwn}
+          </Button>
+        )}
         {listed && !full && askFailed?.kind !== 'limit' && !noneLeft && (
           <Button
             ref={more}

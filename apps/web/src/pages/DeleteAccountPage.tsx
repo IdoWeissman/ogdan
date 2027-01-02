@@ -11,6 +11,7 @@ import { messageFromError } from '../lib/errors';
 import { GoogleCancelled, useGoogleSignIn } from '../lib/google';
 import { useMessages } from '../lib/language';
 import { useHoldNotice } from '../lib/noticeHold';
+import { forgetIdeas } from '../lib/keptIdeas';
 import { clearSnapshots } from '../lib/overviewSnapshot';
 import { MeDocument } from '../lib/session';
 
@@ -74,6 +75,7 @@ export function DeleteAccountPage() {
     setGoogleCode(null); // one use: a retry asks Google again
     if (!res?.data?.deleteAccount) return;
     clearSnapshots();
+    forgetIdeas();
     await client.clearStore();
     setDone(true);
   };
