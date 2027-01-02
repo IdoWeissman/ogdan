@@ -364,7 +364,7 @@ export function ProposalsPage() {
           days={days}
           startText={importing}
           onClose={closeImport}
-          onAdded={({ ids, as, day, date }) => {
+          onAdded={({ ids, said, as, date }) => {
             void client.refetchQueries({ include: 'active' });
             closeImport();
             const undo = {
@@ -375,13 +375,13 @@ export function ProposalsPage() {
             if (as === 'ideas') {
               setStatus('PROPOSED');
               setAdded(ids);
-              toast(importText.addedIdeas(ids.length), { action: undo });
+              toast(said, { action: undo });
             } else
-              toast(importText.addedPlans(ids.length, day ?? itinerary.unplanned), {
+              toast(said, {
                 also: {
                   label: importText.view,
                   onAction: () =>
-                    void navigate(`/trips/${trip.id}/itinerary${date ? `?day=${date}` : ''}`),
+                    void navigate(`/trips/${trip.id}/itinerary?day=${date ?? 'unplanned'}`),
                 },
                 action: undo,
               });

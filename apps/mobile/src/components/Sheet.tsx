@@ -114,11 +114,14 @@ export function Sheet({
   top,
   scrollRef,
   dirty = false,
+  leaving,
   flush = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Set while something else in it, such as a way to another screen, waits for the same question. */
+  leaving?: { proceed: () => void; reset: () => void } | null;
   /** Something was typed: closing asks before throwing it away. */
   dirty?: boolean;
   /** The content is rows that run edge to edge and bring their own 16px sides (a list of choices). */
@@ -133,12 +136,13 @@ export function Sheet({
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const t = useMessages();
-  const [asking, setAsking] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const asking = (closing && dirty) || !!leaving;
   const [shown, setShown] = useState(false);
   const rise = useRise(height);
   const bottomInset = useKeyboardUp() ? 0 : insets.bottom;
-  const hasFooter = !!footer || (asking && dirty);
-  const close = () => (dirty ? setAsking(true) : onClose());
+  const hasFooter = !!footer || asking;
+  const close = () => (dirty ? setClosing(true) : onClose());
   return (
     <Modal
       visible
@@ -203,20 +207,23 @@ export function Sheet({
             <SheetShown value={shown}>{children}</SheetShown>
           </ScrollView>
           <SheetToast />
-          {asking && dirty ? (
+          {asking ? (
             <View style={[styles.footer, { gap: space.s }]} accessibilityLiveRegion="assertive">
               <Text variant="strong">{t.common.discardAsk}</Text>
               <View style={{ flexDirection: 'row', gap: space.s }}>
                 <Button
                   variant="secondary"
                   label={t.common.keepEditing}
-                  onPress={() => setAsking(false)}
+                  onPress={() => {
+                    setClosing(false);
+                    leaving?.reset();
+                  }}
                   style={{ flex: 1 }}
                 />
                 <Button
                   variant="confirmDelete"
                   label={t.common.discard}
-                  onPress={onClose}
+                  onPress={leaving?.proceed ?? onClose}
                   style={{ flex: 1 }}
                 />
               </View>

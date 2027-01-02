@@ -31,15 +31,21 @@ import { useMessages } from '../../../../../src/lib/language';
 import type { MapStop } from '../../../../../src/lib/mapStops';
 import { pickPicture } from '../../../../../src/lib/pick';
 import {
+  addedLine,
   addLabel,
+  chosenLine,
+  fresh,
   googleUrl,
+  isMany,
   MAX_PLACES_TEXT,
+  missedLine,
   onGoogle,
   onlyMapsLinks,
   pictureProblem,
   placeArea,
+  selectAll,
+  toggled,
   toImported,
-  type FoundPlace,
   type PlacesFound,
 } from '../../../../../src/lib/shared';
 import { takeSharedImport } from '../../../../../src/lib/sharedImport';
@@ -72,17 +78,14 @@ export const ImportPlacesDocument = graphql(`
   ) {
     importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
       id
+      place {
+        id
+      }
     }
   }
 `);
 
 type Params = { shared?: string; text?: string; as?: string; day?: string };
-
-/** Up to these, each can be ticked on its own: no Clear all. */
-const FEW = 3;
-
-/** What starts ticked: the places that aren't on the trip yet. */
-const fresh = (places: FoundPlace[]) => new Set(places.flatMap((p, i) => (p.onTrip ? [] : i)));
 
 /**
  * Import places on the phone (rules §2 · 21, M1–M4 · App import places): paste a text or Google
@@ -137,23 +140,30 @@ function ImportPlacesScreen() {
   };
   // The phone's Back goes one step back, like the one at the top.
   const letGo = usePreventRemove((dirty || reading) && !done, ({ repeat }) => {
+    if (saving) return; // it goes on by itself once they're added
     if (reading) stop();
     else if (reviewing) setReviewing(false);
     else setLeave({ go: repeat });
   });
 
-  const goTo = (screen: 'itinerary' | 'proposals') => {
+  const goTo = (screen: 'itinerary' | 'proposals', added?: string[]) => {
     router.dismissTo({ pathname: '/trips/[id]/itinerary', params: { id: trip.id } });
     if (screen === 'proposals')
-      router.navigate({ pathname: '/trips/[id]/proposals', params: { id: trip.id } });
+      router.navigate({
+        pathname: '/trips/[id]/proposals',
+        params: { id: trip.id, ...(added && { added: added.join() }) },
+      });
   };
   const close = () => {
     if (dirty) setLeave({ go: () => goTo(params.as === 'ideas' ? 'proposals' : 'itinerary') });
     else goTo(params.as === 'ideas' ? 'proposals' : 'itinerary');
   };
 
-  // What was read stays good until it's changed: asking again would cost again.
+  // What was read, or is still being read, stays good until it's changed: asking again would cost
+  // again.
+  const asked = useRef<Promise<PlacesFound> | null>(null);
   const changed = () => {
+    asked.current = null;
     setFound(null);
     setFailed(null);
     setPictureFailed(null);
@@ -169,10 +179,6 @@ function ImportPlacesScreen() {
     }
   };
 
-  /** What of it isn't in the list. */
-  const noteOn = (answer: PlacesFound | null) =>
-    [answer?.missed && t.missed[answer.missed], answer?.more && t.more].filter(Boolean).join(' ');
-
   const find = async (pressed = true) => {
     if (found && found.missed !== 'unanswered') return setReviewing(true);
     const problem = picture && pictureProblem({ type: picture.mimeType, size: picture.size });
@@ -181,9 +187,11 @@ function ImportPlacesScreen() {
     setPictureFailed(null);
     setReading(true);
     setFailed(null);
+    const asking = (asked.current ??= readPlacesIn(trip.id, { text, picture, pressed }));
     try {
-      const answer = await readPlacesIn(trip.id, { text, picture, pressed });
+      const answer = await asking;
       if (turn !== reads.current) return;
+      asked.current = null;
       if (!answer.places.length) return setFailed(t.none);
       setFound(answer);
       setChosen(fresh(answer.places));
@@ -191,9 +199,10 @@ function ImportPlacesScreen() {
       setSelected(null);
       setReviewing(true);
       AccessibilityInfo.announceForAccessibility(
-        [t.foundTitle(answer.places.length), noteOn(answer)].filter(Boolean).join('. '),
+        [t.foundTitle(answer.places.length), missedLine(answer)].filter(Boolean).join('. '),
       );
     } catch (err) {
+      if (asked.current === asking) asked.current = null;
       if (turn === reads.current) setFailed(err instanceof Error ? err.message : t.readFailed);
     } finally {
       if (turn === reads.current) setReading(false);
@@ -239,43 +248,40 @@ function ImportPlacesScreen() {
   // only opened where maps are set up.
   const showMap = !!data?.maps.mapEnabled && stops.length > 0;
   const toggle = (i: number) => {
-    const next = new Set(chosen);
-    if (!next.delete(i)) next.add(i);
-    setChosen(next);
+    setChosen(toggled(chosen, i));
     setSelected(String(i));
   };
 
   const add = async () => {
     setFailed(null);
     const day = toDay;
+    const sent = places.filter((_, i) => chosen.has(i));
     try {
-      const { data: added } = await importPlaces({
+      const { data } = await importPlaces({
         variables: {
           tripId: trip.id,
-          places: places.filter((_, i) => chosen.has(i)).map(toImported),
+          places: sent.map(toImported),
           scheduleNow: as === 'plans',
           dayId: day?.id ?? null,
         },
       });
-      const ids = (added?.importPlaces ?? []).map((a) => a.id);
+      const added = data?.importPlaces ?? [];
+      const ids = added.map((a) => a.id);
       // they're added: a failed refresh mustn't offer to add them again
       await client.refetchQueries({ include: 'active' }).catch(() => undefined);
-      if (as === 'ideas') toast(t.addedIdeas(ids.length), takeBack(...ids));
-      else
-        toast(
-          t.addedPlans(ids.length, day ? dayTitle(day, today) : itinerary.unplanned),
-          takeBack(...ids),
-        );
+      const pins = sent.filter((p) => p.match).length;
+      const where = day ? dayTitle(day, today) : itinerary.unplanned;
+      toast(addedLine(added, pins, as, where), takeBack(...ids));
       letGo();
       setDone(true);
-      goTo(as === 'ideas' ? 'proposals' : 'itinerary');
+      goTo(as === 'ideas' ? 'proposals' : 'itinerary', ids);
     } catch (err) {
       setFailed(messageFromError(err, t.addFailed));
     }
   };
 
   const tooLong = text.trim().length > MAX_PLACES_TEXT;
-  const notes = noteOn(found);
+  const notes = missedLine(found);
 
   return (
     <KeyboardScreen>
@@ -315,15 +321,38 @@ function ImportPlacesScreen() {
                 </Text>
               </View>
             )}
+            <View style={{ gap: space.s }}>
+              <Text variant="strong">{t.addAs}</Text>
+              <Segmented
+                kind="radio"
+                label={t.addAs}
+                value={as}
+                onChange={setAs}
+                disabled={saving}
+                options={[
+                  { value: 'ideas', label: t.asIdeas },
+                  { value: 'plans', label: t.asPlans },
+                ]}
+              />
+            </View>
+            {as === 'plans' && (
+              <PickerField
+                label={t.day}
+                value={toDay?.id ?? UNPLANNED}
+                onChange={setPickedDay}
+                options={dayOptions(days, today)}
+                openAt={days.find((d) => d.date.slice(0, 10) >= today)?.id}
+              />
+            )}
             <View style={styles.count}>
-              <Text variant="ui" color={colors.inkSecondary}>
-                {places.length > FEW ? t.chosen(chosen.size, places.length) : t.choose}
+              <Text variant="ui" color={colors.inkSecondary} accessibilityLiveRegion="polite">
+                {chosenLine(places, chosen.size)}
               </Text>
-              {places.length > FEW && (
+              {isMany(places) && (
                 <TextButton
                   label={chosen.size ? t.clearAll : t.selectAll}
                   disabled={saving}
-                  onPress={() => setChosen(chosen.size ? new Set() : fresh(places))}
+                  onPress={() => setChosen(chosen.size ? new Set() : selectAll(places))}
                 />
               )}
             </View>
@@ -331,12 +360,13 @@ function ImportPlacesScreen() {
               {places.map((p, i) => {
                 const on = chosen.has(i);
                 const google = onGoogle(p);
+                const called = google.called && t.onMapsAs(google.called);
                 const off = unpinned.has(i);
                 const stop = stops.find((s) => s.key === String(i));
                 const about = [
                   placeArea(p),
                   p.note,
-                  google && t.onMaps(google),
+                  google.at && t.onMaps(google.at),
                   off ? t.noPin : data?.maps.placesEnabled && !p.match && t.notOnMaps,
                 ].flatMap((line) => line || []);
                 return (
@@ -344,7 +374,7 @@ function ImportPlacesScreen() {
                     <Pressable
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on, disabled: saving }}
-                      accessibilityLabel={[p.name, ...about, p.onTrip && t.onTrip]
+                      accessibilityLabel={[p.name, called, ...about, p.onTrip && t.onTrip]
                         .filter(Boolean)
                         .join(', ')}
                       disabled={saving}
@@ -356,6 +386,11 @@ function ImportPlacesScreen() {
                       </View>
                       <View style={styles.words}>
                         <Text variant="strong">{p.name}</Text>
+                        {called && (
+                          <Text variant="meta" style={{ fontFamily: font.semibold }}>
+                            {called}
+                          </Text>
+                        )}
                         {about.map((line) => (
                           <Text key={line} variant="meta" color={colors.inkSecondary}>
                             {line}
@@ -384,11 +419,7 @@ function ImportPlacesScreen() {
                           label={off ? t.putBack : t.notThis}
                           about={t.forPlace(p.name)}
                           disabled={saving}
-                          onPress={() => {
-                            const next = new Set(unpinned);
-                            if (!next.delete(i)) next.add(i);
-                            setUnpinned(next);
-                          }}
+                          onPress={() => setUnpinned(toggled(unpinned, i))}
                         />
                       </View>
                     )}
@@ -396,29 +427,6 @@ function ImportPlacesScreen() {
                 );
               })}
             </View>
-            <View style={{ gap: space.s }}>
-              <Text variant="strong">{t.addAs}</Text>
-              <Segmented
-                kind="radio"
-                label={t.addAs}
-                value={as}
-                onChange={setAs}
-                disabled={saving}
-                options={[
-                  { value: 'ideas', label: t.asIdeas },
-                  { value: 'plans', label: t.asPlans },
-                ]}
-              />
-            </View>
-            {as === 'plans' && (
-              <PickerField
-                label={t.day}
-                value={toDay?.id ?? UNPLANNED}
-                onChange={setPickedDay}
-                options={dayOptions(days, today)}
-                openAt={days.find((d) => d.date.slice(0, 10) >= today)?.id}
-              />
-            )}
           </ScrollView>
           <View style={styles.footer}>
             {failed && (

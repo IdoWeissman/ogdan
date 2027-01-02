@@ -29,6 +29,8 @@ const en = {
     `That’s longer than ${max} characters. Paste only the part with the places.`,
   foundTitle: (n: number) => (n === 1 ? '1 place found' : `${n} places found`),
   choose: 'Check them, and choose which to add.',
+  allOnTrip: (n: number) =>
+    n === 1 ? 'It’s on the trip already.' : 'They’re all on the trip already.',
   chosen: (n: number, of: number) => `${n} of ${of} chosen`,
   clearAll: 'Clear all',
   selectAll: 'Select all',
@@ -45,6 +47,8 @@ const en = {
   },
   places: 'Places found',
   onMaps: (place: string) => `On Google Maps: ${place}`,
+  /** When that's another name than the source's. */
+  onMapsAs: (name: string) => `Google calls it ${name}`,
   notOnMaps: 'Not on Google Maps, so no pin.',
   see: 'See on Google Maps',
   notThis: 'Not this place',
@@ -68,6 +72,9 @@ const en = {
     n === 1 ? '1 idea added to Proposals.' : `${n} ideas added to Proposals.`,
   addedPlans: (n: number, where: string) =>
     n === 1 ? `1 place added: ${where}.` : `${n} places added: ${where}.`,
+  /** After the two above. */
+  unpinned: (n: number) =>
+    n === 1 ? 'One was added without its pin.' : `${n} were added without their pins.`,
   view: 'View',
   /** Phone app only. */
   app: {
@@ -93,7 +100,7 @@ const he: Translation<typeof en> = {
   notYet:
     'עדיין אי אפשר לפתוח קישורים ל-TikTok, ל-Instagram, לאתרים אחרים ולרשימות של Google Maps. הטקסט שלהם או צילום מסך כן עובדים.',
   privacy:
-    'ה-AI ‏(Claude) קורא את הטקסט ואת התמונה, אבל לא קישורי Google Maps. אוגדן לא שומר את הטקסט או את התמונה.',
+    'ה-AI ‏(Claude) קורא את הטקסט ואת התמונה, אבל לא קישורי Google Maps. אוגדן לא שומר את הטקסט ולא את התמונה.',
   find: 'חיפוש מקומות',
   finding: 'מחפשים מקומות…',
   findingLong: 'קוראים ומחפשים כל מקום ב-Google Maps…',
@@ -104,10 +111,11 @@ const he: Translation<typeof en> = {
   tooLong: (max) => `הטקסט ארוך מ-${max} תווים. מדביקים רק את החלק עם המקומות.`,
   foundTitle: (n) => (n === 1 ? 'נמצא מקום אחד' : `נמצאו ${n} מקומות`),
   choose: 'כדאי לבדוק אותם ולבחור מה להוסיף.',
-  chosen: (n, of) => `נבחרו ${n} מתוך ${of}`,
+  allOnTrip: (n) => (n === 1 ? 'הוא כבר בטיול.' : 'כולם כבר בטיול.'),
+  chosen: (n, of) => (n === 1 ? `נבחר מקום אחד מתוך ${of}` : `נבחרו ${n} מתוך ${of}`),
   clearAll: 'ניקוי הבחירה',
   selectAll: 'בחירת הכול',
-  discardAsk: 'לבטל את הייבוא?',
+  discardAsk: 'לוותר על הייבוא?',
   several: 'יש לכם רשימה או צילום מסך? ייבוא מקומות',
   more: 'יש בזה עוד מקומות חוץ מאלה. אפשר לייבא את השאר בנפרד.',
   missed: {
@@ -118,6 +126,7 @@ const he: Translation<typeof en> = {
   },
   places: 'מקומות שנמצאו',
   onMaps: (place) => `ב-Google Maps: ${place}`,
+  onMapsAs: (name) => `ב-Google Maps זה נקרא ${name}`,
   notOnMaps: 'לא נמצא ב-Google Maps, אז בלי סימון במפה.',
   see: 'הצגה ב-Google Maps',
   notThis: 'זה לא המקום',
@@ -131,13 +140,14 @@ const he: Translation<typeof en> = {
   day: 'יום',
   addNone: 'הוספת מקומות',
   addAsIdeas: (n) => (n === 1 ? 'הוספת רעיון אחד' : `הוספת ${n} כרעיונות`),
-  addToday: (n) => (n === 1 ? 'הוספת מקום אחד להיום' : `הוספת ${n} להיום`),
-  addToDay: (n, day) => (n === 1 ? `הוספת מקום אחד ליום ${day}` : `הוספת ${n} ליום ${day}`),
-  addUnplanned: (n) => (n === 1 ? 'הוספת מקום אחד בלי יום' : `הוספת ${n} בלי יום`),
+  addToday: (n) => (n === 1 ? 'הוספת מקום אחד להיום' : `הוספת ${n} מקומות להיום`),
+  addToDay: (n, day) => (n === 1 ? `הוספת מקום אחד ליום ${day}` : `הוספת ${n} מקומות ליום ${day}`),
+  addUnplanned: (n) => (n === 1 ? 'הוספת מקום אחד בלי יום' : `הוספת ${n} מקומות בלי יום`),
   adding: 'מוסיפים…',
   addFailed: 'לא הצלחנו להוסיף אותם. אפשר לנסות שוב.',
   addedIdeas: (n) => (n === 1 ? 'רעיון אחד נוסף להצעות.' : `${n} רעיונות נוספו להצעות.`),
   addedPlans: (n, where) => (n === 1 ? `מקום אחד נוסף: ${where}.` : `${n} מקומות נוספו: ${where}.`),
+  unpinned: (n) => (n === 1 ? 'אחד נוסף בלי סימון במפה.' : `${n} נוספו בלי סימון במפה.`),
   view: 'הצגה',
   app: {
     choosePhoto: 'בחירת צילום מסך',

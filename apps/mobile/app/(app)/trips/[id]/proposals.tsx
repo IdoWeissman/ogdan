@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@apollo/client/react';
-import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Animated,
@@ -139,6 +139,17 @@ export default function ProposalsScreen() {
     );
   const [status, setStatus] = useState<ActivityStatus>('PROPOSED');
   const [proposing, setProposing] = useState(false);
+  // Ideas just imported (`?added=`): marked until you leave, and the first brought into view.
+  const { added } = useLocalSearchParams<{ added?: string }>();
+  const fresh = added?.split(',') ?? [];
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const shown = useRef<string>(undefined);
+  const [marked, setMarked] = useState(added);
+  if (marked !== added) {
+    setMarked(added);
+    if (added) setStatus('PROPOSED');
+  }
+  useFocusEffect(useCallback(() => () => router.setParams({ added: undefined }), []));
   const [refreshing, setRefreshing] = useState(false);
   const { data, loading, error, refetch } = useQuery(ProposalListDocument, {
     variables: { id: trip.id, status },
@@ -193,6 +204,7 @@ export default function ProposalsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
+        ref={scroll}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
@@ -253,7 +265,9 @@ export default function ProposalsScreen() {
             }
           />
         ) : (
-          proposals.map((p) => {
+          proposals.map((p, i) => {
+            const isNew = fresh.includes(p.id);
+            const first = isNew && proposals.findIndex((q) => fresh.includes(q.id)) === i;
             const remaining = Math.max(0, threshold - p.voteCount);
             const open = p.status === 'PROPOSED';
             const meta = [
@@ -263,7 +277,15 @@ export default function ProposalsScreen() {
               .filter(Boolean)
               .join(' · ');
             return (
-              <View key={p.id} style={styles.card}>
+              <View
+                key={p.id}
+                style={[styles.card, isNew && styles.cardNew]}
+                onLayout={({ nativeEvent }) => {
+                  if (!first || shown.current === added) return;
+                  shown.current = added;
+                  scroll.current?.scrollTo({ y: nativeEvent.layout.y - space.m, animated: false });
+                }}
+              >
                 <View style={{ gap: 2 }}>
                   <Text variant="title">{p.title}</Text>
                   {meta ? (
@@ -582,6 +604,7 @@ const styles = StyleSheet.create({
   // large text (§1.6): the text gets the full width and the button drops under it
   headStack: { alignItems: 'flex-start', gap: space.s + 4 },
   headTextStacked: { alignSelf: 'stretch' },
+  cardNew: { borderColor: colors.accent, backgroundColor: colors.accentTint },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,

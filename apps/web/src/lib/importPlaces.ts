@@ -95,18 +95,70 @@ export async function takeBackAll(
   return failed;
 }
 
-/** What Google has for it, to check it by: its name there when that's another one, and its address. */
-export function onGoogle(p: FoundPlace): string | null {
-  if (!p.match) return null;
+/**
+ * What Google has for it, to check it by: its name there when that's another one, and its address
+ * (or else its name).
+ */
+export function onGoogle({ name, match }: FoundPlace): {
+  called: string | null;
+  at: string | null;
+} {
+  if (!match) return { called: null, at: null };
   const plain = (s: string) =>
     s
       .normalize('NFKD')
       .toLocaleLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, '');
-  const other = plain(p.match.name) !== plain(p.name);
-  return [(other || !p.match.address) && p.match.name, p.match.address]
-    .flatMap((part) => (part ? isolated(part) : []))
-    .join(', ');
+  const called = plain(match.name) !== plain(name) ? isolated(match.name) : null;
+  const at = match.address ?? (called ? null : match.name);
+  return { called, at: at && isolated(at) };
+}
+
+/** Up to these, each can be ticked on its own: no Clear all. */
+const FEW = 3;
+export const isMany = (places: FoundPlace[]) => places.length > FEW;
+
+/** What starts ticked: the places that aren't on the trip yet. */
+export const fresh = (places: FoundPlace[]) =>
+  new Set(places.flatMap((p, i) => (p.onTrip ? [] : i)));
+
+/** Select all: those, or every one when they're all on the trip. */
+export const selectAll = (places: FoundPlace[]) => {
+  const some = fresh(places);
+  return some.size ? some : new Set(places.keys());
+};
+
+/** One more in the set, or one fewer. */
+export function toggled(set: ReadonlySet<number>, i: number): ReadonlySet<number> {
+  const next = new Set(set);
+  if (!next.delete(i)) next.add(i);
+  return next;
+}
+
+/** Over the list: how many are chosen, or what to do. */
+export function chosenLine(places: FoundPlace[], chosen: number): string {
+  const t = messagesFor().importPlaces;
+  if (isMany(places)) return t.chosen(chosen, places.length);
+  return places.every((p) => p.onTrip) ? t.allOnTrip(places.length) : t.choose;
+}
+
+/** What of the source isn't in the list. */
+export function missedLine(found: PlacesFound | null): string {
+  const t = messagesFor().importPlaces;
+  return [found?.missed && t.missed[found.missed], found?.more && t.more].filter(Boolean).join(' ');
+}
+
+/** Once they're added: how many, where, and how many went without the pin they had (`pins`). */
+export function addedLine(
+  added: { place?: unknown }[],
+  pins: number,
+  as: 'ideas' | 'plans',
+  where: string,
+): string {
+  const t = messagesFor().importPlaces;
+  const lost = pins - added.filter((a) => a.place).length;
+  const line = as === 'ideas' ? t.addedIdeas(added.length) : t.addedPlans(added.length, where);
+  return lost > 0 ? `${line} ${t.unpinned(lost)}` : line;
 }
 
 export const toImported = (p: FoundPlace): ImportedPlaceInput => ({

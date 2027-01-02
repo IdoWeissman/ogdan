@@ -44,7 +44,7 @@ interface Props {
   /** Its part of the day has a problem: starts on Time, whose list opens where it would fit. */
   noRoom?: boolean;
   /** Adding on a phone: several at once instead, starting with what was typed. */
-  onImport?: (title: string) => void;
+  onImport?: (title: string, dayId: string) => void;
   onClose: () => void;
   onSaved: (
     saved: {
@@ -121,6 +121,12 @@ export function ActivityFormDialog({
     link: problems.link && (tried || values.link.length > 3) ? t[problems.link] : null,
   };
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
+  // Import places takes only the title and the day along; anything else typed is asked about first.
+  const [toImport, setToImport] = useState(false);
+  const goImport = () => onImport?.(values.title.trim(), values.dayId ?? UNPLANNED);
+  const leavesMore =
+    JSON.stringify({ ...values, title: '', dayId: null }) !==
+    JSON.stringify({ ...initial, title: '', dayId: null });
   const booked = Boolean(a?.booking);
   /** The day and time come from elsewhere: its booking, or the plan it's a backup of. */
   const fixed = booked || !!backupOf;
@@ -231,6 +237,7 @@ export function ActivityFormDialog({
       onClose={onClose}
       dirty={dirty}
       saving={saving}
+      leaving={toImport ? { proceed: goImport, reset: () => setToImport(false) } : null}
       title={backupOf ? (a ? m.backups.editTitle : m.backups.add) : a ? t.editTitle : t.addTitle}
       footer={
         <>
@@ -260,7 +267,7 @@ export function ActivityFormDialog({
           <button
             type="button"
             disabled={saving}
-            onClick={() => onImport(values.title.trim())}
+            onClick={() => (leavesMore ? setToImport(true) : goImport())}
             className="-my-2 min-h-11 self-start text-start text-sm font-bold text-accent-strong hover:text-accent-hover"
           >
             {msgs.importPlaces.several}

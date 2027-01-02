@@ -124,7 +124,7 @@ it('ticks the places that are new, and adds the ticked ones', async () => {
             dayId: null,
           },
         },
-        result: { data: { importPlaces: [{ __typename: 'Activity', id: 'a1' }] } },
+        result: { data: { importPlaces: [{ __typename: 'Activity', id: 'a1', place: null }] } },
       },
     ],
   });
@@ -146,8 +146,9 @@ it('ticks the places that are new, and adds the ticked ones', async () => {
   await vi.waitFor(() =>
     expect(onAdded).toHaveBeenCalledWith({
       ids: ['a1'],
+      // Google no longer had it: it's added all the same
+      said: '1 place added: Unplanned. One was added without its pin.',
       as: 'plans',
-      day: null,
       date: null,
     }),
   );
@@ -176,13 +177,13 @@ it('shows what Google has, and adds a wrong one without its pin', async () => {
     mocks: [
       {
         request: { query: ImportPlacesDocument, variables },
-        result: { data: { importPlaces: [{ __typename: 'Activity', id: 'a1' }] } },
+        result: { data: { importPlaces: [{ __typename: 'Activity', id: 'a1', place: null }] } },
       },
     ],
   });
   type('The viewpoint in Graça');
   fireEvent.click(await button('Find places'));
-  expect(await screen.findByText(/Miradouro Sophia.*Rua 1/)).toBeTruthy();
+  expect(await screen.findByText(/^Google calls it .*Miradouro Sophia/)).toBeTruthy();
   const see = screen.getByRole('link', { name: /^See on Google Maps/, hidden: true });
   expect(see.getAttribute('href')).toContain('query_place_id=g-Gra');
   fireEvent.click(await button('Not this place: Graça viewpoint'));
@@ -206,6 +207,15 @@ it('clears and ticks a long list at once', async () => {
   expect(screen.getByText('3 of 4 chosen')).toBeTruthy();
 });
 
+it('can still tick everything when it is all on the trip', async () => {
+  const places = ['A', 'B', 'C', 'D'].map((n) => place(n, { onTrip: true }));
+  open(answers(200, { places }));
+  type('A, B, C and D');
+  fireEvent.click(await button('Find places'));
+  fireEvent.click(await button('Select all'));
+  expect(screen.getByText('4 of 4 chosen')).toBeTruthy();
+});
+
 it('goes one step back from the places, and stops reading without asking', async () => {
   let answer = (_: Response) => {};
   const fetch = vi.fn(() => new Promise<Response>((done) => (answer = done)));
@@ -218,9 +228,10 @@ it('goes one step back from the places, and stops reading without asking', async
   expect(screen.queryByRole('checkbox', { hidden: true })).toBeNull();
   expect(screen.queryByText('Discard this import?')).toBeNull();
 
+  // pressed again, it shows that answer instead of asking twice
   fireEvent.click(await button('Find places'));
-  await act(async () => answer(found()));
   await box('LX Factory');
+  expect(fetch).toHaveBeenCalledTimes(1);
   await act(() => router.navigate(-1));
   expect(screen.getByDisplayValue('LX Factory')).toBeTruthy();
   expect(screen.queryByText('Discard this import?')).toBeNull();

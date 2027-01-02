@@ -10,16 +10,22 @@ import { Skeleton } from '../../components/States';
 import { messageFromError } from '../../lib/errors';
 import { formatDay, todayIn } from '../../lib/format';
 import {
+  addedLine,
   addLabel,
+  chosenLine,
+  fresh,
   googleUrl,
+  isMany,
   MAX_PLACES_TEXT,
+  missedLine,
   onGoogle,
   onlyMapsLinks,
   pictureProblem,
   placeArea,
   readPlaces,
+  selectAll,
+  toggled,
   toImported,
-  type FoundPlace,
   type PlacesFound,
 } from '../../lib/importPlaces';
 import { useMessages } from '../../lib/language';
@@ -31,19 +37,14 @@ import { GoogleMap, type Stop } from './TripMap';
 type As = 'ideas' | 'plans';
 export interface Imported {
   ids: string[];
+  /** "3 places added: Unplanned." */
+  said: string;
   as: As;
-  /** "Day 2 · Sun, Nov 15"; null for plans without a day. */
-  day: string | null;
-  /** That day's date, to open it. */
+  /** That day's date, to open it; null for plans without a day. */
   date: string | null;
 }
 
 const NO_DAY = 'none';
-/** Up to these, each can be ticked on its own: no Clear all. */
-const FEW = 3;
-
-/** What starts ticked: the places that aren't on the trip yet. */
-const fresh = (places: FoundPlace[]) => new Set(places.flatMap((p, i) => (p.onTrip ? [] : i)));
 
 /** Import places (rules §2 · 21): what someone copied → the places in it → ideas or plans. */
 export function ImportPlacesDialog({
@@ -53,6 +54,7 @@ export function ImportPlacesDialog({
   startText = '',
   onClose,
   onAdded,
+  returnFocus,
 }: {
   days: { id: string; position: number; date: string }[];
   /** What they're added as unless changed. */
@@ -62,6 +64,8 @@ export function ImportPlacesDialog({
   startText?: string;
   onClose: () => void;
   onAdded: (added: Imported) => void;
+  /** Where focus goes on closing when it was opened from a form that's gone. */
+  returnFocus?: () => HTMLElement | null | undefined;
 }) {
   const { trip } = useTrip();
   const m = useMessages();
@@ -87,8 +91,11 @@ export function ImportPlacesDialog({
   const preview = useMemo(() => picture && URL.createObjectURL(picture), [picture]);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
-  // What was read stays good until it's changed: asking again would cost again.
+  // What was read, or is still being read, stays good until it's changed: asking again would cost
+  // again.
+  const asked = useRef<Promise<PlacesFound> | null>(null);
   const changed = () => {
+    asked.current = null;
     setFound(null);
     setFailed(null);
     setPictureFailed(null);
@@ -102,11 +109,12 @@ export function ImportPlacesDialog({
     moveFocus.current = false;
     (removeButton.current ?? fileInput.current)?.focus();
   }, [picture]);
-  const take = (files: Iterable<File> | null | undefined) => {
+  const take = (files: Iterable<File> | null | undefined, pressed = false) => {
     const [file] = files ?? [];
     if (!file) return;
     const problem = pictureProblem(file);
     if (problem) return setPictureFailed(problem);
+    moveFocus.current = pressed;
     changed();
     setPicture(file);
   };
@@ -129,9 +137,11 @@ export function ImportPlacesDialog({
     setReading(true);
     setFailed(null);
     setPictureFailed(null);
+    const asking = (asked.current ??= readPlaces(trip.id, { text, picture, pressed }));
     try {
-      const answer = await readPlaces(trip.id, { text, picture, pressed });
+      const answer = await asking;
       if (turn !== reads.current) return;
+      asked.current = null;
       if (!answer.places.length) return setFailed(t.none);
       setFound(answer);
       setChosen(fresh(answer.places));
@@ -139,6 +149,7 @@ export function ImportPlacesDialog({
       setPicked(null);
       setReviewing(true);
     } catch (err) {
+      if (asked.current === asking) asked.current = null;
       if (turn === reads.current) setFailed(err instanceof Error ? err.message : t.readFailed);
     } finally {
       if (turn === reads.current) setReading(false);
@@ -154,14 +165,13 @@ export function ImportPlacesDialog({
   }, []);
 
   // The browser's Back goes one step back: to the text, and from there out, asking like Esc does.
-  // `closing`: the dialog itself goes back.
+  // `closing`: the dialog itself goes back. While it saves, Back waits, and asks only if that fails.
   const closing = useRef(false);
-  const dirty = !!picture || reviewing || text.trim() !== startText.trim();
+  const dirty = !!picture || !!text.trim();
   const [asksToLeave, setAsksToLeave] = useState(false);
   const back = useBlocker(({ historyAction }) => {
-    const inside = reading || reviewing || saving;
-    if (closing.current || historyAction !== 'POP' || !(dirty || inside)) return false;
-    setAsksToLeave(!inside);
+    if (closing.current || historyAction !== 'POP' || !(dirty || reading)) return false;
+    setAsksToLeave(saving || !(reading || reviewing));
     if (reading) stop();
     else if (reviewing && !saving) toText();
     return true;
@@ -209,9 +219,7 @@ export function ImportPlacesDialog({
   );
   const showMap = maps.mapEnabled && !!maps.browserKey && stops.length > 0;
   const toggle = (i: number) => {
-    const next = new Set(chosen);
-    if (!next.delete(i)) next.add(i);
-    setChosen(next);
+    setChosen(toggled(chosen, i));
     setPicked(String(i));
   };
   const today = todayIn(trip.timeZone);
@@ -224,20 +232,23 @@ export function ImportPlacesDialog({
   const add = async () => {
     setFailed(null);
     const day = toDay;
+    const sent = places.filter((_, i) => chosen.has(i));
     try {
       const { data } = await importPlaces({
         variables: {
           tripId: trip.id,
-          places: places.filter((_, i) => chosen.has(i)).map(toImported),
+          places: sent.map(toImported),
           scheduleNow: as === 'plans',
           dayId: day?.id ?? null,
         },
       });
+      const added = data?.importPlaces ?? [];
+      const pins = sent.filter((p) => p.match).length;
       closing.current = true;
       onAdded({
-        ids: (data?.importPlaces ?? []).map((a) => a.id),
+        ids: added.map((a) => a.id),
+        said: addedLine(added, pins, as, day ? dayName(day) : m.itinerary.unplanned),
         as,
-        day: day ? dayName(day) : null,
         date: day?.date.slice(0, 10) ?? null,
       });
     } catch (err) {
@@ -246,9 +257,7 @@ export function ImportPlacesDialog({
   };
 
   const tooLong = text.trim().length > MAX_PLACES_TEXT;
-  const notes = [found?.missed && t.missed[found.missed], found?.more && t.more]
-    .filter(Boolean)
-    .join(' ');
+  const notes = missedLine(found);
   const footer = reviewing ? (
     <>
       {failed && (
@@ -293,11 +302,13 @@ export function ImportPlacesDialog({
         closing.current = true;
         onClose();
       }}
-      // while it reads, closing only stops that: what was typed stays
-      dirty={dirty && !reading}
+      dirty={dirty}
       discardAsk={t.discardAsk}
-      leaving={back.state === 'blocked' && asksToLeave ? back : null}
-      saving={saving}
+      leaving={back.state === 'blocked' && asksToLeave && !saving ? back : null}
+      error={reviewing ? failed : null}
+      // while it reads, closing only stops that: what was typed stays
+      saving={saving || reading}
+      returnFocus={returnFocus}
       footer={footer}
     >
       <div ref={body}>
@@ -333,15 +344,40 @@ export function ImportPlacesDialog({
                 <p>{notes}</p>
               </div>
             )}
+            <div className="flex flex-col gap-3 border-b border-border pb-4">
+              <span className="text-sm font-semibold">{t.addAs}</span>
+              <Segmented
+                kind="radio"
+                label={t.addAs}
+                value={as}
+                onChange={setAs}
+                disabled={saving}
+                options={[
+                  { value: 'ideas', label: t.asIdeas },
+                  { value: 'plans', label: t.asPlans },
+                ]}
+              />
+              {as === 'plans' && (
+                <SelectField
+                  label={t.day}
+                  value={dayId}
+                  onValueChange={setDayId}
+                  options={[
+                    { value: NO_DAY, label: m.itinerary.form.noDay },
+                    ...days.map((d) => ({ value: d.id, label: dayName(d) })),
+                  ]}
+                />
+              )}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-x-3">
-              <p className="text-sm text-ink-secondary">
-                {places.length > FEW ? t.chosen(chosen.size, places.length) : t.choose}
+              <p aria-live="polite" className="text-sm text-ink-secondary">
+                {chosenLine(places, chosen.size)}
               </p>
-              {places.length > FEW && (
+              {isMany(places) && (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => setChosen(chosen.size ? new Set() : fresh(places))}
+                  onClick={() => setChosen(chosen.size ? new Set() : selectAll(places))}
                   className="-my-2 min-h-11 rounded-control text-sm font-bold text-accent-strong hover:text-accent-hover"
                 >
                   {chosen.size ? t.clearAll : t.selectAll}
@@ -397,6 +433,11 @@ export function ImportPlacesDialog({
                           id={`${key}-about`}
                           className="flex flex-col gap-0.5 text-meta text-ink-secondary"
                         >
+                          {google.called && (
+                            <span className="font-semibold text-ink">
+                              {t.onMapsAs(google.called)}
+                            </span>
+                          )}
                           {area && (
                             <span>
                               <bdi dir="auto">{area}</bdi>
@@ -407,7 +448,7 @@ export function ImportPlacesDialog({
                               <bdi dir="auto">{p.note}</bdi>
                             </span>
                           )}
-                          {google && <span>{t.onMaps(google)}</span>}
+                          {google.at && <span>{t.onMaps(google.at)}</span>}
                           {off ? (
                             <span>{t.noPin}</span>
                           ) : (
@@ -448,11 +489,7 @@ export function ImportPlacesDialog({
                         <button
                           type="button"
                           disabled={saving}
-                          onClick={() => {
-                            const next = new Set(unpinned);
-                            if (!next.delete(i)) next.add(i);
-                            setUnpinned(next);
-                          }}
+                          onClick={() => setUnpinned(toggled(unpinned, i))}
                           className="min-h-11 text-accent-strong underline-offset-2 hover:underline"
                         >
                           {off ? t.putBack : t.notThis}
@@ -464,31 +501,6 @@ export function ImportPlacesDialog({
                 );
               })}
             </ul>
-            <div className="flex flex-col gap-3 border-t border-border pt-4">
-              <span className="text-sm font-semibold">{t.addAs}</span>
-              <Segmented
-                kind="radio"
-                label={t.addAs}
-                value={as}
-                onChange={setAs}
-                disabled={saving}
-                options={[
-                  { value: 'ideas', label: t.asIdeas },
-                  { value: 'plans', label: t.asPlans },
-                ]}
-              />
-              {as === 'plans' && (
-                <SelectField
-                  label={t.day}
-                  value={dayId}
-                  onValueChange={setDayId}
-                  options={[
-                    { value: NO_DAY, label: m.itinerary.form.noDay },
-                    ...days.map((d) => ({ value: d.id, label: dayName(d) })),
-                  ]}
-                />
-              )}
-            </div>
           </div>
         ) : (
           // only hidden while it reads, so focus stays on Find places when it fails
@@ -523,6 +535,10 @@ export function ImportPlacesDialog({
                 setText(e.target.value);
               }}
               placeholder={t.textPlaceholder}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+                if (!reading && text.trim() && !tooLong) void find();
+              }}
             />
             {picture && preview ? (
               <div className="flex items-center gap-3 rounded-card border border-border p-3">
@@ -581,8 +597,7 @@ export function ImportPlacesDialog({
                   accept="image/png,image/jpeg"
                   className="sr-only"
                   onChange={(e) => {
-                    moveFocus.current = true;
-                    take(e.target.files);
+                    take(e.target.files, true);
                     e.target.value = '';
                   }}
                 />

@@ -413,6 +413,9 @@ export const ImportPlacesDocument = graphql(`
   ) {
     importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
       id
+      place {
+        id
+      }
     }
   }
 `);

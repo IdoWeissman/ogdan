@@ -40,13 +40,13 @@ export default function ShareScreen() {
   const insets = useSafeAreaInsets();
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const shared = useMemo(() => fromShareIntent(shareIntent), [shareIntent]);
-  // null: it could be either, so the trips wait for an answer.
   // Import places reads text and one picture; a PDF, an email or several files are bookings.
   const [first] = shared.files;
   const either = first
     ? shared.files.length === 1 && /^image\//.test(first.mimeType)
     : !!shared.text;
   const [picked, setPicked] = useState<'booking' | 'places' | null>(null);
+  // null: it could be either, so the trips wait for an answer.
   const kind = !either
     ? 'booking'
     : (picked ?? (looksLikePlaces(shared.text ?? '') ? 'places' : null));

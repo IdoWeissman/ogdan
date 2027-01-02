@@ -2,7 +2,7 @@ import { GraphQLError } from 'graphql';
 import { placeForInput } from './places.js';
 import { MAX_PLACES } from '../../places/readPlaces.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
-import { badInput, requireTripRole } from '../errors.js';
+import { badInput, requireTripRole, forbidden } from '../errors.js';
 import type { Context } from '../context.js';
 import { Prisma, type Activity, type PartOfDay } from '../../generated/prisma/client.js';
 import type { Itinerary } from '../../itinerary/index.js';
@@ -122,7 +122,7 @@ function planTime(input: { startTime?: string | null; partOfDay?: PartOfDay | nu
 /** Undo of adding an idea: gone for good, unless someone else has voted for it. */
 async function takeBackIdea(ctx: Context, idea: Activity) {
   if (idea.createdById !== ctx.viewerId)
-    throw badInput('Only the person who added an idea can take it back.');
+    throw forbidden('Only the person who added an idea can take it back.');
   const { count } = await ctx.db.activity.deleteMany({
     where: {
       id: idea.id,
@@ -130,7 +130,12 @@ async function takeBackIdea(ctx: Context, idea: Activity) {
       votes: { none: { userId: { not: idea.createdById } } },
     },
   });
-  if (!count) throw badInput('Someone already voted for that idea, so it stays.');
+  if (!count) {
+    const now = await ctx.db.activity.findUnique({ where: { id: idea.id } });
+    if (now?.status === 'PROPOSED' || now?.status === 'SCHEDULED')
+      throw badInput('Someone already voted for that idea, so it stays.');
+    return; // gone or declined meanwhile
+  }
   ctx.loaders.itineraryByTrip.clear(idea.tripId);
   await publishTripEvent(idea.tripId, 'ACTIVITY_UPDATED', {
     activityId: idea.id,
@@ -465,8 +470,11 @@ export const activityResolvers: Resolvers = {
         const day = await ctx.db.day.findUnique({ where: { id: onDay } });
         if (!day || day.tripId !== tripId) throw badInput('That day is not part of this trip.');
       }
+      // One that Google can't give now is added without its pin: it mustn't stop the others.
       const found = await Promise.all(
-        places.map((p) => (p.googlePlaceId ? placeForInput(ctx, p.googlePlaceId) : null)),
+        places.map((p) =>
+          p.googlePlaceId ? placeForInput(ctx, p.googlePlaceId).catch(() => null) : null,
+        ),
       );
       const added = await ctx.db.$transaction(async (tx) => {
         const first = schedule ? await nextPosition(tx, tripId, onDay) : 0;

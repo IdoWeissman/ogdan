@@ -60,7 +60,7 @@ export function TabBar({
             accessibilityState={{ selected: on }}
             accessibilityLabel={note ? `${label}, ${note}` : label}
             onPress={() => {
-              if (!on) navigateToTab(route.key);
+              if (state.index !== index) navigateToTab(route.key);
             }}
             style={styles.tab}
           >

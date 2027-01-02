@@ -49,7 +49,13 @@ const adds = (places: object[], scheduleNow: boolean, dayId: string | null = nul
   },
   result: {
     data: {
-      importPlaces: places.map((_, i) => ({ __typename: 'Activity' as const, id: `a${i}` })),
+      importPlaces: places.map((p, i) => ({
+        __typename: 'Activity' as const,
+        id: `a${i}`,
+        place: (p as { googlePlaceId: string | null }).googlePlaceId
+          ? { __typename: 'Place' as const, id: `p${i}` }
+          : null,
+      })),
     },
   },
 });
@@ -104,7 +110,7 @@ test('from Proposals they become ideas, and it goes back there', async () => {
   expect(screen.getByText('Undo')).toBeTruthy();
   expect(router.navigate).toHaveBeenCalledWith({
     pathname: '/trips/[id]/proposals',
-    params: { id: 'trip-1' },
+    params: { id: 'trip-1', added: 'a0' },
   });
 });
 
@@ -134,7 +140,7 @@ test('a wrong place is added by name, on the day it was opened from', async () =
     adds([{ ...lx, googlePlaceId: null }], true, 'd1'),
   ]);
   await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
-  expect(await screen.findByText(/LX Hotel.*Rua 1/)).toBeTruthy();
+  expect(await screen.findByText(/^Google calls it .*LX Hotel/)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Not this place: LX Factory' }));
   expect(screen.queryByText(/LX Hotel/)).toBeNull();
   await fireEvent.press(await screen.findByRole('button', { name: 'Add 1 to Day 1' }));
@@ -151,6 +157,10 @@ test('Cancel stops the reading and keeps the text', async () => {
   expect(screen.getByDisplayValue('LX Factory')).toBeTruthy();
   expect(screen.queryByText('1 place found')).toBeNull();
   expect(screen.queryByText('Discard this import?')).toBeNull();
+  // pressed again, it shows that answer instead of asking twice
+  await fireEvent.press(screen.getByRole('button', { name: 'Find places' }));
+  expect(await screen.findByText('1 place found')).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 test('numbers the places as on the map, only where there is a map', async () => {

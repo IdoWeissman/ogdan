@@ -293,7 +293,14 @@ export {
 
 /** Import places: what the API found, and how it's shown and added, the same as the web's. */
 export {
+  addedLine,
   addLabel,
+  chosenLine,
+  fresh,
+  isMany,
+  missedLine,
+  selectAll,
+  toggled,
   googleUrl,
   looksLikePlaces,
   MAX_PLACES_TEXT,

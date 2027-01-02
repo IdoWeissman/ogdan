@@ -21,7 +21,7 @@ const DAILY = 40;
 const FAILED: Record<Missed, [number, string]> = {
   limit: [
     429,
-    'You’ve reached today’s limit for reading places. Try again tomorrow, or share places from Google Maps.',
+    'You’ve reached today’s limit for reading places. Try again tomorrow. Google Maps links still work.',
   ],
   link: [
     422,

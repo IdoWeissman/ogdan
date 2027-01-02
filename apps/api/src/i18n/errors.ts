@@ -149,8 +149,8 @@ const EXACT: Record<string, string> = {
   'Too many at once. Try again in a minute.': 'יותר מדי בבת אחת. אפשר לנסות שוב בעוד דקה.',
   'That’s as much as you can import today. Try again tomorrow.':
     'זה כל מה שאפשר לייבא היום. אפשר לנסות שוב מחר.',
-  'You’ve reached today’s limit for reading places. Try again tomorrow, or share places from Google Maps.':
-    'הגעת למכסה היומית של קריאת מקומות. אפשר לנסות שוב מחר, או לשתף מקומות מ-Google Maps.',
+  'You’ve reached today’s limit for reading places. Try again tomorrow. Google Maps links still work.':
+    'הגעת למכסה היומית של קריאת מקומות. אפשר לנסות שוב מחר. קישורי Google Maps עדיין עובדים.',
   'Ogdan can’t open that link. Paste the words of the post or page, or add a screenshot of it.':
     'אוגדן לא יכול לפתוח את הקישור הזה. אפשר להדביק את הטקסט של הפוסט או הדף, או להוסיף צילום מסך שלו.',
   'Only links to places on Google Maps can be read on this server.':

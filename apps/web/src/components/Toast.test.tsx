@@ -70,8 +70,9 @@ it('can carry View beside Undo, and Ctrl+Z is still Undo', () => {
   fireEvent.click(screen.getByText('Add'));
   fireEvent.click(screen.getByText('View'));
   expect(view).toHaveBeenCalledTimes(1);
-  expect(screen.queryByText('Added.')).toBeNull();
-  fireEvent.click(screen.getByText('Add'));
+  // what it added can be looked at first
+  expect(screen.queryByText('View')).toBeNull();
+  expect(screen.getByText('Added.')).toBeTruthy();
   ctrlZ(document.body);
   expect(undo).toHaveBeenCalledTimes(1);
 });

@@ -24,7 +24,7 @@ interface Toast {
   message: string;
   tone: Tone;
   action?: ToastAction;
-  /** A second thing, before it: View beside Undo. */
+  /** A second thing, before it: View beside Undo, which stays after it. */
   also?: ToastAction;
 }
 /** Shows a toast; the returned function closes it early, once what it says is no longer true. */
@@ -141,7 +141,9 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
             <button
               type="button"
               onClick={() => {
-                drop(t.id);
+                // people look first, then decide whether to take it back
+                setToasts((all) => all.map((x) => (x.id === t.id ? { ...x, also: undefined } : x)));
+                dropLater(t.id, SHOW_ACTION_FOR);
                 t.also?.onAction();
               }}
               className={TOAST_BUTTON}

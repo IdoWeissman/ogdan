@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
@@ -102,6 +102,7 @@ export function ItineraryPage() {
   });
   // Plans (travel, opening hours) load after the board so it never waits on them.
   const plans = useQuery(DayPlansDocument, { variables: { id: trip.id }, skip: !data });
+  const client = useApolloClient();
   const [move] = useMutation(MoveActivityDocument);
   const [remove, { loading: removing }] = useMutation(RemoveActivityDocument);
   const [restore] = useMutation(RestoreActivityDocument);
@@ -318,6 +319,17 @@ export function ItineraryPage() {
         preventScroll: true,
       });
     });
+  // Plans just imported: the first is brought into view, wherever on the board their day is.
+  const [imported, setImported] = useState<string[]>([]);
+  const shownImport = useRef<string[]>(null);
+  useEffect(() => {
+    if (!imported.length || shownImport.current === imported) return;
+    const first = document.querySelector(`[data-activity="${imported[0]}"]`);
+    if (!first) return;
+    shownImport.current = imported;
+    first.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [imported, data]);
+
   const refreshBoard = async () => {
     void plans.refetch().catch(() => undefined);
     await refetch().catch(() => undefined);
@@ -396,6 +408,8 @@ export function ItineraryPage() {
   const takeBack = async (...ids: string[]) => {
     const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
     await refreshBoard();
+    // after View it's pressed on Proposals
+    void client.refetchQueries({ include: 'active' });
     if (stayed) toast(messageFromError(stayed, t.sheet.removeFailed), 'error');
   };
   const removeActivity = async (a: ItineraryActivity) => {
@@ -519,6 +533,7 @@ export function ItineraryPage() {
             {/* in reach without scrolling past the day, whose own buttons are under it */}
             {canEdit && addTo && (
               <Button
+                id="add-activity"
                 className="size-11 shrink-0 px-0!"
                 aria-label={t.addActivity}
                 onClick={() => show('add', params.get('day') ?? dayKey(addTo))}
@@ -942,11 +957,15 @@ export function ItineraryPage() {
           startDay={isDesktop ? undefined : selectedDay}
           startText={importing}
           onClose={() => hide('import')}
-          onAdded={({ ids, as, day }) => {
+          returnFocus={() => document.getElementById('add-activity')}
+          onAdded={({ ids, said, as, date }) => {
             void refreshBoard();
-            hide('import');
+            setParam((p) => {
+              p.delete('import');
+              if (as === 'plans' && !isDesktop) p.set('day', date ?? UNPLANNED);
+            });
             if (as === 'ideas')
-              toast(importText.addedIdeas(ids.length), {
+              toast(said, {
                 also: {
                   label: importText.view,
                   onAction: () =>
@@ -954,10 +973,10 @@ export function ItineraryPage() {
                 },
                 action: undoAction(() => void takeBack(...ids)),
               });
-            else
-              toast(importText.addedPlans(ids.length, day ?? t.unplanned), {
-                action: undoAction(() => void takeBack(...ids)),
-              });
+            else {
+              setImported(ids);
+              toast(said, { action: undoAction(() => void takeBack(...ids)) });
+            }
           }}
         />
       )}
@@ -969,8 +988,10 @@ export function ItineraryPage() {
           onImport={
             isDesktop
               ? undefined
-              : (title) =>
+              : (title, dayId) =>
                   setParam((p) => {
+                    const on = columns.find((c) => c.id === dayId);
+                    if (on) p.set('day', dayKey(on));
                     p.delete('add');
                     p.set('import', title);
                   })

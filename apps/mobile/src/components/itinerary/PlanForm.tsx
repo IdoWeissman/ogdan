@@ -165,6 +165,12 @@ export function PlanForm({
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
+  // Import places takes only the title and the day along; anything else typed is asked about first.
+  const [toImport, setToImport] = useState(false);
+  const goImport = () => onImport?.(values.title.trim(), values.dayId ?? UNPLANNED);
+  const leavesMore =
+    JSON.stringify({ ...values, title: '', dayId: null }) !==
+    JSON.stringify({ ...initial, title: '', dayId: null });
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
 
   /** The offer comes with a time, which on a small phone is at the bottom of what shows. */
@@ -262,6 +268,7 @@ export function PlanForm({
       }
       onClose={onClose}
       dirty={dirty && !saving}
+      leaving={toImport ? { proceed: goImport, reset: () => setToImport(false) } : null}
       scrollRef={scroll}
       footer={
         <View style={{ gap: space.s }}>
@@ -292,7 +299,7 @@ export function PlanForm({
         <Pressable
           accessibilityRole="button"
           disabled={saving}
-          onPress={() => onImport(values.title.trim(), values.dayId ?? UNPLANNED)}
+          onPress={() => (leavesMore ? setToImport(true) : goImport())}
           style={({ pressed }) => [styles.import, pressed && { opacity: 0.7 }]}
         >
           <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>

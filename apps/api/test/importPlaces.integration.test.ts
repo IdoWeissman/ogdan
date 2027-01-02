@@ -259,6 +259,12 @@ describe.runIf(run)('Import places', () => {
       ['Imported Market', day, 'SCHEDULED'],
       ['Imported Bar', day, 'SCHEDULED'],
     ]);
+    // one Google no longer has goes in without its pin
+    const gone = await gql(IMPORT, {
+      t: tripId,
+      p: [{ title: 'Imported Ruin', googlePlaceId: 'ChIJgone' }, p[0]],
+    });
+    expect(gone.data.importPlaces).toMatchObject([{ place: null }, { place: { lat: 38.7 } }]);
     const before = await db.activity.count();
     const bad = await gql(IMPORT, { t: tripId, p: [p[0], { title: ' ' }] });
     expect(bad.errors?.[0].message).toBe('Title is required.');
