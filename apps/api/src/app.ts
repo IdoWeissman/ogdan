@@ -16,6 +16,7 @@ import { createPasswordLimiter } from './auth/passwordLimiter.js';
 import { createResetLimiter } from './auth/resetLimiter.js';
 import { resolveSession, sessionBearer, sessionFromRequest } from './auth/session.js';
 import { createSmtpMailer, type Mailer } from './mail/mailer.js';
+import { placesImportRouter } from './places/importRoute.js';
 import { placesFromEnv } from './places/service.js';
 import { weatherFromEnv } from './weather/forecast.js';
 import { frankfurterRates } from './lib/fx.js';
@@ -184,6 +185,7 @@ export async function createApp(
   app.use(documentUploadRouter(env, db, storage));
   app.use(privateFileRouter(env, db, storage));
   app.use(documentReadRouter(env, db, storage, options.fetch));
+  app.use(placesImportRouter(env, db, services.places, options.fetch));
   app.use(assistantRouter({ env, db, storage, apollo, fetch: options.fetch }));
 
   // AI assistants (MCP): bearer-token auth, no cookies, no CORS (clients aren't browsers).

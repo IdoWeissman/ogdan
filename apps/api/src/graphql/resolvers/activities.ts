@@ -1,7 +1,8 @@
 import { GraphQLError } from 'graphql';
 import { placeForInput } from './places.js';
+import { MAX_PLACES } from '../../places/readPlaces.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
-import { badInput, requireTripRole } from '../errors.js';
+import { badInput, requireTripRole, forbidden } from '../errors.js';
 import type { Context } from '../context.js';
 import { Prisma, type Activity, type PartOfDay } from '../../generated/prisma/client.js';
 import type { Itinerary } from '../../itinerary/index.js';
@@ -116,6 +117,30 @@ function planTime(input: { startTime?: string | null; partOfDay?: PartOfDay | nu
   if (partOfDay) return { startTime: null, partOfDay };
   // An app from before parts of the day sends only `startTime: null`: the part stays.
   return { startTime: startTime === undefined ? undefined : null, partOfDay };
+}
+
+/** Undo of adding an idea: gone for good, unless someone else has voted for it. */
+async function takeBackIdea(ctx: Context, idea: Activity) {
+  if (idea.createdById !== ctx.viewerId)
+    throw forbidden('Only the person who added an idea can take it back.');
+  const { count } = await ctx.db.activity.deleteMany({
+    where: {
+      id: idea.id,
+      status: 'PROPOSED',
+      votes: { none: { userId: { not: idea.createdById } } },
+    },
+  });
+  if (!count) {
+    const now = await ctx.db.activity.findUnique({ where: { id: idea.id } });
+    if (now?.status === 'PROPOSED' || now?.status === 'SCHEDULED')
+      throw badInput('Someone already voted for that idea, so it stays.');
+    return; // gone or declined meanwhile
+  }
+  ctx.loaders.itineraryByTrip.clear(idea.tripId);
+  await publishTripEvent(idea.tripId, 'ACTIVITY_UPDATED', {
+    activityId: idea.id,
+    actorId: ctx.viewerId,
+  });
 }
 
 const notFound = () =>
@@ -258,6 +283,10 @@ export const activityResolvers: Resolvers = {
       if (!target) throw notFound();
       await requireTripRole(ctx, target.tripId, 'EDITOR');
       if (target.status === 'REMOVED') return true; // someone else got there first
+      if (target.status === 'PROPOSED') {
+        await takeBackIdea(ctx, target);
+        return true;
+      }
       if (target.status !== 'SCHEDULED' && target.status !== 'BACKUP')
         throw badInput('Only plans on the itinerary can be changed.');
       // A plan's backups stay with it: out of sight while it's removed, and back when it is.
@@ -425,6 +454,47 @@ export const activityResolvers: Resolvers = {
       ctx.loaders.itineraryByTrip.clear(tripId);
       await publishTripEvent(tripId, 'ACTIVITY_UPDATED', {
         activityId: planId,
+        actorId: ctx.viewerId,
+      });
+      return added;
+    },
+
+    importPlaces: async (_p, { tripId, places, scheduleNow, dayId }, ctx) => {
+      await requireTripRole(ctx, tripId, 'EDITOR');
+      if (!places.length) throw badInput('Choose at least one place to add.');
+      if (places.length > MAX_PLACES) throw badInput('At most 15 places at once.');
+      if (places.some((p) => !p.title.trim())) throw badInput('Title is required.');
+      const schedule = scheduleNow === true;
+      const onDay = (schedule && dayId) || null;
+      if (onDay) {
+        const day = await ctx.db.day.findUnique({ where: { id: onDay } });
+        if (!day || day.tripId !== tripId) throw badInput('That day is not part of this trip.');
+      }
+      // One that Google can't give now is added without its pin: it mustn't stop the others.
+      const found = await Promise.all(
+        places.map((p) =>
+          p.googlePlaceId ? placeForInput(ctx, p.googlePlaceId).catch(() => null) : null,
+        ),
+      );
+      const added = await ctx.db.$transaction(async (tx) => {
+        const first = schedule ? await nextPosition(tx, tripId, onDay) : 0;
+        return tx.activity.createManyAndReturn({
+          data: places.map((p, i) => ({
+            tripId,
+            createdById: ctx.viewerId!,
+            title: p.title.trim(),
+            description: p.description?.trim() || null,
+            location: p.location?.trim() || null,
+            placeId: found[i]?.id ?? null,
+            dayId: onDay,
+            status: schedule ? 'SCHEDULED' : 'PROPOSED',
+            position: schedule ? first + i : 0,
+          })),
+        });
+      });
+      ctx.loaders.itineraryByTrip.clear(tripId);
+      await publishTripEvent(tripId, schedule ? 'ACTIVITY_UPDATED' : 'ACTIVITY_PROPOSED', {
+        activityId: added[0]!.id,
         actorId: ctx.viewerId,
       });
       return added;

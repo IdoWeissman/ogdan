@@ -1,10 +1,13 @@
-import { useMutation, useQuery } from '@apollo/client/react';
-import { useState, type FormEvent } from 'react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Avatar } from '../components/Avatar';
 import { PageHeader } from '../components/Bits';
 import { Button } from '../components/Button';
 import { TextAreaField, SelectField, TextField } from '../components/Fields';
 import { PlaceSearchField, type PlaceMatch } from '../components/PlaceSearchField';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
+import { RemoveActivityDocument } from './itinerary/queries';
 import { useMaps } from '../lib/maps';
 import { CheckIcon, ChevronUpIcon, PlusIcon } from '../components/Icons';
 import { Segmented } from '../components/Segmented';
@@ -13,6 +16,7 @@ import { useToast } from '../components/Toast';
 import { graphql } from '../gql';
 import type { ActivityStatus, ProposalsQuery } from '../gql/graphql';
 import { messageFromError } from '../lib/errors';
+import { takeBackAll } from '../lib/importPlaces';
 import { currencySymbol, formatDay, formatMoney, formatRelative, toNumber } from '../lib/format';
 import { useMemberIndexOf, useTrip } from '../lib/trip';
 import type { Messages } from '../lib/i18n/messages';
@@ -103,13 +107,38 @@ export function ProposalsPage() {
   const { trip, canEdit, isOwner, viewerId } = useTrip();
   const me = trip.members.find((m) => m.user.id === viewerId)?.user;
   const avatarIndex = useMemberIndexOf();
-  const t = useMessages().proposals;
+  const { proposals: t, importPlaces: importText } = useMessages();
   const toast = useToast();
+  const client = useApolloClient();
+  const { itinerary } = useMessages();
+  const [remove] = useMutation(RemoveActivityDocument);
+  /** Undo of importing places. */
+  const takeBack = async (ids: string[]) => {
+    const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
+    await client.refetchQueries({ include: 'active' });
+    if (stayed) toast(messageFromError(stayed, itinerary.sheet.removeFailed), 'error');
+  };
+  // in the address, so Back closes it
+  const [params, setParams] = useSearchParams();
+  const importing = canEdit ? params.get('import') : null;
+  const closeImport = () => setParams((p) => (p.delete('import'), p), { replace: true });
   const [status, setStatus] = useState<ActivityStatus>('PROPOSED');
   const [showForm, setShowForm] = useState(false);
   const { data, loading, error, refetch } = useQuery(ProposalsDocument, {
     variables: { id: trip.id, status },
   });
+
+  // Ideas just imported, here or on Itinerary (its View): marked, and the first brought into view.
+  const navigate = useNavigate();
+  const { state } = useLocation() as { state: { added?: string[] } | null };
+  const [added, setAdded] = useState(state?.added ?? []);
+  const shown = useRef<string[]>(null);
+  useEffect(() => {
+    const first = data?.trip?.proposals.find((p) => added.includes(p.id));
+    if (!first || shown.current === added) return;
+    shown.current = added;
+    document.getElementById(`idea-${first.id}`)?.scrollIntoView({ block: 'center' });
+  }, [added, data]);
 
   const [toggleVote] = useMutation(ToggleVoteDocument, {
     refetchQueries: ['TripShell'],
@@ -174,14 +203,22 @@ export function ProposalsPage() {
           subtitle={t.subtitle(threshold)}
           actions={
             canEdit && (
-              <Button
-                className="lg:hidden"
-                onClick={() => setShowForm((v) => !v)}
-                aria-expanded={showForm}
-              >
-                <PlusIcon />
-                {t.propose}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={() => setParams((p) => (p.set('import', ''), p))}
+                >
+                  {importText.title}
+                </Button>
+                <Button
+                  className="lg:hidden"
+                  onClick={() => setShowForm((v) => !v)}
+                  aria-expanded={showForm}
+                >
+                  <PlusIcon />
+                  {t.propose}
+                </Button>
+              </>
             )
           }
         />
@@ -223,7 +260,10 @@ export function ProposalsPage() {
           return (
             <article
               key={p.id}
-              className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 sm:p-5"
+              id={`idea-${p.id}`}
+              className={`flex flex-col gap-3 rounded-card border p-4 sm:p-5 ${
+                added.includes(p.id) ? 'border-accent bg-accent-tint' : 'border-border bg-surface'
+              }`}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h2 className="text-[17px] font-bold text-balance">{p.title}</h2>
@@ -316,6 +356,37 @@ export function ProposalsPage() {
         <aside aria-label={t.newProposal} className="hidden flex-[1_1_300px] lg:block">
           {form}
         </aside>
+      )}
+
+      {importing !== null && (
+        <ImportPlacesDialog
+          as="ideas"
+          days={days}
+          startText={importing}
+          onClose={closeImport}
+          onAdded={({ ids, said, as, date }) => {
+            void client.refetchQueries({ include: 'active' });
+            closeImport();
+            const undo = {
+              label: itinerary.sheet.undo,
+              undo: true,
+              onAction: () => void takeBack(ids),
+            };
+            if (as === 'ideas') {
+              setStatus('PROPOSED');
+              setAdded(ids);
+              toast(said, { action: undo });
+            } else
+              toast(said, {
+                also: {
+                  label: importText.view,
+                  onAction: () =>
+                    void navigate(`/trips/${trip.id}/itinerary?day=${date ?? 'unplanned'}`),
+                },
+                action: undo,
+              });
+          }}
+        />
       )}
     </div>
   );

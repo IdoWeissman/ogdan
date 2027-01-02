@@ -112,6 +112,34 @@ export const DEMO_PLACES: DemoPlace[] = [
     hours: [],
     website: null,
   },
+  {
+    googlePlaceId: 'demo_time_out_market',
+    name: 'Time Out Market',
+    address: 'Av. 24 de Julho 49, 1200-479 Lisboa, Portugal',
+    kind: 'Food court',
+    primaryType: 'food_court',
+    lat: 38.7067,
+    lng: -9.1459,
+    rating: 4.4,
+    ratingCount: 65120,
+    priceLevel: 2,
+    hours: [{ days: EVERY_DAY, open: '10:00', close: '23:59' }],
+    website: null,
+  },
+  {
+    googlePlaceId: 'demo_lx_factory',
+    name: 'LX Factory',
+    address: 'R. Rodrigues de Faria 103, 1300-501 Lisboa, Portugal',
+    kind: 'Shopping mall',
+    primaryType: 'shopping_mall',
+    lat: 38.7036,
+    lng: -9.1787,
+    rating: 4.4,
+    ratingCount: 48310,
+    priceLevel: null,
+    hours: [],
+    website: null,
+  },
 ];
 
 const byId = new Map(DEMO_PLACES.map((p) => [p.googlePlaceId, p]));
@@ -161,7 +189,8 @@ function periods(hours: Hours[]): PlanInfo['periods'] {
 export function demoPlaces(now: () => Date = () => new Date()): PlacesClient {
   return {
     async search(query) {
-      const q = query.toLowerCase();
+      // "_" stands for a space in the screenshots' links (scripts/pr-screenshots-lib.mjs)
+      const q = query.replaceAll('_', ' ').toLowerCase();
       return DEMO_PLACES.filter((p) => q.includes(p.name.split(',')[0]!.toLowerCase())).map(
         (p) => ({
           googlePlaceId: p.googlePlaceId,

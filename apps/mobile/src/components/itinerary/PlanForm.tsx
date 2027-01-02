@@ -78,6 +78,7 @@ export function PlanForm({
   nearFor,
   noRoom = false,
   changeTime = false,
+  onImport,
   onClose,
   onSaved,
 }: {
@@ -100,6 +101,8 @@ export function PlanForm({
   noRoom?: boolean;
   /** Opened to change the time: that list is open from the start. */
   changeTime?: boolean;
+  /** Adding: several at once instead, starting with what was typed, on that day. */
+  onImport?: (title: string, dayId: string) => void;
   onClose: () => void;
   onSaved: (
     saved: {
@@ -162,6 +165,12 @@ export function PlanForm({
   /** The plan it will be a backup of. */
   const planOf = backupOf ?? (asBackup ? taken : undefined);
   const stuck = noRoom && values.when === initial.when && plan?.partOfDay;
+  // Import places takes only the title and the day along; anything else typed is asked about first.
+  const [toImport, setToImport] = useState(false);
+  const goImport = () => onImport?.(values.title.trim(), values.dayId ?? UNPLANNED);
+  const leavesMore =
+    JSON.stringify({ ...values, title: '', dayId: null }) !==
+    JSON.stringify({ ...initial, title: '', dayId: null });
   const dirty = place !== undefined || JSON.stringify(values) !== JSON.stringify(initial);
 
   /** The offer comes with a time, which on a small phone is at the bottom of what shows. */
@@ -259,6 +268,7 @@ export function PlanForm({
       }
       onClose={onClose}
       dirty={dirty && !saving}
+      leaving={toImport ? { proceed: goImport, reset: () => setToImport(false) } : null}
       scrollRef={scroll}
       footer={
         <View style={{ gap: space.s }}>
@@ -285,6 +295,18 @@ export function PlanForm({
         </View>
       }
     >
+      {onImport && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={() => (leavesMore ? setToImport(true) : goImport())}
+          style={({ pressed }) => [styles.import, pressed && { opacity: 0.7 }]}
+        >
+          <Text variant="ui" color={colors.accentStrong} style={{ fontFamily: font.bold }}>
+            {msgs.importPlaces.several}
+          </Text>
+        </Pressable>
+      )}
       <TripPlaceField
         tripId={trip.id}
         label={t.what}
@@ -428,6 +450,8 @@ export function PlanForm({
 }
 
 const styles = StyleSheet.create({
+  // the sheet's own gaps are enough around it
+  import: { minHeight: TOUCH, justifyContent: 'center', marginVertical: -space.s },
   // wraps to one column when large text needs the width
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space.m - 4 },
   half: { flexGrow: 1, flexBasis: 140 },

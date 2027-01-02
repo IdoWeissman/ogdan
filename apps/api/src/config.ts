@@ -49,6 +49,12 @@ const EnvSchema = z.object({
   /** Bookings and insurance files the AI reads, per user and for the whole site, per day (UTC). */
   AI_DAILY_READS: z.coerce.number().int().min(0).default(30),
   AI_SITE_DAILY_READS: z.coerce.number().int().min(0).default(100),
+  /**
+   * Texts and screenshots the AI reads for places, per user and for the whole site, per day (UTC).
+   * Each is also up to 15 searches on Google Maps.
+   */
+  AI_DAILY_PLACE_IMPORTS: z.coerce.number().int().min(0).default(10),
+  AI_SITE_DAILY_PLACE_IMPORTS: z.coerce.number().int().min(0).default(40),
 
   // Real places and the trip map (Google Maps Platform). Off when unset.
   /** Server key: Places API (New) only. Never sent to browsers. */

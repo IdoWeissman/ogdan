@@ -89,6 +89,11 @@ services:
         value: '30'
       - key: AI_SITE_DAILY_READS
         value: '100'
+      # Texts and screenshots the AI reads for places (each is also up to 15 Google Maps searches).
+      - key: AI_DAILY_PLACE_IMPORTS
+        value: '10'
+      - key: AI_SITE_DAILY_PLACE_IMPORTS
+        value: '40'
       # Resets the demo account's sample trip on every start, so the public demo stays tidy.
       - key: SEED_DEMO
         value: 'true'

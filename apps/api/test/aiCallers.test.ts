@@ -51,6 +51,7 @@ it('only these files ask through them, and only these count', () => {
     'api/src/bookings/parse/ai.ts',
     'api/src/documents/insuranceAi.ts',
     'api/src/lib/claudeJson.ts',
+    'api/src/places/readPlaces.ts',
   ]);
   expect(filesWith('api/src', /\btakeAi\(/), RULES).toEqual([
     'api/src/assistant/route.ts',
@@ -59,5 +60,6 @@ it('only these files ask through them, and only these count', () => {
     'api/src/documents/read.ts',
     'api/src/graphql/resolvers/bookings.ts',
     'api/src/graphql/resolvers/suggestions.ts',
+    'api/src/places/importRoute.ts',
   ]);
 });

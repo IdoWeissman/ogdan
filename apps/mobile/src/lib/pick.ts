@@ -51,6 +51,13 @@ export async function pickPhotos(): Promise<PickedFile[]> {
   return res.canceled ? [] : res.assets.map(fromImage);
 }
 
+/** One photo or screenshot from the gallery; null when cancelled. */
+export async function pickPicture(): Promise<PickedFile | null> {
+  // Re-encoded as JPEG, like pickPhotos.
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+  return res.canceled || !res.assets[0] ? null : fromImage(res.assets[0], 0);
+}
+
 /** A photo of a ticket or printout, taken now. Asks for the camera the first time. */
 export async function takePhoto(): Promise<PickedFile[]> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();

@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { PageHeader } from '../components/Bits';
@@ -11,6 +11,7 @@ import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
 import { backupsById, ideasKey, planAt } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
+import { takeBackAll } from '../lib/importPlaces';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
 import { messageFromError } from '../lib/errors';
@@ -43,6 +44,7 @@ import { DayForecastLine } from './itinerary/DayForecast';
 import { useTripForecast } from './itinerary/useTripForecast';
 import { DayPlanDialog } from './itinerary/DayPlanDialog';
 import { DayRouteLinks } from './itinerary/DayRouteLinks';
+import { ImportPlacesDialog } from './itinerary/ImportPlacesDialog';
 import { PlanningSettings } from './itinerary/PlanningSettings';
 import { OutsideDatesNotice, OutsideTripBookings, TripDatesButton } from '../components/TripDates';
 import {
@@ -79,12 +81,12 @@ import { TripRibbon } from './itinerary/TripRibbon';
 
 type Items = Record<string, string[]>;
 /** What can be open, in the page's address. */
-type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest';
+type OpenKey = 'activity' | 'edit' | 'add' | 'backup' | 'ideas' | 'suggest' | 'import';
 const NONE = new Set<string>();
 
 export function ItineraryPage() {
   const { trip, canEdit } = useTrip();
-  const t = useMessages().itinerary;
+  const { itinerary: t, importPlaces: importText } = useMessages();
   const avatarIndex = useMemberIndexOf();
   const isDesktop = useIsDesktop();
   const undoAction = (onAction: () => void, label = t.sheet.undo) => ({
@@ -100,6 +102,7 @@ export function ItineraryPage() {
   });
   // Plans (travel, opening hours) load after the board so it never waits on them.
   const plans = useQuery(DayPlansDocument, { variables: { id: trip.id }, skip: !data });
+  const client = useApolloClient();
   const [move] = useMutation(MoveActivityDocument);
   const [remove, { loading: removing }] = useMutation(RemoveActivityDocument);
   const [restore] = useMutation(RestoreActivityDocument);
@@ -316,6 +319,17 @@ export function ItineraryPage() {
         preventScroll: true,
       });
     });
+  // Plans just imported: the first is brought into view, wherever on the board their day is.
+  const [imported, setImported] = useState<string[]>([]);
+  const shownImport = useRef<string[]>(null);
+  useEffect(() => {
+    if (!imported.length || shownImport.current === imported) return;
+    const first = document.querySelector(`[data-activity="${imported[0]}"]`);
+    if (!first) return;
+    shownImport.current = imported;
+    first.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [imported, data]);
+
   const refreshBoard = async () => {
     void plans.refetch().catch(() => undefined);
     await refetch().catch(() => undefined);
@@ -392,12 +406,11 @@ export function ItineraryPage() {
   };
   /** Undo of Add. */
   const takeBack = async (...ids: string[]) => {
-    try {
-      for (const activityId of ids) await remove({ variables: { activityId } });
-      await refreshBoard();
-    } catch (err) {
-      toast(messageFromError(err, t.sheet.removeFailed), 'error');
-    }
+    const stayed = await takeBackAll(ids, (activityId) => remove({ variables: { activityId } }));
+    await refreshBoard();
+    // after View it's pressed on Proposals
+    void client.refetchQueries({ include: 'active' });
+    if (stayed) toast(messageFromError(stayed, t.sheet.removeFailed), 'error');
   };
   const removeActivity = async (a: ItineraryActivity) => {
     setRemoveFailed(null);
@@ -515,12 +528,28 @@ export function ItineraryPage() {
       subtitleClassName="max-lg:hidden"
       actions={
         !isDesktop ? (
-          settings
+          <>
+            {settings}
+            {/* in reach without scrolling past the day, whose own buttons are under it */}
+            {canEdit && addTo && (
+              <Button
+                id="add-activity"
+                className="size-11 shrink-0 px-0!"
+                aria-label={t.addActivity}
+                onClick={() => show('add', params.get('day') ?? dayKey(addTo))}
+              >
+                <PlusIcon />
+              </Button>
+            )}
+          </>
         ) : canEdit && addTo ? (
           <>
             <Link to="../proposals" className={SECONDARY_LINK}>
               {t.proposeIdea}
             </Link>
+            <Button variant="secondary" onClick={() => show('import', '')}>
+              {importText.title}
+            </Button>
             <Button onClick={() => addOn(addTo)}>
               <PlusIcon />
               {t.addActivity}
@@ -624,6 +653,7 @@ export function ItineraryPage() {
     document.getElementById('my-plans')?.focus();
   };
 
+  const importing = canEdit ? params.get('import') : null;
   const addParam = canEdit ? params.get('add') : null;
   const adding =
     addParam === null ? undefined : (columns.find((c) => dayKey(c) === addParam) ?? addTo);
@@ -720,6 +750,7 @@ export function ItineraryPage() {
           avatarIndex={avatarIndex}
           canEdit={canEdit}
           onAdd={addOn}
+          onImport={() => show('import', '')}
           plans={planByDay}
           advice={adviceByDay}
           plansLoading={plans.loading}
@@ -919,10 +950,52 @@ export function ItineraryPage() {
         />
       )}
 
+      {importing !== null && (
+        <ImportPlacesDialog
+          as="plans"
+          days={data?.trip?.days ?? []}
+          startDay={isDesktop ? undefined : selectedDay}
+          startText={importing}
+          onClose={() => hide('import')}
+          returnFocus={() => document.getElementById('add-activity')}
+          onAdded={({ ids, said, as, date }) => {
+            void refreshBoard();
+            setParam((p) => {
+              p.delete('import');
+              if (as === 'plans' && !isDesktop) p.set('day', date ?? UNPLANNED);
+            });
+            if (as === 'ideas')
+              toast(said, {
+                also: {
+                  label: importText.view,
+                  onAction: () =>
+                    void navigate(`/trips/${trip.id}/proposals`, { state: { added: ids } }),
+                },
+                action: undoAction(() => void takeBack(...ids)),
+              });
+            else {
+              setImported(ids);
+              toast(said, { action: undoAction(() => void takeBack(...ids)) });
+            }
+          }}
+        />
+      )}
+
       {adding && (
         <ActivityFormDialog
           columns={columns}
           dayId={adding.id}
+          onImport={
+            isDesktop
+              ? undefined
+              : (title, dayId) =>
+                  setParam((p) => {
+                    const on = columns.find((c) => c.id === dayId);
+                    if (on) p.set('day', dayKey(on));
+                    p.delete('add');
+                    p.set('import', title);
+                  })
+          }
           planAt={(columnId, time) => {
             const on = columns.find((c) => c.id === columnId)?.day;
             // without a day, nothing is on at the same time
@@ -978,6 +1051,7 @@ interface MobileProps {
   avatarIndex: (userId: string) => number;
   canEdit: boolean;
   onAdd: (column: Column) => void;
+  onImport: () => void;
   plans: Map<string, DayPlan>;
   advice: Map<string, WeatherAdvice>;
   plansLoading: boolean;
@@ -1017,6 +1091,7 @@ function MobileDayList({
   avatarIndex,
   canEdit,
   onAdd,
+  onImport,
   plans,
   advice,
   plansLoading,
@@ -1029,7 +1104,10 @@ function MobileDayList({
   nowTime,
   forecast,
 }: MobileProps) {
-  const t = useMessages().itinerary;
+  const {
+    itinerary: t,
+    importPlaces: { title: importPlacesTitle },
+  } = useMessages();
   const column = columns.find((c) => c.id === selected)!;
   const bookings = column.day ? shownBookings(column.day) : [];
   const all = items[selected] ?? [];
@@ -1220,6 +1298,13 @@ function MobileDayList({
           >
             {t.orPropose}
           </Link>
+          <button
+            type="button"
+            onClick={onImport}
+            className="flex min-h-11 items-center justify-center text-sm font-bold text-accent-strong"
+          >
+            {importPlacesTitle}
+          </button>
         </div>
       )}
     </div>

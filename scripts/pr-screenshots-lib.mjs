@@ -22,6 +22,17 @@ const PUBLIC =
   /^\/(sign-in|sign-up|forgot-password|reset-password|join|privacy|delete-account|no-such-page)(\/|\?|$)/;
 
 /**
+ * Google Maps links to three demo places. Links alone are read without the AI, so Import places
+ * opens on what it found. Android decodes a link twice, so nothing here may turn into a space or a
+ * line break inside an address: the demo places are found with "_" too.
+ */
+const MAPS_LINKS = encodeURIComponent(
+  ['Time_Out_Market', 'LX_Factory', 'Jerónimos_Monastery']
+    .map((name) => `https://www.google.com/maps/place/${name}/`)
+    .join(' '),
+);
+
+/**
  * A changed page file (under apps/web/src/pages/) → the screens it shows; every matching line
  * counts. Dialogs and sections that open from the URL (`?add`, `?calendar`, `?stats=open`) are
  * screens too.
@@ -55,6 +66,10 @@ const PAGE_SCREENS = [
   [
     /^itinerary\/DayPlanDialog\.tsx$/,
     ['/trips/:trip/itinerary?plan=:day', '/trips/:trip/itinerary?plan=:day&arrange=1'],
+  ],
+  [
+    /^itinerary\/ImportPlacesDialog\.tsx$/,
+    ['/trips/:trip/itinerary?import', `/trips/:trip/itinerary?import=${MAPS_LINKS}`],
   ],
   [/^expenses\/AddExpenseDialog\.tsx$/, ['/trips/:trip/expenses?add']],
   [/^expenses\/Categories\.tsx$/, ['/trips/:trip/expenses?categories']],
@@ -175,6 +190,11 @@ const APP_LINK_SCREENS = [
     /^apps\/mobile\/app\/\(app\)\/trips\/\[id\]\/itinerary\/day\/\[dayId\]\.tsx$/,
     ['/trips/:trip/itinerary/day/:day?arrange=1'],
   ],
+  // Import places, on what it found.
+  [
+    /^apps\/mobile\/app\/\(app\)\/trips\/\[id\]\/itinerary\/import\.tsx$/,
+    [`/trips/:trip/itinerary/import?text=${MAPS_LINKS}`],
+  ],
   [/^apps\/mobile\/src\/components\/expenses\/MineList\.tsx$/, [MINE_STATS]],
 ];
 
@@ -234,12 +254,14 @@ export function fillRoute(route, ids) {
 /**
  * A file-name-safe name for a screen: `/trips/:trip/expenses?add=1` → `expenses-add-1`. A
  * placeholder given as a query value is left out, so the web's `expenses?edit=:expense` and the
- * app's `expenses/:expense` share the name `expenses-edit` (one row in the table).
+ * app's `expenses/:expense` share the name `expenses-edit` (one row in the table). Links given as a
+ * value are "found", what Import places shows for them.
  */
 export function screenName(route) {
   if (route === '/') return 'trips';
   return (
     route
+      .replace(/(\?text)?=https?%3A[^&]*/g, '-found')
       .replace(/=:(trip|booking|expense|document|activity|day)\b/g, '')
       .replace(/^\/trips\/:trip\/?/, '')
       .replace(/^\/trips\/:laterTrip\b/, 'later-trip')

@@ -7,6 +7,8 @@ const limits = {
   ASSISTANT_SITE_DAILY_QUESTIONS: 5,
   AI_DAILY_READS: 2,
   AI_SITE_DAILY_READS: 3,
+  AI_DAILY_PLACE_IMPORTS: 1,
+  AI_SITE_DAILY_PLACE_IMPORTS: 3,
 };
 let db: Db;
 let users: string[] = [];
@@ -31,7 +33,7 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-const flood = async (userId: string, what: 'questions' | 'reads', times = 8) =>
+const flood = async (userId: string, what: Parameters<typeof takeAi>[3], times = 8) =>
   (await Promise.all(Array.from({ length: times }, () => takeAi(db, limits, userId, what)))).filter(
     Boolean,
   ).length;
@@ -39,8 +41,9 @@ const flood = async (userId: string, what: 'questions' | 'reads', times = 8) =>
 it('lets no more through when many are sent at once', async () => {
   expect(await flood(users[0]!, 'questions')).toBe(3);
   expect(await questionsLeft(db, limits, users[0]!)).toBe(0);
-  // reading files has its own limit
+  // reading files has its own limit, and so do places
   expect(await flood(users[0]!, 'reads')).toBe(2);
+  expect(await flood(users[0]!, 'imports')).toBe(1);
 });
 
 it('holds the whole site to its limit, whoever asks', async () => {

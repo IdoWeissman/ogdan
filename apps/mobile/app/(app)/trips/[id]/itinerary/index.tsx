@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { AgendaRow, AgendaSkeleton, splitCode } from '../../../../../src/components/AgendaRow';
+import { Button } from '../../../../../src/components/Button';
 import { Segmented } from '../../../../../src/components/Segmented';
 import { AlertIcon, CheckIcon, ChevronRightIcon } from '../../../../../src/components/Icons';
 import { AddPlanButton } from '../../../../../src/components/itinerary/AddPlanButton';
@@ -328,7 +329,10 @@ const linkedOpen = (id: string, from?: string, at?: string): Open => ({
  */
 export default function ItineraryScreen() {
   const { trip, canEdit, viewerId } = useTrip();
-  const it = useMessages().itinerary;
+  const {
+    itinerary: it,
+    importPlaces: { title: importTitle },
+  } = useMessages();
   const t = it.app;
   const toast = useToast();
   const nowMs = useNow();
@@ -751,6 +755,11 @@ export default function ItineraryScreen() {
         }
       : undefined;
   /** From one sheet to the next, still on the way back to where the first was opened from. */
+  const importOn = (on = '', text = '') =>
+    router.push({
+      pathname: '/trips/[id]/itinerary/import',
+      params: { id: trip.id, day: on, text },
+    });
   const goOn = (next: Exclude<Open, { kind: 'add' } | null>) =>
     setOpen((now) => ({
       ...next,
@@ -1099,6 +1108,9 @@ export default function ItineraryScreen() {
                 )}
               </>
             )}
+            {canEdit && (
+              <Button variant="secondary" label={importTitle} onPress={() => importOn(dayId)} />
+            )}
             <OutsideTripBookings />
           </>
         )}
@@ -1285,6 +1297,10 @@ export default function ItineraryScreen() {
           dayId={day.id}
           planAt={planOnAt}
           nearFor={near}
+          onImport={(text, on) => {
+            setOpen(null);
+            importOn(on, text);
+          }}
           onClose={() => setOpen(null)}
           onSaved={(saved) => {
             setOpen(null);

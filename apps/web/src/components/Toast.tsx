@@ -24,9 +24,14 @@ interface Toast {
   message: string;
   tone: Tone;
   action?: ToastAction;
+  /** A second thing, before it: View beside Undo, which stays after it. */
+  also?: ToastAction;
 }
 /** Shows a toast; the returned function closes it early, once what it says is no longer true. */
-type Push = (message: string, how?: Tone | { action: ToastAction }) => () => void;
+type Push = (
+  message: string,
+  how?: Tone | { action: ToastAction; also?: ToastAction },
+) => () => void;
 
 const SHOW_FOR = 4000;
 /** Undo needs longer to read, reach and press. */
@@ -74,13 +79,16 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
   const push = useCallback<Push>(
     (message, how = 'info') => {
       const id = Date.now() + Math.random();
-      const { tone, action } =
+      const { tone, action, also } =
         typeof how === 'string'
-          ? { tone: how, action: undefined }
-          : { tone: 'info' as const, ...how };
+          ? { tone: how, action: undefined, also: undefined }
+          : { tone: 'info' as const, also: undefined, ...how };
       // One at a time, so they never pile up over the page: the newest is what just happened, and
       // its Undo the one that can still be meant. An error stays until it has been read.
-      setToasts((t) => [...t.filter((x) => x.tone === 'error'), { id, message, tone, action }]);
+      setToasts((t) => [
+        ...t.filter((x) => x.tone === 'error'),
+        { id, message, tone, action, also },
+      ]);
       dropLater(id, action ? SHOW_ACTION_FOR : SHOW_FOR);
       return () => drop(id);
     },
@@ -129,6 +137,20 @@ export function ToastProvider({ children, notice }: { children: ReactNode; notic
           <p role={t.tone === 'error' ? 'alert' : 'status'} className="min-w-0 py-3">
             {t.message}
           </p>
+          {t.also && (
+            <button
+              type="button"
+              onClick={() => {
+                // people look first, then decide whether to take it back
+                setToasts((all) => all.map((x) => (x.id === t.id ? { ...x, also: undefined } : x)));
+                dropLater(t.id, SHOW_ACTION_FOR);
+                t.also?.onAction();
+              }}
+              className={TOAST_BUTTON}
+            >
+              {t.also.label}
+            </button>
+          )}
           {t.action && (
             <button
               type="button"

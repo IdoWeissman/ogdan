@@ -13,7 +13,10 @@ import {
   documentReadFields,
   documentReadPath,
   MAX_UPLOAD_BYTES,
+  placesReadPath,
+  readFields,
   type DocumentReading,
+  type PlacesFound,
   type UploadResult,
 } from './shared';
 
@@ -71,11 +74,15 @@ async function sendFile<T>(
   if (f.size && f.size > MAX_UPLOAD_BYTES) throw new FileError(messagesFor().bookingText.tooBig);
   const body = new FormData();
   for (const [name, value] of Object.entries(fields)) body.append(name, value);
-  // The web preview hands over a File; on a phone React Native sends the file at its uri.
-  if (Platform.OS === 'web' && f.file) body.append('file', f.file, f.name);
-  else body.append('file', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
+  appendFile(body, f);
   const what = `Upload ${f.name} (${f.mimeType}${f.size ? `, ${f.size} bytes` : ''}, ${f.uri.split(':')[0]}:)`;
   return sendForm<T>(path, body, what, signal);
+}
+
+/** The web preview hands over a File; on a phone React Native sends the file at its uri. */
+function appendFile(body: FormData, f: PickedFile) {
+  if (Platform.OS === 'web' && f.file) body.append('file', f.file, f.name);
+  else body.append('file', { uri: f.uri, name: f.name, type: f.mimeType } as unknown as Blob);
 }
 
 async function sendForm<T>(
@@ -150,4 +157,15 @@ export function readDocumentFile(
   for (const [name, value] of Object.entries({ ...fields, fileId: source.fileId }))
     body.append(name, value);
   return sendForm<DocumentReading>(path, body, 'Read a saved document');
+}
+
+/** Finds the places in a text, a picture or both (the web's readPlaces). Nothing is stored. */
+export function readPlacesIn(
+  tripId: string,
+  { text, picture, pressed }: { text: string; picture: PickedFile | null; pressed: boolean },
+): Promise<PlacesFound> {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(readFields(text, pressed))) body.append(name, value);
+  if (picture) appendFile(body, picture);
+  return sendForm<PlacesFound>(placesReadPath(tripId), body, 'Read places');
 }

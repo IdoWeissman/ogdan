@@ -1212,6 +1212,15 @@ type SuggestedBackup {
   durationMinutes: Int
 }
 
+"A place chosen from an import (POST /api/trips/:tripId/places/read), for importPlaces."
+input ImportedPlaceInput {
+  title: String!
+  description: String
+  location: String
+  "Its match on Google Maps, when one was found."
+  googlePlaceId: String
+}
+
 "Fields left out are kept; null clears one (dayId null moves the plan to Unplanned)."
 input UpdateActivityInput {
   activityId: ID!
@@ -1511,7 +1520,10 @@ type Mutation {
   moveActivity(input: MoveActivityInput!): Activity!
   "Editors and owners. Changes a plan on the itinerary. Open proposals can't be changed: people voted on them as they are."
   updateActivity(input: UpdateActivityInput!): Activity!
-  "Editors and owners. Takes a plan off the itinerary. restoreActivity brings it back within a day."
+  """
+  Editors and owners. Takes a plan off the itinerary; restoreActivity brings it back within a day. An
+  open idea can be taken back by the person who added it until someone else votes for it, for good.
+  """
   removeActivity(activityId: ID!): Boolean!
   "Editors and owners. Undoes removeActivity: the plan returns to its day (or Unplanned, if the day is gone)."
   restoreActivity(activityId: ID!): Activity!
@@ -1531,6 +1543,17 @@ type Mutation {
   suggestBackups(planId: ID!, besides: [String!]): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
+  """
+  Editors and owners. Adds places found in something shared (POST /api/trips/:tripId/places/read): all
+  of them or none, at most 15. They become ideas to vote on, or with `scheduleNow` plans on the day
+  given (Unplanned without one), in the order given.
+  """
+  importPlaces(
+    tripId: ID!
+    places: [ImportedPlaceInput!]!
+    scheduleNow: Boolean
+    dayId: ID
+  ): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."
   addExpense(input: AddExpenseInput!): Expense!
   """

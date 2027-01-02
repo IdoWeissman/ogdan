@@ -7,10 +7,13 @@ import { Text } from './Text';
 
 /** What a full-screen form asks before Cancel or the phone's Back throws away what was typed. */
 export function DiscardSheet({
+  title,
   body,
   onKeep,
   onDiscard,
 }: {
+  /** The question, when what's lost wasn't all typed. */
+  title?: string;
   /** What would be lost, when the question alone doesn't say it. */
   body?: string;
   onKeep: () => void;
@@ -19,7 +22,7 @@ export function DiscardSheet({
   const t = useMessages().common;
   return (
     <Sheet
-      title={t.discardAsk}
+      title={title ?? t.discardAsk}
       onClose={onKeep}
       footer={
         <View style={{ flexDirection: 'row', gap: space.s }}>

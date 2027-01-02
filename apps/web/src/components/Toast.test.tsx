@@ -50,3 +50,29 @@ it('goes by the letter, and by the key where the keyboard has no z', () => {
   ctrlZ(document.body, 'ז', 'KeyZ');
   expect(onAction).toHaveBeenCalledTimes(1);
 });
+
+it('can carry View beside Undo, and Ctrl+Z is still Undo', () => {
+  const view = vi.fn();
+  const undo = vi.fn();
+  function Both() {
+    const toast = useToast();
+    const how = {
+      also: { label: 'View', onAction: view },
+      action: { label: 'Undo', undo: true, onAction: undo },
+    };
+    return <button onClick={() => toast('Added.', how)}>Add</button>;
+  }
+  render(
+    <ToastProvider>
+      <Both />
+    </ToastProvider>,
+  );
+  fireEvent.click(screen.getByText('Add'));
+  fireEvent.click(screen.getByText('View'));
+  expect(view).toHaveBeenCalledTimes(1);
+  // what it added can be looked at first
+  expect(screen.queryByText('View')).toBeNull();
+  expect(screen.getByText('Added.')).toBeTruthy();
+  ctrlZ(document.body);
+  expect(undo).toHaveBeenCalledTimes(1);
+});

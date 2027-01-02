@@ -63,6 +63,7 @@ Ready-made journeys in `journeys/` (run from the repo root):
 | Directions for the day and for each travel row (links to Google Maps) | `node .claude/skills/verify-ogdan/journeys/day-directions.mjs mobile` |
 | Give an activity backups, do one instead and undo | `node .claude/skills/verify-ogdan/journeys/backups.mjs mobile` |
 | The forecast in the trip ribbon and under each day and in Day plan, a day without one, and Hebrew (nothing saved) | `node .claude/skills/verify-ogdan/journeys/day-forecast.mjs mobile` |
+| Import places from a text and from Google Maps links, add them as plans or an idea, undo | `node .claude/skills/verify-ogdan/journeys/import-places.mjs mobile` |
 | Say in or out on an activity, and filter with My plans | `node .claude/skills/verify-ogdan/journeys/whos-joining.mjs mobile` |
 | Change Your currency in Settings, then put it back | `node .claude/skills/verify-ogdan/journeys/settings-currency.mjs mobile` |
 | Switch the language to Hebrew (right to left), then put it back | `node .claude/skills/verify-ogdan/journeys/settings-language.mjs mobile` |

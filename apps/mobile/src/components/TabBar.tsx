@@ -31,7 +31,12 @@ export function TabBar({
   descriptors,
   navigateToTab,
   attention,
-}: BottomTabBarProps & { attention: Record<string, string | undefined> }) {
+  at,
+}: BottomTabBarProps & {
+  attention: Record<string, string | undefined>;
+  /** The section shown as open, when what's on screen was opened from another one's. */
+  at?: string;
+}) {
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -43,7 +48,7 @@ export function TabBar({
         if (!ICONS[route.name]) return null;
         const options = descriptors[route.key]!.options;
         const label = typeof options.title === 'string' ? options.title : route.name;
-        const on = state.index === index;
+        const on = at ? route.name === at : state.index === index;
         const note = attention[route.name];
         const TabIcon = ICONS[route.name];
         const color = on ? colors.sign : colors.inkMuted;
@@ -55,7 +60,7 @@ export function TabBar({
             accessibilityState={{ selected: on }}
             accessibilityLabel={note ? `${label}, ${note}` : label}
             onPress={() => {
-              if (!on) navigateToTab(route.key);
+              if (state.index !== index) navigateToTab(route.key);
             }}
             style={styles.tab}
           >

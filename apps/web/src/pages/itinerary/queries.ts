@@ -404,6 +404,22 @@ export type ItineraryActivity = Day['activities'][number];
 export type Backup = ItineraryActivity['backups'][number];
 export const UNPLANNED = 'unplanned';
 
+export const ImportPlacesDocument = graphql(`
+  mutation ImportPlaces(
+    $tripId: ID!
+    $places: [ImportedPlaceInput!]!
+    $scheduleNow: Boolean
+    $dayId: ID
+  ) {
+    importPlaces(tripId: $tripId, places: $places, scheduleNow: $scheduleNow, dayId: $dayId) {
+      id
+      place {
+        id
+      }
+    }
+  }
+`);
+
 /** Asked for on its own, so a slow forecast never holds up the days. */
 export const TripForecastDocument = graphql(`
   query TripForecast($id: ID!) {

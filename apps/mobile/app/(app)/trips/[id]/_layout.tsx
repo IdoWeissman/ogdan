@@ -34,7 +34,7 @@ export default function TripLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const { ask } = useGlobalSearchParams<{ ask?: string }>();
+  const { ask, as } = useGlobalSearchParams<{ ask?: string; as?: string }>();
   const [asking, setAsking] = useState(ask === 'open');
   // An answer came while the assistant was closed: a dot on Ask until it's opened.
   const [news, setNews] = useState<{ trip: string; failed: boolean } | null>(null);
@@ -186,6 +186,8 @@ export default function TripLayout() {
     );
   }
 
+  // Import places is one screen for both; opened from Proposals, it's still part of that.
+  const at = as === 'ideas' && path.endsWith('/itinerary/import') ? 'proposals' : undefined;
   const attention = {
     bookings:
       value.trip.bookingStats.needsDetails > 0
@@ -203,7 +205,7 @@ export default function TripLayout() {
         {header}
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: ground }}
-          tabBar={(props) => <TabBar {...props} attention={attention} />}
+          tabBar={(props) => <TabBar {...props} attention={attention} at={at} />}
         >
           <Tabs.Screen name="overview" options={{ title: sh.sections.overview }} />
           <Tabs.Screen name="itinerary" options={{ title: sh.sections.itinerary }} />
