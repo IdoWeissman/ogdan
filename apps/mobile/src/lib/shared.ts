@@ -331,6 +331,7 @@ export {
   readForecast,
   WEATHER_EVERY_MS,
   weatherAdvice,
+  weatherFor,
   weatherText,
   type Now,
   type TripForecast,

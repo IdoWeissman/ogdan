@@ -219,7 +219,9 @@ const en = {
     safeToClose: 'You can close this. We’ll tell you when the ideas are here.',
     /** That, once it's closed. */
     ready: (n: number, plan: string) => `${n} backup ${n === 1 ? 'idea' : 'ideas'} for ${plan}.`,
-    notReady: (plan: string) => `No backup ideas for ${plan} yet.`,
+    /** `more`: some were there already. */
+    notReady: (plan: string, more: boolean) =>
+      more ? `Couldn’t get more ideas for ${plan}.` : `No backup ideas for ${plan} yet.`,
     seeIdeas: (n: number) => (n === 1 ? 'See it' : 'See them'),
     seeWhy: 'See why',
     /** In the form, when the plan is in the rain: `weather` is the note on it, "Rain expected at this time". */
@@ -719,8 +721,13 @@ const he: Translation<typeof en> = {
     insteadOf: (plan, when) => (when ? `${when}, במקום ${plan}` : `במקום ${plan}`),
     safeToClose: 'אפשר לסגור. נודיע לכם כשהרעיונות יהיו כאן.',
     ready: (n, plan) =>
-      n === 1 ? `רעיון אחד לחלופה ל-${plan}.` : `${n} רעיונות לחלופות ל-${plan}.`,
-    notReady: (plan) => `עדיין אין רעיונות לחלופות ל-${plan}.`,
+      n === 1
+        ? `רעיון אחד לחלופה ${prefixed('ל', plan)}.`
+        : `${n} רעיונות לחלופות ${prefixed('ל', plan)}.`,
+    notReady: (plan, more) =>
+      more
+        ? `לא הצלחנו לקבל עוד רעיונות ${prefixed('ל', plan)}.`
+        : `עדיין אין רעיונות לחלופות ${prefixed('ל', plan)}.`,
     seeIdeas: () => 'הצגה',
     seeWhy: 'למה?',
     indoors: (weather) => `${weather}, אז ה-AI מחפש במקומות מקורים.`,

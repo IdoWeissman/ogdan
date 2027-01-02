@@ -16,6 +16,7 @@ import {
   dayUnknown,
   orderAdvice,
   rainyDay,
+  weatherFor,
   weatherAdvice,
   forecastPlace,
   weatherText,
@@ -443,6 +444,32 @@ describe('readForecast', () => {
         false,
       );
       expect(rainyDay('2026-11-17', [bar], late)).toBe('Rain');
+    });
+
+    it('says it for one plan, by the hour or for the whole day', () => {
+      const of = (weather: Partial<DayWeather>, id = walk.activity.id) =>
+        weatherFor(
+          id,
+          '2026-11-18',
+          [walk],
+          readForecast(
+            [{ ...day('2026-11-18'), ...weather }],
+            trip('2026-11-16', '2026-11-26'),
+            now,
+            false,
+          ),
+        );
+      const allDay = { from: null, until: null, atTimes: false };
+      expect(of({ ...allDay, condition: 'STORM' })).toEqual({
+        condition: 'STORM',
+        message: 'Storms expected at this time',
+      });
+      expect(of({ ...allDay, condition: 'RAIN', atTimes: true })).toEqual({
+        condition: 'RAIN',
+        message: 'Rain at times',
+      });
+      expect(of({ ...allDay, condition: 'CLEAR' })).toBeNull();
+      expect(of({ ...allDay, condition: 'RAIN' }, 'another')).toBeNull();
     });
 
     it('keeps a line for each day to choose from, whatever comes', () => {

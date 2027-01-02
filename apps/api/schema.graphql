@@ -1568,11 +1568,17 @@ type Mutation {
   setBackupFor(activityId: ID!, planId: ID): Activity!
   """
   Editors and owners. Asks the AI for a few activities that could be done instead of a plan: they fit
-  its day, time, area and `wishes`. `besides` are titles already suggested, for others. Saves nothing: the chosen
-  ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
+  its day, time, area and `wishes`. `besides` are titles already suggested, for others. `weather` is what the
+  app says it will be like then, so both mean the same; without it the server looks at the forecast for
+  that hour. Saves nothing: the chosen ones go to addSuggestedBackups. Counts as one of the day's questions to the assistant (RATE_LIMITED
   when they're used up); BAD_USER_INPUT with the reason NOTHING_FITS when none of what it came up with is open then and nearby.
   """
-  suggestBackups(planId: ID!, besides: [String!], wishes: BackupWishes): [SuggestedBackup!]!
+  suggestBackups(
+    planId: ID!
+    besides: [String!]
+    wishes: BackupWishes
+    weather: WeatherCondition
+  ): [SuggestedBackup!]!
   "Editors and owners. Adds backups the AI suggested to a plan, all of them or, when there's no room for all, none."
   addSuggestedBackups(planId: ID!, backups: [BackupInput!]!): [Activity!]!
   "Editors and owners add shared expenses; any member adds their own personal ones."

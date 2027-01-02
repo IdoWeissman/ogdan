@@ -10,26 +10,25 @@ import type { Entry, ItineraryDay } from '../../itinerary/index.js';
 import { PART_OF_DAY, placedAt } from '../../itinerary/partOfDay.js';
 import { daysBetween, localDate, toMinutes } from '../../lib/time.js';
 import { checkIdeas, type Visit } from '../../places/checkIdeas.js';
-import { DAYS_AHEAD, weatherDuring } from '../../weather/forecast.js';
-import type { BackupWishes, Resolvers } from '../__generated__/resolvers-types.js';
+import { DAYS_AHEAD } from '../../weather/forecast.js';
+import type {
+  BackupWishes,
+  Resolvers,
+  WeatherCondition,
+} from '../__generated__/resolvers-types.js';
 import type { Context } from '../context.js';
 import { badInput, errorWithCode, requireTripRole } from '../errors.js';
 import { backupSlot } from './activities.js';
 import { nearDestination } from './places.js';
 
-/** The forecast for the plan; null when there's none. */
-async function weatherAt(
-  ctx: Context,
-  trip: Trip,
-  date: string,
-  time: string | null,
-  minutes: number | null,
-) {
+/** The forecast for that hour, or for the day when the plan has no time; null when there's none. */
+async function weatherAt(ctx: Context, trip: Trip, date: string, time: string | null) {
   const ahead = daysBetween(localDate(new Date(), trip.timeZone), date);
   if (ahead < 0 || ahead > DAYS_AHEAD) return null;
   try {
     const forecast = await ctx.weather.forecast(trip.destination, trip.timeZone);
-    return forecast && weatherDuring(forecast, date, time, minutes);
+    const hour = time && forecast?.hours.find((h) => h.time === `${date}T${time.slice(0, 2)}:00`);
+    return (hour || forecast?.days.find((d) => d.date === date))?.condition ?? null;
   } catch (err) {
     console.warn('Weather lookup failed:', err instanceof Error ? err.message : err);
     return null;
@@ -66,6 +65,8 @@ async function questionAbout(
   plan: Activity,
   besides: string[],
   wishes: BackupQuestion['wishes'],
+  /** What the app said it will be like. */
+  weather: WeatherCondition | null | undefined,
 ): Promise<BackupQuestion> {
   const { tripId } = plan;
   const [trip, itinerary, activities, bookings, people] = await Promise.all([
@@ -92,15 +93,9 @@ async function questionAbout(
       durationMinutes: plan.durationMinutes,
     },
     people,
-    weather: day
-      ? await weatherAt(
-          ctx,
-          trip!,
-          day.date,
-          time ?? placedAt(plan.partOfDay),
-          plan.durationMinutes,
-        )
-      : null,
+    weather:
+      weather ??
+      (day ? await weatherAt(ctx, trip!, day.date, time ?? placedAt(plan.partOfDay)) : null),
     stay: stayOf(day),
     sameDay: (day?.entries ?? []).filter((e) => e !== entry).map(inWords),
     taken: [
@@ -172,7 +167,7 @@ async function visitFor(
 
 export const suggestionResolvers: Resolvers = {
   Mutation: {
-    suggestBackups: async (_p, { planId, besides, wishes }, ctx) => {
+    suggestBackups: async (_p, { planId, besides, wishes, weather }, ctx) => {
       const plan = await ctx.db.activity.findUnique({ where: { id: planId } });
       if (!plan) throw badInput('That activity no longer exists.');
       await requireTripRole(ctx, plan.tripId, 'EDITOR');
@@ -187,7 +182,7 @@ export const suggestionResolvers: Resolvers = {
       const shown = (besides ?? []).slice(0, 50).map((title) => title.slice(0, 120));
       const ideas = await suggestBackups(
         { ...ai, onUsage: (usage) => void countTokens(ctx.db, userId, usage).catch(console.error) },
-        await questionAbout(ctx, plan, shown, wishesOf(wishes)),
+        await questionAbout(ctx, plan, shown, wishesOf(wishes), weather),
         ctx.locale,
       );
       if (ideas === 'limit')

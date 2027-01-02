@@ -5,7 +5,7 @@
  */
 import type { Env } from '../config.js';
 import type { WeatherCondition } from '../graphql/__generated__/resolvers-types.js';
-import { instantToLocal, toMinutes } from '../lib/time.js';
+import { instantToLocal } from '../lib/time.js';
 
 /** Local times are "YYYY-MM-DDTHH:mm" in the trip's time zone. */
 export interface Forecast {
@@ -201,32 +201,6 @@ const DEMO_DAYS: {
   { low: 11, high: 19, sky: 'CLEAR' },
   { low: 12, high: 18, wet: ['RAIN', 16, 24], sky: 'CLEAR' },
 ];
-
-/** What a plan of no set length is taken to last. */
-const TYPICAL_MINUTES = 90;
-
-/**
- * What it's like while a plan is on, or that day when it has no time. Wet when any of its hours is, as
- * the apps say it is.
- */
-export function weatherDuring(
-  { hours, days }: Pick<Forecast, 'hours' | 'days'>,
-  date: string,
-  time: string | null,
-  minutes: number | null,
-): WeatherCondition | null {
-  const from = time ? toMinutes(time) : null;
-  const during = hours.filter((h) => {
-    if (from === null || !h.time.startsWith(date)) return false;
-    const start = toMinutes(h.time.slice(11, 16));
-    return start + 60 > from && start < from + (minutes ?? TYPICAL_MINUTES);
-  });
-  return (
-    WET.find((wet) => during.some((h) => h.condition === wet)) ??
-    (during[0] ?? days.find((d) => d.date === date))?.condition ??
-    null
-  );
-}
 
 /**
  * Rain that stops in three hours, wherever the trip goes (`WEATHER_DRIVER=demo`), then days that differ,

@@ -1,16 +1,11 @@
 import { MockedProvider } from '@apollo/client/testing/react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, type ComponentProps } from 'react';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchStatus } from '../../lib/assistant';
 import { keptIdeas } from '../../lib/backups';
-import {
-  AddBackupsDocument,
-  SuggestBackupsDocument,
-  type ItineraryActivity,
-  type PlanNote,
-} from './queries';
+import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
 import { SuggestBackupsDialog } from './SuggestBackupsDialog';
 
 vi.mock('../../lib/assistant', () => ({ fetchStatus: vi.fn() }));
@@ -65,7 +60,11 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const ask = () => press('Suggest activities');
 const onWrite = vi.fn();
 const onAnswered = vi.fn();
-const open = (mocks: object[], backups = 0, weather: PlanNote[] = []) => {
+const open = (
+  mocks: object[],
+  backups = 0,
+  weather: ComponentProps<typeof SuggestBackupsDialog>['weather'] = null,
+) => {
   const onAdded = vi.fn(async (_added: object[], _putBack: () => void) => undefined);
   render(
     <StrictMode>
@@ -393,7 +392,7 @@ it('tells of an answer once it’s closed, and only then', async () => {
   open([{ ...says([], ['Tiles', 'Fado']), delay: 20 }]);
   ask();
   cleanup();
-  await vi.waitFor(() => expect(onAnswered).toHaveBeenCalledExactlyOnceWith(2));
+  await vi.waitFor(() => expect(onAnswered).toHaveBeenCalledExactlyOnceWith(2, 'walk,,14:30'));
   keptIdeas.clear();
   onAnswered.mockClear();
   // opened again before the answer came: it's on the screen
@@ -434,10 +433,15 @@ it('puts the ideas and the ticks back when adding them is undone', async () => {
   await vi.waitFor(() => expect(onAdded).toHaveBeenCalled());
   cleanup();
   expect(keptIdeas.size).toBe(0);
-  onAdded.mock.calls[0]![1]();
+  const putBack = onAdded.mock.calls[0]![1];
+  putBack();
   open([]);
   expect((await box('Fado')).checked).toBe(true);
   expect((await box('Tiles')).checked).toBe(false);
+  // asked again meanwhile: those stay
+  fireEvent.click(await box('Tiles'));
+  putBack();
+  expect(keptIdeas.values().next().value!.chosen.size).toBe(2);
 });
 
 it('says when the day’s questions run out, and leads on once they have', async () => {
@@ -454,9 +458,27 @@ it('says when the day’s questions run out, and leads on once they have', async
   expect(onWrite).toHaveBeenCalled();
 });
 
-it('says that the weather is taken into account', () => {
-  open([], 0, [{ activityId: 'walk', message: 'Rain expected at this time', blocking: false, weather: 'RAIN' }]);
+it('counts the last questions by Suggest others too, which goes with them', async () => {
+  left(1);
+  open([says([], ['Tiles'])]);
+  await screen.findByText('1 AI question left today, for this and Ask.');
+  left(0);
+  ask();
+  await box('Tiles');
+  expect(await screen.findByText(/^No AI questions left today/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Suggest others', hidden: true })).toBeNull();
+});
+
+it('says that the weather is taken into account, and tells the AI the same', async () => {
+  const { query, variables } = says([], []).request;
+  const rainy = { request: { query, variables: { ...variables, weather: 'RAIN' } } };
+  open([{ ...rainy, result: says([], ['Tiles']).result }], 0, {
+    condition: 'RAIN',
+    message: 'Rain expected at this time',
+  });
   expect(screen.getByText('Rain expected at this time, so the AI looks indoors.')).toBeTruthy();
+  ask();
+  expect(await box('Tiles')).toBeTruthy();
 });
 
 it('keeps the focus on Try again while a change is tried again with nothing ticked', async () => {

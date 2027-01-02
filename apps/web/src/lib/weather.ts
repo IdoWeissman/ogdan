@@ -241,6 +241,26 @@ export function rainyDay(
   return forecastText(f, now).when;
 }
 
+/**
+ * What the forecast says for one plan, also when it's the same for the whole day; null when that's dry
+ * or not known. Rain without hours has no note on a plan (`rainyDay`), but whoever looks for something
+ * else to do then wants to know.
+ */
+export function weatherFor(
+  id: string,
+  date: string,
+  stops: readonly TimedStop[],
+  forecast: TripForecast,
+): { condition: DayWeather['condition']; message: string } | null {
+  const own = stops.filter((s) => s.activity.id === id);
+  if (!own.length) return null;
+  const advice = weatherAdvice(date, own, forecast);
+  const note = advice?.plans.get(id);
+  if (advice && note) return { condition: advice.condition, message: note };
+  const rain = rainyDay(date, own, forecast);
+  return rain ? { condition: 'RAIN', message: rain } : null;
+}
+
 const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 const max = (a: string, b: string) => (a > b ? a : b);
 const min = (a: string, b: string) => (a < b ? a : b);

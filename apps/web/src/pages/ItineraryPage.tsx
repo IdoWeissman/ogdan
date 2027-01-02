@@ -9,7 +9,7 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
-import { backupsById, ideasKey, planAt } from '../lib/backups';
+import { backupsById, ideasKey, keptIdeas, planAt } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
@@ -25,6 +25,7 @@ import {
   dayUnknown,
   rainyDay,
   weatherAdvice,
+  weatherFor,
   type TripForecast,
   type WeatherAdvice,
 } from '../lib/weather';
@@ -73,7 +74,7 @@ import {
   visibleItems,
   withEnds,
 } from './itinerary/timeline';
-import { backupsWay } from './itinerary/backupsWay';
+import { backupsFocus } from './itinerary/backupsFocus';
 import { SuggestBackupsDialog } from './itinerary/SuggestBackupsDialog';
 import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
@@ -339,6 +340,23 @@ export function ItineraryPage() {
     columns.find((c) =>
       serverItems[c.id]?.includes(backupById.get(activityId)?.plan.id ?? activityId),
     );
+  /** What the AI's ideas for a plan are kept by, as it is by the time an answer comes. */
+  const keyNow = useRef<(planId: string) => string | undefined>(() => undefined);
+  useEffect(() => {
+    keyNow.current = (id) => {
+      const plan = byId.get(id);
+      return plan && ideasKey(plan, columnOf(id)?.id);
+    };
+  });
+  /** Counts the times Undo put ideas back, for a list that's open again. */
+  const [putBacks, setPutBacks] = useState(0);
+  const weatherOn = (planId: string) => {
+    const column = columnOf(planId);
+    const stops = column && planByDay.get(column.id)?.stops;
+    return column?.day && !column.isPast && stops
+      ? weatherFor(planId, column.day.date, stops, forecast)
+      : null;
+  };
 
   const moveTo = async (
     activityId: string,
@@ -403,8 +421,11 @@ export function ItineraryPage() {
     }
   };
   /** They closed the AI's ideas while it looked for them, and may be anywhere by now. */
-  const ideasReady = (plan: ItineraryActivity, n: number) =>
-    toast(n ? t.backups.ready(n, plan.title) : t.backups.notReady(plan.title), {
+  const ideasReady = (plan: ItineraryActivity, n: number, kept: string) => {
+    // moved or removed meanwhile: the ideas were for another time
+    if (keyNow.current(plan.id) !== kept) return;
+    const some = !!keptIdeas.get(kept)?.ideas.length;
+    toast(n ? t.backups.ready(n, plan.title) : t.backups.notReady(plan.title, some), {
       action: {
         label: n ? t.backups.seeIdeas(n) : t.backups.seeWhy,
         onAction: () => {
@@ -416,6 +437,7 @@ export function ItineraryPage() {
         },
       },
     });
+  };
   const removeActivity = async (a: ItineraryActivity) => {
     setRemoveFailed(null);
     try {
@@ -921,13 +943,13 @@ export function ItineraryPage() {
 
       {suggestingFor && (
         <SuggestBackupsDialog
-          // moved to another time, what was suggested no longer fits: it asks again
-          key={ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}
+          // moved to another time, what was suggested no longer fits: it asks again; and Undo puts ideas back
+          key={`${ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}-${putBacks}`}
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
-          weather={issuesById.get(suggestingFor.id)?.filter((i) => i.weather)}
-          returnFocus={() => backupsWay(suggestingFor.id)}
-          onAnswered={(n) => ideasReady(suggestingFor, n)}
+          weather={weatherOn(suggestingFor.id)}
+          returnFocus={() => backupsFocus(suggestingFor.id) ?? document.getElementById('main')}
+          onAnswered={(n, kept) => ideasReady(suggestingFor, n, kept)}
           onClose={() => hide('suggest')}
           onWrite={() =>
             setParam((p) => {
@@ -941,7 +963,12 @@ export function ItineraryPage() {
             const only = added.length === 1 && added[0];
             toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
               action: undoAction(
-                () => void takeBack(...added.map((b) => b.id)).then((gone) => gone && putBack()),
+                () =>
+                  void takeBack(...added.map((b) => b.id)).then((gone) => {
+                    if (!gone) return;
+                    putBack();
+                    setPutBacks((n) => n + 1);
+                  }),
               ),
             });
           }}

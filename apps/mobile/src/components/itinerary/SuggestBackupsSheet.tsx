@@ -35,6 +35,7 @@ import {
   wishesText,
   type AskFailure,
   type Idea,
+  type weatherFor,
   type Wishes,
 } from '../../lib/shared';
 import { isLargeText } from '../../lib/textScale';
@@ -46,11 +47,16 @@ import { Sheet } from '../Sheet';
 import { EmptyBlock, ErrorBlock, Skeleton } from '../States';
 import { Text } from '../Text';
 import { TextField } from '../TextField';
-import { IssueNotes, type PlanIssue } from './IssueNotes';
+import { IssueNotes } from './IssueNotes';
 
 export const SuggestPlanBackupsDocument = graphql(`
-  mutation SuggestPlanBackups($planId: ID!, $besides: [String!], $wishes: BackupWishes) {
-    suggestBackups(planId: $planId, besides: $besides, wishes: $wishes) {
+  mutation SuggestPlanBackups(
+    $planId: ID!
+    $besides: [String!]
+    $wishes: BackupWishes
+    $weather: WeatherCondition
+  ) {
+    suggestBackups(planId: $planId, besides: $besides, wishes: $wishes, weather: $weather) {
       title
       why
       location
@@ -81,7 +87,7 @@ export const AddPlanBackupsDocument = graphql(`
 export function SuggestBackupsSheet({
   plan,
   day,
-  weather = [],
+  weather,
   onClose,
   onAdded,
   onWrite,
@@ -96,14 +102,14 @@ export function SuggestBackupsSheet({
   /** The id of its day. */
   day?: string;
   /** What the forecast says about it; the AI is told too. */
-  weather?: readonly PlanIssue[];
+  weather?: ReturnType<typeof weatherFor>;
   onClose: () => void;
   /** `putBack` keeps the ideas again, for Undo. */
   onAdded: (backups: { id: string; title: string }[], putBack: () => void) => void;
   /** Adds one themselves instead. */
   onWrite: () => void;
-  /** It was closed while it asked, and there's an answer: how many ideas, none when it failed. */
-  onAnswered: (ideas: number) => void;
+  /** It was closed while it asked, and there's an answer: how many ideas, none when it failed, and what they're kept by. */
+  onAnswered: (ideas: number, key: string) => void;
 }) {
   const { common, itinerary: it } = useMessages();
   const t = it.backups;
@@ -146,13 +152,18 @@ export function SuggestBackupsSheet({
     const answer = async () => {
       try {
         const { data } = await suggest({
-          variables: { planId: plan.id, besides, wishes: wishesInput(wanted) },
+          variables: {
+            planId: plan.id,
+            besides,
+            wishes: wishesInput(wanted),
+            weather: weather?.condition,
+          },
         });
         const more = data?.suggestBackups ?? [];
         const ideas = keepAnswer(key, more, wanted, instead);
         if (ideas) setSuggestions(ideas);
         setFailed(null);
-        if (ideas && !openIdeas.has(key)) onAnswered(more.length);
+        if (ideas && !openIdeas.has(key)) onAnswered(more.length, key);
         if (ideas && here.current)
           AccessibilityInfo.announceForAccessibility(
             t.arrived(more.length, ideas.length > more.length),
@@ -178,7 +189,7 @@ export function SuggestBackupsSheet({
             // closed meanwhile: said when it's opened again
             failure: here.current ? undefined : failure,
           });
-        if (kept && !openIdeas.has(key)) onAnswered(0);
+        if (kept && !openIdeas.has(key)) onAnswered(0, key);
       } finally {
         setAsking(false);
         setReplacing(false);
@@ -277,8 +288,9 @@ export function SuggestBackupsSheet({
       added.current = true;
       keptIdeas.delete(key);
       onAdded(data?.addSuggestedBackups ?? [], () => {
-        // asked again meanwhile: that answer counts
-        if (!keptIdeas.get(key)?.asking)
+        // asked again meanwhile: those count
+        const now = keptIdeas.get(key);
+        if (!now?.asking && !now?.ideas.length)
           keptIdeas.set(key, { ideas: suggestions, chosen, wishes: askedFor });
       });
     } catch (err) {
@@ -298,6 +310,11 @@ export function SuggestBackupsSheet({
         ? { label: t.changeSearch, onPress: () => setChoosing(true) }
         : undefined;
   const hour = hourOf(plan);
+  const runningOut = left !== null && left <= FEW_QUESTIONS && (
+    <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
+      {t.questionsLeft(left)}
+    </Text>
+  );
   const large = isLargeText(useWindowDimensions().fontScale);
 
   return (
@@ -385,7 +402,17 @@ export function SuggestBackupsSheet({
       <Text variant="strong">{t.insteadOf(plan.title, whenText(plan))}</Text>
       {choosing ? (
         <>
-          <IssueNotes issues={weather.map((i) => ({ ...i, message: t.indoors(i.message) }))} />
+          {weather && (
+            <IssueNotes
+              issues={[
+                {
+                  message: t.indoors(weather.message),
+                  blocking: false,
+                  weather: weather.condition,
+                },
+              ]}
+            />
+          )}
           <View style={{ gap: space.s }}>
             <Text variant="strong">{t.feelLike}</Text>
             <View style={styles.kinds} role="group" aria-label={t.feelLike}>
@@ -427,11 +454,7 @@ export function SuggestBackupsSheet({
             returnKeyType="done"
             onSubmitEditing={submit}
           />
-          {left !== null && left <= FEW_QUESTIONS && (
-            <Text variant="meta" color={colors.inkSecondary} accessibilityLiveRegion="polite">
-              {t.questionsLeft(left)}
-            </Text>
-          )}
+          {runningOut}
         </>
       ) : (
         <View style={large ? undefined : styles.wanted}>
@@ -571,7 +594,8 @@ export function SuggestBackupsSheet({
           <ErrorBlock message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />
         )
       ) : null}
-      {listed && !asking && !full && askFailed?.kind !== 'limit' && (
+      {listed && !asking && !full && askFailed?.kind !== 'limit' && runningOut}
+      {listed && !asking && !full && askFailed?.kind !== 'limit' && !noneLeft && (
         <Pressable
           accessibilityRole="button"
           disabled={saving}

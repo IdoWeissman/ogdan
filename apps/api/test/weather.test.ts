@@ -10,7 +10,6 @@ import {
   tripForecast,
   tripWeather,
   type Forecast,
-  weatherDuring,
 } from '../src/weather/forecast.js';
 
 const base = { DATABASE_URL: 'postgresql://u:p@localhost:5432/db', JWT_SECRET: 'x'.repeat(32) };
@@ -354,33 +353,5 @@ describe('demo weather (WEATHER_DRIVER=demo)', () => {
     expect(() => loadEnv({ ...base, NODE_ENV: 'production', WEATHER_DRIVER: 'demo' })).toThrow(
       /WEATHER_DRIVER=demo is for CI/,
     );
-  });
-});
-
-describe('weatherDuring', () => {
-  const date = '2027-01-05';
-  const day = {
-    date,
-    low: 10,
-    high: 14,
-    condition: 'RAIN' as const,
-    sunrise: '07:30',
-    sunset: '18:00',
-  };
-  const hours = Array.from({ length: 24 }, (_, h) => ({
-    time: `${date}T${String(h).padStart(2, '0')}:00`,
-    condition: h >= 12 && h < 14 ? ('RAIN' as const) : ('CLOUDY' as const),
-  }));
-  it.each([
-    ['rain that starts before it ends counts', '11:00', 120, 'RAIN'],
-    ['so does rain it starts in', '13:30', 60, 'RAIN'],
-    ['rain that starts as it ends does not', '10:00', 120, 'CLOUDY'],
-    ['one of no set length takes a while', '11:00', null, 'RAIN'],
-    ['without a time it is the day', null, 60, 'RAIN'],
-  ])('%s', (_what, time, minutes, expected) => {
-    expect(weatherDuring({ hours, days: [day] }, date, time, minutes)).toBe(expected);
-  });
-  it('knows nothing of a day without a forecast', () => {
-    expect(weatherDuring({ hours, days: [day] }, '2027-01-06', '11:00', 60)).toBeNull();
   });
 });

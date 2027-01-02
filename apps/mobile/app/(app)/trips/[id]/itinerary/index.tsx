@@ -73,6 +73,7 @@ import {
   type NewPlanTime,
   planAt,
   ideasKey,
+  keptIdeas,
   slotOf,
   takesBackups,
   atTime,
@@ -95,6 +96,7 @@ import {
   stillToGo,
   wayHome,
   weatherAdvice,
+  weatherFor,
   whenText,
   type Ride,
   type RoutePoint,
@@ -399,6 +401,13 @@ export default function ItineraryScreen() {
   const [lastLink, setLastLink] = useState(linkedPlan);
   /** Counts the links: each opens its plan anew, not with what the last one opened in its sheet. */
   const [links, setLinks] = useState(0);
+  /** Counts the times Undo put the AI's ideas back, for a list that's open again. */
+  const [putBacks, setPutBacks] = useState(0);
+  /** What's there by the time the AI answers: what a plan's ideas are kept by, and an open form. */
+  const latest = useRef<{ keyOf: (planId: string) => string | undefined; typing: boolean }>({
+    keyOf: () => undefined,
+    typing: false,
+  });
   /** A link that names no day opens the plan over its own, as on the web, once the days are here. */
   const [toItsDay, setToItsDay] = useState(linkedDay ? undefined : linkedPlan);
   if (linkedPlan !== lastLink) {
@@ -763,17 +772,26 @@ export default function ItineraryScreen() {
     }));
   const openPlan = (id: string) => goOn({ kind: 'plan', id });
   /** They closed the AI's ideas while it looked for them, and may be anywhere by now. */
-  const ideasReady = ({ id, title }: Pick<Plan, 'id' | 'title'>, n: number) =>
-    toast(n ? it.backups.ready(n, title) : it.backups.notReady(title), {
-      action: {
-        label: n ? it.backups.seeIdeas(n) : it.backups.seeWhy,
-        onPress: () =>
-          router.dismissTo({
-            pathname: '/trips/[id]/itinerary',
-            params: { id: trip.id, suggest: id },
-          }),
-      },
+  const ideasReady = ({ id, title }: Pick<Plan, 'id' | 'title'>, n: number, kept: string) => {
+    const { keyOf, typing } = latest.current;
+    // moved or removed meanwhile: the ideas were for another time
+    if (keyOf(id) !== kept) return;
+    const some = !!keptIdeas.get(kept)?.ideas.length;
+    toast(n ? it.backups.ready(n, title) : it.backups.notReady(title, some), {
+      // it would close the form that's open, with what's typed in it
+      action: typing
+        ? undefined
+        : {
+            label: n ? it.backups.seeIdeas(n) : it.backups.seeWhy,
+            onPress: () =>
+              !latest.current.typing &&
+              router.dismissTo({
+                pathname: '/trips/[id]/itinerary',
+                params: { id: trip.id, suggest: id },
+              }),
+          },
     });
+  };
   const backToBackups = (id: string) => goOn({ kind: 'plan', id, atBackups: true });
   /** On what's done instead of a booked plan: the booking is off the day, and one press away. */
   const stillBookedOf = ({ replacedBooking: b }: Plan) =>
@@ -904,6 +922,15 @@ export default function ItineraryScreen() {
     backup?.plan ?? (open && open.kind !== 'add' ? plansById.get(open.id) : undefined);
   const opened = backup?.activity ?? openedPlan;
   const openedDay = openedPlan && dayOf(openedPlan.id);
+  useEffect(() => {
+    latest.current = {
+      keyOf: (id) => {
+        const plan = plansById.get(id);
+        return plan && ideasKey(plan, dayOf(id)?.id);
+      },
+      typing: !!open && ['edit', 'add', 'backup'].includes(open.kind),
+    };
+  });
   const openedAt = openedPlan ? fullAgenda.findIndex((a) => a.activity?.id === openedPlan.id) : -1;
   const openedPast = !!openedDay && openedDay.date.slice(0, 10) < today;
   const openedDone = openedPast || fullStates[openedAt] === 'done';
@@ -1266,17 +1293,17 @@ export default function ItineraryScreen() {
       )}
       {open?.kind === 'suggest' && openedPlan && !!data?.trip?.assistantEnabled && (
         <SuggestBackupsSheet
-          // moved to another time, what was suggested no longer fits: it asks again
-          key={ideasKey(openedPlan, openedDay?.id)}
+          // moved to another time, what was suggested no longer fits: it asks again; and Undo puts ideas back
+          key={`${ideasKey(openedPlan, openedDay?.id)}-${putBacks}`}
           day={openedDay?.id}
           plan={openedPlan}
-          weather={openedAdvice(openedPlan.id)}
+          weather={dayDate ? weatherFor(openedPlan.id, dayDate, plan?.stops ?? [], forecast) : null}
           onClose={() => {
             if (!open.direct) return backToBackups(openedPlan.id);
             setOpen(null);
             if (open.from === 'plan' && openedDay) openDayPlan(openedDay.id);
           }}
-          onAnswered={(n) => ideasReady(openedPlan, n)}
+          onAnswered={(n, kept) => ideasReady(openedPlan, n, kept)}
           onWrite={() => goOn({ kind: 'backup', id: openedPlan.id })}
           onAdded={(added, putBack) => {
             backToBackups(openedPlan.id);
@@ -1285,7 +1312,10 @@ export default function ItineraryScreen() {
               only ? it.backups.added(only.title) : it.backups.addedMany(added.length),
               takeBack(
                 added.map((b) => b.id),
-                putBack,
+                () => {
+                  putBack();
+                  setPutBacks((n) => n + 1);
+                },
               ),
             );
           }}

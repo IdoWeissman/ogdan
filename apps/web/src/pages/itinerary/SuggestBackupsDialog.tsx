@@ -35,14 +35,10 @@ import { codeFromError, messageFromError, reasonFromError } from '../../lib/erro
 import { useMessages } from '../../lib/language';
 import { whenText } from '../../lib/partOfDay';
 import { useTrip } from '../../lib/trip';
+import type { weatherFor } from '../../lib/weather';
 import { IssueNotes } from './IssueNotes';
 import { durationText } from './planText';
-import {
-  AddBackupsDocument,
-  SuggestBackupsDocument,
-  type ItineraryActivity,
-  type PlanNote,
-} from './queries';
+import { AddBackupsDocument, SuggestBackupsDocument, type ItineraryActivity } from './queries';
 
 /**
  * Asks what they feel like, then lists what the AI would do instead of the plan; the ones ticked become
@@ -51,7 +47,7 @@ import {
 export function SuggestBackupsDialog({
   plan,
   day,
-  weather = [],
+  weather,
   onClose,
   onAdded,
   onWrite,
@@ -62,14 +58,14 @@ export function SuggestBackupsDialog({
   /** The id of its day. */
   day?: string;
   /** What the forecast says about it; the AI is told too. */
-  weather?: PlanNote[];
+  weather?: ReturnType<typeof weatherFor>;
   onClose: () => void;
   /** `putBack` keeps the ideas again, for Undo. */
   onAdded: (backups: { id: string; title: string }[], putBack: () => void) => Promise<unknown>;
   /** Adds one themselves instead. */
   onWrite: () => void;
-  /** It was closed while it asked, and there's an answer: how many ideas, none when it failed. */
-  onAnswered: (ideas: number) => void;
+  /** It was closed while it asked, and there's an answer: how many ideas, none when it failed, and what they're kept by. */
+  onAnswered: (ideas: number, key: string) => void;
   returnFocus: () => HTMLElement | null | undefined;
 }) {
   const m = useMessages();
@@ -115,14 +111,19 @@ export function SuggestBackupsDialog({
     const answer = async () => {
       try {
         const { data } = await suggest({
-          variables: { planId: plan.id, besides, wishes: wishesInput(wanted) },
+          variables: {
+            planId: plan.id,
+            besides,
+            wishes: wishesInput(wanted),
+            weather: weather?.condition,
+          },
         });
         const more = data?.suggestBackups ?? [];
         const ideas = keepAnswer(key, more, wanted, instead);
         if (ideas) {
           setSuggestions(ideas);
           setArrived({ n: more.length, at: ideas.length - more.length });
-          if (!openIdeas.has(key)) onAnswered(more.length);
+          if (!openIdeas.has(key)) onAnswered(more.length, key);
         }
         setFailed(null);
       } catch (err) {
@@ -146,7 +147,7 @@ export function SuggestBackupsDialog({
             // closed meanwhile: said when it's opened again
             failure: here.current ? undefined : failure,
           });
-        if (kept && !openIdeas.has(key)) onAnswered(0);
+        if (kept && !openIdeas.has(key)) onAnswered(0, key);
       } finally {
         setAsking(false);
         setReplacing(false);
@@ -268,8 +269,9 @@ export function SuggestBackupsDialog({
       added.current = true;
       keptIdeas.delete(key);
       await onAdded(data?.addSuggestedBackups ?? [], () => {
-        // asked again meanwhile: that answer counts
-        if (!keptIdeas.get(key)?.asking)
+        // asked again meanwhile: those count
+        const now = keptIdeas.get(key);
+        if (!now?.asking && !now?.ideas.length)
           keptIdeas.set(key, { ideas: suggestions, chosen, wishes: askedFor });
       });
     } catch (err) {
@@ -297,6 +299,11 @@ export function SuggestBackupsDialog({
       )
     );
   const hour = hourOf(plan);
+  const runningOut = left !== null && left <= FEW_QUESTIONS && (
+    <p role="status" className="text-meta text-ink-secondary">
+      {t.questionsLeft(left)}
+    </p>
+  );
 
   return (
     <Dialog
@@ -424,7 +431,17 @@ export function SuggestBackupsDialog({
         </div>
         {choosing && (
           <>
-            <IssueNotes issues={weather.map((i) => ({ ...i, message: t.indoors(i.message) }))} />
+            {weather && (
+              <IssueNotes
+                issues={[
+                  {
+                    message: t.indoors(weather.message),
+                    blocking: false,
+                    weather: weather.condition,
+                  },
+                ]}
+              />
+            )}
             <div
               role="group"
               aria-labelledby={`${id}-kinds`}
@@ -467,11 +484,7 @@ export function SuggestBackupsDialog({
                 submit();
               }}
             />
-            {left !== null && left <= FEW_QUESTIONS && (
-              <p role="status" className="text-meta text-ink-secondary">
-                {t.questionsLeft(left)}
-              </p>
-            )}
+            {runningOut}
           </>
         )}
         {listed && (
@@ -576,7 +589,8 @@ export function SuggestBackupsDialog({
           ) : (
             <ErrorState message={askFailed.message} onRetry={() => ask(askFailed.wanted)} />
           ))}
-        {listed && !full && askFailed?.kind !== 'limit' && (
+        {listed && !full && askFailed?.kind !== 'limit' && runningOut}
+        {listed && !full && askFailed?.kind !== 'limit' && !noneLeft && (
           <Button
             ref={more}
             variant="ghost"
