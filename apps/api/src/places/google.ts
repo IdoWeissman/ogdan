@@ -21,6 +21,13 @@ export interface PlaceSuggestion {
   lng: number;
 }
 
+/** A place with what tells whether it can be visited at some hour. */
+export interface FoundPlace extends PlaceSuggestion {
+  /** Closed for good, or for now. */
+  closedDown: boolean;
+  periods: PlanInfo['periods'];
+}
+
 export interface PlaceDetails {
   googlePlaceId: string;
   name: string;
@@ -55,6 +62,8 @@ export interface PlanInfo {
 
 export interface PlacesClient {
   search(query: string, opts?: { language?: string }): Promise<PlaceSuggestion[]>;
+  /** The best few matches with their hours, which cost a little more than `search`. */
+  find(query: string, near?: { lat: number; lng: number }): Promise<FoundPlace[]>;
   location(googlePlaceId: string): Promise<{ lat: number; lng: number } | null>;
   details(googlePlaceId: string, opts?: { language?: string }): Promise<PlaceDetails | null>;
   photoUrl(photoName: string, maxWidthPx?: number): Promise<string | null>;
@@ -81,11 +90,32 @@ interface RawPlace {
   priceLevel?: string;
   regularOpeningHours?: { weekdayDescriptions?: string[]; periods?: PlanInfo['periods'] };
   primaryType?: string;
+  businessStatus?: string;
   currentOpeningHours?: { openNow?: boolean };
   googleMapsUri?: string;
   websiteUri?: string;
   photos?: { name?: string; authorAttributions?: { displayName?: string; uri?: string }[] }[];
 }
+
+const SUGGESTION_FIELDS =
+  'places.id,places.displayName,places.shortFormattedAddress,places.location,places.primaryTypeDisplayName';
+
+function toSuggestion(p: RawPlace): PlaceSuggestion | null {
+  const { latitude: lat, longitude: lng } = p.location ?? {};
+  if (!p.id || !p.displayName?.text || lat == null || lng == null) return null;
+  return {
+    googlePlaceId: p.id,
+    name: p.displayName.text,
+    address: p.shortFormattedAddress ?? null,
+    kind: p.primaryTypeDisplayName?.text ?? null,
+    lat,
+    lng,
+  };
+}
+
+/** Google's periods that say when they open. */
+const toPeriods = (p: RawPlace): PlanInfo['periods'] =>
+  (p.regularOpeningHours?.periods ?? []).filter((x) => x.open && typeof x.open.day === 'number');
 
 /** Place IDs are letters, digits, "-" and "_"; anything else never reaches a URL. */
 const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
@@ -113,24 +143,33 @@ export function googlePlaces(opts: { apiKey: string; fetch?: typeof fetch }): Pl
       const body = (await call(`${BASE}/places:searchText`, {
         method: 'POST',
         // Pro fields only: no ratings or hours in a list nobody has opened yet.
-        fieldMask:
-          'places.id,places.displayName,places.shortFormattedAddress,places.location,places.primaryTypeDisplayName',
+        fieldMask: SUGGESTION_FIELDS,
         body: JSON.stringify({ textQuery: query, pageSize: 8, languageCode: language ?? 'en' }),
       })) as { places?: RawPlace[] };
-      return (body.places ?? []).flatMap((p) =>
-        p.id && p.displayName?.text && p.location?.latitude != null && p.location.longitude != null
-          ? [
-              {
-                googlePlaceId: p.id,
-                name: p.displayName.text,
-                address: p.shortFormattedAddress ?? null,
-                kind: p.primaryTypeDisplayName?.text ?? null,
-                lat: p.location.latitude,
-                lng: p.location.longitude,
-              },
-            ]
-          : [],
-      );
+      return (body.places ?? []).flatMap((p) => toSuggestion(p) ?? []);
+    },
+
+    async find(query, near) {
+      const body = (await call(`${BASE}/places:searchText`, {
+        method: 'POST',
+        // Hours make it an Enterprise search: still one call, where search + planInfo are two.
+        fieldMask: `${SUGGESTION_FIELDS},places.businessStatus,places.regularOpeningHours.periods`,
+        body: JSON.stringify({
+          textQuery: query,
+          pageSize: 3,
+          languageCode: 'en',
+          ...(near && {
+            locationBias: {
+              circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 5_000 },
+            },
+          }),
+        }),
+      })) as { places?: RawPlace[] };
+      return (body.places ?? []).flatMap((p) => {
+        const found = toSuggestion(p);
+        const closedDown = /^CLOSED_/.test(p.businessStatus ?? '');
+        return found ? [{ ...found, closedDown, periods: toPeriods(p) }] : [];
+      });
     },
 
     async location(googlePlaceId) {
@@ -200,9 +239,7 @@ export function googlePlaces(opts: { apiKey: string; fetch?: typeof fetch }): Pl
       if (!p.id) return null;
       return {
         primaryType: p.primaryType ?? null,
-        periods: (p.regularOpeningHours?.periods ?? []).filter(
-          (x) => x.open && typeof x.open.day === 'number',
-        ),
+        periods: toPeriods(p),
       };
     },
 

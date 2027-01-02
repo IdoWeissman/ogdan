@@ -73,8 +73,8 @@ export function DayStops({
   onOpenBooking: (bookingId: string) => void;
   /** Editors only: another time, for a plan whose own doesn't work. */
   onChangeTime?: (stop: Stop) => void;
-  /** What to do about the weather that falls on a plan: its backups (or a first one), or another day. */
-  onBackups: (stop: Stop) => { label: string; onPress: () => void } | undefined;
+  /** What to do about the weather that falls on a plan: its backups, a new one or the AI's ideas, or another day. */
+  onBackups: (stop: Stop) => { label: string; onPress: () => void }[];
   onMove?: (stop: Stop) => void;
 }) {
   const t = useMessages().itinerary.dayPlan;
@@ -251,7 +251,7 @@ function StopCard({
   issues: readonly PlanIssue[];
   onOpen: () => void;
   onChangeTime?: () => void;
-  backups?: { label: string; onPress: () => void };
+  backups: { label: string; onPress: () => void }[];
   onMove?: () => void;
 } & Standing) {
   const it = useMessages().itinerary;
@@ -264,7 +264,7 @@ function StopCard({
     onChangeTime &&
       blocked &&
       !s.activity.booking && { label: t.changeTime, onPress: onChangeTime },
-    inWeather && backups,
+    ...(inWeather ? backups : []),
     // a booking's time is fixed
     inWeather && !s.activity.booking && onMove && { label: it.moveToAnother, onPress: onMove },
   ].filter((a) => !!a);

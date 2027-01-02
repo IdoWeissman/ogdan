@@ -1,3 +1,4 @@
+import { useQuery } from '@apollo/client/react';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import type { ScrollView } from 'react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -23,6 +24,7 @@ import { Text } from '../Text';
 import { withForecast } from './DayForecast';
 import { IssueNotes, WaysOut, type PlanIssue, type WayOut } from './IssueNotes';
 import { moveOptions, UNPLANNED, type PlanDay } from './planDays';
+import { AppPlacesOnDocument } from './TripPlaceField';
 import { AnswerButtons, useAnswer, WhosJoining } from './WhosJoining';
 
 /** An opened plan (rules M1–M4 · App Itinerary): everything about it, Edit, Move and Remove. */
@@ -35,6 +37,7 @@ export function PlanSheet({
   startAtChildren = false,
   startAtMove = false,
   backupsWay,
+  onSuggest,
   forecast,
   days,
   today,
@@ -69,7 +72,9 @@ export function PlanSheet({
   /** Opens with the days to move to. */
   startAtMove?: boolean;
   /** Under the weather's note: to its backups, which are further down here without an `onPress`. */
-  backupsWay?: { label: string; onPress?: () => void };
+  backupsWay?: { label: string; onPress?: () => void; hasBackups?: boolean };
+  /** There too, while there's room: the AI's ideas for one. */
+  onSuggest?: () => void;
   /** What the days to move to say. */
   forecast: TripForecast;
   days: PlanDay[];
@@ -107,6 +112,9 @@ export function PlanSheet({
     days.find((d) => d.id === dayId)?.date.slice(0, 10),
   );
   const minutes = p.durationMinutes;
+  /** An AI idea that is no one place. */
+  const choosesPlace = canEdit && !!p.suggestedByAi && !p.place;
+  const { data: places } = useQuery(AppPlacesOnDocument, { skip: !choosesPlace });
   /** Once: what loads later moves nobody who has scrolled on. */
   const arrived = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -116,10 +124,16 @@ export function PlanSheet({
   const passed = hourPassed(p, forecast.now.time);
   const inWeather = !backupOf && issues.some((i) => i.weather);
   const toBackups = () => scroll.current?.scrollTo({ y: childrenAt.current, animated: false });
+  const wayTo = ({ label, onPress = toBackups }: NonNullable<typeof backupsWay>) => ({
+    label,
+    onPress,
+  });
   const ways: WayOut[] = [
-    ...(inWeather && backupsWay
-      ? [{ label: backupsWay.label, onPress: backupsWay.onPress ?? toBackups }]
+    ...(inWeather && backupsWay?.hasBackups ? [wayTo(backupsWay)] : []),
+    ...(inWeather && backupsWay && onSuggest
+      ? [{ label: it.backups.suggest, onPress: onSuggest }]
       : []),
+    ...(inWeather && backupsWay && !backupsWay.hasBackups ? [wayTo(backupsWay)] : []),
     ...(inWeather && movable
       ? [{ label: it.moveToAnother, onPress: () => setMoves((n) => n + 1) }]
       : []),
@@ -181,13 +195,23 @@ export function PlanSheet({
       )}
       {p.suggestedByAi && (
         <View>
-          <Text color={colors.inkSecondary}>{it.backups.aiCheck}</Text>
+          <Text color={colors.inkSecondary}>
+            {p.openWhenAdded ? it.backups.aiCheckOpen : it.backups.aiCheck}
+          </Text>
           <LinkText
             external
             label={it.backups.lookUp}
             a11y={`${it.backups.lookUp}${it.backups.forTitle(p.title)}`}
             onPress={() => void Linking.openURL(lookUpUrl(p, trip.destination))}
           />
+          {/* the form starts with What, where places are searched */}
+          {choosesPlace && !!places?.maps.placesEnabled && (
+            <LinkText
+              label={it.backups.choosePlace}
+              a11y={`${it.backups.choosePlace}${it.backups.forTitle(p.title)}`}
+              onPress={onEdit}
+            />
+          )}
         </View>
       )}
       {onChangeTime && (

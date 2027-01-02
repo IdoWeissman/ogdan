@@ -245,6 +245,11 @@ const scrollTo = (route) => {
     '    centerElement: true',
   ];
 };
+/** `?press=suggest-ideas`: presses what has that testID first, for what only a press shows. */
+const pressed = (route) => {
+  const id = /[?&]press=([\w-]+)/.exec(route)?.[1];
+  return id ? ['- tapOn:', `    id: ${id}`, ...settle] : [];
+};
 for (const route of signedIn) {
   const path = fillRoute(route, ids);
   if (path === null) {
@@ -255,6 +260,7 @@ for (const route of signedIn) {
   lines.push(
     `- openLink: ogdan:/${path}`,
     ...settle,
+    ...pressed(route),
     ...scrollTo(route),
     `- takeScreenshot: ${screenName(route)}`,
   );

@@ -1,7 +1,8 @@
 /**
  * The AI costs money for each thing asked of it, so a day (UTC) has a limit, for each person and for
  * the whole site: "questions" to the assistant (also suggested backups), and "reads" of booking and
- * insurance files. `takeAi` counts each before Claude is called for it. One can take a few calls:
+ * insurance files. The places it suggests are looked up on Google Maps, which is paid too:
+ * "placeChecks". `takeAi` counts each before Claude is called for it. One can take a few calls:
  * agent.ts and claudeJson.ts limit how large it gets.
  */
 import type { Env } from '../config.js';
@@ -17,6 +18,8 @@ export type AiLimits = Pick<
   | 'ASSISTANT_SITE_DAILY_QUESTIONS'
   | 'AI_DAILY_READS'
   | 'AI_SITE_DAILY_READS'
+  | 'PLACE_DAILY_CHECKS'
+  | 'PLACE_SITE_DAILY_CHECKS'
 >;
 
 const today = () => new Date(new Date().toISOString().slice(0, 10));
@@ -37,39 +40,44 @@ export async function questionsLeft(db: Db, env: AiLimits, userId: string): Prom
   );
 }
 
+const LIMITS = {
+  questions: ['ASSISTANT_DAILY_QUESTIONS', 'ASSISTANT_SITE_DAILY_QUESTIONS'],
+  reads: ['AI_DAILY_READS', 'AI_SITE_DAILY_READS'],
+  placeChecks: ['PLACE_DAILY_CHECKS', 'PLACE_SITE_DAILY_CHECKS'],
+} as const;
+
 class LimitReached extends Error {}
 
 /**
- * Counts one question or read before it's asked; false when the person or the site has none left.
+ * Counts questions, reads or place checks before they're asked; false, and nothing counted, when the
+ * person or the site has too few left.
  * Counting and checking are one step in the database, so many sent at once can't all slip past.
  */
 export async function takeAi(
   db: Db,
   env: AiLimits,
   userId: string,
-  what: 'questions' | 'reads',
+  what: keyof typeof LIMITS,
+  n = 1,
 ): Promise<boolean> {
   const day = today();
-  const [mine, site] =
-    what === 'questions'
-      ? [env.ASSISTANT_DAILY_QUESTIONS, env.ASSISTANT_SITE_DAILY_QUESTIONS]
-      : [env.AI_DAILY_READS, env.AI_SITE_DAILY_READS];
-  if (mine <= 0 || site <= 0) return false;
+  const [mine, site] = LIMITS[what].map((name) => env[name] - n) as [number, number];
+  if (mine < 0 || site < 0) return false;
   // most of a flood ends here, without a transaction
   const before = await db.assistantUsage.findUnique({ where: { day_userId: { day, userId } } });
-  if (before && before[what] >= mine) return false;
+  if (before && before[what] > mine) return false;
   try {
     await db.$transaction(async (tx) => {
       await tx.assistantUsage.createMany({ data: [{ day, userId }], skipDuplicates: true });
       await tx.aiSiteUsage.createMany({ data: [{ day }], skipDuplicates: true });
-      const one = { [what]: { increment: 1 } };
+      const one = { [what]: { increment: n } };
       const user = await tx.assistantUsage.updateMany({
-        where: { day, userId, [what]: { lt: mine } },
+        where: { day, userId, [what]: { lte: mine } },
         data: one,
       });
       if (!user.count) throw new LimitReached();
       const all = await tx.aiSiteUsage.updateMany({
-        where: { day, [what]: { lt: site } },
+        where: { day, [what]: { lte: site } },
         data: one,
       });
       if (!all.count) throw new LimitReached();

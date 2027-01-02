@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Skeleton } from '../../components/States';
 import { Dialog } from '../../components/Dialog';
 import { useToast } from '../../components/Toast';
+import { MAX_BACKUPS, takesBackups } from '../../lib/backups';
 import { BOOKING_TYPES, liveState, type AgendaState } from '../../lib/bookings';
 import { messageFromError } from '../../lib/errors';
 import { useMessages } from '../../lib/language';
@@ -68,6 +69,7 @@ interface Props {
   activities: readonly {
     id: string;
     startTime?: string | null;
+    booking?: { type: string } | null;
     backups: readonly { title: string }[];
   }[];
   /** The day's bookings that no plan stands for (a show, a sight): fixed points of the day. */
@@ -100,6 +102,8 @@ interface Props {
   /** Opens a stop's sheet at its backups, or at Move to another day. */
   onOpen: (activityId: string, at: 'backups' | 'move') => void;
   onAddBackup: (activityId: string) => void;
+  /** Without it the AI is off. */
+  onSuggestBackups?: (activityId: string) => void;
   /** Called after a change, so the board and plans refetch. */
   onChanged: () => Promise<unknown>;
 }
@@ -133,6 +137,7 @@ export function DayPlanDialog({
   onEdit,
   onOpen,
   onAddBackup,
+  onSuggestBackups,
   onClose,
   onChanged,
 }: Props) {
@@ -192,14 +197,23 @@ export function DayPlanDialog({
 
   /** What to do about the weather that falls on a plan: a backup, or another day. */
   const waysOut = ({ id, booking }: Stop['activity']) => {
-    const backups = activities.find((a) => a.id === id)?.backups ?? [];
+    const plan = activities.find((a) => a.id === id);
+    const backups = plan?.backups ?? [];
+    const first = backups[0];
+    const adds = canEdit && !!plan && takesBackups(plan) && backups.length < MAX_BACKUPS;
+    const ai = adds && onSuggestBackups;
     return [
-      backups[0]
-        ? {
-            label: t.seeBackups(backups[0].title, backups.length),
-            onClick: () => onOpen(id, 'backups'),
-          }
-        : canEdit && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
+      first && {
+        label: t.seeBackups(first.title, backups.length),
+        backupsOf: id,
+        onClick: () => onOpen(id, 'backups'),
+      },
+      ai && {
+        label: msgs.itinerary.backups.suggest,
+        backupsOf: first ? undefined : id,
+        onClick: () => ai(id),
+      },
+      adds && !first && { label: msgs.itinerary.backups.add, onClick: () => onAddBackup(id) },
       // a booking's time is fixed
       canEdit &&
         !booking && { label: msgs.itinerary.moveToAnother, onClick: () => onOpen(id, 'move') },

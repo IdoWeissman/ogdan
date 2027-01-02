@@ -129,7 +129,7 @@ export function assistantRouter(opts: {
         return;
       }
       if (!(await takeAi(db, env, m.userId, 'questions'))) {
-        res.status(429).json({ error: 'You’ve reached today’s assistant limit.' });
+        res.status(429).json({ error: 'No AI questions left today.' });
         return;
       }
 

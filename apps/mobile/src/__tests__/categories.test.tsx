@@ -73,7 +73,7 @@ describe('Categories', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     await fireEvent.press(screen.getByText('Delete'));
     expect(await screen.findByText(/^None yet/)).toBeTruthy();
-    expect(screen.getByText('Souvenirs deleted. 2 expenses moved to Food.')).toBeTruthy();
+    expect(await screen.findByText('Souvenirs deleted. 2 expenses moved to Food.')).toBeTruthy();
   });
 
   test('its count opens the list on it: on Mine when only you can see them', async () => {

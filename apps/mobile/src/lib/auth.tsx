@@ -2,6 +2,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createApolloClient } from './apollo';
+import { forgetIdeas } from './keptIdeas';
 import { loadToken, saveToken } from './session';
 import { forgetCaptureOnThisPhone } from './toReviewReminders';
 
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Captured payments, the trips they were placed with, their reminders and notifications stay
     // with the person who signed in.
     await forgetCaptureOnThisPhone();
+    forgetIdeas();
     await saveToken(null);
     setToken(null);
   }, []);

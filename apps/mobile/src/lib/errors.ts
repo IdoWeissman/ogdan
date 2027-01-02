@@ -52,6 +52,12 @@ export function codeFromError(err: unknown): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+/** More about it (extensions.reason), e.g. 'NOTHING_FITS', or null. */
+export function reasonFromError(err: unknown): string | null {
+  const reason = CombinedGraphQLErrors.is(err) ? err.errors[0]?.extensions?.reason : null;
+  return typeof reason === 'string' ? reason : null;
+}
+
 /** What failed, unless the API never answered: then it's the connection, and that is said instead. */
 export const failureFrom = (err: unknown, failed: string): string =>
   messageFromError(err, codeFromError(err) ? failed : undefined);

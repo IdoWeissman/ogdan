@@ -160,11 +160,12 @@ export function TimeInputField({ label, ...rest }: TimeInputFieldProps) {
 type TextAreaFieldProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   label: string;
   error?: string | null;
+  hint?: string;
 };
 
-export function TextAreaField({ label, error, className = '', ...rest }: TextAreaFieldProps) {
+export function TextAreaField({ label, error, hint, className = '', ...rest }: TextAreaFieldProps) {
   return (
-    <FieldShell label={label} error={error}>
+    <FieldShell label={label} error={error} hint={hint}>
       {(id, describedBy) => (
         <textarea
           id={id}

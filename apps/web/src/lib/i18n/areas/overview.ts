@@ -70,7 +70,8 @@ const en = {
       movesPlans: (condition: string, plans: string) =>
         `Moves ${plans} into the ${condition.toLowerCase()}`,
       /** After what a plan says, over its backups. */
-      backupsToo: (note: string) => `${note}, for backups too`,
+      backupsToo: (note: string, n: number) =>
+        `${note}, so check that the ${n === 1 ? 'backup is' : 'backups are'} indoors`,
       atTimes: (condition: string) => `${condition} at times`,
       rainAndStorms: 'Rain and storms',
       rainAndSnow: 'Rain and snow',
@@ -303,7 +304,8 @@ const he: Translation<typeof en> = {
       movesInto: (condition: string) => `עוברת לשעות של ${condition}`,
       movesPlans: (condition: string, plans: string) =>
         `הסדר הזה מעביר לשעות של ${condition}: ${plans}`,
-      backupsToo: (note: string) => `${note}, וזה נכון גם לחלופות`,
+      backupsToo: (note: string, n: number) =>
+        `${note}, אז כדאי לבדוק ${n === 1 ? 'שהחלופה' : 'שהחלופות'} במקום מקורה`,
       atTimes: (condition: string) => `${condition} לסירוגין`,
       rainAndStorms: 'גשם וסופות',
       rainAndSnow: 'גשם ושלג',

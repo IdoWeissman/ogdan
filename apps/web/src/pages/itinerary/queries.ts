@@ -120,6 +120,7 @@ export const ItineraryDocument = graphql(`
     durationMinutes
     costPerPerson
     suggestedByAi
+    openWhenAdded
     createdBy {
       id
       name
@@ -256,12 +257,23 @@ export const BackupIdeasDocument = graphql(`
 
 /** Asks the AI what else could be done at a plan's time; saves nothing. */
 export const SuggestBackupsDocument = graphql(`
-  mutation SuggestBackups($planId: ID!, $besides: [String!]) {
-    suggestBackups(planId: $planId, besides: $besides) {
+  mutation SuggestBackups(
+    $planId: ID!
+    $besides: [String!]
+    $wishes: BackupWishes
+    $weather: WeatherCondition
+  ) {
+    suggestBackups(planId: $planId, besides: $besides, wishes: $wishes, weather: $weather) {
       title
       why
       location
       durationMinutes
+      onePlace
+      place {
+        googlePlaceId
+        openThen
+        metresAway
+      }
     }
   }
 `);

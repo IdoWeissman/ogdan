@@ -199,6 +199,9 @@ model Activity {
   backupForId     String?        @db.Uuid
   /// The AI suggested it and nobody has edited it since, so nobody may have checked it.
   suggestedByAi   Boolean        @default(false)
+  /// The day and time Google Maps had it open at when it was added ("2026-12-31 11:00"). Counts only
+  /// while its plan is still then.
+  openCheckedFor  String?
 
   trip        Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
   day         Day?         @relation(fields: [dayId], references: [id], onDelete: SetNull)
@@ -577,6 +580,8 @@ model AssistantUsage {
   questions    Int      @default(0)
   /// Files and texts the AI read for them: bookings and insurance.
   reads        Int      @default(0)
+  /// Places the AI suggested to them, looked up on Google Maps, which is paid too.
+  placeChecks  Int      @default(0)
   inputTokens  Int      @default(0)
   outputTokens Int      @default(0)
 
@@ -591,6 +596,8 @@ model AiSiteUsage {
   day       DateTime @id @db.Date
   questions Int      @default(0)
   reads     Int      @default(0)
+  /// Suggested places looked up on Google Maps, which is paid too.
+  placeChecks Int    @default(0)
 }
 
 /// A suggestion card the user confirmed. Its key makes a repeat (the connection dropped before the

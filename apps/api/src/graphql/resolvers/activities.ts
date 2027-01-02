@@ -1,5 +1,6 @@
 import { GraphQLError } from 'graphql';
 import { placeForInput } from './places.js';
+import { ensurePlace } from '../../places/service.js';
 import type { Resolvers } from '../__generated__/resolvers-types.js';
 import { badInput, requireTripRole } from '../errors.js';
 import type { Context } from '../context.js';
@@ -102,6 +103,15 @@ function timeToTake(itinerary: Itinerary | null, plan: Activity, backup: Activit
   ];
   const itsBooking = freed.some((e) => e?.booking && namesBooking(backup.title, e.booking));
   return itsBooking && !backup.startTime ? null : plan.startTime;
+}
+
+/** "2026-12-31 11:00", or a part of the day: to tell whether a plan is still at the time it was. */
+function whenOf(itinerary: Itinerary | null, planId: string): string | null {
+  for (const day of itinerary?.days ?? []) {
+    const entry = day.entries.find((e) => e.plan?.id === planId);
+    if (entry) return `${day.date} ${entry.time ?? entry.plan!.partOfDay ?? 'ANY'}`;
+  }
+  return null;
 }
 
 /** A plan has an exact time or a part of the day: setting one clears the other. */
@@ -231,6 +241,7 @@ export const activityResolvers: Resolvers = {
           title: title?.trim(),
           // someone has looked at it
           suggestedByAi: false,
+          openCheckedFor: null,
           description: text(input.description),
           location: text(input.location),
           link,
@@ -399,11 +410,20 @@ export const activityResolvers: Resolvers = {
       if (!backups.length) throw badInput('Choose at least one backup to add.');
       if (backups.length > MAX_BACKUPS) throw badInput('A plan can have at most 5 backups.');
       if (backups.some((b) => !b.title.trim())) throw badInput('Title is required.');
+      // without its place it's still a backup, as one that is only typed
+      const placeIds = await Promise.all(
+        backups.map(async ({ googlePlaceId: id }) =>
+          id && ctx.places
+            ? (await ensurePlace(ctx.db, ctx.places, id).catch(() => null))?.id
+            : null,
+        ),
+      );
+      const openCheckedFor = whenOf(await ctx.loaders.itineraryByTrip.load(tripId), planId);
       const added = await ctx.db.$transaction(async (tx) => {
         await lockBackups(tx, tripId, [planId]);
         const rows: Activity[] = [];
         // one at a time: each takes the next place in line, and one too many takes them all back
-        for (const b of backups)
+        for (const [i, b] of backups.entries())
           rows.push(
             await tx.activity.create({
               data: {
@@ -413,8 +433,10 @@ export const activityResolvers: Resolvers = {
                 description: b.description?.trim() || null,
                 location: b.location?.trim() || null,
                 durationMinutes: minutes(b.durationMinutes),
+                placeId: placeIds[i] ?? null,
                 status: 'BACKUP',
                 suggestedByAi: true,
+                openCheckedFor: placeIds[i] && b.openThen ? openCheckedFor : null,
                 ...(await backupSlot(tx, tripId, planId)),
               },
             }),
@@ -601,6 +623,10 @@ export const activityResolvers: Resolvers = {
         ?.joining ?? null,
     backups: (a, _args, ctx) =>
       a.status === 'SCHEDULED' ? ctx.loaders.backupsByActivity.load(a.id) : [],
+    openWhenAdded: async (a, _args, ctx) =>
+      !!a.openCheckedFor &&
+      a.openCheckedFor ===
+        whenOf(await ctx.loaders.itineraryByTrip.load(a.tripId), a.backupForId ?? a.id),
     booking: async (a, _args, ctx) => {
       if (a.status !== 'BACKUP' && (a.status !== 'SCHEDULED' || !a.dayId)) return null;
       return (await ctx.loaders.itineraryByTrip.load(a.tripId))?.bookingOf(a.id) ?? null;

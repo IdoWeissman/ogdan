@@ -39,6 +39,7 @@ import { nearFor } from '../../../../../../src/lib/nearFor';
 import {
   adviceNotes,
   daySoon,
+  MAX_BACKUPS,
   orderAdvice,
   takesBackups,
   asksWho,
@@ -153,10 +154,26 @@ export default function DayPlanScreen() {
     backups[0] || canEdit
       ? {
           label: backups[0] ? t.seeBackups(backups[0].title, backups.length) : it.backups.add,
+          hasBackups: !!backups[0],
           onPress: () => {
             leave?.();
             openBackups(id);
           },
+        }
+      : undefined;
+
+  /** The AI's ideas for backups, which are on Itinerary too. */
+  const suggestFor = (plan: NonNullable<typeof day>['activities'][number], leave?: () => void) =>
+    canEdit &&
+    takesBackups(plan) &&
+    plan.backups.length < MAX_BACKUPS &&
+    daysQuery.data?.trip?.assistantEnabled
+      ? () => {
+          leave?.();
+          router.dismissTo({
+            pathname: '/trips/[id]/itinerary',
+            params: { id: trip.id, day: dayId, suggest: plan.id, from: 'plan' },
+          });
         }
       : undefined;
 
@@ -277,7 +294,12 @@ export default function DayPlanScreen() {
             onOpenBooking={openBooking}
             onBackups={(s) => {
               const plan = day?.activities.find((a) => a.id === s.activity.id);
-              return plan && backupsWay(plan);
+              if (!plan) return [];
+              const onPress = suggestFor(plan);
+              const ai = onPress && { label: it.backups.suggest, onPress };
+              const way = backupsWay(plan);
+              // one that's there comes first; else the AI before adding one
+              return (way?.hasBackups ? [way, ai] : [ai, way]).filter((w) => !!w);
             }}
             onMove={
               canEdit
@@ -439,6 +461,7 @@ export default function DayPlanScreen() {
           plan={opened}
           startAtMove={atMove}
           backupsWay={takesBackups(opened) ? backupsWay(opened, closePlan) : undefined}
+          onSuggest={suggestFor(opened, closePlan)}
           forecast={forecast}
           days={days}
           today={today}

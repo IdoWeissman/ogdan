@@ -103,15 +103,17 @@ export function usePlanActions({
     return true;
   };
 
-  const removeAll = async (ids: string[]) => {
+  const removeAll = async (ids: string[], after?: () => void) => {
     try {
       for (const activityId of ids) await remove({ variables: { activityId } });
+      after?.();
     } catch (err) {
       toast(messageFromError(err, it.sheet.removeFailed), 'error');
     }
   };
-  /** Undo of Add. */
-  const takeBack = (...ids: string[]) => undo(() => void removeAll(ids));
+  /** Undo of Add; `after` it worked. */
+  const takeBack = (ids: string | string[], after?: () => void) =>
+    undo(() => void removeAll([ids].flat(), after));
 
   return {
     moveTo,

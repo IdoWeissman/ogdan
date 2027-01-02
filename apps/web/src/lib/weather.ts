@@ -241,6 +241,26 @@ export function rainyDay(
   return forecastText(f, now).when;
 }
 
+/**
+ * What the forecast says for one plan, also when it's the same for the whole day; null when that's dry
+ * or not known. Rain without hours has no note on a plan (`rainyDay`), but whoever looks for something
+ * else to do then wants to know.
+ */
+export function weatherFor(
+  id: string,
+  date: string,
+  stops: readonly TimedStop[],
+  forecast: TripForecast,
+): { condition: DayWeather['condition']; message: string } | null {
+  const own = stops.filter((s) => s.activity.id === id);
+  if (!own.length) return null;
+  const advice = weatherAdvice(date, own, forecast);
+  const note = advice?.plans.get(id);
+  if (advice && note) return { condition: advice.condition, message: note };
+  const rain = rainyDay(date, own, forecast);
+  return rain ? { condition: 'RAIN', message: rain } : null;
+}
+
 const hhmm = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
 const max = (a: string, b: string) => (a > b ? a : b);
 const min = (a: string, b: string) => (a < b ? a : b);
@@ -377,12 +397,15 @@ export function orderAdvice(
   };
 }
 
-/** Over a plan's backups, which share its time: "Storms expected at this time, for backups too". */
+/** On `n` backups, which share their plan's time: "Rain expected at this time, so check that the backup is indoors". */
 export const backupNotes = <T extends { message: string; weather?: DayWeather['condition'] }>(
   notes: readonly T[] | undefined,
+  n: number,
 ) =>
-  (notes ?? []).flatMap((n) =>
-    n.weather ? [{ ...n, message: messagesFor().overview.weather.day.backupsToo(n.message) }] : [],
+  (notes ?? []).flatMap((note) =>
+    note.weather
+      ? [{ ...note, message: messagesFor().overview.weather.day.backupsToo(note.message, n) }]
+      : [],
   );
 
 /** "Lisbon" of "Lisbon, Portugal" or "Lisbon & Porto": the one place apps/api/src/weather looks up. */

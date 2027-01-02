@@ -8,7 +8,13 @@ import type { PlanNote } from './queries';
  * advice (a full day, no lunch) is quiet, so it never reads as an error (rules §2 · 03). The
  * forecast's has the weather's own icon.
  */
-export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?: 'sm' | 'md' }) {
+export function IssueNotes({
+  issues,
+  size = 'md',
+}: {
+  issues?: Omit<PlanNote, 'activityId'>[];
+  size?: 'sm' | 'md';
+}) {
   if (!issues?.length) return null;
   return (
     <ul className="flex flex-col gap-1.5">
@@ -39,6 +45,8 @@ export function IssueNotes({ issues, size = 'md' }: { issues?: PlanNote[]; size?
 
 export interface WayOut {
   label: string;
+  /** The plan whose backups it leads to (`backupsFocus`). */
+  backupsOf?: string;
   onClick: () => void;
 }
 
@@ -48,9 +56,10 @@ export function WaysOut({ ways, title }: { ways: readonly WayOut[]; title: strin
   if (!ways.length) return null;
   return (
     <div className="-mb-2 flex flex-wrap gap-x-5 ps-5.5">
-      {ways.map(({ label, onClick }) => (
+      {ways.map(({ label, backupsOf, onClick }) => (
         <button
           key={label}
+          data-backups-of={backupsOf}
           type="button"
           onClick={onClick}
           className="min-h-11 min-w-11 rounded-control text-start text-sm font-bold wrap-anywhere text-accent-strong hover:text-accent-hover"

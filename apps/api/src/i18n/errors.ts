@@ -141,9 +141,9 @@ const EXACT: Record<string, string> = {
   'Ask a question (up to 2,000 characters).': 'כותבים שאלה (עד 2,000 תווים).',
   'The AI has read as many files as it can today. Fill it in yourself, or try again tomorrow.':
     'ה-AI קרא היום את כל הקבצים שאפשר. אפשר למלא ידנית או לנסות שוב מחר.',
-  'You’ve reached today’s assistant limit. Try again tomorrow, or add a backup yourself.':
-    'השאלות לעוזר להיום נגמרו. אפשר לנסות שוב מחר, או להוסיף חלופה ידנית.',
-  'You’ve reached today’s assistant limit.': 'השאלות לעוזר להיום נגמרו.',
+  'No AI questions left today. Try again tomorrow, or write your own.':
+    'לא נשארו היום שאלות ל-AI. אפשר לנסות שוב מחר, או לכתוב בעצמכם.',
+  'No AI questions left today.': 'לא נשארו היום שאלות ל-AI.',
   "We can't tell if this was added. Check the trip before you add it again.":
     'לא ברור אם זה נוסף. כדאי לבדוק בטיול לפני שמוסיפים שוב.',
   'The assistant ran into a problem. Please try again.': 'העוזר נתקל בבעיה. אפשר לנסות שוב.',
@@ -153,6 +153,8 @@ const EXACT: Record<string, string> = {
   'Invalid details.': 'הפרטים לא תקינים.',
   "The AI couldn't come up with anything. Please try again.":
     'ה-AI לא הצליח להציע כלום. אפשר לנסות שוב.',
+  'Nothing the AI suggested is open then and nearby. Try asking for something else.':
+    'שום דבר שה-AI הציע לא פתוח אז וקרוב. אפשר לבקש משהו אחר.',
   'Reading the trip…': 'קורא את הטיול…',
   'Searching the trip…': 'מחפש בטיול…',
   'Looking at the trip…': 'מסתכל על הטיול…',

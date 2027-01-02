@@ -1,7 +1,10 @@
 /** Backups (rules §2 · 03 Backups): what the website and the phone app share. Plain TypeScript. */
 
 import { endsAt, toMinutes } from './bookings';
+import type { Messages } from './i18n/messages';
 import { isPartOfDay } from './partOfDay';
+
+type BackupTexts = Messages['itinerary']['backups'];
 
 /** As many as the API keeps for one plan. */
 export const MAX_BACKUPS = 5;
@@ -111,6 +114,38 @@ export const fromSuggestion = (s: Idea) => ({
   description: s.why,
   location: s.location,
   durationMinutes: s.durationMinutes,
+  googlePlaceId: s.place?.googlePlaceId ?? null,
+  openThen: s.place?.openThen ?? null,
+});
+
+/** What someone can ask the AI for, as the API names them, in the order they're offered. */
+export const ACTIVITY_KINDS = [
+  'FOOD',
+  'CULTURE',
+  'SHOWS',
+  'NATURE',
+  'SHOPPING',
+  'ACTIVE',
+  'RELAX',
+  'KIDS',
+] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+
+/** What they feel like doing; nothing chosen and no note is anything that fits. */
+export interface Wishes {
+  kinds: ActivityKind[];
+  note: string;
+  /** All that's listed was asked for with rain expected, so it's under a roof. */
+  indoors?: boolean;
+}
+export const NO_WISHES: Wishes = { kinds: [], note: '' };
+/** As long a note as the API reads. */
+export const WISH_NOTE_LENGTH = 200;
+
+/** With a kind chosen, or taken back; they stay in the order they're offered. */
+export const toggleKind = (wishes: Wishes, kind: ActivityKind): Wishes => ({
+  ...wishes,
+  kinds: ACTIVITY_KINDS.filter((k) => wishes.kinds.includes(k) !== (k === kind)),
 });
 
 /** What the AI suggested. */
@@ -119,24 +154,184 @@ export interface Idea {
   why: string;
   location?: string | null;
   durationMinutes?: number | null;
+  /** False for an area with many of them, which nobody can check. */
+  onePlace: boolean;
+  /** Found on Google Maps, and not closed then; null when nobody checked. */
+  place?: { googlePlaceId: string; openThen?: boolean | null; metresAway?: number | null } | null;
 }
 
+/** What Google Maps says about an idea for a plan at that hour. */
+export function checkText(
+  { onePlace, place }: Pick<Idea, 'onePlace' | 'place'>,
+  hour: string | null,
+  t: BackupTexts,
+) {
+  if (!place) return onePlace ? t.notChecked : t.area;
+  return place.openThen ? t.openAt(hour) : t.hoursUnknown;
+}
+
+/** "about 6 km from the plan"; null when that isn't known. */
+export function awayText({ place }: Pick<Idea, 'place'>, t: BackupTexts) {
+  const metres = place?.metresAway;
+  if (metres == null) return null;
+  return metres < 950
+    ? t.metresAway(Math.max(1, Math.round(metres / 100)) * 100)
+    : t.kmAway(Math.round(metres / 1000));
+}
+
+/** What was asked for, in words; null for anything. */
+export const wishesText = ({ kinds, note }: Wishes, t: BackupTexts) =>
+  [...kinds.map((kind) => t.kinds[kind]), note.trim()].filter(Boolean).join(', ') || null;
+
+/** Why asking gave nothing. Only an `error` may go away by asking the same again. */
+export interface AskFailure {
+  kind: 'error' | 'limit' | 'nothing';
+  message: string;
+  wanted: Wishes;
+  /** Ideas were listed, and something else was asked for. */
+  instead: boolean;
+}
+
+export const failureKind = (code: string | null, reason: string | null): AskFailure['kind'] =>
+  code === 'RATE_LIMITED' ? 'limit' : reason === 'NOTHING_FITS' ? 'nothing' : 'error';
+
+interface KeptIdeas {
+  ideas: Idea[];
+  chosen: ReadonlySet<string>;
+  wishes: Wishes;
+  /** Settles once a question still out is answered or has failed, for a list opened meanwhile. */
+  asking?: Promise<void>;
+  /** That question was for something else, so the ideas nobody ticked are on their way out. */
+  replacing?: boolean;
+  /** It failed while the list was closed, so nobody has read why. */
+  failure?: AskFailure;
+}
+
+const ideasByPlan = new Map<string, KeptIdeas>();
 /**
- * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them
- * until the page or the app is closed: asking again would lose the choice and cost another question.
+ * Ideas shown and not added yet, with the ones ticked, by plan and time. Closing the list keeps them,
+ * and so does a reload, for a week: asking again would lose the choice and cost another question.
  */
-export const keptIdeas = new Map<string, { ideas: Idea[]; chosen: ReadonlySet<string> }>();
+export const keptIdeas: ReadonlyMap<string, KeptIdeas> = ideasByPlan;
+
+/** How many plans' ideas outlive a reload: a phone's store takes little. */
+const STORED_PLANS = 3;
+const STORED_FOR = 7 * 24 * 60 * 60 * 1000;
+type StoredIdeas = [key: string, at: number, ideas: Idea[], chosen: string[], wishes: Wishes];
+/** When each plan's ideas were last touched. */
+const touched = new Map<string, number>();
+let store: (text: string) => void = () => undefined;
+let stored = '[]';
+
+const storeIdeas = () => {
+  const rows = [...ideasByPlan]
+    .filter(([, { ideas }]) => ideas.length)
+    .map(([key, { ideas, chosen, wishes }]): StoredIdeas => [
+      key,
+      touched.get(key) ?? 0,
+      ideas,
+      [...chosen],
+      wishes,
+    ])
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, STORED_PLANS);
+  const text = JSON.stringify(rows);
+  if (text === stored) return;
+  stored = text;
+  store(text);
+};
+
+export function keepIdeas(key: string, kept: KeptIdeas) {
+  const was = ideasByPlan.get(key);
+  if (was?.ideas !== kept.ideas || was.chosen !== kept.chosen) touched.set(key, Date.now());
+  ideasByPlan.set(key, kept);
+  storeIdeas();
+}
+
+export function dropIdeas(key: string) {
+  ideasByPlan.delete(key);
+  storeIdeas();
+}
+
+/** On sign-out: what someone asked for isn't the next one's to see. */
+export function forgetIdeas() {
+  ideasByPlan.clear();
+  storeIdeas();
+}
+
+/** Another version may have kept them differently. */
+const isStored = (row: unknown): row is StoredIdeas => {
+  if (!Array.isArray(row)) return false;
+  const [key, at, ideas, chosen, wishes] = row as Partial<StoredIdeas>;
+  return (
+    typeof key === 'string' &&
+    typeof at === 'number' &&
+    Array.isArray(ideas) &&
+    ideas.every((s) => typeof s?.title === 'string' && typeof s.why === 'string') &&
+    Array.isArray(chosen) &&
+    Array.isArray(wishes?.kinds) &&
+    typeof wishes.note === 'string'
+  );
+};
+
+/** Where they're kept: `text` is what was there, `save` keeps what there is from now on. */
+export function restoreIdeas(text: string | null, save: typeof store) {
+  store = save;
+  stored = text ?? '[]';
+  try {
+    for (const row of JSON.parse(text ?? '[]') as unknown[]) {
+      if (!isStored(row)) continue;
+      const [key, at, ideas, chosen, wishes] = row;
+      // what was asked since comes first
+      if (Date.now() - at > STORED_FOR || ideasByPlan.get(key)?.ideas.length) continue;
+      touched.set(key, at);
+      ideasByPlan.set(key, { ...ideasByPlan.get(key), ideas, chosen: new Set(chosen), wishes });
+    }
+  } catch {
+    // cut off: there's nothing to go on with
+  }
+  storeIdeas();
+}
+
+/** The lists that are open, by the same key: an answer for a closed one is told in a toast. */
+export const openIdeas = new Set<string>();
+
+/** From this many on, the form says how many questions are left today. */
+export const FEW_QUESTIONS = 3;
+
+/**
+ * Keeps an answer, also when the list was closed meanwhile; `instead` of the ideas nobody ticked when
+ * something else was asked for. Null when the list was added before the answer came.
+ */
+export function keepAnswer(key: string, more: readonly Idea[], wishes: Wishes, instead: boolean) {
+  const kept = keptIdeas.get(key);
+  if (!kept) return null;
+  const { chosen } = kept;
+  const ideas = [...kept.ideas.filter((s) => !instead || chosen.has(s.title)), ...more];
+  keepIdeas(key, { ideas, chosen, wishes });
+  return ideas;
+}
+
+/** As the API takes them. */
+export const wishesInput = ({ kinds, note }: Wishes) => ({ kinds, note: note.trim() || null });
+
+/** With rain expected by now, ideas that don't know of it aren't what's asked for. */
+export const sameWishes = (a: Wishes, b: Wishes) =>
+  (!a.indoors || !!b.indoors) &&
+  a.kinds.join() === b.kinds.join() &&
+  a.note.trim() === b.note.trim();
 
 /** The plan at its day and time: moved, its ideas no longer fit. */
 export const ideasKey = (plan: { id: string } & Parameters<typeof slotOf>[0], day?: string) =>
   [plan.id, day, slotOf(plan)].join();
 
-/** Finds an AI idea on Google Maps, as nobody has checked that it exists or is open. */
+/** Opens an AI idea on Google Maps: the place it was found at, else a search for it. */
 export const lookUpUrl = (
-  { title, location }: { title: string; location?: string | null },
+  { title, location, place }: Pick<Idea, 'title' | 'location' | 'place'>,
   destination: string,
 ) =>
   `https://www.google.com/maps/search/?${new URLSearchParams({
     api: '1',
     query: [title, location, destination].filter(Boolean).join(', '),
+    ...(place && { query_place_id: place.googlePlaceId }),
   })}`;

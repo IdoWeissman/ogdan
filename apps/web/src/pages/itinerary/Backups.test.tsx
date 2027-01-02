@@ -135,12 +135,16 @@ describe('BackupsSection', () => {
     );
 
   it('says that the weather is theirs too, once there are any', () => {
-    const storm = { message: 'Storms, for backups too', activityId: null, blocking: false };
+    const storm = {
+      message: 'Storms, so check that the backup is indoors',
+      activityId: null,
+      blocking: false,
+    };
     const { unmount } = section(two, undefined, [storm]);
-    expect(screen.getByText('Storms, for backups too')).toBeTruthy();
+    expect(screen.getByText('Storms, so check that the backup is indoors')).toBeTruthy();
     unmount();
     section(plan(), () => undefined, [storm]);
-    expect(screen.queryByText('Storms, for backups too')).toBeNull();
+    expect(screen.queryByText('Storms, so check that the backup is indoors')).toBeNull();
   });
 
   it('says when a plan has all the backups it can', () => {

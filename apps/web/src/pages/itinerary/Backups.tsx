@@ -93,14 +93,14 @@ function StillBooked({ backup: b }: { backup: Backup }) {
   );
 }
 
-/** Nobody has checked it yet, which the rest of the group can't tell otherwise. */
+/** Nobody in the group has checked it yet, which the rest of the group can't tell otherwise. */
 function AiIdea({ backup: b }: { backup: Backup }) {
   const t = useMessages().itinerary.backups;
   if (!b.suggestedByAi) return null;
   return (
     <span className="flex items-center gap-1 text-xs font-semibold text-ink-secondary">
       <SparkleIcon size={12} className="shrink-0" />
-      {t.aiIdea}
+      {b.openWhenAdded ? t.aiIdeaOpen : t.aiIdea}
     </span>
   );
 }
@@ -369,7 +369,7 @@ export function BackupsSection({
       )}
       {plan.backups.length > 0 && (
         <ul className="flex flex-col gap-2">
-          {plan.backups.map((b) => (
+          {plan.backups.map((b, i) => (
             <li
               key={b.id}
               className="relative flex flex-wrap items-center gap-x-3 gap-y-1 rounded-control border-[1.5px] border-dashed border-ink-muted px-3 py-2"
@@ -377,6 +377,7 @@ export function BackupsSection({
               <span className="flex min-w-[min(8rem,100%)] flex-1 flex-col">
                 <button
                   type="button"
+                  data-backups-of={i === 0 ? plan.id : undefined}
                   onClick={() => actions.onOpen(b.id)}
                   className="min-h-11 text-start text-sm font-semibold wrap-anywhere after:absolute after:inset-0 after:rounded-control focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
                 >
@@ -409,7 +410,12 @@ export function BackupsSection({
               {t.add}
             </Button>
             {onSuggest && (
-              <Button variant="secondary" className="px-3 text-sm" onClick={onSuggest}>
+              <Button
+                variant="secondary"
+                className="px-3 text-sm"
+                data-backups-of={plan.backups.length ? undefined : plan.id}
+                onClick={onSuggest}
+              >
                 <SparkleIcon size={16} />
                 {t.suggest}
               </Button>

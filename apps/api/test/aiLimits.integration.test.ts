@@ -7,6 +7,8 @@ const limits = {
   ASSISTANT_SITE_DAILY_QUESTIONS: 5,
   AI_DAILY_READS: 2,
   AI_SITE_DAILY_READS: 3,
+  PLACE_DAILY_CHECKS: 5,
+  PLACE_SITE_DAILY_CHECKS: 7,
 };
 let db: Db;
 let users: string[] = [];

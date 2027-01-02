@@ -26,7 +26,7 @@ describe.runIf(run)('Backups', () => {
   const send = async (query: string, variables: Record<string, unknown> = {}) =>
     (await owner.post('/graphql').send({ query, variables })).body as {
       data?: any;
-      errors?: { message: string }[];
+      errors?: { message: string; extensions?: object }[];
     };
   const gql = async (query: string, variables: Record<string, unknown> = {}) => {
     const res = await send(query, variables);
@@ -64,6 +64,8 @@ describe.runIf(run)('Backups', () => {
       NODE_ENV: 'test',
       GOOGLE_PLACES_API_KEY: '',
       ASSISTANT_DRIVER: 'demo',
+      PLACES_DRIVER: 'demo',
+      PLACE_SITE_DAILY_CHECKS: '3',
     });
     db = createDb(env.DATABASE_URL);
     server = await createApp(env, db, new MemoryStorage(), { mailer: null });
@@ -272,9 +274,9 @@ describe.runIf(run)('Backups', () => {
 
   describe('suggested by the AI', () => {
     const SUGGEST =
-      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes } }';
+      'mutation($id: ID!, $b: [String!]) { suggestBackups(planId: $id, besides: $b) { title why location durationMinutes onePlace place { googlePlaceId openThen metresAway } } }';
     const ADD =
-      'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status } }';
+      'mutation($id: ID!, $b: [BackupInput!]!) { addSuggestedBackups(planId: $id, backups: $b) { id title status openWhenAdded } }';
 
     it('saves nothing until some are chosen, then adds them in that order', async () => {
       await db.assistantUsage.deleteMany({});
@@ -282,7 +284,11 @@ describe.runIf(run)('Backups', () => {
       const { suggestBackups: got } = await gql(SUGGEST, { id: walk });
       expect(got).toHaveLength(5);
       expect(await board()).toEqual([['Walk', '14:30', ['Museum', 'Aquarium']]]);
-      const chosen = [got[3], got[0]].map(({ why, ...s }: any) => ({ ...s, description: why }));
+      const chosen = [got[3], got[0]].map(({ why, place, onePlace: _, ...s }: any) => ({
+        ...s,
+        description: why,
+        googlePlaceId: place?.googlePlaceId,
+      }));
       const { addSuggestedBackups: added } = await gql(ADD, { id: walk, b: chosen });
       expect(added.map((a: any) => a.status)).toEqual(['BACKUP', 'BACKUP']);
       const titles = ['Museum', 'Aquarium', got[3].title, got[0].title];
@@ -291,6 +297,82 @@ describe.runIf(run)('Backups', () => {
       const { suggestBackups: more } = await gql(SUGGEST, { id: walk, b: [got[1].title] });
       const again = more.map((s: any) => s.title);
       for (const i of [0, 1, 3]) expect(again).not.toContain(got[i].title);
+    });
+
+    it('checks places on the map for the plan’s time, and keeps one with the backup', async () => {
+      await db.aiSiteUsage.deleteMany({});
+      const WISHED =
+        'mutation($id: ID!, $w: BackupWishes) { suggestBackups(planId: $id, wishes: $w) { title place { googlePlaceId openThen } } }';
+      const culture = { id: walk, w: { kinds: ['CULTURE'], note: 'indoors' } };
+      const ideas = async () => {
+        const { suggestBackups: got } = await gql(WISHED, culture);
+        return got.map((s: any) => [s.title, s.place?.openThen ?? null]);
+      };
+      const always = [
+        ['Livraria Bertrand', true],
+        ['Tile painting workshop', null],
+      ];
+      expect(await ideas()).toEqual([
+        ...always,
+        ['Lisbon Story Centre', true],
+        ['National Coach Museum', true],
+      ]);
+      // three places were looked up, as many as the site may in a day: now nobody vouches for them
+      expect((await ideas()).map(([, open]: any) => open)).toEqual([null, null, null, null]);
+      await db.aiSiteUsage.deleteMany({});
+      await gql(UPDATE, { i: { activityId: walk, startTime: '20:00' } });
+      expect(await ideas()).toEqual(always);
+
+      const b = [{ title: 'Bookshop', googlePlaceId: 'demo_livraria_bertrand' }];
+      const { addSuggestedBackups: added } = await gql(ADD, { id: walk, b });
+      const saved = await db.activity.findUniqueOrThrow({
+        where: { id: added[0].id },
+        include: { place: true },
+      });
+      expect(saved.place?.googlePlaceId).toBe('demo_livraria_bertrand');
+      expect(added[0].openWhenAdded).toBe(false);
+
+      // what Google Maps said holds for the plan's time, also once it's done instead, and until an edit
+      const [open] = (await gql(ADD, { id: walk, b: [{ ...b[0], openThen: true }] }))
+        .addSuggestedBackups;
+      const stillOpen = async () => {
+        const { trip: t } = await gql(
+          '{ trip(id: "' +
+            tripId +
+            '") { days { activities { id openWhenAdded backups { id openWhenAdded } } } } }',
+          {},
+        );
+        return t.days
+          .flatMap((d: any) => d.activities.flatMap((a: any) => [a, ...a.backups]))
+          .find((a: any) => a.id === open.id).openWhenAdded;
+      };
+      expect(open.openWhenAdded).toBe(true);
+      await gql(UPDATE, { i: { activityId: walk, startTime: '21:00' } });
+      expect(await stillOpen()).toBe(false);
+      await gql(UPDATE, { i: { activityId: walk, startTime: '20:00' } });
+      expect(await stillOpen()).toBe(true);
+      const SWITCH = 'mutation($id: ID!) { switchToBackup(activityId: $id) { openWhenAdded } }';
+      expect((await gql(SWITCH, { id: open.id })).switchToBackup.openWhenAdded).toBe(true);
+      await gql(SWITCH, { id: walk });
+      await gql(UPDATE, { i: { activityId: open.id, title: 'Our bookshop' } });
+      expect(await stillOpen()).toBe(false);
+      await db.aiSiteUsage.deleteMany({});
+    });
+
+    it('looks up where a typed plan is, and counts that for the person and the site', async () => {
+      await db.aiSiteUsage.deleteMany({});
+      await db.assistantUsage.deleteMany({});
+      await gql(UPDATE, { i: { activityId: walk, location: 'Pena Palace' } });
+      const WISHED =
+        'mutation($id: ID!, $w: BackupWishes) { suggestBackups(planId: $id, wishes: $w) { title place { openThen } } }';
+      const w = { kinds: ['SHOPPING'], note: 'x'.repeat(5_000) };
+      // the only shop is in Lisbon, 25 km from there
+      const [error] = (await send(WISHED, { id: walk, w })).errors!;
+      expect(error!.message).toMatch(/^Nothing the AI suggested is open/);
+      expect(error!.extensions).toMatchObject({ code: 'BAD_USER_INPUT', reason: 'NOTHING_FITS' });
+      expect((await db.aiSiteUsage.findFirstOrThrow()).placeChecks).toBe(2);
+      expect((await db.assistantUsage.findFirstOrThrow()).placeChecks).toBe(2);
+      await db.aiSiteUsage.deleteMany({});
     });
 
     it('adds all of them or none', async () => {
@@ -334,7 +416,7 @@ describe.runIf(run)('Backups', () => {
       expect(await refused(ADD, { id: walk, b: [{ title: 'A' }] })).toMatch(/role/);
       await db.tripMember.updateMany({ where: { tripId }, data: { role: 'OWNER' } });
       await db.assistantUsage.updateMany({ where: { userId }, data: { questions: 1000 } });
-      expect(await refused(SUGGEST, { id: walk })).toMatch(/today’s assistant limit/);
+      expect(await refused(SUGGEST, { id: walk })).toMatch(/No AI questions left today/);
       await db.assistantUsage.deleteMany({ where: { userId } });
     });
   });

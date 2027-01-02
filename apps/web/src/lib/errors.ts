@@ -19,6 +19,12 @@ export function codeFromError(error: unknown): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+/** More about it (extensions.reason), e.g. 'NOTHING_FITS', or null. */
+export function reasonFromError(error: unknown): string | null {
+  const reason = CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.reason : null;
+  return typeof reason === 'string' ? reason : null;
+}
+
 /** The API says the viewer may no longer see this (or is signed out), unlike a refresh that failed. */
 export const lostAccess = (error: unknown) =>
   ['FORBIDDEN', 'UNAUTHENTICATED'].includes(codeFromError(error) ?? '');

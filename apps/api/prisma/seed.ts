@@ -131,6 +131,8 @@ async function main() {
       description?: string;
       /** The AI suggested it, and nobody has edited it. */
       ai?: boolean;
+      /** Google Maps had it open then when it was added. */
+      hoursChecked?: boolean;
     }[];
   };
   const activities: Seed[] = [
@@ -194,6 +196,7 @@ async function main() {
           cost: '25.00',
           description: 'Indoors, and no reservation needed.',
           ai: true,
+          hoursChecked: true,
         },
       ],
     },
@@ -316,6 +319,10 @@ async function main() {
               costPerPerson: b.cost ?? null,
               description: b.description ?? null,
               suggestedByAi: b.ai ?? false,
+              openCheckedFor:
+                b.hoursChecked && a.day !== undefined
+                  ? `${trip.days[a.day]!.date.toISOString().slice(0, 10)} ${a.time ?? a.part}`
+                  : null,
               status: 'BACKUP' as const,
               position,
             })),

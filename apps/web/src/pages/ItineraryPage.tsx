@@ -9,7 +9,7 @@ import { useMaps } from '../lib/maps';
 import { EmptyState, ErrorState, Skeleton } from '../components/States';
 import { useToast } from '../components/Toast';
 import { firstFreeSlot, nextFreeTime, type Fitting } from '../lib/activityForm';
-import { backupsById, ideasKey, planAt } from '../lib/backups';
+import { backupsById, ideasKey, keptIdeas, planAt } from '../lib/backups';
 import { ignoreSecondTap } from '../lib/secondTap';
 import { isOver, liveState, localTime } from '../lib/bookings';
 import type { PlanTime } from '../lib/partOfDay';
@@ -22,9 +22,11 @@ import { useMessages } from '../lib/language';
 import { useNow } from '../lib/useNow';
 import {
   adviceNotes,
+  backupNotes,
   dayUnknown,
   rainyDay,
   weatherAdvice,
+  weatherFor,
   type TripForecast,
   type WeatherAdvice,
 } from '../lib/weather';
@@ -73,6 +75,7 @@ import {
   visibleItems,
   withEnds,
 } from './itinerary/timeline';
+import { backupsFocus } from './itinerary/backupsFocus';
 import { SuggestBackupsDialog } from './itinerary/SuggestBackupsDialog';
 import { TripMap } from './itinerary/TripMap';
 import { TripRibbon } from './itinerary/TripRibbon';
@@ -338,6 +341,23 @@ export function ItineraryPage() {
     columns.find((c) =>
       serverItems[c.id]?.includes(backupById.get(activityId)?.plan.id ?? activityId),
     );
+  /** What the AI's ideas for a plan are kept by, as it is by the time an answer comes. */
+  const keyNow = useRef<(planId: string) => string | undefined>(() => undefined);
+  useEffect(() => {
+    keyNow.current = (id) => {
+      const plan = byId.get(id);
+      return plan && ideasKey(plan, columnOf(id)?.id);
+    };
+  });
+  /** Counts the times Undo put ideas back, for a list that's open again. */
+  const [putBacks, setPutBacks] = useState(0);
+  const weatherOn = (planId: string) => {
+    const column = columnOf(planId);
+    const stops = column && planByDay.get(column.id)?.stops;
+    return column?.day && !column.isPast && stops
+      ? weatherFor(planId, column.day.date, stops, forecast)
+      : null;
+  };
 
   const moveTo = async (
     activityId: string,
@@ -395,9 +415,29 @@ export function ItineraryPage() {
     try {
       for (const activityId of ids) await remove({ variables: { activityId } });
       await refreshBoard();
+      return true;
     } catch (err) {
       toast(messageFromError(err, t.sheet.removeFailed), 'error');
+      return false;
     }
+  };
+  /** They closed the AI's ideas while it looked for them, and may be anywhere by now. */
+  const ideasReady = (plan: ItineraryActivity, n: number, kept: string) => {
+    // moved or removed meanwhile: the ideas were for another time
+    if (keyNow.current(plan.id) !== kept) return;
+    const some = !!keptIdeas.get(kept)?.ideas.length;
+    toast(n ? t.backups.ready(n, plan.title) : t.backups.notReady(plan.title, some), {
+      action: {
+        label: n ? t.backups.seeIdeas(n) : t.backups.seeWhy,
+        onAction: () => {
+          const here = `/trips/${trip.id}/itinerary`;
+          const at = window.location;
+          const p = new URLSearchParams(at.pathname === here ? at.search : '');
+          p.set('suggest', plan.id);
+          void navigate(`${here}?${p}`);
+        },
+      },
+    });
   };
   const removeActivity = async (a: ItineraryActivity) => {
     setRemoveFailed(null);
@@ -593,7 +633,16 @@ export function ItineraryPage() {
     : (columns.find((c) => c.isToday)?.id ??
       columns.find((c) => c.id !== UNPLANNED)?.id ??
       columns[0]!.id);
-  const selectedDay = openedIn?.id ?? pickedDay;
+  /** The AI's ideas are for a plan on a day too: what's added shows there. */
+  const suggestedIn =
+    canEdit && data?.trip?.assistantEnabled ? columnOf(params.get('suggest') ?? '') : undefined;
+  const selectedDay = (openedIn ?? suggestedIn)?.id ?? pickedDay;
+  const leaveSuggest = (then?: (p: URLSearchParams) => void) =>
+    setParam((p) => {
+      p.delete('suggest');
+      if (suggestedIn && suggestedIn.id !== pickedDay) p.set('day', dayKey(suggestedIn));
+      then?.(p);
+    });
   /** Closes the opened activity and stays on its day, where focus goes back to. */
   const closeActivity = () =>
     setParam((p) => {
@@ -780,6 +829,7 @@ export function ItineraryPage() {
           states={statesOf(planFor)}
           onOpen={(id, at) => show('activity', id, at)}
           onAddBackup={(id) => show('backup', id)}
+          onSuggestBackups={canSuggest ? (id) => show('suggest', id) : undefined}
           onEdit={(id) => show('edit', id)}
           suggestAtOnce={params.get('arrange') === '1'}
           onClose={hidePlan}
@@ -797,7 +847,7 @@ export function ItineraryPage() {
           // a backup is done at its plan's time, so the weather is the same
           issues={
             openedBackup
-              ? issuesById.get(openedBackup.plan.id)?.filter((i) => i.weather)
+              ? backupNotes(issuesById.get(openedBackup.plan.id), 1)
               : issuesById.get(opened.id)
           }
           canEdit={canEdit}
@@ -903,17 +953,32 @@ export function ItineraryPage() {
 
       {suggestingFor && (
         <SuggestBackupsDialog
-          // moved to another time, what was suggested no longer fits: it asks again
-          key={ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}
+          // moved to another time, what was suggested no longer fits: it asks again; and Undo puts ideas back
+          key={`${ideasKey(suggestingFor, columnOf(suggestingFor.id)?.id)}-${putBacks}`}
           day={columnOf(suggestingFor.id)?.id}
           plan={suggestingFor}
-          onClose={() => hide('suggest')}
-          onAdded={async (added) => {
+          weather={weatherOn(suggestingFor.id)}
+          returnFocus={() =>
+            backupsFocus(suggestingFor.id) ??
+            document.querySelector<HTMLElement>(`[data-activity="${suggestingFor.id}"]`) ??
+            document.getElementById('main')
+          }
+          onAnswered={(n, kept) => ideasReady(suggestingFor, n, kept)}
+          onClose={() => leaveSuggest()}
+          onWrite={() => leaveSuggest((p) => p.set('backup', suggestingFor.id))}
+          onAdded={async (added, putBack) => {
             await refreshBoard();
-            hide('suggest');
-            const only = added.length === 1 && added[0];
-            toast(only ? t.backups.added(only.title) : t.backups.addedMany(added.length), {
-              action: undoAction(() => void takeBack(...added.map((b) => b.id))),
+            leaveSuggest();
+            toast(t.backups.addedFor(added.length, suggestingFor.title), {
+              action: undoAction(
+                () =>
+                  void takeBack(...added.map((b) => b.id)).then((gone) => {
+                    if (!gone) return;
+                    putBack();
+                    setPutBacks((n) => n + 1);
+                    toast(t.backups.takenBack(added.length));
+                  }),
+              ),
             });
           }}
         />

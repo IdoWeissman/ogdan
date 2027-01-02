@@ -50,6 +50,10 @@ const EnvSchema = z.object({
   AI_DAILY_READS: z.coerce.number().int().min(0).default(30),
   AI_SITE_DAILY_READS: z.coerce.number().int().min(0).default(100),
 
+  /** Places the AI suggests that are looked up on Google Maps, per user and for the whole site, per day (UTC). */
+  PLACE_DAILY_CHECKS: z.coerce.number().int().min(0).default(30),
+  PLACE_SITE_DAILY_CHECKS: z.coerce.number().int().min(0).default(100),
+
   // Real places and the trip map (Google Maps Platform). Off when unset.
   /** Server key: Places API (New) only. Never sent to browsers. */
   GOOGLE_PLACES_API_KEY: z.string().min(1).optional(),

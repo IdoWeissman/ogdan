@@ -90,6 +90,7 @@ const activity = (s: DayPlan['stops'][number]) => ({
   durationMinutes: 90,
   costPerPerson: null,
   suggestedByAi: false,
+  openWhenAdded: false,
   createdBy: { __typename: 'User' as const, id: 'user-1', name: 'Maya Cohen' },
   joining: [],
   notJoining: [],
@@ -356,6 +357,11 @@ describe('Day plan', () => {
       expect(screen.getAllByText('Storms expected at this time')).toHaveLength(2);
       // what to do about it: another day, from the plan's sheet, or a backup, on Itinerary
       expect(screen.getByLabelText('Move to another day: Belém Tower')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Suggest an activity: Belém Tower'));
+      expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
+        pathname: '/trips/[id]/itinerary',
+        params: { id: trip.id, day: 'day-1', suggest: 'a', from: 'plan' },
+      });
       await fireEvent.press(screen.getByLabelText('Add a backup: Belém Tower'));
       expect(ExpoRouter.router.dismissTo).toHaveBeenLastCalledWith({
         pathname: '/trips/[id]/itinerary',

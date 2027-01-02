@@ -53,6 +53,13 @@ const PAGE_SCREENS = [
     ],
   ],
   [
+    /^itinerary\/SuggestBackupsDialog\.tsx$/,
+    [
+      '/trips/:trip/itinerary?suggest=:activity',
+      '/trips/:trip/itinerary?suggest=:activity&press=suggest-ideas',
+    ],
+  ],
+  [
     /^itinerary\/DayPlanDialog\.tsx$/,
     ['/trips/:trip/itinerary?plan=:day', '/trips/:trip/itinerary?plan=:day&arrange=1'],
   ],
@@ -247,6 +254,7 @@ export function screenName(route) {
       .replace(/:booking/g, 'detail')
       .replace(/:expense/g, 'edit')
       .replace(/\/place\/:place/g, '/place-details')
+      .replace(/([?&])press=/g, '$1')
       .replace(/=:stormDay\b/g, '-storm')
       .replace(/=:today\b/g, '-today')
       .replace(/\/day\/:stormDay/g, '/day-plan-storm')
